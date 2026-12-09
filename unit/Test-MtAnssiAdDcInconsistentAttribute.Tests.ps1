@@ -118,7 +118,7 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
         It 'lists each problem with its controller and type, and counts affected controllers' {
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'GOOD'
-                Get-ComputerFixture -Name 'BAD' -Flags 0
+                Get-ComputerFixture -Name 'BAD' -Flags 512
                 Get-ComputerFixture -Name 'RO1' -Flags 0x1000 -PrimaryGroupId 521
             ) -Entry @(Get-EntryFixture -Name 'GOOD'; Get-EntryFixture -Name 'BAD')
 
@@ -138,8 +138,8 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
 
         It 'lists the controllers in name order' {
             Use-Ad -Computer @(
-                Get-ComputerFixture -Name 'ZED' -Flags 0
-                Get-ComputerFixture -Name 'ABC' -Flags 0
+                Get-ComputerFixture -Name 'ZED' -Flags 512
+                Get-ComputerFixture -Name 'ABC' -Flags 512
             )
 
             $null = Test-MtAnssiAdDcInconsistentAttribute
@@ -149,7 +149,7 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
 
         It 'escapes markdown in the controller name' {
             $evil = '[click](https://evil.example)|x'
-            Use-Ad -Computer @(Get-ComputerFixture -Name $evil -Flags 0)
+            Use-Ad -Computer @(Get-ComputerFixture -Name $evil -Flags 512)
 
             $null = Test-MtAnssiAdDcInconsistentAttribute
 
@@ -176,7 +176,7 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
 
     Context 'test cannot run' {
         It 'is skipped when no domain controller computer account is found' {
-            Use-Ad -Computer @(Get-ComputerFixture -PrimaryGroupId 515)
+            Use-Ad -Computer @(Get-ComputerFixture -Flags 4096 -PrimaryGroupId 515)
 
             Test-MtAnssiAdDcInconsistentAttribute | Should -BeNullOrEmpty
 

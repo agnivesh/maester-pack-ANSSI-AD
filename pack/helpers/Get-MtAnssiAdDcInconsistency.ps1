@@ -5,13 +5,18 @@ function Get-MtAnssiAdDcInconsistency {
 
     .DESCRIPTION
     A writable domain controller computer account must have the SERVER_TRUST_ACCOUNT and
-    TRUSTED_FOR_DELEGATION flags in userAccountControl and a domain controller entry (a server
-    object with an NTDS Settings child of class nTDSDSA) that points to it.
+    TRUSTED_FOR_DELEGATION flags in userAccountControl and a writable domain controller entry (a
+    server object with an NTDS Settings child of class nTDSDSA) that points to it.
 
     A read-only domain controller computer account must have the PARTIAL_SECRETS_ACCOUNT,
-    TRUSTED_TO_AUTHENTICATE_FOR_DELEGATION and WORKSTATION_TRUST_ACCOUNT flags. It must not have a
-    writable entry. Its own server object and NTDS Settings object of class nTDSDSARO are not in
-    the collected data and are not verified.
+    TRUSTED_TO_AUTHENTICATE_FOR_DELEGATION and WORKSTATION_TRUST_ACCOUNT flags. The entry that
+    points to it, if any, must be read-only (class nTDSDSARO). A read-only account without an
+    entry is not reported: a staged account gets its NTDS Settings object only when a server is
+    attached to it.
+
+    The flags of an account whose userAccountControl was not read are not checked: they are
+    neither reported nor taken as set. The caller finds these accounts with
+    ConvertTo-MtAnssiAdUserAccountControl and reports them as not assessed.
 
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.
@@ -19,7 +24,7 @@ function Get-MtAnssiAdDcInconsistency {
     .EXAMPLE
     Get-MtAnssiAdDcInconsistency -Controller $controllers
 
-    Returns one object with Name, Type and Problem for each inconsistency found.
+    Returns one object with Name, DistinguishedName, Type and Problem for each inconsistency.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -42,33 +47,35 @@ function Get-MtAnssiAdDcInconsistency {
         )
     }
     $entryProblem = @{
-        'Writable:False' = 'No domain controller entry (server object with an NTDS Settings ' +
+        'Writable:'         = 'No domain controller entry (server object with an NTDS Settings ' +
         'object of class nTDSDSA) points to the computer account.'
-        'ReadOnly:True'  = 'A writable domain controller entry (NTDS Settings object of class ' +
+        'Writable:ReadOnly' = 'A read-only domain controller entry (NTDS Settings object of ' +
+        'class nTDSDSARO) points to this writable domain controller.'
+        'ReadOnly:Writable' = 'A writable domain controller entry (NTDS Settings object of class ' +
         'nTDSDSA) points to this read-only domain controller.'
     }
 
     $problems = [System.Collections.Generic.List[object]]::new()
     foreach ($item in $Controller) {
-        $name = $item.Computer.Name
-        $flags = [int]$item.Computer.UserAccountControl
-
+        $texts = [System.Collections.Generic.List[string]]::new()
+        $flags = ConvertTo-MtAnssiAdUserAccountControl -Value $item.Computer.UserAccountControl
         foreach ($required in $requiredFlags[$item.Type]) {
-            if (($flags -band $required[1]) -ne $required[1]) {
-                $problems.Add([PSCustomObject]@{
-                        Name    = $name
-                        Type    = $item.Type
-                        Problem = "The userAccountControl attribute lacks the $($required[0]) flag."
-                    })
+            if ($null -ne $flags -and ($flags -band $required[1]) -ne $required[1]) {
+                $texts.Add("The userAccountControl attribute lacks the $($required[0]) flag.")
             }
         }
 
-        $key = '{0}:{1}' -f $item.Type, ($null -ne $item.DomainController)
+        $key = '{0}:{1}' -f $item.Type, $item.EntryType
         if ($entryProblem.ContainsKey($key)) {
+            $texts.Add($entryProblem[$key])
+        }
+
+        foreach ($text in $texts) {
             $problems.Add([PSCustomObject]@{
-                    Name    = $name
-                    Type    = $item.Type
-                    Problem = $entryProblem[$key]
+                    Name              = $item.Computer.Name
+                    DistinguishedName = $item.Computer.DistinguishedName
+                    Type              = $item.Type
+                    Problem           = $text
                 })
         }
     }

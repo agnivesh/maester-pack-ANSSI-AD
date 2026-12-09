@@ -8,13 +8,15 @@
     controller has by default.
 
     A writable domain controller must have the SERVER_TRUST_ACCOUNT and TRUSTED_FOR_DELEGATION
-    flags in userAccountControl and a domain controller entry of the configuration partition that
-    points to its computer account. A read-only domain controller must have the
+    flags in userAccountControl and a writable domain controller entry of the configuration
+    partition that points to its computer account. A read-only domain controller must have the
     PARTIAL_SECRETS_ACCOUNT, TRUSTED_TO_AUTHENTICATE_FOR_DELEGATION and WORKSTATION_TRUST_ACCOUNT
-    flags and no writable entry.
+    flags and no writable entry. Get-MtAnssiAdDomainController finds the domain controllers by
+    their userAccountControl flags, their entry and their primary group.
 
-    The server object and NTDS Settings object of read-only domain controllers, and the
-    msDS-Behavior-Version attribute, are not in the collected data and are not verified.
+    A read-only domain controller without an entry is not reported: a staged account gets its
+    NTDS Settings object only when a server is attached to it. The msDS-Behavior-Version
+    attribute is not in the collected data and is not verified.
 
     The test is skipped when no domain controller computer account is in the collected data.
 
