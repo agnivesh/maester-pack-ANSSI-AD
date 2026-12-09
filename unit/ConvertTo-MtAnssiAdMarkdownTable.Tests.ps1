@@ -196,7 +196,24 @@ Describe 'Get-MtAnssiAdScannedDomain' {
             Get-MtAnssiAdScannedDomain
         }
 
-        $domain | Should -BeNullOrEmpty
+        $domain | Should -Be $null
+    }
+
+    It 'returns null when the state holds no domain name: <Case>' -ForEach @(
+        @{ Case = 'no state'; State = $null }
+        @{ Case = 'no Domain property'; State = [PSCustomObject]@{} }
+        @{ Case = 'Domain not returned'; State = [PSCustomObject]@{ Domain = $null } }
+        @{ Case = 'DnsRoot not returned'
+            State = [PSCustomObject]@{ Domain = [PSCustomObject]@{ DnsRoot = $null } } }
+        @{ Case = 'empty DnsRoot'
+            State = [PSCustomObject]@{ Domain = [PSCustomObject]@{ DnsRoot = '' } } }
+    ) {
+        $domain = InModuleScope Maester -Parameters @{ State = $State } {
+            Mock Get-MtADDomainState { $State }
+            Get-MtAnssiAdScannedDomain
+        }
+
+        $domain | Should -Be $null
     }
 
     It 'reads only the Domain category to find the scanned domain' {

@@ -18,7 +18,9 @@ function Get-MtAnssiAdScannedDomain {
 
     try {
         $adState = Get-MtADDomainState -Categories @('Domain')
-        return [string]$adState.Domain.DnsRoot
+        $dnsRoot = [string]$adState.Domain.DnsRoot
+        if ([string]::IsNullOrEmpty($dnsRoot)) { return $null }
+        return $dnsRoot
     } catch {
         Write-Verbose "The scanned domain is unknown: $($_.Exception.Message)"
         return $null
