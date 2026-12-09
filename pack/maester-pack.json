@@ -1,0 +1,29 @@
+{
+  "$schema": "https://maester.dev/schemas/maester-pack-1.0.json",
+  "Id": "agnivesh.anssi-ad",
+  "Guid": "ffe24d6e-59b2-4567-b012-f1915d9b9c34",
+  "Name": "ANSSI Active Directory",
+  "Description": "Checks for ANSSI Active Directory.",
+  "Version": "0.1.0",
+  "Publisher": "agnivesh",
+  "License": "MIT",
+  "RequiresMaester": ">=3.0",
+  "Code": "ANSSI",
+  "Suites": [
+    "tests"
+  ],
+  "Uses": {
+    "Services": [
+      "ActiveDirectory"
+    ],
+    "GraphScopes": [],
+    "Network": [],
+    "Modules": []
+  },
+  "Helpers": [
+    "helpers"
+  ],
+  "Homepage": "https://github.com/agnivesh/maester-pack-ANSSI-AD",
+  "Support": "https://github.com/agnivesh/maester-pack-ANSSI-AD/issues",
+  "SecurityContact": "https://github.com/agnivesh/maester-pack-ANSSI-AD/security/advisories/new"
+}
