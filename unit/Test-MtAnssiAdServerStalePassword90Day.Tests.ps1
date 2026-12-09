@@ -27,7 +27,7 @@ BeforeAll {
             [string] $OperatingSystem = 'Windows Server 2022 Standard',
             [string[]] $ServicePrincipalName = @(),
             [int] $PrimaryGroupId = 515,
-            [AllowNull()] [Nullable[int]] $PasswordDaysAgo = 10,
+            [AllowNull()] [Nullable[double]] $PasswordDaysAgo = 10,
             [AllowNull()] [Nullable[bool]] $Enabled = $true
         )
         $passwordLastSet = $null
@@ -46,8 +46,8 @@ BeforeAll {
     }
 
     function Use-Ad {
-        param([object[]] $Computer)
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = @() }
+        param([object[]] $Computer, [object[]] $DomainController = @())
+        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $DomainController }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -96,9 +96,47 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
             Use-Ad -Computer @(
                 Get-ComputerFixture
                 Get-ComputerFixture -Name 'DC1' -PrimaryGroupId 516 -PasswordDaysAgo 500
+                Get-ComputerFixture -Name 'RO1' -PrimaryGroupId 521 -PasswordDaysAgo 500
             )
 
-            Test-MtAnssiAdServerStalePassword90Day | Should -BeTrue
+            Test-MtAnssiAdServerStalePassword90Day | Should -Be $true
+        }
+
+        It 'ignores a domain controller found only through its configuration entry' {
+            $dc = Get-ComputerFixture -Name 'DC2' -PasswordDaysAgo 500
+            Use-Ad -Computer @(Get-ComputerFixture; $dc) -DomainController @(
+                [PSCustomObject]@{ ServerReference = $dc.DistinguishedName }
+            )
+
+            Test-MtAnssiAdServerStalePassword90Day | Should -Be $true
+        }
+
+        It 'fails and counts the servers whose enabled state is unknown' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'OLD' -PasswordDaysAgo 150
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null
+            )
+
+            Test-MtAnssiAdServerStalePassword90Day | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '1 server account\(s\) could not be assessed' -and
+                $Result -match 'OLD \|' -and $Result -notmatch 'UNKNOWN \|'
+            }
+        }
+
+        It 'does not pass when the enabled state of a server is unknown' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'FINE'
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -PasswordDaysAgo 500
+            )
+
+            Test-MtAnssiAdServerStalePassword90Day | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '1 server account\(s\) could not be assessed'
+            }
         }
 
         It 'ignores cluster accounts' {
@@ -164,6 +202,16 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
             }
         }
 
+        It 'shows the age in whole days elapsed, rounded down' {
+            Use-Ad -Computer @(Get-ComputerFixture -PasswordDaysAgo 120.7)
+
+            $null = Test-MtAnssiAdServerStalePassword90Day
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'SRV1 \| .* \| \d{4}-\d{2}-\d{2} \| 120 \|'
+            }
+        }
+
         It 'escapes markdown in the server name' {
             $evil = '[click](https://evil.example)|x'
             Use-Ad -Computer @(Get-ComputerFixture -Name $evil -PasswordDaysAgo 150)
@@ -195,7 +243,7 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
         It 'is skipped when there is no server computer account' {
             Use-Ad -Computer @(Get-ComputerFixture -OperatingSystem 'Windows 11 Pro')
 
-            Test-MtAnssiAdServerStalePassword90Day | Should -BeNullOrEmpty
+            Test-MtAnssiAdServerStalePassword90Day | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'enabled server'
@@ -205,17 +253,30 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
         It 'is skipped when every server account is disabled' {
             Use-Ad -Computer @(Get-ComputerFixture -Enabled $false)
 
-            Test-MtAnssiAdServerStalePassword90Day | Should -BeNullOrEmpty
+            Test-MtAnssiAdServerStalePassword90Day | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'enabled server'
+            }
         }
 
-        It 'is skipped when there is no computer data' {
-            Use-Ad -Computer $null
+        It 'is skipped when the <Missing> collection was not returned' -ForEach @(
+            @{ Missing = 'Computers' }
+            @{ Missing = 'DomainControllers' }
+        ) {
+            $computers = @(Get-ComputerFixture -Name 'OLD' -PasswordDaysAgo 400)
+            if ($Missing -eq 'Computers') {
+                Use-Ad -Computer $null
+            } else {
+                Use-Ad -Computer $computers -DomainController $null
+            }
+            # The filter runs in the module, so the expected value is written into it as a literal.
+            $filter = [scriptblock]::Create(
+                "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Missing not'")
 
-            Test-MtAnssiAdServerStalePassword90Day | Should -BeNullOrEmpty
+            Test-MtAnssiAdServerStalePassword90Day | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter $filter
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {

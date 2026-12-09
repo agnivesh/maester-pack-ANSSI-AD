@@ -9,7 +9,9 @@
     default. A server is a computer account whose operating system name contains Server and that
     is neither a domain controller nor a cluster account.
 
-    The test is skipped when no enabled server computer account is in the collected data.
+    A server whose enabled state is unknown cannot be assessed: the test fails when another
+    server has a stale password and is skipped otherwise. The test is also skipped when a
+    collection was not returned or no enabled server computer account is found.
 
     .EXAMPLE
     Test-MtAnssiAdServerStalePassword90Day
@@ -45,12 +47,24 @@
 
     $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
 
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
+        return $null
+    }
+
     $servers = (Get-MtAnssiAdServer -Computer $adState.Computers `
             -DomainController $adState.DomainControllers).Server
     $found = Get-MtAnssiAdStaleComputer -Computer @($servers) `
         -Attribute PasswordLastSet -Cutoff $now.AddDays(-$maxAgeDays) -NullIsStale
     $stale = @($found.Stale)
-    Write-Verbose "Enabled: $($found.EnabledCount), stale password: $($stale.Count)"
+    $unknownNote = "$($found.UnknownCount) server account(s) could not be assessed: the " +
+        'directory did not return whether they are enabled.'
+
+    if ($stale.Count -eq 0 -and $found.UnknownCount -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unknownNote
+        return $null
+    }
 
     if ($found.EnabledCount -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
@@ -59,9 +73,8 @@
     }
 
     if ($stale.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
-            "All $($found.EnabledCount) enabled servers changed their password within the " +
-            "last $maxAgeDays days.")
+        Add-MtTestResultDetail -Result ("All $($found.EnabledCount) enabled servers changed " +
+            "their password within the last $maxAgeDays days.")
         return $true
     }
 
@@ -73,14 +86,15 @@
             'Operating system'  = { $_.Computer.OperatingSystem }
             'Password last set' = { Format-MtAnssiAdDate $_.Date }
             'Age in days'       = {
-                if ($null -eq $_.Date) { 'n/a' } else { [int]($now - $_.Date).TotalDays }
+                if ($null -eq $_.Date) { 'n/a' } else { [Math]::Floor(($now - $_.Date).TotalDays) }
             }
         })
 
     $result = "$($stale.Count) of $($found.EnabledCount) enabled servers have not changed " +
         "their password for more than $maxAgeDays days, which indicates their secrets are not " +
-        "renewed. The cause must be investigated: it may be a sign of compromise.`n`n$table"
+        'renewed. The cause must be investigated: it may be a sign of compromise.'
+    if ($found.UnknownCount -gt 0) { $result += " $unknownNote" }
 
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false
 }
