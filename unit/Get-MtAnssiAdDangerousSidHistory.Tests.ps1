@@ -11,10 +11,11 @@ BeforeAll {
     function Get-ObjectFixture {
         param([string] $Name = 'alice', [string[]] $SidHistory = @())
         [PSCustomObject]@{
-            Type          = 'User'
-            Name          = $Name
-            SidHistory    = $SidHistory
-            LastLogonDate = [datetime]'2026-09-01'
+            Type              = 'User'
+            Name              = $Name
+            DistinguishedName = "CN=$Name,DC=north,DC=corp,DC=com"
+            SidHistory        = $SidHistory
+            LastLogonDate     = [datetime]'2026-09-01'
         }
     }
 }
@@ -40,6 +41,15 @@ Describe 'Get-MtAnssiAdDangerousSidHistory' {
         $result[0].LastLogonDate | Should -Be ([datetime]'2026-09-01')
     }
 
+    It 'keeps the distinguished name of the object on each SID' {
+        $history = @('S-1-5-21-1-2-3-519', 'S-1-1-0')
+        $result = Find-Dangerous -Object @(Get-ObjectFixture -Name 'bob' -SidHistory $history)
+
+        $result.Count | Should -Be 2
+        $result[0].DistinguishedName | Should -Be 'CN=bob,DC=north,DC=corp,DC=com'
+        $result[1].DistinguishedName | Should -Be 'CN=bob,DC=north,DC=corp,DC=com'
+    }
+
     It 'keeps the objects apart' {
         $result = Find-Dangerous -Object @(
             Get-ObjectFixture -Name 'a' -SidHistory @('S-1-1-0')
@@ -52,7 +62,14 @@ Describe 'Get-MtAnssiAdDangerousSidHistory' {
         $result[1].Name | Should -Be 'c'
     }
 
-    It 'returns an empty array without objects' {
-        (Find-Dangerous -Object @()).Count | Should -Be 0
+    It 'writes nothing without objects: <Case>' -ForEach @(
+        @{ Case = 'empty list'; Object = @() }
+        @{ Case = 'null, the output of a search that found nothing'; Object = $null }
+    ) {
+        $result = InModuleScope Maester -Parameters @{ Object = $Object } {
+            Get-MtAnssiAdDangerousSidHistory -Object $Object
+        }
+
+        $null -eq $result | Should -Be $true
     }
 }

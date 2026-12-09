@@ -13,12 +13,14 @@ function Get-MtAnssiAdDangerousSidHistory {
     .EXAMPLE
     Get-MtAnssiAdDangerousSidHistory -Object $objects
 
-    Returns one object with Type, Name, Sid, Risk and LastLogonDate for each dangerous SID.
+    Returns one object with Type, Name, DistinguishedName, Sid, Risk and LastLogonDate for each
+    dangerous SID.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
     param(
         [Parameter(Mandatory)]
+        [AllowNull()]
         [AllowEmptyCollection()]
         [object[]] $Object
     )
@@ -30,11 +32,12 @@ function Get-MtAnssiAdDangerousSidHistory {
             if ($null -eq $risk) { continue }
 
             $found.Add([PSCustomObject]@{
-                    Type          = $item.Type
-                    Name          = $item.Name
-                    Sid           = $sid
-                    Risk          = $risk
-                    LastLogonDate = $item.LastLogonDate
+                    Type              = $item.Type
+                    Name              = $item.Name
+                    DistinguishedName = $item.DistinguishedName
+                    Sid               = $sid
+                    Risk              = $risk
+                    LastLogonDate     = $item.LastLogonDate
                 })
         }
     }

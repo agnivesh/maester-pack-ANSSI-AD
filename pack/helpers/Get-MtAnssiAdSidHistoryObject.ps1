@@ -6,7 +6,8 @@ function Get-MtAnssiAdSidHistoryObject {
     .DESCRIPTION
     Returns one object for each user, computer or group whose sIDHistory attribute holds at least
     one value. The values are converted to SID strings, whether the collector returned text, a
-    SecurityIdentifier or, outside Windows, an object with a Value property.
+    SecurityIdentifier or, outside Windows, an object with a Value property. A null or blank entry
+    is not a SID and is left out.
 
     Disabled accounts are returned too: the attribute is a leftover of a migration whatever the
     state of the account.
@@ -23,7 +24,8 @@ function Get-MtAnssiAdSidHistoryObject {
     .EXAMPLE
     Get-MtAnssiAdSidHistoryObject -User $users -Computer $computers -Group $groups
 
-    Returns one object with Type, Name, SidHistory and LastLogonDate for each object found.
+    Returns one object with Type, Name, DistinguishedName, SidHistory and LastLogonDate for each
+    object found.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -53,16 +55,19 @@ function Get-MtAnssiAdSidHistoryObject {
         foreach ($item in $source[1]) {
             $values = foreach ($sid in $item.SidHistory) {
                 $text = [string]$sid
-                if ($null -ne $sid.PSObject.Properties['Value']) { $text = [string]$sid.Value }
-                $text
+                if ($null -ne $sid -and $null -ne $sid.PSObject.Properties['Value']) {
+                    $text = [string]$sid.Value
+                }
+                if (-not [string]::IsNullOrWhiteSpace($text)) { $text }
             }
             if (@($values).Count -eq 0) { continue }
 
             $found.Add([PSCustomObject]@{
-                    Type          = $source[0]
-                    Name          = $item.SamAccountName
-                    SidHistory    = @($values)
-                    LastLogonDate = $item.LastLogonDate
+                    Type              = $source[0]
+                    Name              = $item.SamAccountName
+                    DistinguishedName = $item.DistinguishedName
+                    SidHistory        = @($values)
+                    LastLogonDate     = $item.LastLogonDate
                 })
         }
     }
