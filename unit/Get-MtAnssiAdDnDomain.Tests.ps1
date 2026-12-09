@@ -28,6 +28,7 @@ Describe 'Get-MtAnssiAdDnDomain' {
     }
 
     It 'reads the comma after an escaped backslash as a separator: <Dn>' -ForEach @(
+        @{ Dn = 'CN=Odd\\,DC=real,DC=com'; Expected = 'real.com' }
         @{ Dn = 'CN=Odd\\,DC=north,DC=real,DC=com'; Expected = 'north.real.com' }
         @{ Dn = 'CN=Odd\\\\,DC=north,DC=real,DC=com'; Expected = 'north.real.com' }
         @{ Dn = 'CN=Odd\\\,DC=fake,DC=real,DC=com'; Expected = 'real.com' }
