@@ -52,7 +52,11 @@ What the test does not verify:
 - Domain controllers of other domains of the forest, which have no computer account in the collected data.
 - The class of an entry whose `msDS-isRODC` attribute could not be read: the collector reports it as writable, so a read-only domain controller in that case fails the test rather than passing it.
 
-The test is skipped when no domain controller computer account is in the collected data.
+The test does not pass on data it could not read:
+
+- If the read of the computers or of the domain controller entries fails, or returns none (a domain always holds both, so an empty answer points to missing read access), the test is skipped.
+- It is skipped when no domain controller computer account is found.
+- A computer account whose `userAccountControl` value was not read (the collector returns 0 for it, and every account has an account type flag) could carry a domain controller flag that cannot be checked. When the test finds no problem but such accounts exist, it is skipped and gives their number. When it finds a problem anyway, it fails and gives their number in the result.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

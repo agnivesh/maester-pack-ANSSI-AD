@@ -24,11 +24,12 @@ BeforeAll {
     function Get-ComputerFixture {
         param(
             [string] $Name = 'DC1',
-            [int] $Flags = 532480,
-            [int] $PrimaryGroupId = 516
+            [AllowNull()] [object] $Flags = 532480,
+            [int] $PrimaryGroupId = 516,
+            [string] $Domain = 'DC=contoso,DC=com'
         )
         [PSCustomObject]@{
-            DistinguishedName  = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            DistinguishedName  = "CN=$Name,OU=Domain Controllers,$Domain"
             Name               = $Name
             UserAccountControl = $Flags
             PrimaryGroupId     = $PrimaryGroupId
@@ -36,15 +37,26 @@ BeforeAll {
     }
 
     function Get-EntryFixture {
-        param([string] $Name = 'DC1')
+        param(
+            [string] $Name = 'DC1',
+            [string] $Domain = 'DC=contoso,DC=com',
+            [bool] $IsReadOnly = $false
+        )
         [PSCustomObject]@{
             Name            = $Name
-            ServerReference = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            ServerReference = "CN=$Name,OU=Domain Controllers,$Domain"
+            IsReadOnly      = $IsReadOnly
         }
     }
 
+    # A forest always has domain controller entries: by default the state holds one of another
+    # domain, which points to none of the computers of the test.
     function Use-Ad {
-        param([object[]] $Computer, [object[]] $Entry = @())
+        param(
+            [AllowNull()] [object[]] $Computer,
+            [AllowNull()] [object[]] $Entry = @(
+                Get-EntryFixture -Name 'DC9' -Domain 'DC=other,DC=contoso,DC=com')
+        )
         $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $Entry }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
@@ -59,17 +71,17 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
         It 'passes for a consistent writable controller' {
             Use-Ad -Computer @(Get-ComputerFixture) -Entry @(Get-EntryFixture)
 
-            Test-MtAnssiAdDcInconsistentAttribute | Should -BeTrue
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $true
         }
 
         It 'passes for a consistent read-only controller' {
             Use-Ad -Computer @(Get-ComputerFixture -Name 'RO1' -Flags 83890176 -PrimaryGroupId 521)
 
-            Test-MtAnssiAdDcInconsistentAttribute | Should -BeTrue
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $true
         }
 
         It 'fails when a writable controller lacks a flag' {
-            Use-Ad -Computer @(Get-ComputerFixture -Flags 0x2000) -Entry @(Get-EntryFixture)
+            Use-Ad -Computer @(Get-ComputerFixture -Flags (0x2000)) -Entry @(Get-EntryFixture)
 
             Test-MtAnssiAdDcInconsistentAttribute | Should -Be $false
         }
@@ -81,7 +93,7 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
         }
 
         It 'fails when a read-only controller lacks a flag' {
-            Use-Ad -Computer @(Get-ComputerFixture -Name 'RO1' -Flags 0x1000 -PrimaryGroupId 521)
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'RO1' -Flags (0x1000) -PrimaryGroupId 521)
 
             Test-MtAnssiAdDcInconsistentAttribute | Should -Be $false
         }
@@ -99,7 +111,7 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
                 Get-ComputerFixture -Name 'PC1' -Flags 4096 -PrimaryGroupId 515
             ) -Entry @(Get-EntryFixture)
 
-            Test-MtAnssiAdDcInconsistentAttribute | Should -BeTrue
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $true
         }
     }
 
@@ -119,7 +131,7 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'GOOD'
                 Get-ComputerFixture -Name 'BAD' -Flags 512
-                Get-ComputerFixture -Name 'RO1' -Flags 0x1000 -PrimaryGroupId 521
+                Get-ComputerFixture -Name 'RO1' -Flags (0x1000) -PrimaryGroupId 521
             ) -Entry @(Get-EntryFixture -Name 'GOOD'; Get-EntryFixture -Name 'BAD')
 
             $null = Test-MtAnssiAdDcInconsistentAttribute
@@ -178,19 +190,54 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
         It 'is skipped when no domain controller computer account is found' {
             Use-Ad -Computer @(Get-ComputerFixture -Flags 4096 -PrimaryGroupId 515)
 
-            Test-MtAnssiAdDcInconsistentAttribute | Should -BeNullOrEmpty
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'domain controller'
             }
         }
 
-        It 'is skipped when there is no computer data' {
-            Use-Ad -Computer $null
+        It 'is skipped when the computers were not returned' {
+            Use-Ad -Computer $null -Entry @(Get-EntryFixture)
 
-            Test-MtAnssiAdDcInconsistentAttribute | Should -BeNullOrEmpty
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Computers' -and
+                $SkippedCustomReason -notmatch 'DomainControllers'
+            }
+        }
+
+        It 'is skipped when the domain controller entries were not returned' {
+            Use-Ad -Computer @(Get-ComputerFixture) -Entry $null
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'DomainControllers'
+            }
+        }
+
+        It 'is skipped when no computer account was returned' {
+            Use-Ad -Computer @() -Entry @(Get-EntryFixture)
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^No Computers returned'
+            }
+        }
+
+        It 'is skipped when no domain controller entry was returned' {
+            Use-Ad -Computer @(Get-ComputerFixture) -Entry @()
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^No DomainControllers returned'
+            }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {
@@ -198,6 +245,57 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
 
             { Test-MtAnssiAdDcInconsistentAttribute } | Should -Throw 'LDAP bind failed'
 
+        }
+    }
+
+    Context 'userAccountControl not read' {
+        It 'is skipped, with the count, when no problem is found but <Label>' -ForEach @(
+            @{ Label = 'a computer has a value of zero'; Flags = 0 }
+            @{ Label = 'a computer has no value'; Flags = $null }
+        ) {
+            Use-Ad -Computer @(
+                Get-ComputerFixture
+                Get-ComputerFixture -Name 'PC1' -Flags $Flags -PrimaryGroupId 515
+            ) -Entry @(Get-EntryFixture)
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 computer accounts could not be assessed'
+            }
+        }
+
+        It 'is skipped when the value of a domain controller was not read' {
+            Use-Ad -Computer @(Get-ComputerFixture -Flags 0) -Entry @(Get-EntryFixture)
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
+        }
+
+        It 'fails, with the count, when a problem is found anyway' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Flags (0x2000)
+                Get-ComputerFixture -Name 'PC1' -Flags 0 -PrimaryGroupId 515
+            ) -Entry @(Get-EntryFixture)
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '1 of 2 computer accounts could not be assessed'
+            }
+        }
+    }
+
+    Context 'domain column' {
+        It 'shows the domain of the controller, read from its distinguished name' {
+            $child = 'DC=child,DC=contoso,DC=com'
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'CDC1' -Flags 512 -Domain $child)
+
+            $null = Test-MtAnssiAdDcInconsistentAttribute
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match '\| child\.contoso\.com \| CDC1 \|'
+            }
         }
     }
 }
