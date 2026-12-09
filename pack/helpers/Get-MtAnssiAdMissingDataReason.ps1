@@ -10,7 +10,7 @@ function Get-MtAnssiAdMissingDataReason {
     skips with the reason it returns.
 
     .PARAMETER State
-    The state returned by Get-MtADDomainState.
+    The state returned by Get-MtADDomainState. A null state means that every collection is missing.
 
     .PARAMETER Name
     The names of the collections the test reads, for example Users or Computers.
@@ -24,6 +24,7 @@ function Get-MtAnssiAdMissingDataReason {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)]
+        [AllowNull()]
         [object] $State,
 
         [Parameter(Mandatory)]

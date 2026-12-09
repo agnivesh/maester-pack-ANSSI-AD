@@ -9,7 +9,7 @@ Describe 'Get-MtAnssiAdMissingDataReason' {
             Get-MtAnssiAdMissingDataReason -State $state -Name 'Users', 'Computers'
         }
 
-        $reason | Should -BeNullOrEmpty
+        $reason | Should -Be $null
     }
 
     It 'treats an empty collection as read, not as missing' {
@@ -17,7 +17,17 @@ Describe 'Get-MtAnssiAdMissingDataReason' {
             Get-MtAnssiAdMissingDataReason -State ([PSCustomObject]@{ Trusts = @() }) -Name 'Trusts'
         }
 
-        $reason | Should -BeNullOrEmpty
+        $reason | Should -Be $null
+    }
+
+    It 'names every collection when the whole state is null' {
+        $reason = InModuleScope Maester {
+            Get-MtAnssiAdMissingDataReason -State $null -Name 'Users', 'Groups'
+        }
+
+        $reason | Should -Be (
+            'The directory data could not be read: Users, Groups not returned by the domain ' +
+            'controller.')
     }
 
     It 'names a collection that is null' {
