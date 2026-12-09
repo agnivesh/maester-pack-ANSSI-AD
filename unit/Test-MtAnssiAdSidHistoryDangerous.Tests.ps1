@@ -318,6 +318,7 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
             @{ Case = 'a domain SID without a RID'; Value = 'S-1-5-21-1-2-3' }
             @{ Case = 'S-1-5-21 alone'; Value = 'S-1-5-21' }
             @{ Case = 'five values after 21'; Value = 'S-1-5-21-1-2-3-4-1104' }
+            @{ Case = 'a hex identifier authority'; Value = 'S-1-0x000000000005-32-544' }
         ) {
             Use-Ad -User @(Get-ItemFixture -Name 'odd' -SidHistory @(, $Value))
 
