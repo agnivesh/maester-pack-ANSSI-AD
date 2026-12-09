@@ -17,7 +17,10 @@
 Describe 'Get-MtAnssiAdSidHistoryUnreadReason' {
     It 'returns null when every SID history was read: <Case>' -ForEach @(
         @{ Case = 'empty SID histories'; Found = @()
-            Object = @([PSCustomObject]@{ SidHistory = @() }, [PSCustomObject]@{ SidHistory = @() }) }
+            Object = @(
+                [PSCustomObject]@{ SidHistory = @() }
+                [PSCustomObject]@{ SidHistory = @() }
+            ) }
         @{ Case = 'SIDs'; Object = @([PSCustomObject]@{ SidHistory = @('S-1-1-0') })
             Found = @([PSCustomObject]@{ SidHistory = @('S-1-1-0', 'S-1-5-21-1-2-3-1104') }) }
         @{ Case = 'no objects'; Object = @(); Found = @() }
@@ -27,7 +30,8 @@ Describe 'Get-MtAnssiAdSidHistoryUnreadReason' {
     }
 
     It 'counts an object whose SID history was not returned' {
-        $reason = Get-Reason -Object @((New-SidHolder -SidHistory $null), (New-SidHolder)) -Found @()
+        $objects = @((New-SidHolder -SidHistory $null), (New-SidHolder))
+        $reason = Get-Reason -Object $objects -Found @()
 
         $reason | Should -Be (
             'The SID history of 1 user, computer or group object(s) could not be read: the ' +
