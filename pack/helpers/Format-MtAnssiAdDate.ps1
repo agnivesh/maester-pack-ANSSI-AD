@@ -32,5 +32,5 @@ function Format-MtAnssiAdDate {
         return $NullText
     }
 
-    return $Date.ToString('yyyy-MM-dd')
+    return $Date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)
 }

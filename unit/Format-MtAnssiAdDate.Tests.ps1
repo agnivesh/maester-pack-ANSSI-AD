@@ -9,6 +9,18 @@ Describe 'Format-MtAnssiAdDate' {
         }
     }
 
+    It 'uses the Gregorian calendar whatever the culture of the runner' {
+        InModuleScope Maester {
+            $culture = [cultureinfo]::CurrentCulture
+            try {
+                [cultureinfo]::CurrentCulture = 'th-TH'
+                Format-MtAnssiAdDate -Date ([datetime]'2026-10-02') | Should -Be '2026-10-02'
+            } finally {
+                [cultureinfo]::CurrentCulture = $culture
+            }
+        }
+    }
+
     It 'returns Never for a null date' {
         InModuleScope Maester {
             Format-MtAnssiAdDate -Date $null | Should -Be 'Never'
