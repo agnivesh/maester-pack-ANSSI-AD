@@ -36,8 +36,8 @@ BeforeAll {
     }
 
     function Use-Ad {
-        param([object[]] $Computer)
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = @() }
+        param([object[]] $Computer, [object[]] $DomainController = @())
+        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $DomainController }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -59,10 +59,10 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
                 OperatingSystem = 'Windows Server 2022 Datacenter'; Expected = $true }
             @{ Name = 'passes for Windows Server 2025'
                 OperatingSystem = 'Windows Server 2025 Standard'; Expected = $true }
-            @{ Name = 'passes for an unknown operating system'
-                OperatingSystem = 'Windows Server Datacenter'; Expected = $true }
-            @{ Name = 'passes for an empty operating system'
-                OperatingSystem = ''; Expected = $true }
+            @{ Name = 'does not pass for an unknown operating system'
+                OperatingSystem = 'Windows Server Datacenter'; Expected = $null }
+            @{ Name = 'does not pass for an empty operating system'
+                OperatingSystem = ''; Expected = $null }
         ) {
             Use-Ad -Computer @(Get-ControllerFixture -OperatingSystem $OperatingSystem)
 
@@ -86,7 +86,17 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
                     -PrimaryGroupId 515
             )
 
-            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -BeTrue
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $true
+        }
+
+        It 'evaluates a domain controller found only through its configuration entry' {
+            $dc = Get-ControllerFixture -Name 'OLD' -OperatingSystem 'Windows Server 2008' `
+                -PrimaryGroupId 515
+            Use-Ad -Computer @($dc) -DomainController @(
+                [PSCustomObject]@{ ServerReference = $dc.DistinguishedName }
+            )
+
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $false
         }
 
         It 'evaluates read-only domain controllers' {
@@ -99,16 +109,22 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
         }
     }
 
+    # The instants are given in UTC: an unspecified kind would be read as the local time of the
+    # machine that runs the tests, and the result would depend on its time zone.
     Context 'the end of support is compared with today' {
         It 'passes Windows Server 2016 on its last day of support' {
-            Mock Get-Date -ModuleName Maester { [datetime]::new(2027, 1, 12, 15, 0, 0) }
+            Mock Get-Date -ModuleName Maester {
+                [datetime]::new(2027, 1, 12, 15, 0, 0, [System.DateTimeKind]::Utc)
+            }
             Use-Ad -Computer @(Get-ControllerFixture -OperatingSystem 'Windows Server 2016')
 
-            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -BeTrue
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $true
         }
 
         It 'fails Windows Server 2016 the day after' {
-            Mock Get-Date -ModuleName Maester { [datetime]::new(2027, 1, 13, 1, 0, 0) }
+            Mock Get-Date -ModuleName Maester {
+                [datetime]::new(2027, 1, 13, 1, 0, 0, [System.DateTimeKind]::Utc)
+            }
             Use-Ad -Computer @(Get-ControllerFixture -OperatingSystem 'Windows Server 2016')
 
             Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $false
@@ -146,27 +162,44 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
             }
         }
 
-        It 'mentions controllers whose operating system is unknown, passing or failing' {
+        It 'fails and counts the unknown operating systems when one is obsolete' {
             Use-Ad -Computer @(
                 Get-ControllerFixture -Name 'OLD' -OperatingSystem 'Windows Server 2008'
                 Get-ControllerFixture -Name 'MYSTERY' -OperatingSystem ''
             )
 
-            $null = Test-MtAnssiAdDcObsoleteOperatingSystem
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '1 domain controller\(s\) have an empty or unrecognized'
+                $Result -match '1 of 2 domain controller\(s\) have an empty or unrecognized' -and
+                $Result -match 'OLD \|' -and $Result -notmatch 'MYSTERY \|'
             }
         }
 
-        It 'mentions unknown operating systems when the test passes' {
-            Use-Ad -Computer @(Get-ControllerFixture -OperatingSystem 'Windows Server Standard')
+        It 'is skipped and counts the unknown operating systems when none is obsolete' {
+            Use-Ad -Computer @(
+                Get-ControllerFixture -Name 'FINE'
+                Get-ControllerFixture -Name 'SAC' -OperatingSystem 'Windows Server Standard'
+                Get-ControllerFixture -Name 'EMPTY' -OperatingSystem ''
+            )
+
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '2 of 3 domain controller\(s\) have an empty or'
+            }
+        }
+
+        It 'shows the domain of each controller, read from its distinguished name' {
+            $child = Get-ControllerFixture -Name 'CHILDDC' -OperatingSystem 'Windows Server 2012'
+            $child.DistinguishedName = 'CN=CHILDDC,OU=Domain Controllers,DC=child,DC=contoso,DC=com'
+            Use-Ad -Computer @($child)
 
             $null = Test-MtAnssiAdDcObsoleteOperatingSystem
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'None of the 1 domain controllers' -and
-                $Result -match '1 domain controller\(s\) have an empty or unrecognized'
+                $Result -match '\| child\.contoso\.com \| CHILDDC \|'
             }
         }
 
@@ -181,12 +214,14 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
         It 'escapes markdown in the controller name and operating system' {
             $evil = '[click](https://evil.example)|x'
             Use-Ad -Computer @(
-                Get-ControllerFixture -Name $evil -OperatingSystem 'Windows Server 2008 [a](b)'
+                Get-ControllerFixture -Name $evil -OperatingSystem 'Windows Server 2008 [a](b)|y'
             )
 
-            $null = Test-MtAnssiAdDcObsoleteOperatingSystem
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
+                $Result -match [regex]::Escape('\[click\]\(https\://evil.example\)\|x') -and
+                $Result -match [regex]::Escape('Windows Server 2008 \[a\]\(b\)\|y') -and
                 $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
                 $Result -notmatch [regex]::Escape('[a](b)')
             }
@@ -211,19 +246,31 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
         It 'is skipped when no domain controller computer account is found' {
             Use-Ad -Computer @(Get-ControllerFixture -PrimaryGroupId 515)
 
-            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -BeNullOrEmpty
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'domain controller'
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No domain controller computer account'
             }
         }
 
-        It 'is skipped when there is no computer data' {
-            Use-Ad -Computer $null
+        It 'is skipped when the <Missing> collection was not returned' -ForEach @(
+            @{ Missing = 'Computers' }
+            @{ Missing = 'DomainControllers' }
+        ) {
+            $computers = @(Get-ControllerFixture -OperatingSystem 'Windows Server 2003')
+            if ($Missing -eq 'Computers') {
+                Use-Ad -Computer $null
+            } else {
+                Use-Ad -Computer $computers -DomainController $null
+            }
+            # The filter runs in the module, so the expected value is written into it as a literal.
+            $filter = [scriptblock]::Create(
+                "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Missing not'")
 
-            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -BeNullOrEmpty
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter $filter
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {

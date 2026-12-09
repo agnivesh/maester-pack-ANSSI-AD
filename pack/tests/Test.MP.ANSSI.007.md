@@ -25,9 +25,9 @@ The test finds the computer accounts of the domain controllers: the accounts who
 
 Because the dates are compared with the current date, a version starts failing the day after its end date without any change to the test.
 
-A domain controller whose `operatingSystem` is empty, or is not a Windows version in the table (a Windows Server semi-annual channel release for example), is counted in the result but does not fail the test, because its support status cannot be told from the collected data.
+A domain controller whose `operatingSystem` is empty, or is not a Windows version in the table (a Windows Server semi-annual channel release for example), cannot be assessed, because its support status cannot be told from the collected data. The test never passes while such a controller exists: it fails when another controller is obsolete and gives the number of controllers that could not be assessed, and it is skipped otherwise.
 
-Only the domain controllers of the domain that was collected are evaluated. The test is skipped when no domain controller computer account is in the collected data.
+Only the domain controllers of the domain that was collected are evaluated. The test is skipped when the computer accounts or the domain controller entries of the configuration partition were not returned by the domain controller, and when no domain controller computer account is in the collected data.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

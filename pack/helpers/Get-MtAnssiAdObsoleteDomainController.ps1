@@ -18,8 +18,8 @@ function Get-MtAnssiAdObsoleteDomainController {
     .EXAMPLE
     Get-MtAnssiAdObsoleteDomainController -Controller $list -Today (Get-Date).Date
 
-    Returns the obsolete controllers in Obsolete and the number of unrecognized ones in
-    UnknownCount.
+    Returns the obsolete controllers in Obsolete, each with the DistinguishedName of its computer
+    account, and the number of unrecognized ones in UnknownCount.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
@@ -42,10 +42,11 @@ function Get-MtAnssiAdObsoleteDomainController {
             $unknownCount++
         } elseif ($support.EndOfSupport -lt $Today) {
             $obsolete.Add([PSCustomObject]@{
-                    Name            = $item.Computer.Name
-                    Type            = $item.Type
-                    OperatingSystem = $operatingSystem
-                    EndOfSupport    = $support.EndOfSupport
+                    DistinguishedName = $item.Computer.DistinguishedName
+                    Name              = $item.Computer.Name
+                    Type              = $item.Type
+                    OperatingSystem   = $operatingSystem
+                    EndOfSupport      = $support.EndOfSupport
                 })
         }
     }
