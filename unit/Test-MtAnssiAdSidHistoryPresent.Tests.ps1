@@ -21,12 +21,18 @@ BeforeAll {
         Exactly     = $true
     }
 
+    # The collector returns SidHistory as an array, of SID objects or of objects with a Value
+    # property outside Windows, and DistinguishedName as text.
     function Get-ItemFixture {
-        param([string] $Name = 'alice', [object[]] $SidHistory = @(), [object] $LastLogon = $null)
+        param(
+            [string] $Name = 'alice', [object] $SidHistory = @(), [object] $LastLogon = $null,
+            [string] $Domain = 'DC=corp,DC=com'
+        )
         [PSCustomObject]@{
-            SamAccountName = $Name
-            SidHistory     = $SidHistory
-            LastLogonDate  = $LastLogon
+            SamAccountName    = $Name
+            DistinguishedName = "CN=$Name,OU=Migrated,$Domain"
+            SidHistory        = $SidHistory
+            LastLogonDate     = $LastLogon
         }
     }
 
@@ -47,7 +53,7 @@ Describe 'Test-MtAnssiAdSidHistoryPresent' {
             Use-Ad -User @(Get-ItemFixture) -Computer @(Get-ItemFixture -Name 'pc$') `
                 -Group @(Get-ItemFixture -Name 'g1')
 
-            Test-MtAnssiAdSidHistoryPresent | Should -BeTrue
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $true
         }
 
         It 'fails for a user with a SID history' {
@@ -77,6 +83,28 @@ Describe 'Test-MtAnssiAdSidHistoryPresent' {
 
             Test-MtAnssiAdSidHistoryPresent | Should -Be $false
         }
+
+        It 'fails for a SID read as an object with a Value property' {
+            $sid = [PSCustomObject]@{ Value = 'S-1-5-21-3623811015-3361044348-30300820-1104' }
+            Use-Ad -User @(Get-ItemFixture -SidHistory @($sid))
+
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $false
+        }
+
+        It 'passes when the SID history holds only blank entries' {
+            Use-Ad -User @(Get-ItemFixture -SidHistory @('', '  '))
+
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $true
+        }
+
+        It 'fails for a SID history even when the SID history of another object is unknown' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'unknown' -SidHistory $null
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104')
+            )
+
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $false
+        }
     }
 
     Context 'result text' {
@@ -91,7 +119,7 @@ Describe 'Test-MtAnssiAdSidHistoryPresent' {
             }
         }
 
-        It 'lists the objects with type, SID history and last logon, sorted by type and name' {
+        It 'lists the objects with type, SID history and last logon' {
             $history = @('S-1-5-21-1-2-3-1104', 'S-1-5-21-4-5-6-1104')
             Use-Ad -User @(
                 Get-ItemFixture -Name 'aaa' -SidHistory $history -LastLogon ([datetime]'2026-08-15')
@@ -109,15 +137,47 @@ Describe 'Test-MtAnssiAdSidHistoryPresent' {
             }
         }
 
-        It 'escapes markdown in the object name' {
-            $evil = '[click](https://evil.example)|x'
-            Use-Ad -User @(Get-ItemFixture -Name $evil -SidHistory @('S-1-5-21-1-2-3-1104'))
+        It 'sorts the objects by type, then name' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'zed' -SidHistory @('S-1-5-21-1-2-3-1104')
+                Get-ItemFixture -Name 'abe' -SidHistory @('S-1-5-21-1-2-3-1105')
+            ) -Computer @(
+                Get-ItemFixture -Name 'pc$' -SidHistory @('S-1-5-21-1-2-3-1106')
+            ) -Group @(
+                Get-ItemFixture -Name 'zzz' -SidHistory @('S-1-5-21-1-2-3-1107')
+            )
 
             $null = Test-MtAnssiAdSidHistoryPresent
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
-                $Result -notmatch [regex]::Escape('evil.example)|x')
+                $Result -match (
+                    '(?s)Computer \| pc\$ \|.*Group \| zzz \|.*User \| abe \|.*User \| zed \|')
+            }
+        }
+
+        It 'shows the domain of each object, read from its distinguished name' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104') `
+                    -Domain 'DC=child,DC=corp,DC=com'
+            )
+
+            $null = Test-MtAnssiAdSidHistoryPresent
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result.Contains("| child.corp.com | User | bob | S-1-5-21-1-2-3-1104 | n/a |`n")
+            }
+        }
+
+        It 'escapes markdown and line breaks in the object name' {
+            $evil = "[click](https://evil.example)|x`r`ny"
+            Use-Ad -User @(Get-ItemFixture -Name $evil -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result.Contains(
+                    '| corp.com | User | \[click\]\(https\://evil.example\)\|x y | ' +
+                    "S-1-5-21-1-2-3-1104 | n/a |`n")
             }
         }
     }
@@ -140,7 +200,7 @@ Describe 'Test-MtAnssiAdSidHistoryPresent' {
         It 'is skipped when there is no data' {
             Use-Ad
 
-            Test-MtAnssiAdSidHistoryPresent | Should -BeNullOrEmpty
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
@@ -148,10 +208,32 @@ Describe 'Test-MtAnssiAdSidHistoryPresent' {
             }
         }
 
-        It 'runs when only groups are collected' {
+        It 'runs when users and computers are collected but empty' {
             Use-Ad -Group @(Get-ItemFixture -Name 'g1')
 
-            Test-MtAnssiAdSidHistoryPresent | Should -BeTrue
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $true
+        }
+
+        It 'is skipped, not passed, when the SID history of an object was not returned' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'unknown' -SidHistory $null
+                Get-ItemFixture -Name 'fine'
+            )
+
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^The SID history of 1 user, computer or group'
+            }
+        }
+
+        It 'is skipped, not passed, when a group entry is null' {
+            Use-Ad -User @(Get-ItemFixture) -Group @($null)
+
+            Test-MtAnssiAdSidHistoryPresent | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {
@@ -172,7 +254,7 @@ Describe 'Test-MtAnssiAdSidHistoryPresent' {
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdSidHistoryPresent | Should -BeNullOrEmpty
+        Test-MtAnssiAdSidHistoryPresent | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")

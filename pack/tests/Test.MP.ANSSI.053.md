@@ -19,16 +19,16 @@ The test reads the `sIDHistory` attribute of the users, computers and groups of 
 
 | Risk | Rule | Examples |
 | --- | --- | --- |
-| Well-known SID | The SID is not a domain SID of the form `S-1-5-21-a-b-c-rid`. | Everyone `S-1-1-0`, SYSTEM `S-1-5-18`, built-in Administrators `S-1-5-32-544` |
-| Privileged domain SID | The SID is a domain SID whose relative identifier (RID) is below 1000. | Administrator 500, krbtgt 502, Domain Admins 512, Schema Admins 518, Enterprise Admins 519 |
+| Well-known SID | The SID does not start with `S-1-5-21`. | Everyone `S-1-1-0`, SYSTEM `S-1-5-18`, built-in Administrators `S-1-5-32-544`, a service SID `S-1-5-80-...` |
+| Privileged domain SID | The SID has the form `S-1-5-21-a-b-c-rid` and its relative identifier (RID) is below 1000. | Administrator 500, krbtgt 502, Domain Admins 512, Schema Admins 518, Enterprise Admins 519 |
 
-Well-known SIDs are the same in every domain and cannot be migrated: `DsAddSidHistory` fails for accounts that have one. The relative identifiers below 1000 belong to the accounts and groups that Windows creates when it creates a domain, which a migration does not copy. The SID of an ordinary account or group, with a relative identifier of 1000 or more, is not reported by this test; ANSSI-AD-070 reports every SID history.
+Well-known SIDs are the same in every domain and cannot be migrated: `DsAddSidHistory` fails for accounts that have one. The relative identifiers below 1000 belong to the accounts and groups that Windows creates when it creates a domain, which a migration does not copy. The SID of an ordinary account or group, with a relative identifier of 1000 or more, is not reported by this test; ANSSI-AD-070 reports every SID history. A SID that starts with `S-1-5-21` but does not have exactly four values after `21`, such as the SID of a domain itself, is not reported either.
 
 The test cannot tell that an ordinary SID, for example a custom administrators group created in the former domain, is privileged. Only the objects of the domain that was collected are evaluated. The test is skipped when no user, computer or group is in the collected data.
 
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
+Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned. The number of affected objects counts each object once, so two accounts with the same name in two domains count as two.
 
-If the read of the users, computers or groups fails, the domain controller returns nothing for them and the test is skipped. It does not pass on an empty list.
+If the read of the users, computers or groups fails, the domain controller returns nothing for them and the test is skipped. It does not pass on an empty list. When no well-known or privileged SID is found, the test is skipped instead of passing if the SID history of an object was not returned, or holds a value that is not a SID (for example bytes the collector could not decode): the test cannot tell that such an object is clean. A dangerous SID found elsewhere still fails the test.
 
 #### Related links
 

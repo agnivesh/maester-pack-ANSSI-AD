@@ -8,7 +8,8 @@
     keeps the access of an account or group migrated from another domain. It should be cleared as
     soon as the migrations are completed. Disabled accounts are included.
 
-    The test is skipped when no user, computer or group is in the collected data.
+    The test is skipped when no user, computer or group is in the collected data, and instead of
+    passing when the SID history of an object was not returned.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_sidhistory_present.
 
@@ -49,7 +50,8 @@
         return $null
     }
 
-    $total = @($adState.Users).Count + @($adState.Computers).Count + @($adState.Groups).Count
+    $all = @($adState.Users) + @($adState.Computers) + @($adState.Groups)
+    $total = $all.Count
     if ($total -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             'No user, computer or group was found in the collected data.')
@@ -60,6 +62,11 @@
             -Group $adState.Groups)
 
     if ($objects.Count -eq 0) {
+        $unread = Get-MtAnssiAdSidHistoryUnreadReason -Object $all
+        if ($unread) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unread
+            return $null
+        }
         Add-MtTestResultDetail -Result (
             "None of the $total users, computers and groups has a SID history.")
         return $true
