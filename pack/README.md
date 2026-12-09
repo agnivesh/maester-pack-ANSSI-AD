@@ -1,7 +1,8 @@
 # ANSSI Active Directory
 
-A [Maester Pack](https://maester.dev/docs/packs) with checks for Active Directory, written from the
-ANSSI Active Directory security checklist. Each test page names the ANSSI finding it follows.
+A [Maester Pack](https://maester.dev/docs/packs) with checks for Active Directory, written from
+the ANSSI and CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001, last updated
+17 April 2024, Licence Ouverte v2.0). Each test page links to the checkpoint it follows. See NOTICE.md.
 
 **Status: early, not released.** These checks have passed unit tests on mocked data only. They have not
 yet been run against a real directory. Do not rely on them yet.

@@ -3,7 +3,7 @@
   "Id": "agnivesh.anssi-ad",
   "Guid": "ffe24d6e-59b2-4567-b012-f1915d9b9c34",
   "Name": "ANSSI Active Directory",
-  "Description": "Checks for ANSSI Active Directory.",
+  "Description": "Active Directory checks based on the ANSSI and CERT-FR 'Points de controle Active Directory' checklist.",
   "Version": "0.1.0",
   "Publisher": "agnivesh",
   "License": "MIT",
