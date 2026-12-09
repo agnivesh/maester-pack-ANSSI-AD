@@ -7,22 +7,22 @@
     Fails when the sIDHistory attribute of a user, computer or group holds a SID that a domain
     migration never produces:
 
-    - A well-known SID, any SID that does not start with S-1-5-21, for example Everyone, SYSTEM or
-      the built-in Administrators group.
+    - A well-known SID, any SID that does not start with S-1-5-21, such as Everyone or SYSTEM.
     - A privileged domain SID, a SID S-1-5-21-a-b-c-rid with a relative identifier below 1000:
       Administrator, krbtgt, Domain Admins, Enterprise Admins and the other built-in principals.
 
-    The other SIDs that start with S-1-5-21 are not reported. Disabled accounts are included. The
-    test is skipped when no user, computer or group is in the collected data, and instead of
-    passing when a SID history was not returned or holds a value that is not a SID.
+    Ordinary domain SIDs (relative identifier of 1000 or more) are not reported. Any other value,
+    such as S-1-5-21-a-b-c or text that is not a SID, cannot be assessed, nor can a SID history
+    that was not returned: the test then still fails on a dangerous SID and gives their count,
+    and is skipped instead of passing otherwise. Disabled accounts are included. The test is
+    skipped when no user, computer or group is in the collected data.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_sidhistory_dangerous.
 
     .EXAMPLE
     Test-MtAnssiAdSidHistoryDangerous
 
-    Returns $true when no SID history holds a well-known or privileged SID, $false when one does,
-    and $null when the test is skipped.
+    Returns $true when no dangerous SID is found, $false when one is, $null when skipped.
 
     .LINK
     https://maester.dev/docs/commands/Test-MtAnssiAdSidHistoryDangerous
@@ -68,8 +68,8 @@
     $dangerous = @(Get-MtAnssiAdDangerousSidHistory -Object $objects)
     Write-Verbose "With SID history: $($objects.Count), dangerous SIDs: $($dangerous.Count)"
 
+    $unread = Get-MtAnssiAdSidHistoryUnreadReason -Object $all -Found $objects
     if ($dangerous.Count -eq 0) {
-        $unread = Get-MtAnssiAdSidHistoryUnreadReason -Object $all -Found $objects
         if ($unread) {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unread
             return $null
@@ -91,9 +91,9 @@
             'Last logon' = { Format-MtAnssiAdDate $_.LastLogonDate -NullText 'n/a' }
         })
 
-    $result = "$affected users, computers and groups have an unexpected SID in their SID " +
+    $result = ("$affected users, computers and groups have an unexpected SID in their SID " +
         'history, a well-known SID or a privileged domain SID. An attacker can use it to grant ' +
-        "themselves illegitimate access rights.`n`n$table"
+        "themselves illegitimate access rights. $unread").TrimEnd() + "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

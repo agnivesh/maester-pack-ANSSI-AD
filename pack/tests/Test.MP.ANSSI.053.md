@@ -27,8 +27,7 @@ Well-known SIDs are the same in every domain and cannot be migrated: `DsAddSidHi
 accounts that have one. The relative identifiers below 1000 belong to the accounts and groups that
 Windows creates when it creates a domain, which a migration does not copy. The SID of an ordinary
 account or group, with a relative identifier of 1000 or more, is not reported by this test;
-ANSSI-AD-070 reports every SID history. A SID that starts with `S-1-5-21` but does not have
-exactly four values after `21`, such as the SID of a domain itself, is not reported either.
+ANSSI-AD-070 reports every SID history.
 
 The test cannot tell that an ordinary SID, for example a custom administrators group created in the former domain, is privileged. Only the objects of the domain that was collected are evaluated. The test is skipped when no user, computer or group is in the collected data.
 
@@ -37,11 +36,15 @@ distinguished name. A row without one shows the domain that was scanned. The num
 objects counts each object once, so two accounts with the same name in two domains count as two.
 
 If the read of the users, computers or groups fails, the domain controller returns nothing for
-them and the test is skipped. It does not pass on an empty list. When no well-known or privileged
-SID is found, the test is skipped instead of passing if the SID history of an object was not
-returned, or holds a value that is not a SID (for example bytes the collector could not decode):
-the test cannot tell that such an object is clean. A dangerous SID found elsewhere still fails the
-test.
+them and the test is skipped. It does not pass on an empty list.
+
+The test never passes on data it could not assess. A SID history value cannot be assessed when it
+is neither a domain SID `S-1-5-21-a-b-c-rid` nor a SID outside `S-1-5-21`: text that is not a SID
+(for example bytes the collector could not decode), or a value that starts with `S-1-5-21` without
+that form, such as `S-1-5-21-a-b-c`, the SID of a domain itself. The same holds for an object whose
+SID history the domain controller did not return. When a well-known or privileged SID is found,
+the test fails and the result says how many SID histories were not returned and how many values
+could not be assessed. Otherwise it is skipped with those numbers instead of passing.
 
 #### Related links
 

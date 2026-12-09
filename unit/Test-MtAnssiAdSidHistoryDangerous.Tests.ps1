@@ -99,9 +99,47 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
 
             Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
         }
+
+        It 'fails for a dangerous SID even when another value cannot be assessed' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'odd' -SidHistory @('S-1-5-21-1-2-3')
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-519')
+            )
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
+        }
     }
 
     Context 'result text' {
+        It 'says how much could not be assessed when it fails for a dangerous SID' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'unknown' -SidHistory $null
+                Get-ItemFixture -Name 'odd' -SidHistory @('S-1-5-21-1-2-3', 'garbage')
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-519')
+            )
+
+            $null = Test-MtAnssiAdSidHistoryDangerous
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 users, computers and groups have an unexpected SID' -and
+                $Result.Contains(
+                    'The SID history of 1 user, computer or group object(s) was not returned ' +
+                    'by the domain controller. 2 SID history value(s) could not be assessed') -and
+                $Result -match 'User \| bob \| S-1-5-21-1-2-3-519 \|' -and
+                $Result -notmatch '\| odd \|'
+            }
+        }
+
+        It 'does not mention unassessed values when every value was assessed' {
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-519'))
+
+            $null = Test-MtAnssiAdSidHistoryDangerous
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'could not be assessed' -and $Result -notmatch 'not returned'
+            }
+        }
+
         It 'counts the objects with a SID history when the test passes' {
             Use-Ad -User @(
                 Get-ItemFixture -Name 'a' -SidHistory @('S-1-5-21-1-2-3-1104')
@@ -274,9 +312,12 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
             Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
         }
 
-        It 'is skipped, not passed, when a SID history value is not a SID: <Case>' -ForEach @(
+        It 'is skipped, not passed, when a SID history value cannot be assessed: <Case>' -ForEach @(
             @{ Case = 'bytes the collector could not decode'; Value = [byte[]](1, 5, 0, 0) }
             @{ Case = 'text'; Value = 'garbage' }
+            @{ Case = 'a domain SID without a RID'; Value = 'S-1-5-21-1-2-3' }
+            @{ Case = 'S-1-5-21 alone'; Value = 'S-1-5-21' }
+            @{ Case = 'five values after 21'; Value = 'S-1-5-21-1-2-3-4-1104' }
         ) {
             Use-Ad -User @(Get-ItemFixture -Name 'odd' -SidHistory @(, $Value))
 
@@ -284,7 +325,7 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match '^The SID history of 1 user, computer or group'
+                $SkippedCustomReason -match '^1 SID history value\(s\) could not be assessed'
             }
         }
 
