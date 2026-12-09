@@ -12,9 +12,11 @@ The renewal must follow a specific process that depends on the cluster members. 
 
 The test treats a computer account as a cluster account when one of its service principal names starts with `MSClusterVirtualServer/`. The cluster name account and the accounts of clustered services and applications carry this name. This is how the test recognizes cluster accounts: Microsoft documents these accounts as computer accounts but does not document this service principal name, so check on your own clusters that the accounts you expect are listed or skipped as intended. It ignores the disabled accounts. It fails when the `pwdLastSet` attribute of an enabled cluster account is more than 3 years old, or when the password was never set.
 
-The nodes of a cluster are ordinary servers and are checked by ANSSI-AD-060, ANSSI-AD-046 and ANSSI-AD-059, not by this test. Cluster accounts are left out of those tests and are checked here with a limit of 3 years.
+The nodes of a cluster are ordinary servers and are checked by ANSSI-AD-060, ANSSI-AD-046 and ANSSI-AD-059, not by this test. Cluster accounts are left out of those tests and are checked here with a limit of 3 years. The age in days is the number of whole days elapsed.
 
-The test is skipped when no enabled cluster account is in the collected data.
+A cluster account whose enabled state the directory did not return (its `userAccountControl` could not be read) cannot be assessed. The test never passes while such an account exists: it fails when another cluster account has a stale password and gives the number of accounts that could not be assessed, and it is skipped otherwise.
+
+The test is skipped when the computer accounts were not returned by the domain controller, and when no enabled cluster account is in the collected data.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
