@@ -25,7 +25,11 @@ Only the objects of the domain that was collected are evaluated. The test is ski
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
-If the read of the users, computers or groups fails, the domain controller returns nothing for them and the test is skipped. It does not pass on an empty list. When no object has a SID history, the test is skipped instead of passing if the SID history of an object was not returned: the test cannot tell that such an object is clean. A SID history found on another object still fails the test. An empty or blank value is not counted as a SID.
+If the read of the users, computers or groups fails, the domain controller returns nothing for
+them and the test is skipped. It does not pass on an empty list. When no object has a SID history,
+the test is skipped instead of passing if the SID history of an object was not returned: the test
+cannot tell that such an object is clean. A SID history found on another object still fails the
+test. An empty or blank value is not counted as a SID.
 
 #### Related links
 
