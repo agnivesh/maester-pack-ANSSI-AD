@@ -40,6 +40,16 @@ Describe 'ConvertTo-MtAnssiAdMarkdownTable' {
         $table | Should -Be "| Domain | Name |`n| --- | --- |`n| d.test | first second |`n"
     }
 
+    It 'keeps a row on one line and escapes a pipe after a CRLF line break' {
+        $table = InModuleScope Maester {
+            $items = @([PSCustomObject]@{ Name = "a`r`n| b |`rc" })
+            ConvertTo-MtAnssiAdMarkdownTable -DefaultDomain 'd.test' -InputObject $items `
+                -Column ([ordered]@{ 'Name' = { $_.Name } })
+        }
+
+        $table | Should -Be "| Domain | Name |`n| --- | --- |`n| d.test | a \| b \| c |`n"
+    }
+
     It 'joins several values of a cell with a comma' {
         $table = InModuleScope Maester {
             $items = @([PSCustomObject]@{ Tags = @('x', 'y', 'z') })
@@ -63,6 +73,15 @@ Describe 'ConvertTo-MtAnssiAdMarkdownTable' {
     It 'returns only the header for no findings' {
         $table = InModuleScope Maester {
             ConvertTo-MtAnssiAdMarkdownTable -DefaultDomain 'd.test' -InputObject @() `
+                -Column ([ordered]@{ 'Name' = { $_.Name } })
+        }
+
+        $table | Should -Be "| Domain | Name |`n| --- | --- |`n"
+    }
+
+    It 'returns only the header for null findings, the output of a search that found nothing' {
+        $table = InModuleScope Maester {
+            ConvertTo-MtAnssiAdMarkdownTable -DefaultDomain 'd.test' -InputObject $null `
                 -Column ([ordered]@{ 'Name' = { $_.Name } })
         }
 
@@ -164,7 +183,8 @@ Describe 'ConvertTo-MtAnssiAdMarkdownTable Domain column' {
                 -Column ([ordered]@{ 'Name' = { $_.Item.DistinguishedName } })
         }
 
-        $table | Should -Match '\| child\.corp \|'
+        $table | Should -Be (
+            "| Domain | Name |`n| --- | --- |`n| child.corp | CN=a,DC=child,DC=corp |`n")
     }
 
     It 'looks up the scanned domain once for several rows without a DN' {
