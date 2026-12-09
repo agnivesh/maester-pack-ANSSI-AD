@@ -8,6 +8,10 @@ function Get-MtAnssiAdStaleComputer {
     stale when the chosen date attribute is before Cutoff. A computer without a value is stale only
     when NullIsStale is set.
 
+    A computer that cannot be assessed is counted in UnknownCount and is never stale: its Enabled
+    state is $null, because the directory did not return it, or it is enabled, has no value and
+    NullIsStale is not set. The caller must not pass a test while UnknownCount is not 0.
+
     .PARAMETER Computer
     The computer accounts, as collected for the Computers category.
 
@@ -23,8 +27,9 @@ function Get-MtAnssiAdStaleComputer {
     .EXAMPLE
     Get-MtAnssiAdStaleComputer -Computer $servers -Attribute PasswordLastSet -Cutoff $date
 
-    Returns the number of enabled computers in EnabledCount and, in Stale, one object per stale
-    computer with its Computer account and its Date.
+    Returns the number of enabled computers in EnabledCount, the number of computers that could not
+    be assessed in UnknownCount and, in Stale, one object per stale computer with its Computer
+    account and its Date.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
@@ -44,17 +49,25 @@ function Get-MtAnssiAdStaleComputer {
     )
 
     $enabledCount = 0
+    $unknownCount = 0
     $stale = [System.Collections.Generic.List[object]]::new()
 
     foreach ($item in $Computer) {
+        if ($null -eq $item.Enabled) {
+            $unknownCount++
+            continue
+        }
         if ($item.Enabled -ne $true) { continue }
         $enabledCount++
 
         $date = $item.$Attribute
-        if ($null -eq $date) {
-            $isStale = [bool]$NullIsStale
-        } else {
+        if ($null -ne $date) {
             $isStale = $date -lt $Cutoff
+        } elseif ($NullIsStale) {
+            $isStale = $true
+        } else {
+            $unknownCount++
+            $isStale = $false
         }
 
         if ($isStale) {
@@ -67,6 +80,7 @@ function Get-MtAnssiAdStaleComputer {
 
     return [PSCustomObject]@{
         EnabledCount = $enabledCount
+        UnknownCount = $unknownCount
         Stale        = $stale.ToArray()
     }
 }

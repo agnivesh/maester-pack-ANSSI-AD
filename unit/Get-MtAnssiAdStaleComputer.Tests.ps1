@@ -95,13 +95,44 @@ Describe 'Get-MtAnssiAdStaleComputer' {
         $lenient = Find-Stale -Attribute PasswordLastSet -Computer @($computer)
 
         @($strict.Stale).Count | Should -Be 1
+        $strict.Stale[0].Date | Should -Be $null
+        $strict.EnabledCount | Should -Be 1
         @($lenient.Stale).Count | Should -Be 0
+        $lenient.EnabledCount | Should -Be 1
+    }
+
+    It 'counts as unknown the computers whose enabled state was not returned' {
+        $result = Find-Stale -Attribute PasswordLastSet -NullIsStale -Computer @(
+            Get-ComputerFixture -Name 'UNKNOWN1' -Enabled $null -PasswordDaysAgo 100
+            Get-ComputerFixture -Name 'UNKNOWN2' -Enabled $null -PasswordDaysAgo 1
+            Get-ComputerFixture -Name 'OFF' -Enabled $false -PasswordDaysAgo 100
+            Get-ComputerFixture -Name 'ON' -PasswordDaysAgo 1
+        )
+
+        $result.UnknownCount | Should -Be 2
+        $result.EnabledCount | Should -Be 1
+        @($result.Stale).Count | Should -Be 0
+    }
+
+    It 'counts as unknown an enabled computer without a date when NullIsStale is not set' {
+        $computers = @(
+            Get-ComputerFixture -Name 'NODATE' -LogonDaysAgo $null
+            Get-ComputerFixture -Name 'ON' -LogonDaysAgo 1
+        )
+
+        $lenient = Find-Stale -Attribute LastLogonDate -Computer $computers
+        $strict = Find-Stale -Attribute LastLogonDate -Computer $computers -NullIsStale
+
+        $lenient.UnknownCount | Should -Be 1
+        $lenient.EnabledCount | Should -Be 2
+        $strict.UnknownCount | Should -Be 0
     }
 
     It 'returns nothing for an empty list' {
         $result = Find-Stale -Attribute PasswordLastSet -Computer @()
 
         $result.EnabledCount | Should -Be 0
+        $result.UnknownCount | Should -Be 0
         @($result.Stale).Count | Should -Be 0
     }
 }
