@@ -8,6 +8,9 @@
     and fails when they are more than 10% of the enabled user accounts. Disabled accounts are
     ignored, in the count and in the total.
 
+    Accounts whose enabled state or flag was not returned cannot be assessed: the test is skipped
+    unless the limit is exceeded even if they comply, or when no account is enabled.
+
     Corresponds to the ANSSI Active Directory checkpoint vuln_dont_expire.
 
     .EXAMPLE
@@ -49,20 +52,32 @@
         return $null
     }
 
-    $enabledUsers = @($adState.Users | Where-Object -Property Enabled -EQ -Value $true)
+    $users = @($adState.Users)
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $users `
+            -Property 'Enabled', 'PasswordNeverExpires' | Where-Object { $_.Enabled -ne $false })
+    $enabledUsers = @($users | Where-Object -Property Enabled -EQ -Value $true |
+            Where-Object -Property PasswordNeverExpires -NE -Value $null)
     $neverExpiring = @($enabledUsers | Where-Object -Property PasswordNeverExpires -EQ -Value $true)
-    Write-Verbose "Enabled users: $($enabledUsers.Count), never expiring: $($neverExpiring.Count)"
+    Write-Verbose "Enabled: $($enabledUsers.Count), never expiring: $($neverExpiring.Count)"
 
-    if ($enabledUsers.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'No enabled user account was found in the domain.'
-        return $true
+    $largestEnabledCount = $enabledUsers.Count + $unread.Count
+    if ($largestEnabledCount -eq 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            'No enabled user account was collected: Maester may lack read access.')
+        return $null
     }
 
-    $percentage = [Math]::Round(100 * $neverExpiring.Count / $enabledUsers.Count, 1)
+    $unreadNote = "$($unread.Count) of $($users.Count) user accounts could not be assessed: the " +
+        'domain controller did not return their userAccountControl.'
+    $percentage = [Math]::Round(100 * $neverExpiring.Count / [Math]::Max(1, $enabledUsers.Count), 1)
     $summary = "$($neverExpiring.Count) of $($enabledUsers.Count) enabled user accounts " +
         "($percentage%) have a password that never expires."
 
-    if ($neverExpiring.Count * 100 -le $enabledUsers.Count * $maxPercentage) {
+    if ($neverExpiring.Count * 100 -le $largestEnabledCount * $maxPercentage) {
+        if ($unread.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+            return $null
+        }
         Add-MtTestResultDetail -Result "$summary The limit is $maxPercentage%."
         return $true
     }
@@ -75,7 +90,9 @@
         })
 
     $result = "$summary This is more than the $maxPercentage% limit. An attacker who " +
-        "compromises one of these accounts can keep long-term access to the domain.`n`n$table"
+        'compromises one of these accounts can keep long-term access to the domain.'
+    if ($unread.Count -gt 0) { $result += " $unreadNote Even so, the limit is exceeded." }
+    $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false
