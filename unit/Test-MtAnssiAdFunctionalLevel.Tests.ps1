@@ -24,7 +24,7 @@ BeforeAll {
     function Get-StateFixture {
         param($ForestMode, $DomainMode = 'Windows2016Domain')
         [PSCustomObject]@{
-            Forest = [PSCustomObject]@{ ForestMode = $ForestMode }
+            Forest = [PSCustomObject]@{ ForestMode = $ForestMode; Name = 'contoso.com' }
             Domain = [PSCustomObject]@{ DomainMode = $DomainMode }
         }
     }
@@ -60,7 +60,7 @@ Describe 'Test-MtAnssiAdFunctionalLevel' {
             $state = Get-StateFixture -ForestMode $Mode
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdFunctionalLevel | Should -BeTrue
+            Test-MtAnssiAdFunctionalLevel | Should -Be $true
         }
 
         It 'reports the severity <Expected> to Maester for <Mode>' -ForEach @(
@@ -131,6 +131,31 @@ Describe 'Test-MtAnssiAdFunctionalLevel' {
             }
         }
 
+        It 'shows the forest root domain in the Domain column' {
+            $state = Get-StateFixture -ForestMode 'Windows2008R2Forest'
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdFunctionalLevel
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| contoso\.com \| Forest \| Windows Server 2008 R2 \|'
+            }
+        }
+
+        It 'fails without the domain sentence when the Domain collection was not returned' {
+            $state = [PSCustomObject]@{
+                Forest = [PSCustomObject]@{ ForestMode = 'Windows2008Forest'; Name = 'contoso.com' }
+                Domain = $null
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdFunctionalLevel | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'functional level of the domain'
+            }
+        }
+
         It 'leaves out the domain sentence when the domain level is unknown' {
             $state = Get-StateFixture -ForestMode 'Windows2008Forest' -DomainMode $null
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -162,7 +187,7 @@ Describe 'Test-MtAnssiAdFunctionalLevel' {
             $state = Get-StateFixture -ForestMode $Mode
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdFunctionalLevel | Should -BeNullOrEmpty
+            Test-MtAnssiAdFunctionalLevel | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
@@ -170,13 +195,16 @@ Describe 'Test-MtAnssiAdFunctionalLevel' {
             }
         }
 
-        It 'is skipped when the forest object is missing' {
+        It 'is skipped when the Forest collection was not returned' {
             $state = [PSCustomObject]@{ Forest = $null; Domain = $null }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdFunctionalLevel | Should -BeNullOrEmpty
+            Test-MtAnssiAdFunctionalLevel | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Forest not returned by the domain controller'
+            }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {

@@ -36,9 +36,11 @@ Before raising a level, check the compatibility of the third-party software with
 
 The test reads the forest functional level from the collected data and compares it with the thresholds above. The test passes when the forest is at level 7 (Windows Server 2016) or higher, which includes Windows Server 2025. The functional level of the domain is shown for information.
 
-When the forest functional level is not in the collected data, the test is skipped because it is unknown.
+When the forest data was not returned by the domain controller, or its functional level is not in
+the collected data, the test is skipped because the level is unknown.
 
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
+The functional level belongs to the whole forest, so the Domain column of the result table shows
+the forest root domain.
 
 #### Related links
 
