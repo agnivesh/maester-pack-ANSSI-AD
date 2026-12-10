@@ -4,25 +4,17 @@
     ANSSI-AD-035: Outbound domain trust relationships should be filtered (quarantined).
 
     .DESCRIPTION
-    Reports outbound trust relationships to domains outside of the forest that are not
-    quarantined, that is without SID filtering.
-
-    A trust relationship is reported when all of the following apply:
-    - The trust is outbound or bidirectional: the local domain trusts the other domain.
-    - The trust is to a Windows domain (downlevel or uplevel). MIT and DCE realm trusts carry
-      no SIDs.
-    - QUARANTINED_DOMAIN (0x4) is not set.
-    - WITHIN_FOREST (0x20) is not set.
-    - FOREST_TRANSITIVE (0x8) is not set. Forest trusts are filtered by default and are not
-      evaluated by this test.
+    Reports outbound or bidirectional trusts to Windows domains outside of the forest without
+    quarantine (QUARANTINED_DOMAIN, 0x4). Trusts within the forest, forest trusts and MIT or DCE
+    realm trusts are not evaluated. A trust without a direction, type or attributes is not
+    assessed: the test fails when another trust is reported, and is skipped otherwise.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_trusts_domain_notfiltered.
 
     .EXAMPLE
     Test-MtAnssiAdTrustDomainNotFiltered
 
-    Returns $true when no unfiltered outbound domain trust relationship exists, $false when at
-    least one does, and $null when the test is skipped.
+    Returns $true when no outbound trust is unfiltered, else $false; $null when skipped.
 
     .LINK
     https://maester.dev/docs/commands/Test-MtAnssiAdTrustDomainNotFiltered
@@ -63,8 +55,12 @@
         return $null
     }
 
-    $trusts = @($adState.Trusts | Where-Object { $null -ne $_ })
-    $unfilteredTrusts = @($trusts | Where-Object {
+    $trusts = @($adState.Trusts)
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $trusts `
+            -Property 'TrustDirection', 'TrustType', 'TrustAttributes')
+    $unreadNote = "$($unread.Count) of $($trusts.Count) trust relationships could not be " +
+        'assessed: the domain controller did not return their direction, type or attributes.'
+    $unfilteredTrusts = @($trusts | Where-Object { $_ -notin $unread } | Where-Object {
             ($_.TrustDirection -band $directionOutbound) -ne 0 -and
             ($_.TrustType -in $typeDownlevel, $typeUplevel) -and
             ($_.TrustAttributes -band $filteredOrOutOfScope) -eq 0
@@ -72,6 +68,10 @@
     Write-Verbose "Trusts: $($trusts.Count), unfiltered outbound: $($unfilteredTrusts.Count)"
 
     if ($unfilteredTrusts.Count -eq 0) {
+        if ($unread.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+            return $null
+        }
         $summary = 'No unfiltered outbound domain trust relationship was found.'
         if ($trusts.Count -eq 0) {
             $summary = 'No trust relationship is configured in the domain.'
@@ -90,8 +90,10 @@
         })
 
     $result = "Found $($unfilteredTrusts.Count) outbound domain trust relationship(s) without " +
-        "quarantine. An attacker having compromised a trusted domain can spoof users and " +
-        "computers of the local domain.`n`n$table"
+        'quarantine. An attacker having compromised a trusted domain can spoof users and ' +
+        'computers of the local domain.'
+    if ($unread.Count -gt 0) { $result += " $unreadNote" }
+    $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

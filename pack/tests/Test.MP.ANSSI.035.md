@@ -30,7 +30,12 @@ Each trust relationship type is defined by flags set within some LDAP attributes
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
-If the read of the trusts fails, the domain controller returns nothing for them and the test is skipped. It does not pass on an empty list.
+The test passes when the domain has no trust relationship. If the read of the trusts fails, the
+domain controller returns nothing for them and the test is skipped.
+
+A trust relationship whose `trustDirection`, `trustType` or `trustAttributes` was not returned
+cannot be assessed, and is never counted as filtered. When another trust is reported, the test fails
+and gives the number of trusts it could not assess; otherwise it is skipped.
 
 #### Related links
 

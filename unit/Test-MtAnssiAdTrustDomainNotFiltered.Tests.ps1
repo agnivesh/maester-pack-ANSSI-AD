@@ -24,9 +24,9 @@ BeforeAll {
     function Get-TrustFixture {
         param(
             [string] $Partner,
-            [int] $Direction = 2,
-            [int] $Type = 2,
-            [int] $Attributes = 0
+            [AllowNull()] [object] $Direction = 2,
+            [AllowNull()] [object] $Type = 2,
+            [AllowNull()] [object] $Attributes = 0
         )
         [PSCustomObject]@{
             TrustPartner    = $Partner
@@ -101,7 +101,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example'
                     Get-TrustFixture -Partner 'good.example' -Attributes 0x4
-                    Get-TrustFixture -Partner 'worse.example' -Direction 3 -Type 1
+                    Get-TrustFixture -Partner 'worse.example' -Direction 3 -Type 1 -Attributes 0x2D0
                 )
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -125,7 +125,9 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
         It 'shows the trust attributes in hexadecimal' {
             $null = Test-MtAnssiAdTrustDomainNotFiltered
 
-            Should -Invoke @detail -ParameterFilter { $Result -match '\| 0x0 \|' }
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'worse\.example \| Bidirectional \| Downlevel .* \| 0x2D0 \|'
+            }
         }
     }
 
@@ -134,7 +136,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
             $state = [PSCustomObject]@{ Trusts = @() }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdTrustDomainNotFiltered | Should -BeTrue
+            Test-MtAnssiAdTrustDomainNotFiltered | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match 'No trust relationship is configured'
@@ -147,7 +149,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdTrustDomainNotFiltered | Should -BeTrue
+            Test-MtAnssiAdTrustDomainNotFiltered | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match 'No unfiltered outbound domain trust relationship was found'
@@ -156,6 +158,58 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
     }
 
     Context 'test cannot run' {
+        It 'is skipped when a trust has no <Property>' -ForEach @(
+            @{ Property = 'TrustDirection' }
+            @{ Property = 'TrustType' }
+            @{ Property = 'TrustAttributes' }
+        ) {
+            $trust = Get-TrustFixture -Partner 'unread.example' -Attributes 0x4
+            $trust.$Property = $null
+            $state = [PSCustomObject]@{
+                Trusts = @($trust, (Get-TrustFixture -Partner 'good.example' -Attributes 0x4))
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustDomainNotFiltered | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 trust relationships could not be assessed'
+            }
+        }
+
+        It 'is skipped when the trust list holds a null entry' {
+            $state = [PSCustomObject]@{ Trusts = @($null) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustDomainNotFiltered | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 1 trust relationships could not be assessed'
+            }
+        }
+
+        It 'fails and counts the trusts it could not assess when an unfiltered trust is found' {
+            $state = [PSCustomObject]@{
+                Trusts = @(
+                    Get-TrustFixture -Partner 'bad.example'
+                    Get-TrustFixture -Partner 'unread.example' -Direction $null
+                    $null
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustDomainNotFiltered | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 outbound' -and
+                $Result -match '2 of 3 trust relationships could not be assessed' -and
+                $Result -match 'bad\.example' -and
+                $Result -notmatch 'unread\.example'
+            }
+        }
+
         It 'lets the exception reach the engine when reading the AD state fails' {
             Mock Get-MtADDomainState -ModuleName Maester -MockWith { throw 'LDAP bind failed' }
 
@@ -188,7 +242,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdTrustDomainNotFiltered | Should -BeNullOrEmpty
+        Test-MtAnssiAdTrustDomainNotFiltered | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")
