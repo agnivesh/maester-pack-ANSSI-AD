@@ -21,7 +21,12 @@ The test treats a computer account as a server when its `operatingSystem` attrib
 
 The default change every 30 days leaves 15 days of margin before the test fails. A server that is switched off or no longer authenticates also fails this test; ANSSI-AD-059 reports those servers separately. A server whose password is older than 90 days also fails ANSSI-AD-046.
 
-The test is skipped when no enabled server computer account is in the collected data.
+The test is skipped when the computers or the domain controller entries could not be read, or when
+no enabled server computer account is in the collected data.
+
+A server whose `userAccountControl` was not returned has no enabled state, so it cannot be
+assessed, and it is never counted as disabled. When another server is reported, the test fails and
+gives the number of servers it could not assess; otherwise it is skipped.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
