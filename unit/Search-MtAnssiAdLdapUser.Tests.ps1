@@ -25,24 +25,43 @@
         [PSCustomObject]@{ DistinguishedName = $Dn; Attributes = $attributes }
     }
 
+    # One page of a paged search: its entries and the paging control with the cookie of the next
+    # page. The control has no public constructor, so the test calls the one the runtime uses.
+    function New-FakePage {
+        param([object[]] $Entry = @(), [byte[]] $Cookie = @())
+        $type = [System.DirectoryServices.Protocols.PageResultResponseControl]
+        $flags = [System.Reflection.BindingFlags]'NonPublic, Instance'
+        $constructor = $type.GetConstructors($flags) |
+            Where-Object { $_.GetParameters().Count -eq 4 }
+        $control = $constructor.Invoke(@(0, $Cookie, $false, [byte[]]@()))
+        @{ Entries = $Entry; Controls = @($control) }
+    }
+
     # A stand-in for the bound connection: it records the requests and whether it was disposed.
+    # Request n returns page n; with Throw, every request from number ThrowAt on throws.
     function Use-FakeConnection {
-        param([object[]] $Entry = @(), [string] $ResultCode = 'Success', [string] $Throw)
+        param(
+            [object[]] $Entry = @(), [string] $ResultCode = 'Success', [string] $Throw,
+            [object[]] $Page, [int] $ThrowAt = 1
+        )
+        if (-not $Page) { $Page = @(@{ Entries = $Entry; Controls = @() }) }
         $script:connection = [PSCustomObject]@{
             Requests   = [System.Collections.Generic.List[object]]::new()
             Disposed   = 0
-            Entries    = $Entry
+            Pages      = $Page
             ResultCode = $ResultCode
             Throw      = $Throw
+            ThrowAt    = $ThrowAt
         }
         $script:connection | Add-Member -MemberType ScriptMethod -Name SendRequest -Value {
             param($Request)
             $this.Requests.Add($Request)
-            if ($this.Throw) { throw $this.Throw }
+            if ($this.Throw -and $this.Requests.Count -ge $this.ThrowAt) { throw $this.Throw }
+            $current = $this.Pages[$this.Requests.Count - 1]
             [PSCustomObject]@{
                 ResultCode = [System.DirectoryServices.Protocols.ResultCode]$this.ResultCode
-                Entries    = $this.Entries
-                Controls   = @()
+                Entries    = $current.Entries
+                Controls   = $current.Controls
             }
         }
         $script:connection | Add-Member -MemberType ScriptMethod -Name Dispose -Value {
@@ -138,6 +157,31 @@ Describe 'Search-MtAnssiAdLdapUser' {
             $rows[1].PrimaryGroupId | Should -Be $null
         }
 
+        It 'reads every page and sends the cookie of the previous page' {
+            Use-FakeConnection -Page @(
+                New-FakePage -Cookie 1, 2, 3 -Entry @(
+                    New-FakeEntry -Dn 'CN=alice,DC=contoso,DC=com' `
+                        -Value @{ sAMAccountName = 'alice' }
+                )
+                New-FakePage -Entry @(
+                    New-FakeEntry -Dn 'CN=bob,DC=contoso,DC=com' `
+                        -Value @{ sAMAccountName = 'bob' }
+                )
+            )
+
+            $rows = Search-User
+
+            $cookies = foreach ($request in $script:connection.Requests) {
+                $paging = @($request.Controls).Where({
+                        $_ -is [System.DirectoryServices.Protocols.PageResultRequestControl] })
+                , [byte[]]$paging[0].Cookie
+            }
+            $cookies.Count | Should -Be 2
+            $cookies[0].Length | Should -Be 0
+            $cookies[1] | Should -Be @(1, 2, 3)
+            @($rows.Name) | Should -Be @('alice', 'bob')
+        }
+
         It 'returns no row when the directory returns no entry' {
             Use-FakeConnection
 
@@ -159,6 +203,22 @@ Describe 'Search-MtAnssiAdLdapUser' {
 
             { Search-User } | Should -Throw '*server is unavailable*'
 
+            $script:connection.Disposed | Should -Be 1
+        }
+
+        It 'throws, not the rows of the first page, when a later page fails' {
+            Use-FakeConnection -Throw 'The LDAP server is unavailable.' -ThrowAt 2 -Page @(
+                New-FakePage -Cookie 1 -Entry @(
+                    New-FakeEntry -Dn 'CN=alice,DC=contoso,DC=com' `
+                        -Value @{ sAMAccountName = 'alice' }
+                )
+            )
+            $script:rows = $null
+
+            { $script:rows = Search-User } | Should -Throw '*server is unavailable*'
+
+            $script:connection.Requests.Count | Should -Be 2
+            $script:rows | Should -BeNullOrEmpty
             $script:connection.Disposed | Should -Be 1
         }
 
