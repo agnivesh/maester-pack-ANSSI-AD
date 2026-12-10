@@ -27,7 +27,7 @@ BeforeAll {
             [string] $OperatingSystem = '',
             [string[]] $ServicePrincipalName = @('MSClusterVirtualServer/CLUSTER1'),
             [int] $PrimaryGroupId = 515,
-            [AllowNull()] [Nullable[int]] $PasswordDaysAgo = 100,
+            [AllowNull()] [Nullable[double]] $PasswordDaysAgo = 100,
             [AllowNull()] [Nullable[bool]] $Enabled = $true
         )
         $passwordLastSet = $null
@@ -45,9 +45,10 @@ BeforeAll {
         }
     }
 
+    # The test reads only the Computers category: a failed DomainControllers read must not matter.
     function Use-Ad {
         param([object[]] $Computer)
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = @() }
+        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $null }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -108,6 +109,34 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
 
             Test-MtAnssiAdClusterStalePassword | Should -BeTrue
         }
+
+        It 'fails and counts the cluster accounts whose enabled state is unknown' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'OLD' -PasswordDaysAgo 2000
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null
+            )
+
+            Test-MtAnssiAdClusterStalePassword | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '1 cluster account\(s\) could not be assessed' -and
+                $Result -match 'OLD \|' -and $Result -notmatch 'UNKNOWN \|'
+            }
+        }
+
+        It 'does not pass when the enabled state of a cluster account is unknown' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'FINE'
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -PasswordDaysAgo 2000
+            )
+
+            Test-MtAnssiAdClusterStalePassword | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '1 cluster account\(s\) could not be assessed'
+            }
+        }
     }
 
     Context 'result text' {
@@ -150,6 +179,16 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
             }
         }
 
+        It 'shows the age in whole days elapsed, rounded down' {
+            Use-Ad -Computer @(Get-ComputerFixture -PasswordDaysAgo 1500.7)
+
+            $null = Test-MtAnssiAdClusterStalePassword
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'CLUSTER1 \| \d{4}-\d{2}-\d{2} \| 1500 \|'
+            }
+        }
+
         It 'escapes markdown in the account name' {
             $evil = '[click](https://evil.example)|x'
             Use-Ad -Computer @(Get-ComputerFixture -Name $evil -PasswordDaysAgo 1500)
@@ -164,15 +203,14 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
     }
 
     Context 'data requested' {
-        It 'reads the Computers and DomainControllers categories' {
+        It 'reads only the Computers category' {
             Use-Ad -Computer @(Get-ComputerFixture)
 
             $null = Test-MtAnssiAdClusterStalePassword
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
-                $Categories -contains 'DomainControllers'
+                @($Categories).Count -eq 1 -and $Categories -contains 'Computers'
             }
         }
     }
@@ -184,7 +222,7 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
                     -OperatingSystem 'Windows Server 2022 Standard'
             )
 
-            Test-MtAnssiAdClusterStalePassword | Should -BeNullOrEmpty
+            Test-MtAnssiAdClusterStalePassword | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'enabled cluster'
@@ -194,17 +232,21 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
         It 'is skipped when every cluster account is disabled' {
             Use-Ad -Computer @(Get-ComputerFixture -Enabled $false)
 
-            Test-MtAnssiAdClusterStalePassword | Should -BeNullOrEmpty
+            Test-MtAnssiAdClusterStalePassword | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'enabled cluster'
+            }
         }
 
-        It 'is skipped when there is no computer data' {
+        It 'is skipped when the Computers collection was not returned' {
             Use-Ad -Computer $null
 
-            Test-MtAnssiAdClusterStalePassword | Should -BeNullOrEmpty
+            Test-MtAnssiAdClusterStalePassword | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Computers not'
+            }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {

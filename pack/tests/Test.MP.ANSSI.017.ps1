@@ -5,15 +5,14 @@
 
     .DESCRIPTION
     Rates the forest functional level against the thresholds of the ANSSI checkpoint
-    vuln_functional_level. The severity is decided at run time, so this test has no severity in
-    the Maester configuration:
+    vuln_functional_level. The severity of a failure is decided at run time:
     - below Windows Server 2008 R2 (level 4): ANSSI grade 1, Critical
     - below Windows Server 2012 R2 (level 6): ANSSI grade 3, Medium
     - below Windows Server 2016 (level 7): ANSSI grade 4, Low
 
-    A passing test reports the most severe possible severity.
+    A passing test reports the most severe possible severity, the one the test declares.
 
-    The test is skipped when the forest functional level is not in the collected data.
+    The test is skipped when the forest data was not returned or its functional level is unknown.
 
     .EXAMPLE
     Test-MtAnssiAdFunctionalLevel
@@ -44,18 +43,18 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdFunctionalLevel'
 
-    $thresholds = @(
-        @{ Below = 4; Grade = 1 }
-        @{ Below = 6; Grade = 3 }
-        @{ Below = 7; Grade = 4 }
-    )
-    $levelNames = @(
-        'Windows 2000', 'Windows Server 2003 interim', 'Windows Server 2003', 'Windows Server 2008',
-        'Windows Server 2008 R2', 'Windows Server 2012', 'Windows Server 2012 R2',
-        'Windows Server 2016 or later'
-    )
+    $thresholds = @(@{ Below = 4; Grade = 1 }, @{ Below = 6; Grade = 3 }, @{ Below = 7; Grade = 4 })
+    $levelNames = @('Windows 2000', 'Windows Server 2003 interim', 'Windows Server 2003',
+        'Windows Server 2008', 'Windows Server 2008 R2', 'Windows Server 2012',
+        'Windows Server 2012 R2', 'Windows Server 2016 or later')
 
     $adState = Get-MtADDomainState -Categories @('Forest', 'Domain')
+
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Forest'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
+        return $null
+    }
 
     $forestLevel = ConvertTo-MtAnssiAdFunctionalLevel -Mode $adState.Forest.ForestMode
     if ($null -eq $forestLevel) {
@@ -65,20 +64,19 @@
     }
 
     $forestName = $levelNames[[Math]::Min($forestLevel, 7)]
-    $matching = $thresholds | Where-Object { $forestLevel -lt $_.Below } | Select-Object -First 1
-    $grade = $matching.Grade
+    $grade = @($thresholds | Where-Object { $forestLevel -lt $_.Below })[0].Grade
     Write-Verbose "Forest functional level: $forestLevel, ANSSI grade: $grade"
 
     if ($null -eq $grade) {
-        $mostSevere = Get-MtAnssiAdSeverity -Grade @($thresholds | ForEach-Object { $_.Grade })
-        Add-MtTestResultDetail -Severity $mostSevere -Result (
+        Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade $thresholds.Grade) -Result (
             "The forest functional level is $forestName (level $forestLevel).")
         return $true
     }
 
     $severity = Get-MtAnssiAdSeverity -Grade $grade
     $row = [PSCustomObject]@{ Name = $forestName; Level = $forestLevel; Severity = $severity }
-    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject @($row) -Column ([ordered]@{
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject @($row) `
+        -DefaultDomain ([string]$adState.Forest.Name) -Column ([ordered]@{
             'Scope'            = { 'Forest' }
             'Functional level' = { $_.Name }
             'Level'            = { $_.Level }

@@ -7,8 +7,9 @@
     Fails when the password of the krbtgt account of the domain was last set more than a year ago,
     or never. The account is identified by its relative identifier 502.
 
-    The test is skipped when no account with relative identifier 502 is in the collected data,
-    because the age of the password is then unknown.
+    The test is skipped when the user accounts were not returned, and when no account with
+    relative identifier 502 is in the collected data, because the age of the password is then
+    unknown.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_krbtgt.
 
@@ -46,6 +47,12 @@
 
     $adState = Get-MtADDomainState -Categories @('Users')
 
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Users'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
+        return $null
+    }
+
     $krbtgtAccounts = @($adState.Users |
             Where-Object { ([string]$_.Sid.Value) -match '-502$' })
     Write-Verbose "Accounts with relative identifier 502: $($krbtgtAccounts.Count)"
@@ -61,8 +68,13 @@
         })
 
     if ($staleAccounts.Count -eq 0) {
-        $changed = Format-MtAnssiAdDate $krbtgtAccounts[0].PasswordLastSet
-        Add-MtTestResultDetail -Result "The krbtgt password was last changed on $changed."
+        $oldest = Format-MtAnssiAdDate (@($krbtgtAccounts.PasswordLastSet | Sort-Object)[0])
+        $summary = "The krbtgt password was last changed on $oldest."
+        if ($krbtgtAccounts.Count -gt 1) {
+            $summary = "The passwords of the $($krbtgtAccounts.Count) krbtgt accounts were all " +
+                "changed within the last year. The oldest change was on $oldest."
+        }
+        Add-MtTestResultDetail -Result $summary
         return $true
     }
 
@@ -73,7 +85,7 @@
                 if ($null -eq $_.PasswordLastSet) {
                     'n/a'
                 } else {
-                    [int]($now - $_.PasswordLastSet).TotalDays
+                    [Math]::Floor(($now - $_.PasswordLastSet).TotalDays)
                 }
             }
         })

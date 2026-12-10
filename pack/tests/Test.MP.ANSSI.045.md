@@ -18,7 +18,13 @@ The test reads the user accounts of the domain and finds the account whose SID e
 
 Only the krbtgt account of the domain is evaluated. The accounts of read-only domain controllers (`krbtgt_<number>`) are not.
 
-When no account with this relative identifier is in the collected data, the test is skipped because the age of the password is unknown.
+The age in days is the number of whole days elapsed. When the collected data holds the krbtgt
+accounts of several domains, a passing result gives the oldest change.
+
+When no account with this relative identifier is in the collected data, the test is skipped because
+the age of the password is unknown: every domain has a krbtgt account, so the account that collected
+the data may not be allowed to read it. The test is also skipped when the user accounts were not
+returned by the domain controller.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

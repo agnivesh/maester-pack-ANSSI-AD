@@ -9,10 +9,9 @@
 
     The end of support dates come from the Microsoft Lifecycle pages and are compared with the
     current date, so a version is reported from the day after its end date. A domain controller
-    whose operating system is empty or is not a known Windows version is listed in the result but
-    does not fail the test.
-
-    The test is skipped when no domain controller computer account is in the collected data.
+    whose operating system is empty or unknown cannot be assessed: the test then fails when another
+    controller is obsolete and is skipped otherwise. It is also skipped when a collection was not
+    returned or no domain controller computer account is found.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_dc_obsolete.
 
@@ -49,6 +48,12 @@
 
     $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
 
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
+        return $null
+    }
+
     $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
             -DomainController $adState.DomainControllers)
 
@@ -63,16 +68,16 @@
     $unknownCount = $classified.UnknownCount
     Write-Verbose "Obsolete: $($obsolete.Count), unknown operating system: $unknownCount"
 
-    $unknownNote = ''
-    if ($unknownCount -gt 0) {
-        $unknownNote = "`n`n$unknownCount domain controller(s) have an empty or unrecognized " +
-            'operating system and were not evaluated.'
+    $unknownNote = "$unknownCount of $($controllers.Count) domain controller(s) have an empty or " +
+        'unrecognized operating system and could not be assessed.'
+    if ($obsolete.Count -eq 0 -and $unknownCount -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unknownNote
+        return $null
     }
 
     if ($obsolete.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
-            "None of the $($controllers.Count) domain controllers runs an obsolete operating " +
-            "system.$unknownNote")
+        Add-MtTestResultDetail -Result ("None of the $($controllers.Count) domain controllers " +
+            'runs an obsolete operating system.')
         return $true
     }
 
@@ -87,8 +92,9 @@
 
     $result = "$($obsolete.Count) of $($controllers.Count) domain controllers run an operating " +
         'system for which Microsoft no longer publishes security updates. Any new vulnerability ' +
-        "found in these systems stays exploitable.$unknownNote`n`n$table"
+        'found in these systems stays exploitable.'
+    if ($unknownCount -gt 0) { $result += "`n`n$unknownNote" }
 
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false
 }

@@ -5,17 +5,18 @@
 
     .DESCRIPTION
     Reports the dangerous settings in the dSHeuristics attribute of the directory service. The
-    severity is decided at run time, so this test has no severity in the Maester configuration.
-    It is the severity of the most severe ANSSI grade among the settings found:
+    severity of a failure is decided at run time: it is the severity of the most severe ANSSI
+    grade among the settings found:
     - grade 1, Critical: fAllowAnonNSPI or dwAdminSDExMask is not 0.
     - grade 2, High: fLDAPBlockAnonOps is 2, DoNotVerifyUPNAndOrSPNUniqueness or
       DisableConfidentialAttributeEncryptionRequirements is not 0, or
       AttributeAuthorizationOnLDAPAdd or BlockOwnerImplicitRights is 2.
     - grade 4, Low: AttributeAuthorizationOnLDAPAdd or BlockOwnerImplicitRights is not explicitly 1.
 
-    A passing test reports the most severe possible severity.
+    A passing test reports the most severe possible severity, which is also the severity the test
+    declares.
 
-    The test is skipped when the directory configuration is not in the collected data.
+    The test is skipped when the directory configuration was not returned by the domain controller.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_dsheuristics_bad.
 
@@ -50,11 +51,11 @@
 
     $mostSevere = Get-MtAnssiAdSeverity -Grade 1, 2, 4
 
-    $adState = Get-MtADDomainState -Categories @('Configuration')
+    $adState = Get-MtADDomainState -Categories @('Configuration', 'Forest')
 
-    if ($null -eq $adState.Configuration) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'The directory configuration was not found in the collected data.')
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Configuration'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
         return $null
     }
 
@@ -69,7 +70,9 @@
     }
 
     $severity = Get-MtAnssiAdSeverity -Grade @($findings | ForEach-Object { $_.Grade })
-    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $findings -Column ([ordered]@{
+    $forestName = if ($null -ne $adState.Forest) { [string]$adState.Forest.Name } else { '' }
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $findings -DefaultDomain $forestName `
+        -Column ([ordered]@{
             'Setting'           = { $_.Setting }
             'Position'          = { $_.Position }
             'Value'             = { $_.Value }

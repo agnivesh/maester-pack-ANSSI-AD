@@ -9,7 +9,9 @@
     name that starts with MSClusterVirtualServer/: the cluster name account and the accounts of
     clustered services and applications carry it.
 
-    The test is skipped when no enabled cluster account is in the collected data.
+    A cluster account whose enabled state is unknown cannot be assessed: the test fails when
+    another cluster account has a stale password and is skipped otherwise. The test is also
+    skipped when the computer accounts were not returned or no enabled cluster account is found.
 
     .EXAMPLE
     Test-MtAnssiAdClusterStalePassword
@@ -42,14 +44,28 @@
 
     $now = (Get-Date).ToUniversalTime()
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories @('Computers')
 
-    $clusters = (Get-MtAnssiAdServer -Computer $adState.Computers `
-            -DomainController $adState.DomainControllers).Cluster
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
+        return $null
+    }
+
+    # A cluster account is recognized by its service principal name alone, so the domain
+    # controller entries are not needed.
+    $clusters = (Get-MtAnssiAdServer -Computer $adState.Computers).Cluster
     $found = Get-MtAnssiAdStaleComputer -Computer @($clusters) `
         -Attribute PasswordLastSet -Cutoff $now.AddYears(-3) -NullIsStale
     $stale = @($found.Stale)
     Write-Verbose "Enabled: $($found.EnabledCount), stale password: $($stale.Count)"
+    $unknownNote = "$($found.UnknownCount) cluster account(s) could not be assessed: the " +
+        'directory did not return whether they are enabled.'
+
+    if ($stale.Count -eq 0 -and $found.UnknownCount -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unknownNote
+        return $null
+    }
 
     if ($found.EnabledCount -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
@@ -58,9 +74,8 @@
     }
 
     if ($stale.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
-            "All $($found.EnabledCount) enabled cluster accounts changed their password within " +
-            'the last 3 years.')
+        Add-MtTestResultDetail -Result ("All $($found.EnabledCount) enabled cluster accounts " +
+            'changed their password within the last 3 years.')
         return $true
     }
 
@@ -71,14 +86,15 @@
             'Cluster account'   = { $_.Computer.Name }
             'Password last set' = { Format-MtAnssiAdDate $_.Date }
             'Age in days'       = {
-                if ($null -eq $_.Date) { 'n/a' } else { [int]($now - $_.Date).TotalDays }
+                if ($null -eq $_.Date) { 'n/a' } else { [Math]::Floor(($now - $_.Date).TotalDays) }
             }
         })
 
     $result = "$($stale.Count) of $($found.EnabledCount) enabled cluster accounts have not " +
         'changed their password for more than 3 years, which indicates their secrets are not ' +
-        "renewed.`n`n$table"
+        'renewed.'
+    if ($found.UnknownCount -gt 0) { $result += " $unknownNote" }
 
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false
 }

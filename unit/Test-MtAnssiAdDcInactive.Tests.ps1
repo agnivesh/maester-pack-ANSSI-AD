@@ -25,9 +25,9 @@ BeforeAll {
         param(
             [string] $Name = 'DC1',
             [int] $PrimaryGroupId = 516,
-            [AllowNull()] [Nullable[int]] $LogonDaysAgo = 1,
+            [AllowNull()] [Nullable[double]] $LogonDaysAgo = 1,
             [AllowNull()] [Nullable[bool]] $Enabled = $true,
-            [int] $PasswordDaysAgo = 400
+            [int] $PasswordDaysAgo = 10
         )
         $now = (Get-Date).ToUniversalTime()
         $lastLogon = $null
@@ -43,8 +43,8 @@ BeforeAll {
     }
 
     function Use-Ad {
-        param([object[]] $Computer)
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = @() }
+        param([object[]] $Computer, [object[]] $DomainController = @())
+        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $DomainController }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -61,18 +61,66 @@ Describe 'Test-MtAnssiAdDcInactive' {
             @{ Name = 'passes just under 45 days'; DaysAgo = 44; Expected = $true }
             @{ Name = 'fails just over 45 days'; DaysAgo = 46; Expected = $false }
             @{ Name = 'fails after a year'; DaysAgo = 365; Expected = $false }
-            @{ Name = 'passes when the controller has no recorded logon'; DaysAgo = $null
-                Expected = $true }
         ) {
             Use-Ad -Computer @(Get-ComputerFixture -LogonDaysAgo $DaysAgo)
 
             Test-MtAnssiAdDcInactive | Should -Be $Expected
         }
 
-        It 'does not use the age of the password' {
-            Use-Ad -Computer @(Get-ComputerFixture -LogonDaysAgo 1 -PasswordDaysAgo 400)
+        It 'does not use the age of the password: <Name>' -ForEach @(
+            @{ Name = 'an old password with a recent logon passes'
+                LogonDaysAgo = 1; PasswordDaysAgo = 400; Expected = $true }
+            @{ Name = 'a recent password with an old logon fails'
+                LogonDaysAgo = 90; PasswordDaysAgo = 1; Expected = $false }
+        ) {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -LogonDaysAgo $LogonDaysAgo -PasswordDaysAgo $PasswordDaysAgo
+            )
 
-            Test-MtAnssiAdDcInactive | Should -BeTrue
+            Test-MtAnssiAdDcInactive | Should -Be $Expected
+        }
+
+        It 'does not pass when a controller has no recorded logon' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'FINE'
+                Get-ComputerFixture -Name 'NOLOGON' -LogonDaysAgo $null
+            )
+
+            Test-MtAnssiAdDcInactive | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '1 domain controller account\(s\) could not be assessed'
+            }
+        }
+
+        It 'does not pass when the enabled state of a controller is unknown' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'FINE'
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -LogonDaysAgo 400
+            )
+
+            Test-MtAnssiAdDcInactive | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '1 domain controller account\(s\) could not be assessed'
+            }
+        }
+
+        It 'fails and counts the controllers that could not be assessed' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'OLD' -LogonDaysAgo 90
+                Get-ComputerFixture -Name 'NOLOGON' -LogonDaysAgo $null
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null
+            )
+
+            Test-MtAnssiAdDcInactive | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '2 domain controller account\(s\) could not be assessed' -and
+                $Result -match 'OLD \|' -and $Result -notmatch 'NOLOGON \|'
+            }
         }
 
         It 'fails when one of several controllers is inactive' {
@@ -142,6 +190,16 @@ Describe 'Test-MtAnssiAdDcInactive' {
             }
         }
 
+        It 'shows the age in whole days elapsed, rounded down' {
+            Use-Ad -Computer @(Get-ComputerFixture -LogonDaysAgo 60.7)
+
+            $null = Test-MtAnssiAdDcInactive
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'DC1 \| Writable \| \d{4}-\d{2}-\d{2} \| 60 \|'
+            }
+        }
+
         It 'escapes markdown in the controller name' {
             $evil = '[click](https://evil.example)|x'
             Use-Ad -Computer @(Get-ComputerFixture -Name $evil -LogonDaysAgo 90)
@@ -173,7 +231,7 @@ Describe 'Test-MtAnssiAdDcInactive' {
         It 'is skipped when no domain controller computer account is found' {
             Use-Ad -Computer @(Get-ComputerFixture -PrimaryGroupId 515)
 
-            Test-MtAnssiAdDcInactive | Should -BeNullOrEmpty
+            Test-MtAnssiAdDcInactive | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
@@ -184,17 +242,31 @@ Describe 'Test-MtAnssiAdDcInactive' {
         It 'is skipped when every domain controller account is disabled' {
             Use-Ad -Computer @(Get-ComputerFixture -Enabled $false)
 
-            Test-MtAnssiAdDcInactive | Should -BeNullOrEmpty
+            Test-MtAnssiAdDcInactive | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'enabled domain controller'
+            }
         }
 
-        It 'is skipped when there is no computer data' {
-            Use-Ad -Computer $null
+        It 'is skipped when the <Missing> collection was not returned' -ForEach @(
+            @{ Missing = 'Computers' }
+            @{ Missing = 'DomainControllers' }
+        ) {
+            $computers = @(Get-ComputerFixture -Name 'OLD' -LogonDaysAgo 400)
+            if ($Missing -eq 'Computers') {
+                Use-Ad -Computer $null
+            } else {
+                Use-Ad -Computer $computers -DomainController $null
+            }
+            # The filter runs in the module, so the expected value is written into it as a literal.
+            $filter = [scriptblock]::Create(
+                "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Missing not'")
 
-            Test-MtAnssiAdDcInactive | Should -BeNullOrEmpty
+            Test-MtAnssiAdDcInactive | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter $filter
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {

@@ -14,7 +14,17 @@ Disable-ADAccount -Identity <Guest account>
 
 #### How the test works
 
-The test reads the user accounts of the domain and finds the account whose SID ends with the relative identifier 501. The test fails when that account is enabled. A renamed Guest account is still found. When no account with this relative identifier is in the collected data, the test is skipped because the state of the Guest account is unknown.
+The test reads the user accounts of the domain and finds the account whose SID ends with the
+relative identifier 501. The test fails when that account is enabled. A renamed Guest account is
+still found. When no account with this relative identifier is in the collected data, the test is
+skipped because the state of the Guest account is unknown: every domain has a Guest account, so the
+account that collected the data may not be allowed to read it.
+
+When the directory did not return whether the Guest account is enabled (its `userAccountControl`
+could not be read), the test does not pass: it is skipped and gives the number of accounts that
+could not be assessed. It still fails when another account with relative identifier 501 is enabled.
+
+The test is also skipped when the user accounts were not returned by the domain controller.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

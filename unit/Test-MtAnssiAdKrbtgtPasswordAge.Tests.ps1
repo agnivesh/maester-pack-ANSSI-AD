@@ -25,7 +25,7 @@ BeforeAll {
         param(
             [string] $Name = 'krbtgt',
             [string] $Rid = '502',
-            [AllowNull()] [Nullable[int]] $PasswordDaysAgo = 30
+            [AllowNull()] [Nullable[double]] $PasswordDaysAgo = 30
         )
         $passwordLastSet = $null
         if ($null -ne $PasswordDaysAgo) {
@@ -86,7 +86,7 @@ Describe 'Test-MtAnssiAdKrbtgtPasswordAge' {
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdKrbtgtPasswordAge | Should -BeTrue
+            Test-MtAnssiAdKrbtgtPasswordAge | Should -Be $true
         }
 
         It 'reads only the Users category of the AD state' {
@@ -124,6 +124,31 @@ Describe 'Test-MtAnssiAdKrbtgtPasswordAge' {
             }
         }
 
+        It 'gives the oldest change when several krbtgt accounts pass' {
+            $recent = Get-AccountFixture -PasswordDaysAgo 20
+            $older = Get-AccountFixture -PasswordDaysAgo 200
+            $state = [PSCustomObject]@{ Users = @($recent, $older) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            # The filter runs in the module, so the expected date is written into it as a literal.
+            $date = $older.PasswordLastSet.ToString('yyyy-MM-dd')
+            $filter = [scriptblock]::Create(
+                "`$Result -match 'passwords of the 2 krbtgt accounts were all changed within the " +
+                "last year\. The oldest change was on $date\.'")
+
+            Test-MtAnssiAdKrbtgtPasswordAge | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter $filter
+        }
+
+        It 'shows the whole days elapsed as the age, not a rounded value' {
+            $state = [PSCustomObject]@{ Users = @(Get-AccountFixture -PasswordDaysAgo 400.6) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdKrbtgtPasswordAge
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'krbtgt \| [-\d]+ \| 400 \|' }
+        }
+
         It 'shows n/a as the age when the password was never set' {
             $state = [PSCustomObject]@{ Users = @(Get-AccountFixture -PasswordDaysAgo $null) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -139,20 +164,34 @@ Describe 'Test-MtAnssiAdKrbtgtPasswordAge' {
             $state = [PSCustomObject]@{ Users = @(Get-AccountFixture -Name 'alice' -Rid '1100') }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdKrbtgtPasswordAge | Should -BeNullOrEmpty
+            Test-MtAnssiAdKrbtgtPasswordAge | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'krbtgt'
             }
         }
 
-        It 'is skipped when there is no user data' {
+        It 'is skipped when the user list is empty, as a domain always has krbtgt' {
+            $state = [PSCustomObject]@{ Users = @() }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdKrbtgtPasswordAge | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'krbtgt'
+            }
+        }
+
+        It 'is skipped when the Users collection was not returned' {
             $state = [PSCustomObject]@{ Users = $null }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdKrbtgtPasswordAge | Should -BeNullOrEmpty
+            Test-MtAnssiAdKrbtgtPasswordAge | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Users not returned by the domain controller'
+            }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {
