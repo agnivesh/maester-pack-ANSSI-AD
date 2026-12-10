@@ -19,7 +19,7 @@ function Get-MtAnssiAdPrimaryGroupAssessment {
     account of unknown type with any other primary group deviates whatever its type, so it is
     assessed and gets the type Unknown.
 
-    User accounts are not assessed: Maester core does not collect their primaryGroupID.
+    User accounts are assessed by Get-MtAnssiAdUserPrimaryGroupAssessment.
 
     .PARAMETER Computer
     The computer accounts, as collected for the Computers category.

@@ -5,7 +5,9 @@ Written 2026-12-09. Local only. This pack is NOT published and NOT ready for rel
 ## What is in the slice
 
 `pack/` holds 29 checks (IDs `MP.ANSSI.006 007 011 016 017 019 020 031 035 036 037 041-048 053-055 059-061 064 070 071 075`).
-They read only data that Maester's own `Get-MtADDomainState` returns on current main, and need no LDAP connection of their own.
+They read the data that Maester's own `Get-MtADDomainState` returns. MP.ANSSI.031 and 061 also
+read the users' primary group with one LDAP search of the pack's own, as the identity running
+Maester (see "What the pack reads itself" in `pack/README.md`).
 Left out on purpose: 10 checks that read attributes current core does not return (008 009 010 040 057 065 066 069 072 074) and 36
 that need their own LDAP layer. `anssi-tools/pack/migrate_pack.py` (in the ANSSI repo, git-excluded) rebuilds this folder.
 

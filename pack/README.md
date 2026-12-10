@@ -13,6 +13,14 @@ Connect-Maester -Service ActiveDirectory
 Invoke-Maester -Pack ANSSI
 ```
 
+## What the pack reads itself
+
+Most tests use the data that Maester collects. MP.ANSSI.031 and MP.ANSSI.061 also need the
+primary group of the user accounts, which Maester does not collect, so the pack reads it with one
+read-only LDAP search. The search uses the domain controller and the TLS mode of Maester's
+connection, and binds with no credential, as the identity that runs Maester. A credential given to
+Maester is not used. When the read fails, the users are not assessed and the result says why.
+
 ## Tests (29)
 
 | ID | Title |
