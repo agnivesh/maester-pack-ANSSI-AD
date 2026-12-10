@@ -40,9 +40,14 @@ jobs:
       - name: Install Maester and Pester
         shell: pwsh
         run: |
-          Install-Module -Name Maester -RequiredVersion $env:MAESTER_VERSION -Scope CurrentUser -Force
-          Install-Module -Name Pester -RequiredVersion $env:PESTER_VERSION -Scope CurrentUser -Force -SkipPublisherCheck
-          "Checked with Maester $env:MAESTER_VERSION and Pester $env:PESTER_VERSION on $env:RUNNER_OS" |
+          $common = @{ Scope = 'CurrentUser'; Force = $true }
+          Install-Module -Name Maester -RequiredVersion $env:MAESTER_VERSION @common
+          $pester = @{
+              Name = 'Pester'; RequiredVersion = $env:PESTER_VERSION; SkipPublisherCheck = $true
+          }
+          Install-Module @pester @common
+          $versions = "Maester $env:MAESTER_VERSION and Pester $env:PESTER_VERSION"
+          "Checked with $versions on $env:RUNNER_OS" |
               Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
       - name: Validate the pack
@@ -52,7 +57,9 @@ jobs:
           $result = Test-MtPack -Path ./pack
           $result | Format-List IsValid, Risk, TestIds, Errors, Findings, Warnings
           if (-not $result.IsValid) { throw 'Test-MtPack found errors.' }
-          if ($result.Risk -ne 'Low') { throw "The pack's risk is $($result.Risk); it should be Low." }
+          if ($result.Risk -ne 'Low') {
+              throw "The pack's risk is $($result.Risk); it should be Low."
+          }
 
       - name: Run the unit tests
         shell: pwsh
@@ -67,8 +74,10 @@ jobs:
           $config.Run.PassThru = $true
           $config.Output.Verbosity = 'Normal'
           $result = Invoke-Pester -Configuration $config
-          "Unit tests: $($result.PassedCount) passed, $($result.FailedCount) failed, $($result.SkippedCount) skipped" |
+          $passed, $failed = $result.PassedCount, $result.FailedCount
+          $skipped, $failedFiles = $result.SkippedCount, $result.FailedContainersCount
+          "Unit tests: $passed passed, $failed failed, $skipped skipped" |
               Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
-          if ($result.FailedCount -gt 0 -or $result.FailedContainersCount -gt 0) {
-              throw "$($result.FailedCount) test(s) and $($result.FailedContainersCount) file(s) failed."
+          if ($failed -gt 0 -or $failedFiles -gt 0) {
+              throw "$failed test(s) and $failedFiles file(s) failed."
           }
