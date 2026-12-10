@@ -37,7 +37,14 @@ The results list the dormant accounts with the oldest password first, up to 100 
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
-If the read of the users or computers fails, the domain controller returns nothing for them and the test is skipped. It does not pass on an empty list.
+If the read of the users or computers fails, the domain controller returns nothing for them and the
+test is skipped. It is skipped as well when no enabled user account or no enabled computer account
+is in the collected data: a domain always has both, so the account that ran Maester may not be
+allowed to read them.
+
+An account whose `userAccountControl` was not returned has no enabled state, so it cannot be
+assessed, and it is never counted as disabled. When the limit is exceeded even if all these
+accounts were enabled and active, the test fails and gives their number; otherwise it is skipped.
 
 #### Related links
 

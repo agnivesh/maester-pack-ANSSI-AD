@@ -30,7 +30,7 @@ BeforeAll {
     function Get-AccountFixture {
         param(
             [string] $Name = 'account',
-            [bool] $Enabled = $true,
+            [AllowNull()] [object] $Enabled = $true,
             [AllowNull()] [Nullable[int]] $PasswordDaysAgo = 30,
             [AllowNull()] [Nullable[int]] $LogonDaysAgo = 1,
             [AllowNull()] [Nullable[int]] $CreatedDaysAgo = 3000
@@ -42,6 +42,11 @@ BeforeAll {
             LastLogonDate   = Get-DaysAgo $LogonDaysAgo
             Created         = Get-DaysAgo $CreatedDaysAgo
         }
+    }
+
+    # A domain always has the computer account of a domain controller.
+    function Get-ControllerFixture {
+        Get-AccountFixture -Name 'DC1$'
     }
 
     # Passwords older than three years, no logon for over a year: dormant.
@@ -84,31 +89,37 @@ Describe 'Test-MtAnssiAdAccountDormant' {
         ) {
             $account = Get-AccountFixture -PasswordDaysAgo $Password -LogonDaysAgo $Logon `
                 -CreatedDaysAgo $Created
-            $state = [PSCustomObject]@{ Users = @($account); Computers = @() }
+            $state = [PSCustomObject]@{ Users = @($account); Computers = @(Get-ControllerFixture) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdAccountDormant | Should -Be $Expected
         }
 
-        It 'ignores disabled dormant accounts' {
+        It 'ignores disabled dormant accounts, in the count and in the total' {
             $disabled = Get-AccountFixture -Enabled $false -PasswordDaysAgo 1200 -LogonDaysAgo 400
-            $state = [PSCustomObject]@{ Users = @($disabled); Computers = @() }
+            $state = [PSCustomObject]@{
+                Users = @($disabled, (Get-AccountFixture -Name 'active'))
+                Computers = @(Get-ControllerFixture)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdAccountDormant | Should -BeTrue
+            Test-MtAnssiAdAccountDormant | Should -Be $true
 
-            Should -Invoke @detail -ParameterFilter { $Result -match 'No enabled account' }
+            Should -Invoke @detail -ParameterFilter { $Result -match '^0 of 2 enabled accounts' }
         }
 
-        It 'ignores disabled dormant computers' {
+        It 'ignores disabled dormant computers, in the count and in the total' {
             $disabled = Get-AccountFixture -Name 'pc$' -Enabled $false -PasswordDaysAgo 1200 `
                 -LogonDaysAgo 400
-            $state = [PSCustomObject]@{ Users = @(); Computers = @($disabled) }
+            $state = [PSCustomObject]@{
+                Users = @(Get-AccountFixture -Name 'active')
+                Computers = @($disabled, (Get-ControllerFixture))
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdAccountDormant | Should -BeTrue
+            Test-MtAnssiAdAccountDormant | Should -Be $true
 
-            Should -Invoke @detail -ParameterFilter { $Result -match 'No enabled account' }
+            Should -Invoke @detail -ParameterFilter { $Result -match '^0 of 2 enabled accounts' }
         }
 
         It 'reads the Users and Computers categories of the AD state' {
@@ -152,13 +163,13 @@ Describe 'Test-MtAnssiAdAccountDormant' {
     Context 'result text' {
         It 'gives the count and the rounded percentage when the test passes' {
             $users = @(Get-AccountList -Prefix 'user' -Dormant 1 -Active 11)
-            $state = [PSCustomObject]@{ Users = $users; Computers = @() }
+            $state = [PSCustomObject]@{ Users = $users; Computers = @(Get-ControllerFixture) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdAccountDormant
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '1 of 12 enabled accounts \(8\.3%\) are dormant' -and
+                $Result -match '1 of 13 enabled accounts \(7\.7%\) are dormant' -and
                 $Result -match 'The limit is 25%' -and $Result -notmatch '\| Type \|'
             }
         }
@@ -190,7 +201,7 @@ Describe 'Test-MtAnssiAdAccountDormant' {
         It 'shows Never for an account that never logged on' {
             $account = Get-AccountFixture -Name 'ghost' -PasswordDaysAgo 1200 -LogonDaysAgo $null `
                 -CreatedDaysAgo 400
-            $state = [PSCustomObject]@{ Users = @($account); Computers = @() }
+            $state = [PSCustomObject]@{ Users = @($account); Computers = @(Get-ControllerFixture) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdAccountDormant
@@ -202,18 +213,97 @@ Describe 'Test-MtAnssiAdAccountDormant' {
 
         It 'caps the table at 100 accounts' {
             $users = @(Get-AccountList -Prefix 'user' -Dormant 150 -Active 50)
-            $state = [PSCustomObject]@{ Users = $users; Computers = @() }
+            $state = [PSCustomObject]@{ Users = $users; Computers = @(Get-ControllerFixture) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdAccountDormant | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Showing the first 100 of 150' -and
+                [regex]::Matches($Result, '\| User \| user-dormant\d+ \|').Count -eq 100
+            }
+        }
+
+        It 'starts each row with the domain read from the distinguished name of the account' {
+            $account = Get-DormantFixture -Name 'faraway'
+            $account | Add-Member -NotePropertyName DistinguishedName `
+                -NotePropertyValue 'CN=faraway,CN=Users,DC=child,DC=contoso,DC=com'
+            $state = [PSCustomObject]@{ Users = @($account); Computers = @(Get-ControllerFixture) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdAccountDormant
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'Showing the first 100 of 150'
+                $Result -match '\| child\.contoso\.com \| User \| faraway \|'
             }
         }
     }
 
-    Context 'no enabled account' {
+    Context 'no account to evaluate' {
+        It 'is skipped when <Name>' -ForEach @(
+            @{ Name = 'the user list is empty'
+                Users = @(); Computers = @(@{ Name = 'DC1$'; Enabled = $true }) }
+            @{ Name = 'the computer list is empty'
+                Users = @(@{ Name = 'user'; Enabled = $true }); Computers = @() }
+            @{ Name = 'no account is enabled'
+                Users = @(@{ Name = 'user'; Enabled = $false })
+                Computers = @(@{ Name = 'DC1$'; Enabled = $false }) }
+        ) {
+            $state = [PSCustomObject]@{
+                Users     = @($Users | ForEach-Object { Get-AccountFixture @_ })
+                Computers = @($Computers | ForEach-Object { Get-AccountFixture @_ })
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdAccountDormant | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No enabled user or computer account was collected'
+            }
+        }
+    }
+
+    Context 'accounts that cannot be assessed' {
+        # With the domain controller, 1 dormant and 1 active user are 33%; with the unknown
+        # account enabled and active as well, 25%.
+        It 'is skipped when <Name>' -ForEach @(
+            @{ Name = 'an account has no enabled state and the limit is not exceeded'
+                Dormant = 0; Active = 10; Unknown = 'unknown' }
+            @{ Name = 'the user list holds a null entry'
+                Dormant = 0; Active = 10; Unknown = $null }
+            @{ Name = 'the accounts it could not assess may keep the share at the limit'
+                Dormant = 1; Active = 1; Unknown = 'unknown' }
+        ) {
+            $extra = $null
+            if ($Unknown) { $extra = Get-AccountFixture -Name $Unknown -Enabled $null }
+            $users = @(Get-AccountList -Prefix 'user' -Dormant $Dormant -Active $Active) + @($extra)
+            $state = [PSCustomObject]@{ Users = $users; Computers = @(Get-ControllerFixture) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdAccountDormant | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of \d+ accounts could not be assessed'
+            }
+        }
+
+        It 'fails and counts them when the limit is exceeded anyway' {
+            # 2 of 4 is above 25% even with the unknown account enabled and active.
+            $users = @(Get-AccountList -Prefix 'user' -Dormant 2) +
+                @(Get-AccountFixture -Name 'unknown' -Enabled $null -PasswordDaysAgo 1200)
+            $state = [PSCustomObject]@{ Users = $users; Computers = @(Get-ControllerFixture) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdAccountDormant | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^2 of 3 enabled accounts' -and
+                $Result -match '1 of 4 accounts could not be assessed' -and
+                $Result -notmatch 'unknown'
+            }
+        }
     }
 
     Context 'test cannot run' {
@@ -230,7 +320,7 @@ Describe 'Test-MtAnssiAdAccountDormant' {
             $evil = '[click](https://evil.example)|x'
             $state = [PSCustomObject]@{
                 Users     = @(Get-DormantFixture -Name $evil)
-                Computers = @()
+                Computers = @(Get-ControllerFixture)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
@@ -252,7 +342,7 @@ Describe 'Test-MtAnssiAdAccountDormant' {
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdAccountDormant | Should -BeNullOrEmpty
+        Test-MtAnssiAdAccountDormant | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")

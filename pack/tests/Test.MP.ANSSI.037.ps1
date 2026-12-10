@@ -5,20 +5,16 @@
 
     .DESCRIPTION
     Counts the dormant enabled user and computer accounts and fails when they are more than 25%
-    of the enabled accounts.
-
-    An account is dormant when both of the following apply:
-    - Its password was last set more than three years ago, or never.
-    - It has not authenticated for more than a year, or it was created more than a year ago and
-      never authenticated.
+    of the enabled accounts. An account is dormant when its password was last set more than
+    three years ago, or never, and it has not authenticated for more than a year, or never and
+    was created more than a year ago.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_user_accounts_dormant.
 
     .EXAMPLE
     Test-MtAnssiAdAccountDormant
 
-    Returns $true when at most 25% of the enabled accounts are dormant, $false when more are, and
-    $null when the test is skipped.
+    Returns $true when at most 25% of enabled accounts are dormant, else $false; $null if skipped.
 
     .LINK
     https://maester.dev/docs/commands/Test-MtAnssiAdAccountDormant
@@ -58,19 +54,29 @@
     $users = Get-MtAnssiAdDormantAccount -Account $adState.Users -Type User @cutoffs
     $computers = Get-MtAnssiAdDormantAccount -Account $adState.Computers -Type Computer @cutoffs
     $enabledCount = $users.EnabledCount + $computers.EnabledCount
+    $unassessedCount = $users.UnassessedCount + $computers.UnassessedCount
     $dormantAccounts = @($users.Dormant) + @($computers.Dormant)
     Write-Verbose "Enabled: $enabledCount, dormant: $($dormantAccounts.Count)"
 
-    if ($enabledCount -eq 0) {
-        Add-MtTestResultDetail -Result 'No enabled account was found in the domain.'
-        return $true
+    if ($users.EnabledCount -eq 0 -or $computers.EnabledCount -eq 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            'No enabled user or computer account was collected: Maester may lack read access.')
+        return $null
     }
 
+    $accountCount = @($adState.Users).Count + @($adState.Computers).Count
+    $unreadNote = "$unassessedCount of $accountCount accounts could not be assessed: the domain " +
+        'controller did not return their userAccountControl.'
+    $largestEnabledCount = $enabledCount + $unassessedCount
     $percentage = [Math]::Round(100 * $dormantAccounts.Count / $enabledCount, 1)
     $summary = "$($dormantAccounts.Count) of $enabledCount enabled accounts ($percentage%) " +
         'are dormant.'
 
-    if ($dormantAccounts.Count * 100 -le $enabledCount * $maxPercentage) {
+    if ($dormantAccounts.Count * 100 -le $largestEnabledCount * $maxPercentage) {
+        if ($unassessedCount -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+            return $null
+        }
         Add-MtTestResultDetail -Result "$summary The limit is $maxPercentage%."
         return $true
     }
@@ -85,7 +91,9 @@
         })
 
     $result = "$summary This is more than the $maxPercentage% limit. Obsolete accounts grant " +
-        "illegitimate access and can be used stealthily by an attacker.`n`n$table"
+        'illegitimate access and can be used stealthily by an attacker.'
+    if ($unassessedCount -gt 0) { $result += " $unreadNote Even so, the limit is exceeded." }
+    $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false
