@@ -148,14 +148,34 @@ Describe 'Get-MtAnssiAdUnconstrainedAccount' {
             $result[0].Name | Should -Be 'SRV1$'
         }
 
-        It 'ignores a domain controller found by an entry alone' {
+        It 'reports a computer that a writable entry points to without SERVER_TRUST_ACCOUNT' {
             $result = Find-Account -Computer @(
                 Get-ComputerFixture -Name 'ODD'
-                Get-ComputerFixture
             ) -Entry @(Get-EntryFixture -Name 'ODD')
 
             $result.Count | Should -Be 1
-            $result[0].Name | Should -Be 'SRV1$'
+            $result[0].Name | Should -Be 'ODD$'
+            $result[0].Assessed | Should -Be $true
+        }
+
+        It 'reports a computer with both domain controller flags and a writable entry' {
+            $result = Find-Account -Computer @(
+                Get-ComputerFixture -Name 'DC1' -PrimaryGroupId 516 -Uac (0x04000000 + 532480)
+            ) -Entry @(Get-EntryFixture -Name 'DC1')
+
+            $result.Count | Should -Be 1
+            $result[0].Name | Should -Be 'DC1$'
+        }
+
+        It 'returns a computer with a writable entry and an unread userAccountControl' {
+            $result = Find-Account -Computer @(
+                Get-ComputerFixture -Name 'DC1' -PrimaryGroupId 516 -Uac 0 -Enabled $null `
+                    -Trusted $null
+            ) -Entry @(Get-EntryFixture -Name 'DC1')
+
+            $result.Count | Should -Be 1
+            $result[0].Name | Should -Be 'DC1$'
+            $result[0].Assessed | Should -Be $false
         }
 
         It 'matches the entry and the computer without regard to case' {

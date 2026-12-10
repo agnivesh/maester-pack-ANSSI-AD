@@ -10,21 +10,37 @@ If Kerberos delegation is really required, use constrained delegation, or resour
 
 #### How the test works
 
-The test reads the user and computer accounts and looks for the `TRUSTED_FOR_DELEGATION` flag (0x80000) of the `userAccountControl` attribute. It ignores the disabled accounts, which cannot authenticate.
+The test reads the user and computer accounts and looks for the `TRUSTED_FOR_DELEGATION` flag
+(0x80000) of the `userAccountControl` attribute. It ignores the disabled accounts, which cannot
+authenticate.
 
-It ignores only the writable domain controllers that a writable domain controller entry of the configuration partition (an NTDS Settings object of class `nTDSDSA`, not `nTDSDSARO`) points to through its server reference: unconstrained delegation is their default, with a typical `userAccountControl` of 0x82000. These accounts are reported:
+It ignores only the writable domain controllers: unconstrained delegation is their default, with a
+typical `userAccountControl` of 0x82000. A computer is one when its `userAccountControl` has the
+`SERVER_TRUST_ACCOUNT` flag (0x2000) and a writable domain controller entry of the configuration
+partition (an NTDS Settings object of class `nTDSDSA`, not `nTDSDSARO`) points to it through its
+server reference. These accounts are reported:
 
-- A read-only domain controller with the flag. Its typical `userAccountControl` is 0x5001000, without `TRUSTED_FOR_DELEGATION`.
-- A computer that only claims to be a domain controller, through the `SERVER_TRUST_ACCOUNT` flag or the Domain Controllers primary group, without a writable entry. ANSSI-AD-006 reports the inconsistency itself.
+- A read-only domain controller with the flag. Its typical `userAccountControl` is 0x5001000,
+  without `TRUSTED_FOR_DELEGATION`, and a domain controller refuses to set both flags on one
+  account.
+- A computer that only claims to be a domain controller: the `SERVER_TRUST_ACCOUNT` flag without a
+  writable entry, or the Domain Controllers primary group or a writable entry without the flag.
+  ANSSI-AD-006 reports the inconsistency itself.
 
 The test fails when at least one other enabled account has the flag. Constrained delegation, the `TRUSTED_TO_AUTHENTICATE_FOR_DELEGATION` flag and resource-based constrained delegation are not unconstrained delegation and are not reported.
 
-Only the accounts of the domain that was collected are evaluated. Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
+Only the accounts of the domain that was collected are evaluated. Each row of the result table
+starts with the domain that holds the object, read from its distinguished name. A row without one
+shows the domain that was scanned.
 
 The test does not pass on data it could not read:
 
-- If the read of the users, computers or domain controller entries fails, or returns none (a domain always holds all three, so an empty answer points to missing read access), the test is skipped.
-- An account whose enabled state or delegation flag was not read (the collector leaves both empty when it cannot read `userAccountControl`) cannot be assessed. When the test finds no account but such accounts exist, it is skipped and gives their number. When it finds an account anyway, it fails and gives their number in the result.
+- If the read of the users, computers or domain controller entries fails, or returns none (a domain
+  always holds all three, so an empty answer points to missing read access), the test is skipped.
+- An account whose enabled state or delegation flag was not read (the collector leaves both empty
+  when it cannot read `userAccountControl`) cannot be assessed. When the test finds no account but
+  such accounts exist, it is skipped and gives their number. When it finds an account anyway, it
+  fails and gives their number in the result.
 
 #### Related links
 
@@ -33,6 +49,7 @@ The test does not pass on data it could not read:
 - [Microsoft: Kerberos constrained delegation overview](https://learn.microsoft.com/windows-server/security/kerberos/kerberos-constrained-delegation-overview)
 - [Microsoft: Use the UserAccountControl flags to manipulate user account properties](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties)
 - [Microsoft: Active Directory replication error 8453, typical userAccountControl values of writable and read-only domain controllers](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/replication-error-8453)
+- [Microsoft: MS-SAMR, userAccountControl](https://learn.microsoft.com/openspecs/windows_protocols/ms-samr/a2ad3e15-b839-49dc-9fa2-ee81b85bdcb1)
 - [Microsoft: MS-ADTS, msDS-isRODC](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/314967d0-e0c6-4c1f-bca1-b3265f781d78)
 
 <!--- Results --->

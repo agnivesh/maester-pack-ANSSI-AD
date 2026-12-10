@@ -11,10 +11,13 @@ function Get-MtAnssiAdUnconstrainedAccount {
     assessed. Disabled accounts are left out because they cannot authenticate, and so are the
     accounts known not to be trusted for delegation.
 
-    Only writable domain controllers that a writable domain controller entry points to are left
-    out: unconstrained delegation is their default. A read-only domain controller does not have it
-    by default (its typical userAccountControl is 0x5001000), and a computer that only claims to
-    be a domain controller, by its flags or its primary group, is reported.
+    Only writable domain controllers are left out: unconstrained delegation is their default. A
+    computer is one when its userAccountControl has SERVER_TRUST_ACCOUNT (0x2000) without
+    PARTIAL_SECRETS_ACCOUNT, and a writable domain controller entry points to it. A read-only
+    domain controller does not have the flag by default (its typical userAccountControl is
+    0x5001000), and a computer that only claims to be a domain controller, by its primary group or
+    an entry alone, is reported. A computer whose userAccountControl was not read is never left
+    out.
 
     The accounts are read in plain loops: directories can hold hundreds of thousands of accounts
     and a script block per account is several times slower.
@@ -50,13 +53,17 @@ function Get-MtAnssiAdUnconstrainedAccount {
         [object[]] $DomainController
     )
 
-    $controllerNames = [System.Collections.Generic.HashSet[string]]::new(
-        [System.StringComparer]::OrdinalIgnoreCase)
+    # The controllers hold the very account objects of $Computer: compare the objects, not names.
+    $controllerAccounts = [System.Collections.Generic.HashSet[object]]::new(
+        [System.Collections.Generic.ReferenceEqualityComparer]::Instance)
     foreach ($controller in @(Get-MtAnssiAdDomainController -Computer $Computer `
                 -DomainController $DomainController)) {
-        # The entry was matched through the distinguished name, so the name is never empty.
-        if ("$($controller.Type):$($controller.EntryType)" -eq 'Writable:Writable') {
-            $null = $controllerNames.Add([string]$controller.DistinguishedName)
+        # SERVER_TRUST_ACCOUNT (0x2000) set and PARTIAL_SECRETS_ACCOUNT (0x04000000) cleared.
+        $flags = ConvertTo-MtAnssiAdUserAccountControl `
+            -Value $controller.Computer.UserAccountControl
+        $serverTrustOnly = ($flags -band 0x04002000) -eq 0x2000
+        if ("$($controller.EntryType):$serverTrustOnly" -eq 'Writable:True') {
+            $null = $controllerAccounts.Add($controller.Computer)
         }
     }
 
@@ -70,7 +77,7 @@ function Get-MtAnssiAdUnconstrainedAccount {
         foreach ($item in $accountsByType[$type]) {
             $state = '{0}:{1}' -f $item.Enabled, $item.TrustedForDelegation
             if ($null -eq $item -or -not $assessedByState.ContainsKey($state) -or
-                $controllerNames.Contains([string]$item.DistinguishedName)) {
+                $controllerAccounts.Contains($item)) {
                 continue
             }
             $found.Add([PSCustomObject]@{
