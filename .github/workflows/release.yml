@@ -1,0 +1,75 @@
+name: Release
+
+# Tests every push to main. When the Actions variable PACK_RELEASES is 'true' and the version in
+# pack/maester-pack.json has no release yet, it tags the commit v<Version> and publishes a release
+# whose notes are that version's section of CHANGELOG.md. Install-MtPack reads these releases.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test the pack
+    uses: ./.github/workflows/test-pack.yml
+
+  release:
+    name: Release the version
+    needs: test
+    if: vars.PACK_RELEASES == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # gh release create makes the tag and the release
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Release the version in the manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $manifest = Get-Content -LiteralPath pack/maester-pack.json -Raw | ConvertFrom-Json
+          $version = $manifest.Version
+          $tag = "v$version"
+          $repository = "https://github.com/$env:GITHUB_REPOSITORY"
+
+          $released = @(gh release list --repo $env:GITHUB_REPOSITORY --limit 1000 `
+                  --json tagName --jq '.[].tagName')
+          if ($released -contains $tag) { Write-Host "$tag is released already."; exit 0 }
+          $tagRef = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" `
+              --jq ".[] | select(.ref == `"refs/tags/$tag`") | .ref"
+          if ($tagRef) { throw "The tag $tag exists without a release. Remove it or release it." }
+
+          if ($manifest.Homepage -ne $repository) {
+              throw "Homepage in pack/maester-pack.json is $($manifest.Homepage), not $repository."
+          }
+          $suite = Get-Content -LiteralPath pack/tests/suite.json -Raw | ConvertFrom-Json
+          $helpPrefix = "$repository/blob/main/pack/tests/"
+          if (-not ([string]$suite.HelpUrlTemplate).StartsWith($helpPrefix)) {
+              throw "HelpUrlTemplate in pack/tests/suite.json does not point to $helpPrefix."
+          }
+
+          $changelog = Get-Content -LiteralPath CHANGELOG.md -Raw
+          $pattern = '(?ms)^## ' + [regex]::Escape($version) + '\s*$\r?\n(.*?)(?=^## |\z)'
+          $section = [regex]::Match($changelog, $pattern)
+          if (-not $section.Success -or [string]::IsNullOrWhiteSpace($section.Groups[1].Value)) {
+              throw "CHANGELOG.md has no section '## $version'."
+          }
+          $notes = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          $section.Groups[1].Value.Trim() | Set-Content -LiteralPath $notes
+
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA `
+              --title "ANSSI Active Directory pack $version" --notes-file $notes
