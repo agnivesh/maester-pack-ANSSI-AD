@@ -110,7 +110,7 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '^1 of 2 domain controllers have no SYSVOL' -and
                 $Result -match '\| DC2 \|' -and $Result -notmatch '\| DC1 \|' -and
-                $Result -match 'not assessed because their distinguished name was not returned: 1\.'
+                $Result -match '1 of 2 domain controllers could not be assessed'
             }
         }
     }
