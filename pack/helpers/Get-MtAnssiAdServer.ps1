@@ -35,10 +35,13 @@ function Get-MtAnssiAdServer {
         [object[]] $DomainController
     )
 
-    $controllerNames = [System.Collections.Generic.HashSet[string]]::new()
+    # The controllers hold the very account objects of $Computer: compare the objects, so an
+    # account without a distinguished name never matches another one.
+    $controllerAccounts = [System.Collections.Generic.HashSet[object]]::new(
+        [System.Collections.Generic.ReferenceEqualityComparer]::Instance)
     foreach ($controller in @(Get-MtAnssiAdDomainController -Computer $Computer `
                 -DomainController $DomainController)) {
-        $null = $controllerNames.Add([string]$controller.Computer.DistinguishedName)
+        $null = $controllerAccounts.Add($controller.Computer)
     }
 
     $servers = [System.Collections.Generic.List[object]]::new()
@@ -46,7 +49,7 @@ function Get-MtAnssiAdServer {
     foreach ($item in $Computer) {
         if (@(@($item.ServicePrincipalName) -like 'MSClusterVirtualServer/*').Count -gt 0) {
             $clusters.Add($item)
-        } elseif ($controllerNames.Contains([string]$item.DistinguishedName)) {
+        } elseif ($controllerAccounts.Contains($item)) {
             continue
         } elseif ([string]$item.OperatingSystem -like '*Server*') {
             $servers.Add($item)
