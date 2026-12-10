@@ -38,6 +38,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # GitHub reads the licence from the root; Install-MtPack ships only pack/.
+      - name: Check that both LICENSE copies match
+        shell: pwsh
+        run: |
+          $root = (Get-FileHash -LiteralPath ./LICENSE).Hash
+          $pack = (Get-FileHash -LiteralPath ./pack/LICENSE).Hash
+          if ($root -ne $pack) { throw 'LICENSE and pack/LICENSE differ; make them identical.' }
+
       - name: Install Maester and Pester
         shell: pwsh
         run: |
