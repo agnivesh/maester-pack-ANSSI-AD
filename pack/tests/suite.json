@@ -1,5 +1,6 @@
 {
   "Id": "ANSSI",
   "Name": "ANSSI Active Directory",
+  "HelpUrlTemplate": "https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.{Id}.md",
   "NoResultReason": "Active Directory data could not be retrieved"
 }
