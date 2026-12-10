@@ -34,7 +34,7 @@ BeforeAll {
             [string] $Name = 'gmsa1$',
             [string[]] $Class = $script:gmsa,
             [AllowNull()] [object] $LastSet = $script:now.AddDays(-10),
-            [bool] $Enabled = $true,
+            [AllowNull()] [object] $Enabled = $true,
             [AllowNull()] [object] $LastLogon = $null,
             [switch] $NoClass
         )
@@ -129,7 +129,8 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
             Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'no enabled managed service account'
+                $Result -match '^No enabled managed service account has a password older' -and
+                $Result -match '\(0 checked\)'
             }
         }
 
@@ -143,8 +144,7 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
             $null = Test-MtAnssiAdManagedServiceAccountStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^All 2 enabled managed service accounts changed their password' -and
-                $Result -match 'last 90 days'
+                $Result -match 'older than 90 days \(2 checked\)'
             }
         }
 
@@ -209,23 +209,79 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
         }
     }
 
-    Context 'test cannot run' {
-        It 'is skipped when there are no computers' {
-            Use-Ad -Computer @()
+    Context 'accounts that cannot be assessed' {
+        It 'is skipped when <Name>' -ForEach @(
+            @{ Name = 'a computer has no object class property'
+                Computer = { Get-AccountFixture -Name 'pc1$' -NoClass } }
+            @{ Name = 'a computer has no object class'
+                Computer = { Get-AccountFixture -Name 'pc1$' -Class $null } }
+            @{ Name = 'the computer list holds a null entry'; Computer = { $null } }
+            @{ Name = 'an account has no enabled state'
+                Computer = { Get-AccountFixture -Name 'g2$' -Enabled $null } }
+        ) {
+            Use-Ad -Computer @((& $Computer), (Get-AccountFixture -Name 'g1$'))
 
-            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -BeNullOrEmpty
+            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'object classes'
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 computer accounts could not be assessed'
             }
         }
 
-        It 'is skipped when the computers do not carry their object classes' {
-            Use-Ad -Computer @(Get-AccountFixture -NoClass)
+        It 'is skipped when no computer carries its object classes' {
+            Use-Ad -Computer @(
+                (Get-AccountFixture -Name 'pc1$' -NoClass)
+                (Get-AccountFixture -NoClass)
+            )
 
-            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -BeNullOrEmpty
+            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No computer with an object class was collected' -and
+                $SkippedCustomReason -match 'collector must return objectClass for computers'
+            }
+        }
+
+        It 'fails and counts the accounts it could not assess when a stale one is found' {
+            Use-Ad -Computer @(
+                (Get-AccountFixture -Name 'old$' -LastSet $now.AddDays(-120))
+                (Get-AccountFixture -Name 'unknown$' -Enabled $null -LastSet $now.AddDays(-120))
+                (Get-AccountFixture -Name 'pc1$' -NoClass)
+            )
+
+            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 of 1 enabled managed service accounts' -and
+                $Result -match '2 of 3 computer accounts could not be assessed' -and
+                $Result -notmatch 'unknown'
+            }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when the Computers collection was not returned' {
+            Use-Ad -Computer $null
+
+            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Computers not returned'
+            }
+        }
+
+        It 'is skipped when there are no computers' {
+            Use-Ad -Computer @()
+
+            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No computer with an object class was collected'
+            }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {

@@ -16,9 +16,26 @@ If no harmless cause turns up, treat the account as possibly compromised.
 
 Managed service accounts are objects of the computer class, so the test reads them from the collected computers and recognizes them by their object class, `msDS-GroupManagedServiceAccount` or `msDS-ManagedServiceAccount`. It reports every enabled one whose password was last set more than 90 days ago, or that has no password date at all.
 
-Disabled accounts are ignored. Delegated managed service accounts (dMSA, Windows Server 2025) derive their secret from the machine account and are not evaluated. A gMSA created with an interval longer than 90 days is reported even though it follows its own setting. The test does not read the host settings or the rotation interval; it only looks at the password date. It is skipped when the computers, or their object classes, are not in the collected data.
+A gMSA gets a new password date when a domain controller computes its next password, which happens
+when a host retrieves the password after the interval has ended. A gMSA that no host retrieves any
+more keeps its old date and is reported.
+
+Disabled accounts are ignored. Delegated managed service accounts (dMSA, Windows Server 2025) have a
+secret that only the domain controller holds and renews, so they are not evaluated. A gMSA created
+with an interval longer than 90 days is reported even though it follows its own setting. The test
+does not read the host settings or the rotation interval; it only looks at the password date.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
+
+The test is skipped when the computers could not be read, or when no collected computer carries its
+object class: a domain always has the computer accounts of its domain controllers. A computer whose
+`objectClass` was not returned may be a managed service account, and an account whose
+`userAccountControl` was not returned has no enabled state: neither can be assessed, and neither is
+counted as compliant. When another account is reported, the test fails and gives their number;
+otherwise it is skipped.
+
+The current Maester collector does not return `objectClass` for computer accounts, so with it the
+test is always skipped. The test runs once the collector returns that attribute.
 
 #### Related links
 
