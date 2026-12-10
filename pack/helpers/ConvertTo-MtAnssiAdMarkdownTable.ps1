@@ -14,7 +14,7 @@ function ConvertTo-MtAnssiAdMarkdownTable {
     report of several megabytes.
 
     .PARAMETER InputObject
-    The findings, one table row each.
+    The findings, one table row each. Null or empty gives a table with only the header.
 
     .PARAMETER Column
     An ordered dictionary of column header to script block. Each script block receives the finding
@@ -41,6 +41,7 @@ function ConvertTo-MtAnssiAdMarkdownTable {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)]
+        [AllowNull()]
         [AllowEmptyCollection()]
         [object[]] $InputObject,
 

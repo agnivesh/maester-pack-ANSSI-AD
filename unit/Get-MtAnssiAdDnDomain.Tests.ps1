@@ -27,6 +27,34 @@ Describe 'Get-MtAnssiAdDnDomain' {
         $domain | Should -Be 'real.com'
     }
 
+    It 'reads the comma after an escaped backslash as a separator: <Dn>' -ForEach @(
+        @{ Dn = 'CN=Odd\\,DC=real,DC=com'; Expected = 'real.com' }
+        @{ Dn = 'CN=Odd\\,DC=north,DC=real,DC=com'; Expected = 'north.real.com' }
+        @{ Dn = 'CN=Odd\\\\,DC=north,DC=real,DC=com'; Expected = 'north.real.com' }
+        @{ Dn = 'CN=Odd\\\,DC=fake,DC=real,DC=com'; Expected = 'real.com' }
+    ) {
+        $domain = InModuleScope Maester -Parameters @{ Dn = $Dn } {
+            Get-MtAnssiAdDnDomain -DistinguishedName $Dn
+        }
+
+        $domain | Should -Be $Expected
+    }
+
+    It 'returns an empty string for a null name' {
+        $domain = InModuleScope Maester { Get-MtAnssiAdDnDomain -DistinguishedName $null }
+
+        $domain | Should -Be ''
+    }
+
+    It 'drops a DNS partition name written in lower case' {
+        $domain = InModuleScope Maester {
+            Get-MtAnssiAdDnDomain -DistinguishedName (
+                'CN=MicrosoftDNS,dc=domaindnszones,dc=corp,dc=com')
+        }
+
+        $domain | Should -Be 'corp.com'
+    }
+
     It 'returns an empty string for an empty name' {
         $domain = InModuleScope Maester { Get-MtAnssiAdDnDomain -DistinguishedName '' }
 

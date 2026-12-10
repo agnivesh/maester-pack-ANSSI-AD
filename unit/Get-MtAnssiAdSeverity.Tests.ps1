@@ -30,21 +30,25 @@ Describe 'Get-MtAnssiAdSeverity' {
         @{ Grade = 0 }
         @{ Grade = 5 }
         @{ Grade = -1 }
+        @{ Grade = $null }
     ) {
         InModuleScope Maester -Parameters @{ Grade = $Grade } {
-            { Get-MtAnssiAdSeverity -Grade $Grade } | Should -Throw
+            { Get-MtAnssiAdSeverity -Grade $Grade } |
+                Should -Throw -ErrorId 'ParameterArgumentValidationError,Get-MtAnssiAdSeverity'
         }
     }
 
     It 'rejects a list that contains an invalid grade' {
         InModuleScope Maester {
-            { Get-MtAnssiAdSeverity -Grade 1, 7 } | Should -Throw
+            { Get-MtAnssiAdSeverity -Grade 1, 7 } |
+                Should -Throw -ErrorId 'ParameterArgumentValidationError,Get-MtAnssiAdSeverity'
         }
     }
 
     It 'requires a grade' {
         InModuleScope Maester {
-            { Get-MtAnssiAdSeverity -Grade @() } | Should -Throw
+            { Get-MtAnssiAdSeverity -Grade @() } | Should -Throw -ErrorId (
+                'ParameterArgumentValidationErrorEmptyArrayNotAllowed,Get-MtAnssiAdSeverity')
         }
     }
 }

@@ -20,13 +20,20 @@ BeforeAll {
         Times       = 1
         Exactly     = $true
     }
+    $script:child = 'DC=child,DC=corp,DC=com'
 
+    # The collector returns SidHistory as an array, of SID objects or of objects with a Value
+    # property outside Windows, and DistinguishedName as text.
     function Get-ItemFixture {
-        param([string] $Name = 'alice', [object[]] $SidHistory = @(), [object] $LastLogon = $null)
+        param(
+            [string] $Name = 'alice', [object] $SidHistory = @(), [object] $LastLogon = $null,
+            [string] $Domain = 'DC=corp,DC=com'
+        )
         [PSCustomObject]@{
-            SamAccountName = $Name
-            SidHistory     = $SidHistory
-            LastLogonDate  = $LastLogon
+            SamAccountName    = $Name
+            DistinguishedName = "CN=$Name,OU=Migrated,$Domain"
+            SidHistory        = $SidHistory
+            LastLogonDate     = $LastLogon
         }
     }
 
@@ -49,9 +56,13 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
                 Expected = $true }
             @{ Name = 'passes for the first ordinary RID'; Sid = @('S-1-5-21-1-2-3-1000')
                 Expected = $true }
+            @{ Name = 'passes for an ordinary SID of a real domain'
+                Sid = @('S-1-5-21-3623811015-3361044348-30300820-1104'); Expected = $true }
             @{ Name = 'fails for the last reserved RID'; Sid = @('S-1-5-21-1-2-3-999')
                 Expected = $false }
             @{ Name = 'fails for Domain Admins'; Sid = @('S-1-5-21-1-2-3-512'); Expected = $false }
+            @{ Name = 'fails for Domain Admins of a real domain'
+                Sid = @('S-1-5-21-3623811015-3361044348-30300820-512'); Expected = $false }
             @{ Name = 'fails for Enterprise Admins'; Sid = @('S-1-5-21-1-2-3-519')
                 Expected = $false }
             @{ Name = 'fails for the Administrator account'; Sid = @('S-1-5-21-1-2-3-500')
@@ -59,6 +70,11 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
             @{ Name = 'fails for Everyone'; Sid = @('S-1-1-0'); Expected = $false }
             @{ Name = 'fails for the built-in Administrators group'; Sid = @('S-1-5-32-544')
                 Expected = $false }
+            @{ Name = 'fails for a service SID'
+                Sid = @('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+                Expected = $false }
+            @{ Name = 'fails for a SID read as an object with a Value property'
+                Sid = @([PSCustomObject]@{ Value = 'S-1-5-32-544' }); Expected = $false }
             @{ Name = 'fails when one of several values is dangerous'
                 Sid = @('S-1-5-21-1-2-3-1104', 'S-1-5-21-1-2-3-519'); Expected = $false }
         ) {
@@ -74,9 +90,56 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
 
             Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
         }
+
+        It 'fails for a dangerous SID even when the SID history of another object is unknown' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'unknown' -SidHistory $null
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-519')
+            )
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
+        }
+
+        It 'fails for a dangerous SID even when another value cannot be assessed' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'odd' -SidHistory @('S-1-5-21-1-2-3')
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-519')
+            )
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
+        }
     }
 
     Context 'result text' {
+        It 'says how much could not be assessed when it fails for a dangerous SID' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'unknown' -SidHistory $null
+                Get-ItemFixture -Name 'odd' -SidHistory @('S-1-5-21-1-2-3', 'garbage')
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-519')
+            )
+
+            $null = Test-MtAnssiAdSidHistoryDangerous
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 users, computers and groups have an unexpected SID' -and
+                $Result.Contains(
+                    'The SID history of 1 user, computer or group object(s) was not returned ' +
+                    'by the domain controller. 2 SID history value(s) could not be assessed') -and
+                $Result -match 'User \| bob \| S-1-5-21-1-2-3-519 \|' -and
+                $Result -notmatch '\| odd \|'
+            }
+        }
+
+        It 'does not mention unassessed values when every value was assessed' {
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-519'))
+
+            $null = Test-MtAnssiAdSidHistoryDangerous
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'could not be assessed' -and $Result -notmatch 'not returned'
+            }
+        }
+
         It 'counts the objects with a SID history when the test passes' {
             Use-Ad -User @(
                 Get-ItemFixture -Name 'a' -SidHistory @('S-1-5-21-1-2-3-1104')
@@ -108,6 +171,34 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
             }
         }
 
+        It 'counts two objects of the same name in two domains as two objects' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-1-0') -Domain 'DC=corp,DC=com'
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-1-0') -Domain $child
+            )
+
+            $null = Test-MtAnssiAdSidHistoryDangerous
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^2 users, computers and groups' -and
+                $Result.Contains('| corp.com | User | bob | S-1-1-0 | Well-known SID |') -and
+                $Result.Contains('| child.corp.com | User | bob | S-1-1-0 | Well-known SID |')
+            }
+        }
+
+        It 'shows the domain of each object, read from its distinguished name' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'bob' -SidHistory @('S-1-1-0') -Domain $child
+            )
+
+            $null = Test-MtAnssiAdSidHistoryDangerous
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result.Contains(
+                    "| child.corp.com | User | bob | S-1-1-0 | Well-known SID | n/a |`n")
+            }
+        }
+
         It 'sorts privileged domain SIDs before well-known SIDs, then by type and name' {
             Use-Ad -User @(
                 Get-ItemFixture -Name 'a' -SidHistory @('S-1-1-0')
@@ -122,14 +213,20 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
         }
 
         It 'sorts by type, then name, within the same risk' {
-            Use-Ad -User @(Get-ItemFixture -Name 'aaa' -SidHistory @('S-1-1-0')) -Group @(
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'zed' -SidHistory @('S-1-1-0')
+                Get-ItemFixture -Name 'abe' -SidHistory @('S-1-1-0')
+            ) -Computer @(
+                Get-ItemFixture -Name 'pc$' -SidHistory @('S-1-1-0')
+            ) -Group @(
                 Get-ItemFixture -Name 'zzz' -SidHistory @('S-1-1-0')
             )
 
             $null = Test-MtAnssiAdSidHistoryDangerous
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '(?s)Group \| zzz \|.*User \| aaa \|'
+                $Result -match (
+                    '(?s)Computer \| pc\$ \|.*Group \| zzz \|.*User \| abe \|.*User \| zed \|')
             }
         }
 
@@ -147,15 +244,16 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
             }
         }
 
-        It 'escapes markdown in the object name' {
-            $evil = '[click](https://evil.example)|x'
+        It 'escapes markdown and line breaks in the object name' {
+            $evil = "[click](https://evil.example)|x`r`ny"
             Use-Ad -User @(Get-ItemFixture -Name $evil -SidHistory @('S-1-1-0'))
 
-            $null = Test-MtAnssiAdSidHistoryDangerous
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
-                $Result -notmatch [regex]::Escape('evil.example)|x')
+                $Result.Contains(
+                    '| corp.com | User | \[click\]\(https\://evil.example\)\|x y | S-1-1-0 | ' +
+                    "Well-known SID | n/a |`n")
             }
         }
     }
@@ -178,7 +276,7 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
         It 'is skipped when there is no data' {
             Use-Ad
 
-            Test-MtAnssiAdSidHistoryDangerous | Should -BeNullOrEmpty
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
@@ -186,10 +284,50 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
             }
         }
 
-        It 'runs when only groups are collected' {
+        It 'runs when users and computers are collected but empty' {
             Use-Ad -Group @(Get-ItemFixture -Name 'g1' -SidHistory @('S-1-1-0'))
 
             Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
+        }
+
+        It 'is skipped, not passed, when the SID history of an object was not returned' {
+            Use-Ad -User @(
+                Get-ItemFixture -Name 'unknown' -SidHistory $null
+                Get-ItemFixture -Name 'fine' -SidHistory @('S-1-5-21-1-2-3-1104')
+            )
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^The SID history of 1 user, computer or group'
+            }
+        }
+
+        It 'is skipped, not passed, when a user entry is null' {
+            Use-Ad -User @($null, (Get-ItemFixture -Name 'fine'))
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'is skipped, not passed, when a SID history value cannot be assessed: <Case>' -ForEach @(
+            @{ Case = 'bytes the collector could not decode'; Value = [byte[]](1, 5, 0, 0) }
+            @{ Case = 'text'; Value = 'garbage' }
+            @{ Case = 'a domain SID without a RID'; Value = 'S-1-5-21-1-2-3' }
+            @{ Case = 'S-1-5-21 alone'; Value = 'S-1-5-21' }
+            @{ Case = 'five values after 21'; Value = 'S-1-5-21-1-2-3-4-1104' }
+            @{ Case = 'a hex identifier authority'; Value = 'S-1-0x000000000005-32-544' }
+        ) {
+            Use-Ad -User @(Get-ItemFixture -Name 'odd' -SidHistory @(, $Value))
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 SID history value\(s\) could not be assessed'
+            }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {
@@ -210,7 +348,7 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdSidHistoryDangerous | Should -BeNullOrEmpty
+        Test-MtAnssiAdSidHistoryDangerous | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")

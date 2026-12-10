@@ -6,7 +6,8 @@ function Get-MtAnssiAdDnDomain {
     .DESCRIPTION
     Takes the DC= components at the end of the distinguished name, which are the naming context of
     the object, and joins them with dots. A DC= component earlier in the name belongs to an object
-    (a DNS zone, for example) and is ignored, and so is a comma escaped with a backslash. The
+    (a DNS zone, for example) and is ignored, and so is a comma escaped with a backslash (RFC 4514:
+    a comma after an even number of backslashes, such as \\, still separates two components). The
     DomainDnsZones and ForestDnsZones partitions are named by a first label that is not part of the
     domain name, so that label is dropped. Returns an empty string when the name has no DC=
     component.
@@ -27,7 +28,8 @@ function Get-MtAnssiAdDnDomain {
         [string] $DistinguishedName
     )
 
-    $match = [regex]::Match($DistinguishedName, '(?i)(?:^|(?<!\\),)((?:DC=[^,]+,)*DC=[^,]+)$')
+    $separator = '(?<=(?:^|[^\\])(?:\\\\)*),'
+    $match = [regex]::Match($DistinguishedName, "(?i)(?:^|$separator)((?:DC=[^,]+,)*DC=[^,]+)$")
     $labels = @($match.Groups[1].Value -split ',' | Where-Object { $_ } |
             ForEach-Object { $_ -replace '(?i)^DC=', '' })
 
