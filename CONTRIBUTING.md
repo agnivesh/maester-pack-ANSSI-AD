@@ -26,12 +26,22 @@ include the check ID and what the directory really holds.
 
 ## Before opening a pull request
 
+Install the Maester and Pester versions that CI uses, once. They are `MAESTER_VERSION` and
+`PESTER_VERSION` in `.github/workflows/test-pack.yml`:
+
+```powershell
+Install-Module -Name Maester -RequiredVersion 3.0.0 -Scope CurrentUser
+Install-Module -Name Pester -RequiredVersion 6.3.0 -Scope CurrentUser -SkipPublisherCheck
+```
+
 Write the test first and check that it fails without your change. Then run:
 
 ```powershell
+Import-Module -Name Pester -RequiredVersion 6.3.0
 # The unit tests load the pack's helpers into this Maester module.
-$env:MAESTER_PSD1 = (Get-Module -ListAvailable Maester | Select-Object -First 1).Path
+$env:MAESTER_PSD1 = (Get-Module -ListAvailable Maester | Where-Object Version -EQ '3.0.0').Path
 Invoke-Pester -Path ./unit
+Import-Module -Name Maester -RequiredVersion 3.0.0
 Test-MtPack -Path ./pack   # must be valid, with risk Low
 ```
 
