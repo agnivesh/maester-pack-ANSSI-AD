@@ -10,4 +10,4 @@ Maester Pack with Active Directory checks based on the ANSSI Active Directory se
 Status: early and not released. The checks have been tested on mocked data only.
 
 The checks follow the ANSSI and CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). The pack is an
-independent project and is not endorsed by ANSSI. Sources and licences: see `NOTICE.md`.
+independent project and is not endorsed by ANSSI. Sources and licences: see `pack/NOTICE.md`.
