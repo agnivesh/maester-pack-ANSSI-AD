@@ -33,7 +33,8 @@ The test reads the `pwdProperties` attribute of the domain object and fails when
 
 The test covers the setting of the domain root only. Fine-grained password policies and the per-account `ENCRYPTED_TEXT_PWD_ALLOWED` option are not evaluated.
 
-The test is skipped when the domain object or the attribute is not in the collected data.
+The test is skipped when the domain object is not in the collected data, or when the attribute has
+no integer value.
 
 #### Related links
 
