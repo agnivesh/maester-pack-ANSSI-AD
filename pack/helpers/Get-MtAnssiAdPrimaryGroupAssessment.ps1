@@ -1,75 +1,79 @@
 function Get-MtAnssiAdPrimaryGroupAssessment {
     <#
     .SYNOPSIS
-    Compares the primary group of user and computer accounts with the default of their type.
+    Compares the primary group of computer accounts with the default of their type.
 
     .DESCRIPTION
-    Returns one object for each account that has a primary group ID, with the default values for
-    its type and whether the account deviates from them. Accounts without a primary group ID in
-    the collected data are not returned: nothing can be said about them.
+    Returns one object for each computer account, with the default values for its type, whether
+    it could be assessed, and whether it deviates from the default.
 
-    Defaults: user accounts 513 (Domain Users) or 514 (Domain Guests), computer accounts 515
-    (Domain Computers), writable domain controllers 516 (Domain Controllers), read-only domain
-    controllers 521 (Read-only Domain Controllers). A computer is a read-only domain controller
-    when its userAccountControl has PARTIAL_SECRETS_ACCOUNT (0x04000000), and a writable one when
-    it has SERVER_TRUST_ACCOUNT (0x2000).
+    Defaults: computer accounts 515 (Domain Computers), writable domain controllers 516 (Domain
+    Controllers), read-only domain controllers 521 (Read-only Domain Controllers). The type comes
+    from userAccountControl only: PARTIAL_SECRETS_ACCOUNT (0x04000000) makes a read-only domain
+    controller, SERVER_TRUST_ACCOUNT (0x2000) a writable one. The primary group cannot give the
+    type, since it is the value under test.
 
-    .PARAMETER User
-    The user accounts, as collected for the Users category.
+    An account is returned with Assessed false and IsDeviation $null when its primary group ID was
+    not read, or when its userAccountControl was not read (see
+    ConvertTo-MtAnssiAdUserAccountControl) and its primary group is one of the three defaults. An
+    account of unknown type with any other primary group deviates whatever its type, so it is
+    assessed and gets the type Unknown.
+
+    User accounts are not assessed: Maester core does not collect their primaryGroupID.
 
     .PARAMETER Computer
     The computer accounts, as collected for the Computers category.
 
     .EXAMPLE
-    Get-MtAnssiAdPrimaryGroupAssessment -User $users -Computer $computers | Where-Object IsDeviation
+    Get-MtAnssiAdPrimaryGroupAssessment -Computer $computers | Where-Object IsDeviation
 
-    Returns the accounts whose primary group is not the default of their type.
+    Returns the computer accounts whose primary group is not the default of their type.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
     param(
         [AllowNull()]
-        [object[]] $User,
-
-        [AllowNull()]
+        [AllowEmptyCollection()]
         [object[]] $Computer
     )
 
-    $partialSecrets = 0x04000000
-    $serverTrust = 0x2000
+    $expectedByType = [ordered]@{
+        Computer                 = @(515)
+        DomainController         = @(516)
+        ReadOnlyDomainController = @(521)
+        Unknown                  = @(515, 516, 521)
+    }
+
     $assessed = [System.Collections.Generic.List[object]]::new()
-
-    $accounts = [System.Collections.Generic.List[object]]::new()
-    foreach ($item in $User) {
-        $accounts.Add(@{ Item = $item; Type = 'User'; Expected = @(513, 514) })
-    }
     foreach ($item in $Computer) {
-        $type = 'Computer'
-        $expected = @(515)
-        if (($item.UserAccountControl -band $partialSecrets) -ne 0) {
-            $type = 'ReadOnlyDomainController'
-            $expected = @(521)
-        } elseif (($item.UserAccountControl -band $serverTrust) -ne 0) {
-            $type = 'DomainController'
-            $expected = @(516)
-        }
-        $accounts.Add(@{ Item = $item; Type = $type; Expected = $expected })
-    }
+        if ($null -eq $item) { continue }
 
-    foreach ($account in $accounts) {
+        $flags = ConvertTo-MtAnssiAdUserAccountControl -Value $item.UserAccountControl
+        $type = if ($null -eq $flags) { 'Unknown' }
+        elseif (($flags -band 0x04000000) -ne 0) { 'ReadOnlyDomainController' }
+        elseif (($flags -band 0x2000) -ne 0) { 'DomainController' }
+        else { 'Computer' }
+        $expected = $expectedByType[$type]
+
         $groupId = 0
-        if (-not [int]::TryParse([string]$account.Item.PrimaryGroupId, [ref]$groupId)) {
-            continue
+        $isDeviation = $null
+        if ([int]::TryParse([string]$item.PrimaryGroupId, [ref]$groupId)) {
+            $isDeviation = $expected -notcontains $groupId
+        } else {
+            $groupId = $null
         }
+        # An unknown type with a default group could be right or wrong: it is not assessed.
+        if ("${type}:$isDeviation" -eq 'Unknown:False') { $isDeviation = $null }
 
         $assessed.Add([PSCustomObject]@{
-                DistinguishedName = $account.Item.DistinguishedName
-                Name              = $account.Item.Name
-                Type              = $account.Type
-                Enabled           = $account.Item.Enabled
+                DistinguishedName = $item.DistinguishedName
+                Name              = $item.Name
+                Type              = $type
+                Enabled           = $item.Enabled
                 PrimaryGroupId    = $groupId
-                Expected          = ($account.Expected -join ' or ')
-                IsDeviation       = $account.Expected -notcontains $groupId
+                Expected          = ($expected -join ' or ')
+                IsDeviation       = $isDeviation
+                Assessed          = $null -ne $isDeviation
             })
     }
 

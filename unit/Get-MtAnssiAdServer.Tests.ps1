@@ -7,7 +7,8 @@ BeforeAll {
             [string] $OperatingSystem = 'Windows Server 2022 Standard',
             [string[]] $ServicePrincipalName = @(),
             [int] $PrimaryGroupId = 515,
-            [bool] $Enabled = $true
+            [bool] $Enabled = $true,
+            [int] $Uac = 4096
         )
         [PSCustomObject]@{
             DistinguishedName    = "CN=$Name,CN=Computers,DC=contoso,DC=com"
@@ -15,6 +16,7 @@ BeforeAll {
             OperatingSystem      = $OperatingSystem
             ServicePrincipalName = $ServicePrincipalName
             PrimaryGroupId       = $PrimaryGroupId
+            UserAccountControl   = $Uac
             Enabled              = $Enabled
         }
     }
@@ -135,5 +137,45 @@ Describe 'Get-MtAnssiAdServer' {
 
         @($result.Server).Count | Should -Be 0
         @($result.Cluster).Count | Should -Be 0
+    }
+
+    It 'leaves out a computer with a domain controller flag in userAccountControl' {
+        $result = Find-Server -Computer @(
+            Get-ComputerFixture -Name 'ODD' -Uac 532480
+            Get-ComputerFixture -Name 'SRV1'
+        )
+
+        @($result.Server).Count | Should -Be 1
+        $result.Server[0].Name | Should -Be 'SRV1'
+    }
+
+    It 'leaves out a read-only domain controller found by its read-only entry' {
+        $entry = [PSCustomObject]@{
+            ServerReference = 'CN=RO1,CN=Computers,DC=contoso,DC=com'
+            IsReadOnly      = $true
+        }
+        $result = Find-Server -Computer @(Get-ComputerFixture -Name 'RO1'; Get-ComputerFixture) `
+            -DomainController @($entry)
+
+        @($result.Server).Count | Should -Be 1
+        $result.Server[0].Name | Should -Be 'SRV1'
+    }
+
+    It 'keeps a server without a distinguished name next to a controller without one' {
+        $controller = Get-ComputerFixture -Name 'DC1' -PrimaryGroupId 516
+        $controller.DistinguishedName = $null
+        $server = Get-ComputerFixture -Name 'SRV1'
+        $server.DistinguishedName = $null
+
+        $result = Find-Server -Computer @($controller, $server)
+
+        @($result.Server.Name) | Should -Be @('SRV1')
+    }
+
+    It 'leaves out a computer whose operating system is null' {
+        $computer = Get-ComputerFixture
+        $computer.OperatingSystem = $null
+
+        @((Find-Server -Computer @($computer)).Server).Count | Should -Be 0
     }
 }

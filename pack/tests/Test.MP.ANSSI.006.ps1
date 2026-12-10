@@ -8,15 +8,15 @@
     controller has by default.
 
     A writable domain controller must have the SERVER_TRUST_ACCOUNT and TRUSTED_FOR_DELEGATION
-    flags in userAccountControl and a domain controller entry of the configuration partition that
-    points to its computer account. A read-only domain controller must have the
+    flags in userAccountControl and a writable domain controller entry of the configuration
+    partition that points to its computer account. A read-only domain controller must have the
     PARTIAL_SECRETS_ACCOUNT, TRUSTED_TO_AUTHENTICATE_FOR_DELEGATION and WORKSTATION_TRUST_ACCOUNT
-    flags and no writable entry.
+    flags and no writable entry. A read-only domain controller without an entry (a staged account)
+    is not reported.
 
-    The server object and NTDS Settings object of read-only domain controllers, and the
-    msDS-Behavior-Version attribute, are not in the collected data and are not verified.
-
-    The test is skipped when no domain controller computer account is in the collected data.
+    The test is skipped when the computers or the domain controller entries were not read or are
+    empty, or when no domain controller is found. It is also skipped, with their number, when no
+    problem is found but some computer accounts have a userAccountControl value that was not read.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_dc_inconsistent_uac.
 
@@ -49,20 +49,31 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDcInconsistentAttribute'
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
+    $categories = @('Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories $categories
 
+    $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
             -DomainController $adState.DomainControllers)
-
-    if ($controllers.Count -eq 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'No domain controller computer account was found in the collected data.')
+    if (-not $reason -and $controllers.Count -eq 0) {
+        $reason = 'No domain controller computer account was found in the collected data.'
+    }
+    if ($reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
     }
 
+    # A computer whose userAccountControl was not read can hide a domain controller flag.
+    $unread = Get-MtAnssiAdUnreadAccountControlCount -Account $adState.Computers
+    $unreadText = "$unread of $(@($adState.Computers).Count) computer accounts could not be " +
+    'assessed: their userAccountControl attribute was not read.'
     $problems = @(Get-MtAnssiAdDcInconsistency -Controller $controllers)
-    Write-Verbose "Inconsistencies: $($problems.Count)"
+    Write-Verbose "Inconsistencies: $($problems.Count), computers not assessed: $unread"
 
+    if ($problems.Count -eq 0 -and $unread -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadText
+        return $null
+    }
     if ($problems.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "All $($controllers.Count) domain controller computer accounts have the expected " +
@@ -78,10 +89,10 @@
             'Type'              = { $_.Type }
             'Problem'           = { $_.Problem }
         })
-
+    $note = if ($unread -gt 0) { " $unreadText" } else { '' }
     $result = "$affected of $($controllers.Count) domain controller computer accounts have " +
         'inconsistent attributes. They can come from a manual or software-induced ' +
-        "misconfiguration, or reveal malicious activity.`n`n$table"
+        "misconfiguration, or reveal malicious activity.$note`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

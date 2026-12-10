@@ -22,10 +22,15 @@ BeforeAll {
     }
 
     function Get-UserFixture {
-        param([string] $Name = 'svc1', [bool] $Trusted = $true)
+        param(
+            [string] $Name = 'svc1',
+            [AllowNull()] [Nullable[bool]] $Trusted = $true,
+            [AllowNull()] [Nullable[bool]] $Enabled = $true
+        )
         [PSCustomObject]@{
+            DistinguishedName    = "CN=$Name,CN=Users,DC=contoso,DC=com"
             SamAccountName       = $Name
-            Enabled              = $true
+            Enabled              = $Enabled
             TrustedForDelegation = $Trusted
             LastLogonDate        = (Get-Date).ToUniversalTime().AddDays(-3)
         }
@@ -35,23 +40,54 @@ BeforeAll {
         param(
             [string] $Name = 'SRV1',
             [int] $PrimaryGroupId = 515,
-            [bool] $Trusted = $true,
-            [AllowNull()] [Nullable[datetime]] $LastLogon = $null
+            [int] $Uac = 0x81000,
+            [AllowNull()] [Nullable[bool]] $Trusted = $true,
+            [AllowNull()] [Nullable[bool]] $Enabled = $true,
+            [AllowNull()] [Nullable[datetime]] $LastLogon = $null,
+            [string] $Domain = 'DC=contoso,DC=com'
         )
         [PSCustomObject]@{
-            DistinguishedName    = "CN=$Name,CN=Computers,DC=contoso,DC=com"
+            DistinguishedName    = "CN=$Name,CN=Computers,$Domain"
             SamAccountName       = "$Name$"
             OperatingSystem      = 'Windows Server 2022 Standard'
             PrimaryGroupId       = $PrimaryGroupId
-            Enabled              = $true
+            UserAccountControl   = $Uac
+            Enabled              = $Enabled
             TrustedForDelegation = $Trusted
             LastLogonDate        = $LastLogon
         }
     }
 
+    function Get-ControllerFixture {
+        param([string] $Name = 'DC1')
+        Get-ComputerFixture -Name $Name -PrimaryGroupId 516 -Uac 532480
+    }
+
+    function Get-EntryFixture {
+        param(
+            [string] $Name = 'DC1',
+            [string] $Domain = 'DC=contoso,DC=com',
+            [bool] $IsReadOnly = $false
+        )
+        [PSCustomObject]@{
+            ServerReference = "CN=$Name,CN=Computers,$Domain"
+            IsReadOnly      = $IsReadOnly
+        }
+    }
+
+    # A domain always holds users, computers and domain controller entries: by default the state
+    # holds a user that is not trusted, a domain controller and its entry.
     function Use-Ad {
-        param([object[]] $User = @(), [object[]] $Computer = @())
-        $state = [PSCustomObject]@{ Users = $User; Computers = $Computer; DomainControllers = @() }
+        param(
+            [AllowNull()] [object[]] $User = @(Get-UserFixture -Name 'plain' -Trusted $false),
+            [AllowNull()] [object[]] $Computer = @(),
+            [AllowNull()] [object[]] $Entry = @(Get-EntryFixture)
+        )
+        $state = [PSCustomObject]@{
+            Users             = $User
+            Computers         = @(Get-ControllerFixture) + $Computer
+            DomainControllers = $Entry
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -63,36 +99,73 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
 
     Context 'verdict' {
         It 'passes when only domain controllers are trusted for delegation' {
-            Use-Ad -User @(Get-UserFixture -Trusted $false) -Computer @(
-                Get-ComputerFixture -Name 'DC1' -PrimaryGroupId 516
-                Get-ComputerFixture -Name 'SRV1' -Trusted $false
-            )
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'SRV1' -Trusted $false)
 
-            Test-MtAnssiAdUnconstrainedDelegation | Should -BeTrue
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $true
         }
 
         It 'fails when a user account is trusted for delegation' {
-            Use-Ad -User @(Get-UserFixture) -Computer @(Get-ComputerFixture -Trusted $false)
+            Use-Ad -User @(Get-UserFixture)
 
             Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
         }
 
         It 'fails when a member server is trusted for delegation' {
-            Use-Ad -User @(Get-UserFixture -Trusted $false) -Computer @(Get-ComputerFixture)
+            Use-Ad -Computer @(Get-ComputerFixture)
 
             Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
         }
 
-        It 'does not fail for a read-only domain controller' {
-            Use-Ad -Computer @(Get-ComputerFixture -Name 'RO1' -PrimaryGroupId 521)
+        It 'fails for a read-only domain controller trusted for delegation' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'RO1' -PrimaryGroupId 521 -Uac (83890176 + 0x80000)
+            ) -Entry @(Get-EntryFixture; Get-EntryFixture -Name 'RO1' -IsReadOnly $true)
 
-            Test-MtAnssiAdUnconstrainedDelegation | Should -BeTrue
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
         }
 
-        It 'runs with users only' {
-            Use-Ad -User @(Get-UserFixture -Trusted $false)
+        It 'fails for a computer in the Domain Controllers group without an entry' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'FAKE' -PrimaryGroupId 516 -Uac 532480)
 
-            Test-MtAnssiAdUnconstrainedDelegation | Should -BeTrue
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
+        }
+
+        It 'passes when disabled accounts are trusted for delegation' {
+            Use-Ad -User @(Get-UserFixture -Enabled $false) `
+                -Computer @(Get-ComputerFixture -Enabled $false)
+
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $true
+        }
+    }
+
+    Context 'accounts that cannot be assessed' {
+        It 'is skipped, with the count, when the <Label> of an account was not read' -ForEach @(
+            @{ Label = 'enabled state'; Enabled = $null; Trusted = $true }
+            @{ Label = 'delegation state'; Enabled = $true; Trusted = $null }
+        ) {
+            Use-Ad -User @(
+                Get-UserFixture -Name 'plain' -Trusted $false
+                Get-UserFixture -Name 'unread' -Enabled $Enabled -Trusted $Trusted
+            )
+
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 3 user and computer accounts could not be'
+            }
+        }
+
+        It 'fails, with the count, when another account is trusted anyway' {
+            Use-Ad -User @(Get-UserFixture -Name 'unread' -Enabled $null -Trusted $null) `
+                -Computer @(Get-ComputerFixture)
+
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 enabled accounts' -and
+                $Result -match '1 of 3 user and computer accounts could not be assessed'
+            }
         }
     }
 
@@ -110,7 +183,6 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
         It 'lists the accounts with type, system and last logon, computers before users' {
             Use-Ad -User @(Get-UserFixture -Name 'asvc') -Computer @(
                 Get-ComputerFixture -Name 'ZSRV' -LastLogon ([datetime]'2026-09-01')
-                Get-ComputerFixture -Name 'DC1' -PrimaryGroupId 516
             )
 
             $null = Test-MtAnssiAdUnconstrainedDelegation
@@ -120,6 +192,18 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
                 $Result -match '(?s)Computer \| ZSRV\$ \| Windows Server 2022 Standard \| ' +
                 '2026-09-01 \|.*User \| asvc \| +\| \d{4}-\d{2}-\d{2} \|' -and
                 $Result -notmatch 'DC1'
+            }
+        }
+
+        It 'shows the domain of each account, read from its distinguished name' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'CSRV' -Domain 'DC=child,DC=contoso,DC=com'
+            )
+
+            $null = Test-MtAnssiAdUnconstrainedDelegation
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| child\.contoso\.com \| Computer \| CSRV\$ \|'
             }
         }
 
@@ -146,7 +230,7 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
 
     Context 'data requested' {
         It 'reads the Users, Computers and DomainControllers categories' {
-            Use-Ad -User @(Get-UserFixture -Trusted $false)
+            Use-Ad
 
             $null = Test-MtAnssiAdUnconstrainedDelegation
 
@@ -159,13 +243,35 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
     }
 
     Context 'test cannot run' {
-        It 'is skipped when there is no user or computer data' {
-            Use-Ad
+        It 'is skipped when <Label>' -ForEach @(
+            @{ Label = 'no user was returned'; Collection = 'Users'; Users = @() }
+            @{ Label = 'only null users were returned'; Collection = 'Users'; Users = @($null) }
+            @{ Label = 'no entry was returned'; Collection = 'DomainControllers'; Entries = @() }
+        ) {
+            $arguments = @{}
+            if ($null -ne $Users) { $arguments['User'] = $Users }
+            if ($null -ne $Entries) { $arguments['Entry'] = $Entries }
+            Use-Ad @arguments
 
-            Test-MtAnssiAdUnconstrainedDelegation | Should -BeNullOrEmpty
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $null
+
+            $filter = [scriptblock]::Create(
+                "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '^No $Collection'")
+            Should -Invoke @detail -ParameterFilter $filter
+        }
+
+        It 'is skipped when no computer was returned' {
+            $state = [PSCustomObject]@{
+                Users             = @(Get-UserFixture)
+                Computers         = @()
+                DomainControllers = @(Get-EntryFixture)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'user or computer'
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^No Computers'
             }
         }
 
@@ -177,17 +283,21 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
         }
     }
 
-    It 'is skipped when the <Collection> collection was not returned' -ForEach @(
+    It 'is skipped when the <Collection> collection was not returned, others being read' -ForEach @(
         @{ Collection = 'Users' }
         @{ Collection = 'Computers' }
         @{ Collection = 'DomainControllers' }
     ) {
-        $props = [ordered]@{ Users = @(); Computers = @(); DomainControllers = @() }
+        $props = [ordered]@{
+            Users             = @(Get-UserFixture)
+            Computers         = @(Get-ComputerFixture)
+            DomainControllers = @(Get-EntryFixture)
+        }
         $props[$Collection] = $null
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdUnconstrainedDelegation | Should -BeNullOrEmpty
+        Test-MtAnssiAdUnconstrainedDelegation | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")
