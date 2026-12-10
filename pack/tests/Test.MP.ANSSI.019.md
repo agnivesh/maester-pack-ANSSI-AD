@@ -25,11 +25,18 @@ Finally, validate that the password of the machine and that of its account in th
 
 The test finds the computer accounts of the domain controllers: the accounts whose primary group is Domain Controllers or Read-only Domain Controllers, and the accounts that a domain controller entry of the configuration partition points to through its server reference. It ignores the disabled accounts. It fails when the `pwdLastSet` attribute of an enabled account is more than 45 days old, or when the password was never set.
 
-The default change every 30 days leaves 15 days of margin before the test fails. Only the domain controllers of the domain that was collected are evaluated. The age in days is the number of whole days elapsed.
+The default change every 30 days leaves 15 days of margin before the test fails. Only the domain
+controllers of the domain that was collected are evaluated. The age in days is the number of whole
+days elapsed.
 
-A domain controller account whose enabled state the directory did not return (its `userAccountControl` could not be read) cannot be assessed. The test never passes while such an account exists: it fails when another account has a stale password and gives the number of accounts that could not be assessed, and it is skipped otherwise.
+A domain controller account whose enabled state the directory did not return (its
+`userAccountControl` could not be read) cannot be assessed. The test never passes while such an
+account exists: it fails when another account has a stale password and gives the number of accounts
+that could not be assessed, and it is skipped otherwise.
 
-The test is skipped when the computer accounts or the domain controller entries of the configuration partition were not returned by the domain controller, and when no enabled domain controller computer account is in the collected data.
+The test is skipped when the computer accounts or the domain controller entries of the configuration
+partition were not returned by the domain controller, and when no enabled domain controller computer
+account is in the collected data.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

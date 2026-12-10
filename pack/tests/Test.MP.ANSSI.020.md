@@ -18,13 +18,21 @@ When reinstalling an out-of-sync domain controller, take care not to introduce a
 
 The test finds the computer accounts of the domain controllers: the accounts whose primary group is Domain Controllers or Read-only Domain Controllers, and the accounts that a domain controller entry of the configuration partition points to through its server reference. It ignores the disabled accounts. It fails when the `lastLogonTimestamp` attribute of an enabled account is more than 45 days old.
 
-The `lastLogonTimestamp` attribute is replicated with a delay of up to 14 days by default. The limit of 45 days absorbs this delay and the default change of the password every 30 days. The age in days is the number of whole days elapsed.
+The `lastLogonTimestamp` attribute is replicated with a delay of up to 14 days by default. The limit
+of 45 days absorbs this delay and the default change of the password every 30 days. The age in days
+is the number of whole days elapsed.
 
-A domain controller account cannot be assessed when it has no `lastLogonTimestamp`, which does not tell how long the controller has been inactive, or when the directory did not return whether it is enabled (its `userAccountControl` could not be read). The test never passes while such an account exists: it fails when another domain controller is inactive and gives the number of accounts that could not be assessed, and it is skipped otherwise.
+A domain controller account cannot be assessed when it has no `lastLogonTimestamp`, which does not
+tell how long the controller has been inactive, or when the directory did not return whether it is
+enabled (its `userAccountControl` could not be read). The test never passes while such an account
+exists: it fails when another domain controller is inactive and gives the number of accounts that
+could not be assessed, and it is skipped otherwise.
 
 Only the domain controllers of the domain that was collected are evaluated.
 
-The test is skipped when the computer accounts or the domain controller entries of the configuration partition were not returned by the domain controller, and when no enabled domain controller computer account is in the collected data.
+The test is skipped when the computer accounts or the domain controller entries of the configuration
+partition were not returned by the domain controller, and when no enabled domain controller computer
+account is in the collected data.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

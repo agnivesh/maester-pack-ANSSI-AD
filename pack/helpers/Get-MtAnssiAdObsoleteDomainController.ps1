@@ -5,9 +5,9 @@ function Get-MtAnssiAdObsoleteDomainController {
 
     .DESCRIPTION
     Looks up the operating system and its version of each domain controller computer account in
-    the table of Get-MtAnssiAdOperatingSystemSupport. A controller is obsolete when the end of support of its
-    version is before Today. A controller whose operating system is empty or not in the table is
-    only counted in UnknownCount.
+    the table of Get-MtAnssiAdOperatingSystemSupport. A controller is obsolete when the end of
+    support of its version is before Today. A controller whose operating system is empty or not in
+    the table is only counted in UnknownCount.
 
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.

@@ -19,11 +19,21 @@ Finally, validate that the password of the machine and that of its account in th
 
 The test treats a computer account as a server when its `operatingSystem` attribute contains `Server`. It leaves out the domain controllers, which ANSSI-AD-019 checks, and the cluster accounts, the accounts with a service principal name that starts with `MSClusterVirtualServer/`, which ANSSI-AD-047 checks. It ignores the disabled accounts. It fails when the `pwdLastSet` attribute of an enabled server is more than 90 days old, or when the password was never set.
 
-The default change every 30 days leaves 60 days of margin before the test fails. A server that is switched off or no longer authenticates also fails this test; ANSSI-AD-059 reports those servers separately. ANSSI-AD-060 applies the same check with a limit of 45 days and a lower severity, so a server that fails this test also fails ANSSI-AD-060. The age in days is the number of whole days elapsed.
+The default change every 30 days leaves 60 days of margin before the test fails. A server that is
+switched off or no longer authenticates also fails this test; ANSSI-AD-059 reports those servers
+separately. ANSSI-AD-060 applies the same check with a limit of 45 days and a lower severity, so a
+server that fails this test also fails ANSSI-AD-060. The age in days is the number of whole days
+elapsed.
 
-A server account whose enabled state the directory did not return (its `userAccountControl` could not be read) cannot be assessed. The test never passes while such an account exists: it fails when another server has a stale password and gives the number of accounts that could not be assessed, and it is skipped otherwise.
+A server account whose enabled state the directory did not return (its `userAccountControl` could
+not be read) cannot be assessed. The test never passes while such an account exists: it fails when
+another server has a stale password and gives the number of accounts that could not be assessed, and
+it is skipped otherwise.
 
-The test is skipped when the computer accounts or the domain controller entries of the configuration partition were not returned by the domain controller, because without the domain controller entries a domain controller could be taken for a server, and when no enabled server computer account is in the collected data.
+The test is skipped when the computer accounts or the domain controller entries of the configuration
+partition were not returned by the domain controller, because without the domain controller entries
+a domain controller could be taken for a server, and when no enabled server computer account is in
+the collected data.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
