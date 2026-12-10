@@ -25,7 +25,8 @@ BeforeAll {
         param(
             [string] $Name = 'user',
             [string] $Rid = '1100',
-            [bool] $Enabled = $true
+            [AllowNull()] [Nullable[bool]] $Enabled = $true,
+            [AllowNull()] [Nullable[datetime]] $LastLogon = $null
         )
         # Outside Windows the collector returns an object with a Value property, not a
         # SecurityIdentifier, so the fixtures use that shape on every platform.
@@ -34,8 +35,14 @@ BeforeAll {
             SamAccountName = $Name
             Sid            = $sid
             Enabled        = $Enabled
-            LastLogonDate  = $null
+            LastLogonDate  = $LastLogon
         }
+    }
+
+    function Use-Users {
+        param([object[]] $User)
+        $state = [PSCustomObject]@{ Users = $User }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
 
@@ -62,6 +69,34 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserGuestEnabled | Should -Be $Expected
+        }
+
+        It 'does not pass when the enabled state of the Guest account is unknown' {
+            Use-Users -User @(
+                Get-UserFixture -Name 'alice'
+                Get-UserFixture -Name 'Guest' -Rid '501' -Enabled $null
+            )
+
+            Test-MtAnssiAdUserGuestEnabled | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '1 Guest account\(s\) could not be assessed'
+            }
+        }
+
+        It 'fails and counts the unknown accounts when another Guest account is enabled' {
+            Use-Users -User @(
+                Get-UserFixture -Name 'Guest' -Rid '501' -Enabled $true
+                Get-UserFixture -Name 'Guest2' -Rid '501' -Enabled $null
+            )
+
+            Test-MtAnssiAdUserGuestEnabled | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '1 Guest account\(s\) could not be assessed' -and
+                $Result -match 'Guest \|' -and $Result -notmatch 'Guest2 \|'
+            }
         }
 
         It 'does not mistake an account whose RID only ends in 501 for the Guest account' {
@@ -114,6 +149,17 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
             }
         }
 
+        It 'shows the last logon date of an enabled Guest account' {
+            $lastLogon = [datetime]::new(2026, 3, 4, 10, 0, 0, [System.DateTimeKind]::Utc)
+            Use-Users -User @(
+                Get-UserFixture -Name 'Guest' -Rid '501' -Enabled $true -LastLogon $lastLogon
+            )
+
+            $null = Test-MtAnssiAdUserGuestEnabled
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'Guest \| 2026-03-04 \|' }
+        }
+
         It 'says the Guest account is disabled when it is' {
             $state = [PSCustomObject]@{
                 Users = @(Get-UserFixture -Name 'Guest' -Rid '501' -Enabled $false)
@@ -131,20 +177,31 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
             $state = [PSCustomObject]@{ Users = @(Get-UserFixture -Name 'alice') }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdUserGuestEnabled | Should -BeNullOrEmpty
+            Test-MtAnssiAdUserGuestEnabled | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Guest account'
             }
         }
 
-        It 'is skipped when there is no user data' {
-            $state = [PSCustomObject]@{ Users = $null }
-            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        It 'is skipped when the user list is empty, as a domain always has users' {
+            Use-Users -User @()
 
-            Test-MtAnssiAdUserGuestEnabled | Should -BeNullOrEmpty
+            Test-MtAnssiAdUserGuestEnabled | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Guest account'
+            }
+        }
+
+        It 'is skipped when the Users collection was not returned' {
+            Use-Users -User $null
+
+            Test-MtAnssiAdUserGuestEnabled | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Users not'
+            }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {
@@ -163,9 +220,10 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            $null = Test-MtAnssiAdUserGuestEnabled
+            Test-MtAnssiAdUserGuestEnabled | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
+                $Result -match [regex]::Escape('\[click\]\(https\://evil.example\)\|x') -and
                 $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
                 $Result -notmatch [regex]::Escape('evil.example)|x')
             }
