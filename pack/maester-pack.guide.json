@@ -3,7 +3,7 @@
   "Summary": "Checks an Active Directory domain against the ANSSI and CERT-FR checklist \"Points de controle Active Directory\". The checks only read the data that Maester's Active Directory connection collects; they never change the directory.",
   "Prerequisites": [
     { "Text": "PowerShell 7.4 or later and Maester 3.0 or later." },
-    { "Text": "A runner that can reach a domain controller, and an account that can read the domain. A check whose data the account cannot read skips and says why." },
+    { "Text": "A runner that can reach a domain controller, and an account that can read the domain. A check never passes on data the account cannot read: it skips and says why, or, when it still found a problem, fails and says how many objects it could not assess." },
     { "Text": "Install the pack.", "Command": "Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack" }
   ],
   "Connect": {
