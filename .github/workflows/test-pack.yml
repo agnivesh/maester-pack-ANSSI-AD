@@ -5,11 +5,12 @@ name: Test pack
 # definitions, so Pester files cannot live inside it.
 # Maester and Pester come from the PowerShell Gallery at pinned versions: change them on purpose.
 
+# Pushes to main run it through release.yml, so they are not listed here.
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
