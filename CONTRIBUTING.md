@@ -26,13 +26,17 @@ include the check ID and what the directory really holds.
 
 ## Before opening a pull request
 
-Install the Maester and Pester versions that CI uses, once. They are `MAESTER_VERSION` and
-`PESTER_VERSION` in `.github/workflows/test-pack.yml`:
+Install the Maester, Pester and PSScriptAnalyzer versions that CI uses, once. They are set in
+`.github/workflows/test-pack.yml` and `.github/workflows/psscriptanalyzer.yml`:
 
 ```powershell
 Install-Module -Name Maester -RequiredVersion 3.0.0 -Scope CurrentUser
 Install-Module -Name Pester -RequiredVersion 6.3.0 -Scope CurrentUser -SkipPublisherCheck
+Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
 ```
+
+To analyze the pack files you change on every commit, install the hook with
+[prek](https://github.com/j178/prek) (or pre-commit): `prek install`.
 
 Write the test first and check that it fails without your change. Then run:
 
@@ -43,6 +47,7 @@ $env:MAESTER_PSD1 = (Get-Module -ListAvailable Maester | Where-Object Version -E
 Invoke-Pester -Path ./unit
 Import-Module -Name Maester -RequiredVersion 3.0.0
 Test-MtPack -Path ./pack   # must be valid, with risk Low
+./tools/Invoke-PackAnalyzer.ps1   # PSScriptAnalyzer: must report no findings
 ```
 
 Use Conventional Commits (`fix(anssi): ...`) and add the change to `CHANGELOG.md` under the next

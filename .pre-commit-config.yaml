@@ -1,0 +1,10 @@
+# Hooks for prek (https://github.com/j178/prek) or pre-commit. Install once with: prek install
+repos:
+  - repo: local
+    hooks:
+      - id: psscriptanalyzer
+        name: PSScriptAnalyzer (pack)
+        description: Runs tools/Invoke-PackAnalyzer.ps1 on the staged PowerShell files of the pack.
+        language: system
+        entry: pwsh -NoProfile -File tools/Invoke-PackAnalyzer.ps1
+        files: ^pack/.*\.ps1$
