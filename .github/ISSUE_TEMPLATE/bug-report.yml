@@ -1,0 +1,23 @@
+name: Bug report
+description: The pack fails to install, load or run.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        For a check that gives a wrong verdict, use the "Wrong result" form instead. Do not paste
+        real tenant, domain or account data.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran and the error message.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Pack, Maester and PowerShell versions, and the operating system of the runner.
+    validations:
+      required: true
