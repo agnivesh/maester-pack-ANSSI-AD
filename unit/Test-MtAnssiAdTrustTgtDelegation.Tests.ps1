@@ -24,9 +24,9 @@ BeforeAll {
     function Get-TrustFixture {
         param(
             [string] $Partner,
-            [int] $Direction = 1,
-            [int] $Type = 2,
-            [int] $Attributes = 0
+            [AllowNull()] [object] $Direction = 1,
+            [AllowNull()] [object] $Type = 2,
+            [AllowNull()] [object] $Attributes = 0
         )
         [PSCustomObject]@{
             TrustPartner    = $Partner
@@ -116,23 +116,45 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
         }
     }
 
+    Context 'ordering and display' {
+        It 'sorts the trusts by partner name' {
+            $state = [PSCustomObject]@{
+                Trusts = @(
+                    Get-TrustFixture -Partner 'zulu.example' -Attributes 0x800
+                    Get-TrustFixture -Partner 'alpha.example' -Attributes 0x800
+                    Get-TrustFixture -Partner 'mike.example' -Attributes 0x800
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdTrustTgtDelegation
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result.IndexOf('alpha') -lt $Result.IndexOf('mike') -and
+                $Result.IndexOf('mike') -lt $Result.IndexOf('zulu')
+            }
+        }
+
+        It 'shows an unexpected direction value in hexadecimal' {
+            $state = [PSCustomObject]@{
+                Trusts = @(Get-TrustFixture -Partner 'odd.example' -Direction 0x5 -Attributes 0x800)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustTgtDelegation | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'odd\.example \| 0x5 \| 0x800 \|'
+            }
+        }
+    }
+
     Context 'no trust relationship' {
         It 'passes and says so when the trust list is empty' {
             $state = [PSCustomObject]@{ Trusts = @() }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdTrustTgtDelegation | Should -BeTrue
-
-            Should -Invoke @detail -ParameterFilter {
-                $Result -match 'No trust relationship is configured'
-            }
-        }
-
-        It 'does not count null entries as trust relationships' {
-            $state = [PSCustomObject]@{ Trusts = @($null) }
-            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
-
-            Test-MtAnssiAdTrustTgtDelegation | Should -BeTrue
+            Test-MtAnssiAdTrustTgtDelegation | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match 'No trust relationship is configured'
@@ -145,7 +167,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdTrustTgtDelegation | Should -BeTrue
+            Test-MtAnssiAdTrustTgtDelegation | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match 'No inbound trust relationship allowing Kerberos delegation'
@@ -154,6 +176,57 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
     }
 
     Context 'test cannot run' {
+        It 'is skipped when a trust has no <Property>' -ForEach @(
+            @{ Property = 'TrustDirection' }
+            @{ Property = 'TrustAttributes' }
+        ) {
+            $trust = Get-TrustFixture -Partner 'unread.example' -Attributes 0x200
+            $trust.$Property = $null
+            $state = [PSCustomObject]@{
+                Trusts = @($trust, (Get-TrustFixture -Partner 'good.example' -Attributes 0x200))
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustTgtDelegation | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 trust relationships could not be assessed'
+            }
+        }
+
+        It 'is skipped when the trust list holds a null entry' {
+            $state = [PSCustomObject]@{ Trusts = @($null) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustTgtDelegation | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 1 trust relationships could not be assessed'
+            }
+        }
+
+        It 'fails and counts the trusts it could not assess when a delegating trust is found' {
+            $state = [PSCustomObject]@{
+                Trusts = @(
+                    Get-TrustFixture -Partner 'bad.example' -Attributes 0x800
+                    Get-TrustFixture -Partner 'unread.example' -Direction $null -Attributes 0x800
+                    $null
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustTgtDelegation | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 inbound' -and
+                $Result -match '2 of 3 trust relationships could not be assessed' -and
+                $Result -match 'bad\.example' -and
+                $Result -notmatch 'unread\.example'
+            }
+        }
+
         It 'lets the exception reach the engine when reading the AD state fails' {
             Mock Get-MtADDomainState -ModuleName Maester -MockWith { throw 'LDAP bind failed' }
 
@@ -187,7 +260,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdTrustTgtDelegation | Should -BeNullOrEmpty
+        Test-MtAnssiAdTrustTgtDelegation | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")
