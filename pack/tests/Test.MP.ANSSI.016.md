@@ -46,9 +46,14 @@ The test reads the dSHeuristics value from the directory configuration and check
 
 A setting that matches several rules is reported once, with its most severe level. Because the two hardening settings must be explicitly 1, a forest that has not set them gets a Low finding.
 
-When the directory configuration is not in the collected data, the test is skipped.
+The directory data does not tell an attribute that is not set from one that could not be read, so
+both are read as not set. Such a value never passes: the two hardening settings are then not
+explicitly 1.
 
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
+When the directory configuration was not returned by the domain controller, the test is skipped.
+
+dSHeuristics is set once for the whole forest, so the Domain column of the result table shows the
+forest root domain. When the forest data was not returned, it shows the domain that was scanned.
 
 #### Related links
 

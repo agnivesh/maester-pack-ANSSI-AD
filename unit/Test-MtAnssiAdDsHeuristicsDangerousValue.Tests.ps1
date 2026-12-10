@@ -36,7 +36,10 @@ BeforeAll {
 
     function Get-StateFixture {
         param([AllowNull()] [string] $Value)
-        [PSCustomObject]@{ Configuration = [PSCustomObject]@{ DsHeuristics = $Value } }
+        [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = $Value }
+            Forest        = [PSCustomObject]@{ Name = 'contoso.com' }
+        }
     }
 }
 
@@ -50,7 +53,7 @@ Describe 'Test-MtAnssiAdDsHeuristicsDangerousValue' {
             $state = Get-StateFixture -Value $script:clean
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdDsHeuristicsDangerousValue | Should -BeTrue
+            Test-MtAnssiAdDsHeuristicsDangerousValue | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Severity -eq 'Critical' -and $Result -match 'holds no dangerous setting'
@@ -104,7 +107,7 @@ Describe 'Test-MtAnssiAdDsHeuristicsDangerousValue' {
             }
         }
 
-        It 'reads only the Configuration category of the AD state' {
+        It 'reads the Configuration and Forest categories of the AD state' {
             $state = Get-StateFixture -Value $script:clean
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
@@ -112,7 +115,8 @@ Describe 'Test-MtAnssiAdDsHeuristicsDangerousValue' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 1 -and $Categories -contains 'Configuration'
+                @($Categories).Count -eq 2 -and $Categories -contains 'Configuration' -and
+                $Categories -contains 'Forest'
             }
         }
     }
@@ -144,6 +148,17 @@ Describe 'Test-MtAnssiAdDsHeuristicsDangerousValue' {
             }
         }
 
+        It 'shows the forest root domain in the Domain column' {
+            $state = Get-StateFixture -Value (Get-DsHeuristicsValue -Override @{ 7 = '2' })
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdDsHeuristicsDangerousValue
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| contoso\.com \| fLDAPBlockAnonOps \| 7 \|'
+            }
+        }
+
         It 'escapes markdown in the current value' {
             $state = Get-StateFixture -Value '[click](https://evil.example)|x'
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -158,14 +173,15 @@ Describe 'Test-MtAnssiAdDsHeuristicsDangerousValue' {
     }
 
     Context 'test cannot run' {
-        It 'is skipped when the directory configuration is missing' {
-            $state = [PSCustomObject]@{ Configuration = $null }
+        It 'is skipped when the Configuration collection was not returned' {
+            $state = [PSCustomObject]@{ Configuration = $null; Forest = $null }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdDsHeuristicsDangerousValue | Should -BeNullOrEmpty
+            Test-MtAnssiAdDsHeuristicsDangerousValue | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'configuration'
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Configuration not returned by the domain controller'
             }
         }
 
