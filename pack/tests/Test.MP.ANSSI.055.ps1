@@ -42,7 +42,7 @@
     Write-Verbose 'Starting Test-MtAnssiAdTrustAccountPasswordAge'
 
     $interdomainTrustAccount = 0x800
-    $oldestAcceptable = (Get-Date).ToUniversalTime().AddYears(-1)
+    $cutoff = (Get-Date).ToUniversalTime().AddYears(-1)
 
     $adState = Get-MtADDomainState -Categories @('Users')
 
@@ -52,15 +52,27 @@
         return $null
     }
 
-    $trustAccounts = @($adState.Users | Where-Object {
-            ($_.UserAccountControl -band $interdomainTrustAccount) -ne 0
-        })
-    $staleAccounts = @($trustAccounts | Where-Object {
-            $null -eq $_.PasswordLastSet -or $_.PasswordLastSet -lt $oldestAcceptable
-        })
+    $users = @($adState.Users)
+    if ($users.Count -eq 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            'No user account was collected: Maester may lack read access.')
+        return $null
+    }
+
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $users -Property 'UserAccountControl')
+    $unreadNote = "$($unread.Count) of $($users.Count) user accounts could not be assessed: the " +
+        'domain controller did not return their userAccountControl.'
+    $trustAccounts = @($users |
+            Where-Object { ($_.UserAccountControl -band $interdomainTrustAccount) -ne 0 })
+    $staleAccounts = @($trustAccounts |
+            Where-Object { $null -eq $_.PasswordLastSet -or $_.PasswordLastSet -lt $cutoff })
     Write-Verbose "Trust accounts: $($trustAccounts.Count), stale: $($staleAccounts.Count)"
 
     if ($staleAccounts.Count -eq 0) {
+        if ($unread.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+            return $null
+        }
         $summary = 'The password of every trust account was changed within the last year.'
         if ($trustAccounts.Count -eq 0) {
             $summary = 'No trust account was found in the domain.'
@@ -69,7 +81,8 @@
         return $true
     }
 
-    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $staleAccounts -Column ([ordered]@{
+    $oldestFirst = @($staleAccounts | Sort-Object -Property PasswordLastSet, SamAccountName)
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $oldestFirst -Column ([ordered]@{
             'Trust account'      = { $_.SamAccountName }
             'Password last set'  = { Format-MtAnssiAdDate $_.PasswordLastSet }
             'Distinguished name' = { $_.DistinguishedName }
@@ -77,7 +90,9 @@
 
     $result = "Found $($staleAccounts.Count) trust account(s) whose password has not changed " +
         "for more than a year. The trust relationship may have been deleted while its account " +
-        "remains, or its automatic password change may not work.`n`n$table"
+        'remains, or its automatic password change may not work.'
+    if ($unread.Count -gt 0) { $result += " $unreadNote" }
+    $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

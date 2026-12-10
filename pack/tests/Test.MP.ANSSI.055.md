@@ -17,7 +17,16 @@ The test reads the user accounts of the domain. A trust account is an account wi
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
-If the read of the users fails, the domain controller returns nothing for them and the test is skipped. It does not pass on an empty list.
+The results list the trust accounts whose password was never set first, then the oldest password
+first.
+
+If the read of the users fails, the domain controller returns nothing for them and the test is
+skipped. It does not pass on an empty list either: a domain always has user accounts, so the account
+that ran Maester may not be allowed to read them.
+
+A user account whose `userAccountControl` was not returned cannot be assessed, and it is never
+counted as compliant. When a stale trust account is found, the test fails and gives the number of
+accounts it could not assess; otherwise it is skipped.
 
 #### Related links
 
