@@ -326,13 +326,16 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
             }
         }
 
-        It 'is skipped when a user userAccountControl was not read, even in Domain Admins' {
+        It 'fails for a user in Domain Admins whose userAccountControl was not read' {
             Use-Ad -Computer @(Get-ComputerFixture) -User @(Get-UserRow -Group 512 -Uac $null)
 
-            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $null
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason.StartsWith('1 of 2 accounts could not be assessed')
+                $Result.StartsWith('1 of 2 accounts (1 computer, 1 user) have') -and
+                ($Result -replace '\\', '') -match `
+                    '\| alice \| User \|  \| 512 \| 513 or 514 \|' -and
+                $Result -notmatch 'could not be assessed'
             }
         }
 

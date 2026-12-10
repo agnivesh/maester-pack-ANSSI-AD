@@ -75,15 +75,16 @@ Describe 'Get-MtAnssiAdUserPrimaryGroupAssessment' {
             $result[0].PrimaryGroupId | Should -Be $null
         }
 
-        It 'does not assess a user whose userAccountControl is <Label>, group <Group>' -ForEach @(
-            @{ Label = 'null'; Uac = $null; Group = 513 }
-            @{ Label = 'null'; Uac = $null; Group = 512 }
-            @{ Label = '0'; Uac = 0; Group = 512 }
+        It 'assesses group <Group> with userAccountControl <Label>, enabled unknown' -ForEach @(
+            @{ Label = 'null'; Uac = $null; Group = 513; Deviation = $false }
+            @{ Label = 'null'; Uac = $null; Group = 512; Deviation = $true }
+            @{ Label = '0'; Uac = 0; Group = 512; Deviation = $true }
+            @{ Label = 'not a number'; Uac = 'x'; Group = 1105; Deviation = $true }
         ) {
             $result = Get-Assessment -User @(Get-UserRow -Group $Group -Uac $Uac)
 
-            $result[0].Assessed | Should -Be $false
-            $result[0].IsDeviation | Should -Be $null
+            $result[0].Assessed | Should -Be $true
+            $result[0].IsDeviation | Should -Be $Deviation
             $result[0].Enabled | Should -Be $null
         }
     }

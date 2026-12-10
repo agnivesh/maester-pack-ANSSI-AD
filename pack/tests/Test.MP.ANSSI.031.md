@@ -57,11 +57,12 @@ The test does not pass on data it could not read:
 - If the pack cannot read the users (no read access, no Kerberos ticket, a certificate that is not
   trusted, a domain controller that does not answer), or reads none (a domain always holds user
   accounts), the users are not assessed and the result gives the error or the reason.
-- An account whose primary group ID was not read cannot be assessed, nor can a user whose
-  `userAccountControl` was not read. Neither can a computer whose `userAccountControl` was not read
-  (the collector returns 0 for it) when its primary group is 515, 516 or 521, since that value is
-  right for one type and wrong for the others; with any other primary group it is reported,
-  whatever its type.
+- An account whose primary group ID was not read cannot be assessed. A user whose
+  `userAccountControl` was not read is still assessed, since the group expected of a user does not
+  depend on it; only its enabled state is then unknown. A computer whose `userAccountControl` was
+  not read (the collector returns 0 for it) cannot be assessed when its primary group is 515, 516 or
+  521, since that value is right for one type and wrong for the others; with any other primary
+  group it is reported, whatever its type.
 - When the test finds no account but some accounts or the users were not assessed, it is skipped
   and gives their number and the reason. When it finds one anyway, it fails and gives them in the
   result.

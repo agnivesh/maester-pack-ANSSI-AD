@@ -11,9 +11,10 @@
     built-in Guest account. The enabled state comes from the ACCOUNTDISABLE flag (0x2) of
     userAccountControl.
 
-    A user is returned with Assessed false and IsDeviation $null when its primary group ID was not
-    read, or when its userAccountControl was not read (see ConvertTo-MtAnssiAdUserAccountControl):
-    a value the result needs is never guessed.
+    A user is returned with Assessed false and IsDeviation $null only when its primary group ID
+    was not read: that value is never guessed. Every row of the search is a user, so the expected
+    group does not depend on userAccountControl; when that value was not read (see
+    ConvertTo-MtAnssiAdUserAccountControl) the user is still assessed and Enabled is $null.
 
     .PARAMETER User
     The user rows returned by Get-MtAnssiAdDirectUser.
@@ -41,7 +42,7 @@
         if (-not [int]::TryParse([string]$item.PrimaryGroupId, [ref]$groupId)) { $groupId = $null }
         $enabled = if ($null -eq $flags) { $null } else { ($flags -band 0x2) -eq 0 }
         $isDeviation = $null
-        if ($null -ne $flags -and $null -ne $groupId) {
+        if ($null -ne $groupId) {
             $isDeviation = $expected -notcontains $groupId
         }
 
