@@ -25,7 +25,13 @@ The test reads the user accounts of the domain and reports the enabled accounts 
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
-If the read of the users fails, the domain controller returns nothing for them and the test is skipped. It does not pass on an empty list.
+If the read of the users fails, the domain controller returns nothing for them and the test is
+skipped. It is skipped as well when no enabled user account is in the collected data: a domain
+always has one, so the account that ran Maester may not be allowed to read them.
+
+A user account whose `userAccountControl` was not returned has no enabled state or flags, so it
+cannot be assessed, and it is never counted as compliant. When another account is reported, the test
+fails and gives the number of accounts it could not assess; otherwise it is skipped.
 
 #### Related links
 

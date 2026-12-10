@@ -24,8 +24,8 @@ BeforeAll {
     function Get-UserFixture {
         param(
             [string] $Name = 'user',
-            [bool] $Enabled = $true,
-            [bool] $NoPreAuth = $false,
+            [AllowNull()] [object] $Enabled = $true,
+            [AllowNull()] [object] $NoPreAuth = $false,
             [AllowNull()] [Nullable[int]] $PasswordDaysAgo = 30
         )
         $passwordLastSet = $null
@@ -59,7 +59,7 @@ Describe 'Test-MtAnssiAdUserKerberosPreauthDisabled' {
                 Enabled = $false; NoPreAuth = $false; Expected = $true }
         ) {
             $user = Get-UserFixture -Enabled $Enabled -NoPreAuth $NoPreAuth
-            $state = [PSCustomObject]@{ Users = @($user) }
+            $state = [PSCustomObject]@{ Users = @($user, (Get-UserFixture -Name 'other')) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $Expected
@@ -111,7 +111,7 @@ Describe 'Test-MtAnssiAdUserKerberosPreauthDisabled' {
             $state = [PSCustomObject]@{ Users = @(Get-UserFixture -Name 'fine') }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdUserKerberosPreauthDisabled | Should -BeTrue
+            Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -eq 'No enabled account has Kerberos preauthentication disabled.'
@@ -120,7 +120,101 @@ Describe 'Test-MtAnssiAdUserKerberosPreauthDisabled' {
 
     }
 
+    Context 'accounts that cannot be assessed' {
+        It 'is skipped when an account has no <Property>' -ForEach @(
+            @{ Property = 'Enabled' }
+            @{ Property = 'DoesNotRequirePreAuth' }
+        ) {
+            $user = Get-UserFixture -Name 'unread'
+            $user.$Property = $null
+            $state = [PSCustomObject]@{ Users = @($user, (Get-UserFixture -Name 'fine')) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of \d+ user accounts could not be assessed'
+            }
+        }
+
+        It 'is skipped when an account has no DoesNotRequirePreAuth property' {
+            $user = Get-UserFixture -Name 'bare'
+            $user.PSObject.Properties.Remove('DoesNotRequirePreAuth')
+            $state = [PSCustomObject]@{ Users = @($user, (Get-UserFixture -Name 'fine')) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 user accounts could not be assessed'
+            }
+        }
+
+        It 'is skipped when the user list holds a null entry' {
+            $state = [PSCustomObject]@{ Users = @($null, (Get-UserFixture -Name 'fine')) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of \d+ user accounts could not be assessed'
+            }
+        }
+
+        It 'ignores a disabled account whose flag was not returned' {
+            $state = [PSCustomObject]@{
+                Users = @(
+                    Get-UserFixture -Name 'off' -Enabled $false -NoPreAuth $null
+                    Get-UserFixture -Name 'fine'
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $true
+        }
+
+        It 'fails and counts the accounts it could not assess when one is found' {
+            $state = [PSCustomObject]@{
+                Users = @(
+                    Get-UserFixture -Name 'flagged' -NoPreAuth $true
+                    Get-UserFixture -Name 'unread' -NoPreAuth $null
+                    Get-UserFixture -Name 'unknown' -Enabled $null
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 enabled account' -and
+                $Result -match '2 of 3 user accounts could not be assessed' -and
+                $Result -match 'flagged' -and
+                $Result -notmatch 'unread' -and
+                $Result -notmatch 'unknown'
+            }
+        }
+    }
+
     Context 'test cannot run' {
+        It 'is skipped when <Name>' -ForEach @(
+            @{ Name = 'the user list is empty'; Enabled = @() }
+            @{ Name = 'no user account is enabled'; Enabled = @($false, $false) }
+        ) {
+            $users = @($Enabled | ForEach-Object { Get-UserFixture -Enabled $_ -NoPreAuth $true })
+            $state = [PSCustomObject]@{ Users = $users }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No enabled user account was collected'
+            }
+        }
+
         It 'lets the exception reach the engine when reading the AD state fails' {
             Mock Get-MtADDomainState -ModuleName Maester -MockWith { throw 'LDAP bind failed' }
 
@@ -152,7 +246,7 @@ Describe 'Test-MtAnssiAdUserKerberosPreauthDisabled' {
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdUserKerberosPreauthDisabled | Should -BeNullOrEmpty
+        Test-MtAnssiAdUserKerberosPreauthDisabled | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")
