@@ -1,0 +1,42 @@
+name: Wrong result
+description: A check passed, failed or skipped when it should not have.
+labels: [wrong-result]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Do not paste real tenant, domain, account or server names. Replace them with examples
+        such as contoso.com.
+  - type: input
+    id: check
+    attributes:
+      label: Check ID
+      placeholder: MP.ANSSI.042
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result you got
+      options: [Passed, Failed, Skipped, Error]
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the directory really holds, and the result you expected
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Result text from the Maester report (anonymised)
+      render: markdown
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Pack, Maester and PowerShell versions, and the operating system of the runner.
+      placeholder: pack 0.1.0, Maester 3.0.0, PowerShell 7.5.0, Windows Server 2022
+    validations:
+      required: true
