@@ -1,0 +1,46 @@
+name: PSScriptAnalyzer
+
+# Runs tools/Invoke-PackAnalyzer.ps1, the script the pre-commit hook runs, so CI and the hook apply
+# the same rules. It fails on any finding.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep in step with $version in tools/Invoke-PackAnalyzer.ps1.
+  PSSCRIPTANALYZER_VERSION: '1.25.0'
+
+jobs:
+  analyze:
+    name: Analyze the pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $module = @{
+              Name = 'PSScriptAnalyzer'; RequiredVersion = $env:PSSCRIPTANALYZER_VERSION
+              Scope = 'CurrentUser'; Force = $true
+          }
+          Install-Module @module
+
+      - name: Run PSScriptAnalyzer on the pack
+        shell: pwsh
+        run: ./tools/Invoke-PackAnalyzer.ps1
