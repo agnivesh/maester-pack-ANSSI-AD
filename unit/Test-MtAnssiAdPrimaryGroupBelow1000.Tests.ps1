@@ -20,16 +20,25 @@ BeforeAll {
         Times       = 1
         Exactly     = $true
     }
-    $script:usersNote = 'User accounts are not assessed: Maester core does not collect their ' +
-    'primaryGroupID.'
+    $identity = InModuleScope Maester { Get-MtAnssiAdCurrentIdentity }
+    $script:safeIdentity = Get-MtSafeMarkdown $identity
+    $script:usersRead = "user accounts were read by the pack as $safeIdentity from " +
+    "dc1.contoso.com over Ldaps, the domain controller and TLS mode of Maester's connection."
+    $script:evidence = [PSCustomObject]@{
+        ResolvedServer       = 'dc1.contoso.com'
+        TlsMode              = 'Ldaps'
+        SkipCertificateCheck = $false
+        DefaultNamingContext = 'DC=contoso,DC=com'
+    }
 
-    function Get-UserFixture {
-        param([string] $Name = 'alice', [object] $Group = 513)
+    # A user row as the pack's own search returns it.
+    function Get-UserRow {
+        param([string] $Name = 'alice', [object] $Group = 513, [object] $Uac = 512)
         [PSCustomObject]@{
-            DistinguishedName = "CN=$Name,OU=Users,DC=contoso,DC=com"
-            Name              = $Name
-            Enabled           = $true
-            PrimaryGroupId    = $Group
+            DistinguishedName  = "CN=$Name,OU=Users,DC=contoso,DC=com"
+            Name               = $Name
+            UserAccountControl = $Uac
+            PrimaryGroupId     = $Group
         }
     }
 
@@ -50,32 +59,57 @@ BeforeAll {
         }
     }
 
-    # The users are in the state only to show that the test does not read them.
+    # The computers come from Maester, the users from the pack's own search.
     function Use-Ad {
-        param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $User = @())
-        $state = [PSCustomObject]@{ Users = $User; Computers = $Computer }
+        param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $User = @(Get-UserRow))
+        $state = [PSCustomObject]@{ Computers = $Computer; ProtocolEvidence = $script:evidence }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        Mock Search-MtAnssiAdLdapUser -ModuleName Maester -MockWith ({ $User }.GetNewClosure())
+    }
+
+    function Use-FailedUserRead {
+        param([AllowNull()] [object[]] $Computer)
+        Use-Ad -Computer $Computer
+        Mock Search-MtAnssiAdLdapUser -ModuleName Maester -MockWith {
+            throw 'The LDAP server is unavailable.'
+        }
     }
 }
 
 Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
     BeforeEach {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
     }
 
     Context 'verdict' {
-        It 'passes when every computer has the default primary group of its type' {
+        It 'passes when every computer and user has the default primary group of its type' {
             Use-Ad -Computer @(
                 Get-ComputerFixture
                 Get-ComputerFixture -Name 'DC1$' -Group 516 -Uac 532480
                 Get-ComputerFixture -Name 'RO1$' -Group 521 -Uac 83890176
-            )
+            ) -User @((Get-UserRow), (Get-UserRow -Name 'Guest' -Group 514 -Uac 66082))
 
             Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $true
         }
 
         It 'fails for a computer whose primary group is Domain Admins' {
             Use-Ad -Computer @(Get-ComputerFixture -Group 512)
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
+        }
+
+        It 'fails for a user hidden in Domain Admins through its primary group' {
+            Use-Ad -Computer @(Get-ComputerFixture) -User @(
+                Get-UserRow
+                Get-UserRow -Name 'eve' -Group 512
+            )
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
+        }
+
+        It 'fails for a disabled user' {
+            Use-Ad -Computer @(Get-ComputerFixture) -User @(Get-UserRow -Group 512 -Uac 514)
 
             Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
         }
@@ -92,8 +126,12 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
             Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
         }
 
-        It 'passes for a custom group of 1000 or more, which ANSSI-AD-061 reports' {
-            Use-Ad -Computer @(Get-ComputerFixture -Group 1000)
+        It 'passes for a <Label> in a custom group, which ANSSI-AD-061 reports' -ForEach @(
+            @{ Label = 'computer'; Computer = 1000; User = 513 }
+            @{ Label = 'user'; Computer = 515; User = 1105 }
+        ) {
+            Use-Ad -Computer @(Get-ComputerFixture -Group $Computer) `
+                -User @(Get-UserRow -Group $User)
 
             Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $true
         }
@@ -109,50 +147,48 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
 
             Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
         }
-
-        It 'does not assess users, whatever their primary group' {
-            Use-Ad -Computer @(Get-ComputerFixture) -User @(Get-UserFixture -Group 512)
-
-            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $true
-        }
     }
 
     Context 'result text' {
-        It 'counts the computers and says users are not assessed when the test passes' {
+        It 'counts the computers and users and says how the users were read when it passes' {
             Use-Ad -Computer @(Get-ComputerFixture -Name 'a$'; Get-ComputerFixture -Name 'b$')
 
             $null = Test-MtAnssiAdPrimaryGroupBelow1000
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^None of the 2 computer accounts' -and
-                $Result.EndsWith($usersNote)
+                $Result.StartsWith('None of the 3 accounts (2 computer, 1 user) has a primary') -and
+                $Result.EndsWith("The 1 $usersRead") -and
+                $Result -notmatch 'does not collect'
             }
         }
 
-        It 'lists the computers worst group first, then by name, with their details' {
+        It 'lists the accounts worst group first, then by name, with their details' {
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'zed$' -Group 512
                 Get-ComputerFixture -Name 'ok$'
                 Get-ComputerFixture -Name 'abe$' -Group 519 -Enabled $false
                 Get-ComputerFixture -Name 'bob$' -Group 512
                 Get-ComputerFixture -Name 'srv$' -Group 516
-            )
+            ) -User @((Get-UserRow), (Get-UserRow -Name 'eve' -Group 512 -Uac 514))
 
             $null = Test-MtAnssiAdPrimaryGroupBelow1000
 
             Should -Invoke @detail -ParameterFilter {
                 $text = $Result -replace '\\', ''
-                $text -match '^4 of 5 computer accounts' -and
-                $text -match [regex]::Escape($usersNote) -and
+                $text.StartsWith('5 of 7 accounts (5 computer, 2 user) have a primary group') -and
+                $text -match [regex]::Escape("The 2 $($usersRead -replace '\\', '')") -and
                 $text -match ('(?s)bob\$ \| Computer \| True \| 512 \| 515 \|.*' +
+                    'eve \| User \| False \| 512 \| 513 or 514 \|.*' +
                     'zed\$ \| Computer \| True \| 512 \|.*srv\$ \| Computer \| True \| 516 \|.*' +
                     'abe\$ \| Computer \| False \| 519 \|') -and
-                $text -notmatch '\| ok\$ \|'
+                $text -notmatch '\| ok\$ \|' -and $text -notmatch '\| alice \|'
             }
         }
 
         It 'escapes markdown in the account name' {
-            Use-Ad -Computer @(Get-ComputerFixture -Name '[click](https://evil.example)|x' -Group 512)
+            Use-Ad -Computer @(Get-ComputerFixture) -User @(
+                Get-UserRow -Name '[click](https://evil.example)|x' -Group 512
+            )
 
             $null = Test-MtAnssiAdPrimaryGroupBelow1000
 
@@ -175,8 +211,23 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
         }
     }
 
+    Context 'Maester was given a credential' {
+        It 'reads the users as the current identity and says so' {
+            Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = '<redacted>' } }
+            Use-Ad -Computer @(Get-ComputerFixture)
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result.Contains("The 1 $usersRead") -and
+                $Result.Contains("Maester's own connection uses the credential it was given") -and
+                $Result.Contains("reads as $safeIdentity")
+            }
+        }
+    }
+
     Context 'data requested' {
-        It 'reads the Computers category only' {
+        It 'reads the Computers category from Maester and the users with the pack' {
             Use-Ad -Computer @(Get-ComputerFixture)
 
             $null = Test-MtAnssiAdPrimaryGroupBelow1000
@@ -185,23 +236,25 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
                 -ParameterFilter {
                 @($Categories).Count -eq 1 -and $Categories -contains 'Computers'
             }
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $Evidence.ResolvedServer -eq 'dc1.contoso.com' }
         }
     }
 
     Context 'test cannot run' {
-        It 'is skipped when the computers were <Label>' -ForEach @(
+        It 'is skipped, without reading users, when the computers were <Label>' -ForEach @(
             @{ Label = 'not returned'; Computer = $null; Reason = 'Computers not returned' }
             @{ Label = 'empty'; Computer = @(); Reason = '^No Computers returned' }
             @{ Label = 'null entries only'; Computer = @($null); Reason = '^No Computers returned' }
         ) {
-            Use-Ad -Computer $Computer -User @(Get-UserFixture)
+            Use-Ad -Computer $Computer
 
             Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match $Reason -and
-                $SkippedCustomReason.EndsWith($usersNote)
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match $Reason
             }
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 0 -Exactly
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {
@@ -211,26 +264,79 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
         }
     }
 
-    Context 'computers that cannot be assessed' {
-        It 'is skipped, with the count, when nothing is found but <Label>' -ForEach @(
-            @{ Label = 'a primary group ID was not read'; Group = $null; Uac = 4096 }
-            @{ Label = 'a type was not read'; Group = 516; Uac = 0 }
+    Context 'users not read' {
+        It 'is skipped, with the error, when the users cannot be read and no computer is found' {
+            Use-FailedUserRead -Computer @(Get-ComputerFixture)
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -eq ('User accounts were not assessed: the pack could not ' +
+                    "read them as $safeIdentity. The LDAP server is unavailable.")
+            }
+        }
+
+        It 'fails on a computer found anyway, and says the users were not assessed' {
+            Use-FailedUserRead -Computer @(
+                Get-ComputerFixture -Group 512
+                Get-ComputerFixture -Name 'b$'
+            )
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result.StartsWith('1 of 2 computer accounts have a primary group') -and
+                $Result.Contains('User accounts were not assessed: the pack could not read them')
+            }
+        }
+
+        It 'is skipped when the users read are <Label>: a domain always holds users' -ForEach @(
+            @{ Label = 'none'; User = @() }
+            @{ Label = 'null entries only'; User = @($null) }
         ) {
-            Use-Ad -Computer @(
-                Get-ComputerFixture
-                Get-ComputerFixture -Name 'X$' -Group $Group -Uac $Uac
+            Use-Ad -Computer @(Get-ComputerFixture) -User $User
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^User accounts were not assessed: .* received none\.'
+            }
+        }
+    }
+
+    Context 'accounts that cannot be assessed' {
+        It 'is skipped, with the count, when nothing is found but <Label>' -ForEach @(
+            @{ Label = 'a computer group was not read'; Group = $null; Uac = 4096; User = 513 }
+            @{ Label = 'a computer type was not read'; Group = 516; Uac = 0; User = 513 }
+            @{ Label = 'a user primary group was not read'; Group = 515; Uac = 4096; User = $null }
+        ) {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'X$' -Group $Group -Uac $Uac) -User @(
+                Get-UserRow
+                Get-UserRow -Name 'bob' -Group $User
             )
 
             Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match '^1 of 2 computer accounts could not be assessed' -and
-                $SkippedCustomReason.EndsWith($usersNote)
+                $SkippedCustomReason.StartsWith('1 of 3 accounts could not be assessed') -and
+                $SkippedCustomReason.EndsWith("The 2 $usersRead")
             }
         }
 
-        It 'fails, with the count, when a computer is found anyway' {
+        It 'is skipped when a user userAccountControl was not read, even in Domain Admins' {
+            Use-Ad -Computer @(Get-ComputerFixture) -User @(Get-UserRow -Group 512 -Uac $null)
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason.StartsWith('1 of 2 accounts could not be assessed')
+            }
+        }
+
+        It 'fails, with the count, when an account is found anyway' {
             Use-Ad -Computer @(
                 Get-ComputerFixture -Group 512
                 Get-ComputerFixture -Name 'X$' -Group $null
@@ -239,8 +345,8 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
             Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^1 of 2 computer accounts have' -and
-                $Result -match '1 of 2 computer accounts could not be assessed'
+                $Result.StartsWith('1 of 3 accounts (2 computer, 1 user) have') -and
+                $Result.Contains('1 of 3 accounts could not be assessed')
             }
         }
 
