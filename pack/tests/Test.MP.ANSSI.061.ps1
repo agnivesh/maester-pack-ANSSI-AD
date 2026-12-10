@@ -4,28 +4,29 @@
     ANSSI-AD-061: No account should have a modified primary group.
 
     .DESCRIPTION
-    Fails when a computer account has a primaryGroupID that is not the default of its type. The
-    primary group gives an implicit membership that does not appear in the member list of the
-    group in some interfaces, so a modified value can hide a group membership.
+    Fails when a user or computer account has a primaryGroupID that is not the default of its
+    type. The primary group gives an implicit membership that does not appear in the member list
+    of the group in some interfaces, so a modified value can hide a group membership.
 
-    Defaults: computers 515, writable domain controllers 516, read-only domain controllers 521.
-    Disabled accounts are evaluated too: the hidden membership applies as soon as the account is
-    enabled. The test reports every modified value; the accounts whose value is below 1000,
-    usually a privileged group, are also reported by the more severe test ANSSI-AD-031.
+    Defaults: users 513 or 514, computers 515, writable domain controllers 516, read-only domain
+    controllers 521. Disabled accounts are evaluated too. The test reports every modified value;
+    the values below 1000, usually a privileged group, are also reported by ANSSI-AD-031.
 
-    User accounts are not assessed: Maester core does not collect their primaryGroupID.
+    The computers come from Maester. Maester does not collect the primaryGroupID of users, so the
+    pack reads them itself, on the domain controller and with the TLS mode of Maester's
+    connection, as the identity running Maester; the result names that identity.
 
-    The test is skipped when the computers were not read or are empty. A computer whose primary
-    group or type was not read is not assessed: the test is skipped with their number when it
-    finds nothing, and gives their number when it fails.
+    The test is skipped when the computers were not read or are empty. Users that could not be
+    read, and accounts whose primary group or type was not read, are not assessed: the test is
+    skipped with the reason when it finds nothing, and gives the reason when it fails.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_primary_group_id_nochange.
 
     .EXAMPLE
     Test-MtAnssiAdPrimaryGroupModified
 
-    Returns $true when every computer account has the default primary group of its type, $false
-    when one has not, and $null when the test is skipped.
+    Returns $true when every account has the default primary group of its type, $false when one
+    has not, and $null when the test is skipped.
 
     .LINK
     https://maester.dev/docs/commands/Test-MtAnssiAdPrimaryGroupModified
@@ -36,7 +37,7 @@
         Product = 'ad',
         Feature = 'groups',
         Area = 'access-control',
-        ResourceType = 'Computer',
+        ResourceType = 'User',
         Severity = 'Medium',
         UserImpact = 'Low',
         ImplementationCost = 'Low',
@@ -51,31 +52,24 @@
     Write-Verbose 'Starting Test-MtAnssiAdPrimaryGroupModified'
 
     $adState = Get-MtADDomainState -Categories @('Computers')
-    $usersNote = 'User accounts are not assessed: Maester core does not collect their ' +
-    'primaryGroupID.'
-
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'Computers'
     if ($reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "$reason $usersNote"
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
     }
 
-    $assessment = @(Get-MtAnssiAdPrimaryGroupAssessment -Computer $adState.Computers)
-    $unassessed = @($assessment.Where({ -not $_.Assessed })).Count
-    $findings = @($assessment.Where({ $_.IsDeviation -eq $true }))
-    Write-Verbose "Computers: $($assessment.Count), findings: $($findings.Count)"
-    $unassessedText = "$unassessed of $($assessment.Count) computer accounts could not be " +
-    'assessed: their primaryGroupID or their userAccountControl attribute was not read.'
+    $scope = Get-MtAnssiAdPrimaryGroupScope -State $adState
+    $findings = @($scope.Assessment.Where({ $_.IsDeviation -eq $true }))
+    Write-Verbose "Accounts: $($scope.Assessment.Count), findings: $($findings.Count)"
 
-    if ($findings.Count -eq 0 -and $unassessed -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$unassessedText $usersNote")
+    if ($findings.Count -eq 0 -and -not $scope.Complete) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $scope.Detail
         return $null
     }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            "All $($assessment.Count) computer accounts have the default primary group of their " +
-            "type. $usersNote")
+            "All $($scope.Accounts) have the default primary group of their type. " +
+            $scope.Detail)
         return $true
     }
 
@@ -89,11 +83,10 @@
             'Expected'         = { $_.Expected }
         })
 
-    $note = if ($unassessed -gt 0) { " $unassessedText" } else { '' }
-    $result = "$($findings.Count) of $($assessment.Count) computer accounts have a primary group " +
-        'that is not the default of their type. The membership through the primary group does ' +
-        'not appear in the member list of the group in some interfaces, so it can hide a group ' +
-        "membership.$note $usersNote`n`n$table"
+    $result = "$($findings.Count) of $($scope.Accounts) have a primary group that is not the " +
+        'default of their type. The membership through the primary group does not appear in the ' +
+        'member list of the group in some interfaces, so it can hide a group membership. ' +
+        "$($scope.Detail)`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false
