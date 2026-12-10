@@ -14,7 +14,14 @@ A domain controller that replicates SYSVOL with DFSR has a subscription object, 
 
 The test sees which subscriptions exist, not the migration state of the domain. While the migration is in the Prepared or Redirected state, the subscriptions exist although NTFRS still replicates SYSVOL, so the test can pass before the migration reaches the Eliminated state. A domain controller without a subscription is certainly not replicating SYSVOL with DFSR.
 
-Only the domain controllers of the domain that was collected are evaluated. The test is skipped when no domain controller computer account is in the collected data, or when the DFS Replication subscriptions were not collected.
+Only the domain controllers of the domain that was collected are evaluated. The test is skipped
+when the computers, the domain controller entries or the DFS Replication subscriptions could not
+be read, or when no domain controller computer account is in the collected data.
+
+A domain controller whose distinguished name was not returned cannot be matched with a
+subscription and is not assessed. The test fails when another domain controller has no
+subscription and gives the number of controllers it could not assess; otherwise it is skipped
+with that number.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

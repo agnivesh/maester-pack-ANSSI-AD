@@ -13,8 +13,8 @@
     domain is being migrated (Prepared or Redirected state), the subscriptions exist although
     NTFRS still replicates SYSVOL, so the test can pass before the migration is complete.
 
-    The test is skipped when no domain controller computer account is in the collected data, or
-    when the DFS Replication subscriptions were not collected.
+    The test is skipped when the computers, the domain controller entries or the DFS Replication
+    subscriptions could not be read, or when no domain controller computer account is found.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_sysvol_ntfrs.
 
@@ -47,8 +47,14 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdSysvolNtfrsReplication'
 
-    $adState = Get-MtADDomainState -Categories @(
-        'Computers', 'DomainControllers', 'DfsrSubscriptions')
+    $categories = 'Computers', 'DomainControllers', 'DfsrSubscriptions'
+    $adState = Get-MtADDomainState -Categories $categories
+
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name $categories
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
+        return $null
+    }
 
     $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
             -DomainController $adState.DomainControllers)
@@ -59,15 +65,20 @@
         return $null
     }
 
-    if ($null -eq $adState.DfsrSubscriptions) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'The DFS Replication subscriptions were not found in the collected data.')
-        return $null
-    }
+    $unknown = @(Get-MtAnssiAdIncompleteObject -InputObject @($controllers.Computer) `
+            -Property 'DistinguishedName')
+    $unassessed = "$($unknown.Count) of $($controllers.Count) domain controllers could not be " +
+        'assessed: their distinguished name was not returned, so they cannot be matched with a ' +
+        'SYSVOL subscription.'
 
     $missing = @(Get-MtAnssiAdControllerWithoutSysvolDfsr -Controller $controllers `
             -Subscription $adState.DfsrSubscriptions)
     Write-Verbose "Controllers without a SYSVOL subscription: $($missing.Count)"
+
+    if ($missing.Count -eq 0 -and $unknown.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unassessed
+        return $null
+    }
 
     if ($missing.Count -eq 0) {
         Add-MtTestResultDetail -Result (
@@ -90,6 +101,10 @@
         'They use the obsolete File Replication Service (NTFRS), which exposes unnecessary ' +
         "administration interfaces and is not supported by recent Windows Server versions, or " +
         "their replication is broken.`n`n$table"
+    if ($unknown.Count -gt 0) {
+        $result += "`n`nDomain controllers not assessed because their distinguished name was " +
+            "not returned: $($unknown.Count)."
+    }
 
     Add-MtTestResultDetail -Result $result
     return $false

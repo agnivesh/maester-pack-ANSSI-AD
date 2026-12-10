@@ -107,6 +107,35 @@ Describe 'Get-MtAnssiAdControllerWithoutSysvolDfsr' {
         $result.Count | Should -Be 1
     }
 
+    It 'leaves out a controller whose distinguished name was not returned' {
+        $controller = Get-ControllerFixture
+        $controller.Computer.DistinguishedName = $null
+        $dn = $script:prefix + 'CN=DC1,OU=Domain Controllers,DC=contoso,DC=com'
+
+        $result = Find-Missing -Controller @($controller) `
+            -Subscription @(Get-SubscriptionFixture -Dn $dn; Get-SubscriptionFixture -Dn $null)
+
+        $result.Count | Should -Be 0
+    }
+
+    It 'leaves out a controller that has no distinguished name property' {
+        $controller = [PSCustomObject]@{
+            Type     = 'Writable'
+            Computer = [PSCustomObject]@{ Name = 'X' }
+        }
+
+        $result = Find-Missing -Controller @($controller) -Subscription @()
+
+        $result.Count | Should -Be 0
+    }
+
+    It 'ignores a subscription without a distinguished name' {
+        $result = Find-Missing -Controller @(Get-ControllerFixture) `
+            -Subscription @(Get-SubscriptionFixture -Dn $null; $null)
+
+        $result.Count | Should -Be 1
+    }
+
     It 'returns an empty array without controllers' {
         $result = Find-Missing -Controller @() -Subscription @()
 
