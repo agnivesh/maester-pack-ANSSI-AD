@@ -24,9 +24,9 @@ BeforeAll {
     function Get-TrustFixture {
         param(
             [string] $Partner,
-            [int] $Direction = 2,
-            [int] $Type = 2,
-            [int] $Attributes = 0
+            [AllowNull()] [object] $Direction = 2,
+            [AllowNull()] [object] $Type = 2,
+            [AllowNull()] [object] $Attributes = 0
         )
         [PSCustomObject]@{
             TrustPartner    = $Partner
@@ -53,8 +53,10 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
                 Direction = 3; Attributes = 0x48; Expected = $false }
             @{ Name = 'fails when other flags are set as well'
                 Direction = 2; Attributes = 0x58; Expected = $false }
-            @{ Name = 'fails for a PIM trust, its filtering is relaxed too'
+            @{ Name = 'fails for a PIM trust: PIM_TRUST with TREAT_AS_EXTERNAL'
                 Direction = 2; Attributes = 0x448; Expected = $false }
+            @{ Name = 'passes for PIM_TRUST without TREAT_AS_EXTERNAL, which ignores it'
+                Direction = 2; Attributes = 0x408; Expected = $true }
             @{ Name = 'passes for a forest trust with default filtering'
                 Direction = 2; Attributes = 0x8; Expected = $true }
             @{ Name = 'passes for a forest trust with only unrelated flags'
@@ -127,7 +129,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
             $state = [PSCustomObject]@{ Trusts = @() }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdTrustForestSidHistory | Should -BeTrue
+            Test-MtAnssiAdTrustForestSidHistory | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match 'No trust relationship is configured'
@@ -140,7 +142,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdTrustForestSidHistory | Should -BeTrue
+            Test-MtAnssiAdTrustForestSidHistory | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match 'No outbound forest trust relationship with SID history enabled'
@@ -149,6 +151,66 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
     }
 
     Context 'test cannot run' {
+        It 'is skipped when a trust has no <Property>' -ForEach @(
+            @{ Property = 'TrustDirection' }
+            @{ Property = 'TrustAttributes' }
+        ) {
+            $trust = Get-TrustFixture -Partner 'unread.example' -Attributes 0x8
+            $trust.$Property = $null
+            $state = [PSCustomObject]@{
+                Trusts = @($trust, (Get-TrustFixture -Partner 'good.example' -Attributes 0x8))
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustForestSidHistory | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 trust relationships could not be assessed'
+            }
+        }
+
+        It 'is skipped when the trust list holds a null entry' {
+            $state = [PSCustomObject]@{ Trusts = @($null) }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustForestSidHistory | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 1 trust relationships could not be assessed'
+            }
+        }
+
+        It 'does not need the trust type' {
+            $state = [PSCustomObject]@{
+                Trusts = @(Get-TrustFixture -Partner 'good.example' -Type $null -Attributes 0x8)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustForestSidHistory | Should -Be $true
+        }
+
+        It 'fails and counts the trusts it could not assess when a relaxed trust is found' {
+            $state = [PSCustomObject]@{
+                Trusts = @(
+                    Get-TrustFixture -Partner 'bad.example' -Attributes 0x48
+                    Get-TrustFixture -Partner 'unread.example' -Attributes $null
+                    $null
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustForestSidHistory | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 outbound' -and
+                $Result -match '2 of 3 trust relationships could not be assessed' -and
+                $Result -match 'bad\.example' -and
+                $Result -notmatch 'unread\.example'
+            }
+        }
+
         It 'lets the exception reach the engine when reading the AD state fails' {
             Mock Get-MtADDomainState -ModuleName Maester -MockWith { throw 'LDAP bind failed' }
 
@@ -182,7 +244,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdTrustForestSidHistory | Should -BeNullOrEmpty
+        Test-MtAnssiAdTrustForestSidHistory | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")

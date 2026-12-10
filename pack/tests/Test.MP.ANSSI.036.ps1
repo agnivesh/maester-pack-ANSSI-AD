@@ -12,13 +12,15 @@
     - The trust is a forest trust: FOREST_TRANSITIVE (0x8) is set.
     - TREAT_AS_EXTERNAL (0x40) is set: the forest trust is filtered like an external trust.
 
+    A trust relationship without a direction or attributes cannot be assessed: the test fails
+    when another trust is reported, and is skipped otherwise.
+
     Corresponds to the ANSSI Active Directory checkpoint vuln_trusts_forest_sidhistory.
 
     .EXAMPLE
     Test-MtAnssiAdTrustForestSidHistory
 
-    Returns $true when no outbound forest trust has SID history enabled, $false when at least
-    one does, and $null when the test is skipped.
+    Returns $true when no outbound forest trust has SID history, else $false; $null if skipped.
 
     .LINK
     https://maester.dev/docs/commands/Test-MtAnssiAdTrustForestSidHistory
@@ -56,14 +58,22 @@
         return $null
     }
 
-    $trusts = @($adState.Trusts | Where-Object { $null -ne $_ })
-    $relaxedTrusts = @($trusts | Where-Object {
+    $trusts = @($adState.Trusts)
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $trusts `
+            -Property 'TrustDirection', 'TrustAttributes')
+    $unreadNote = "$($unread.Count) of $($trusts.Count) trust relationships could not be " +
+        'assessed: the domain controller did not return their direction or attributes.'
+    $relaxedTrusts = @($trusts | Where-Object { $_ -notin $unread } | Where-Object {
             ($_.TrustDirection -band $directionOutbound) -ne 0 -and
             ($_.TrustAttributes -band $relaxedForestTrust) -eq $relaxedForestTrust
         })
     Write-Verbose "Trusts: $($trusts.Count), relaxed forest trusts: $($relaxedTrusts.Count)"
 
     if ($relaxedTrusts.Count -eq 0) {
+        if ($unread.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+            return $null
+        }
         $summary = 'No outbound forest trust relationship with SID history enabled was found.'
         if ($trusts.Count -eq 0) {
             $summary = 'No trust relationship is configured in the domain.'
@@ -80,8 +90,10 @@
         })
 
     $result = "Found $($relaxedTrusts.Count) outbound forest trust relationship(s) with SID " +
-        "history enabled. An attacker having compromised a trusted forest can spoof users and " +
-        "computers of the local forest.`n`n$table"
+        'history enabled. An attacker having compromised a trusted forest can spoof users and ' +
+        'computers of the local forest.'
+    if ($unread.Count -gt 0) { $result += " $unreadNote" }
+    $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false
