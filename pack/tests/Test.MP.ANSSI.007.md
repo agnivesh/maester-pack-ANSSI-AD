@@ -18,6 +18,8 @@ The test finds the computer accounts of the domain controllers: the accounts who
 | Windows Server 2003 | 2015-07-14 |
 | Windows Server 2008 and 2008 R2 | 2020-01-14 |
 | Windows Server 2012 and 2012 R2 | 2023-10-10 |
+| Semi-Annual Channel (`Windows Server Standard` or `Datacenter`, no year) | 2022-08-09 |
+| Windows Server Annual Channel 23H2 | 2025-10-24 |
 | Windows Server 2016 | 2027-01-12 |
 | Windows Server 2019 | 2029-01-09 |
 | Windows Server 2022 | 2031-10-14 |
@@ -25,9 +27,21 @@ The test finds the computer accounts of the domain controllers: the accounts who
 
 Because the dates are compared with the current date, a version starts failing the day after its end date without any change to the test.
 
-A domain controller whose `operatingSystem` is empty, or is not a Windows version in the table (a Windows Server semi-annual channel release for example), cannot be assessed, because its support status cannot be told from the collected data. The test never passes while such a controller exists: it fails when another controller is obsolete and gives the number of controllers that could not be assessed, and it is skipped otherwise.
+Windows Server Annual Channel 23H2 stores the name of Windows Server 2022 in `operatingSystem`,
+for example `Windows Server 2022 Datacenter`. The test reads a domain controller as 23H2 when its
+`operatingSystemVersion` attribute holds build 25398, for example `10.0 (25398)`. Microsoft lists
+only the display version 23H2: the build number is Maester's reading, taken from third-party
+sources.
 
-Only the domain controllers of the domain that was collected are evaluated. The test is skipped when the computer accounts or the domain controller entries of the configuration partition were not returned by the domain controller, and when no domain controller computer account is in the collected data.
+A domain controller whose `operatingSystem` is empty, or is not a Windows version in the table,
+cannot be assessed, because its support status cannot be told from the collected data. The test
+never passes while such a controller exists: it fails when another controller is obsolete and gives
+the number of controllers that could not be assessed, and it is skipped otherwise.
+
+Only the domain controllers of the domain that was collected are evaluated. The test is skipped when
+the computer accounts or the domain controller entries of the configuration partition were not
+returned by the domain controller, and when no domain controller computer account is in the
+collected data.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
@@ -36,6 +50,13 @@ Each row of the result table starts with the domain that holds the object, read 
 - [ANSSI Active Directory checkpoints: Domain controllers with an obsolete operating system](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_dc_obsolete)
 - [Microsoft Lifecycle: Windows Server](https://learn.microsoft.com/lifecycle/products/)
 - [Microsoft Lifecycle: Windows Server 2016](https://learn.microsoft.com/lifecycle/products/windows-server-2016)
+- [Microsoft Lifecycle: Windows Server 20H2, the last Semi-Annual Channel release][sac-end]
+- [Microsoft Lifecycle: end of support in 2025, including Annual Channel 23H2][ac-end]
+- [Microsoft Learn: Windows Server servicing channels][channels]
+
+[sac-end]: https://learn.microsoft.com/lifecycle/announcements/windows-server-20h2-retiring
+[ac-end]: https://learn.microsoft.com/lifecycle/end-of-support/end-of-support-2025
+[channels]: https://learn.microsoft.com/windows-server/get-started/servicing-channels-comparison
 
 <!--- Results --->
 

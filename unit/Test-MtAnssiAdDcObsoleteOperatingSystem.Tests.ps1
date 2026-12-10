@@ -25,13 +25,15 @@ BeforeAll {
         param(
             [string] $Name = 'DC1',
             [AllowEmptyString()] [string] $OperatingSystem = 'Windows Server 2022 Standard',
-            [int] $PrimaryGroupId = 516
+            [int] $PrimaryGroupId = 516,
+            [string] $Version = '10.0 (20348)'
         )
         [PSCustomObject]@{
-            DistinguishedName = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
-            Name              = $Name
-            OperatingSystem   = $OperatingSystem
-            PrimaryGroupId    = $PrimaryGroupId
+            DistinguishedName      = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            Name                   = $Name
+            OperatingSystem        = $OperatingSystem
+            OperatingSystemVersion = $Version
+            PrimaryGroupId         = $PrimaryGroupId
         }
     }
 
@@ -59,14 +61,29 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
                 OperatingSystem = 'Windows Server 2022 Datacenter'; Expected = $true }
             @{ Name = 'passes for Windows Server 2025'
                 OperatingSystem = 'Windows Server 2025 Standard'; Expected = $true }
+            @{ Name = 'fails for a Semi-Annual Channel release'
+                OperatingSystem = 'Windows Server Datacenter'; Expected = $false }
             @{ Name = 'does not pass for an unknown operating system'
-                OperatingSystem = 'Windows Server Datacenter'; Expected = $null }
+                OperatingSystem = 'Windows Server Essentials'; Expected = $null }
             @{ Name = 'does not pass for an empty operating system'
                 OperatingSystem = ''; Expected = $null }
         ) {
             Use-Ad -Computer @(Get-ControllerFixture -OperatingSystem $OperatingSystem)
 
             Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $Expected
+        }
+
+        It 'fails for Annual Channel 23H2, which reports the name of Windows Server 2022' {
+            Use-Ad -Computer @(
+                Get-ControllerFixture -OperatingSystem 'Windows Server 2022 Datacenter' `
+                    -Version '10.0 (25398)'
+            )
+
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'DC1 \| Writable \| Windows Server 2022 Datacenter \| 2025-10-24 \|'
+            }
         }
 
         It 'fails when one of several controllers is obsolete' {
@@ -179,7 +196,7 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
         It 'is skipped and counts the unknown operating systems when none is obsolete' {
             Use-Ad -Computer @(
                 Get-ControllerFixture -Name 'FINE'
-                Get-ControllerFixture -Name 'SAC' -OperatingSystem 'Windows Server Standard'
+                Get-ControllerFixture -Name 'ODD' -OperatingSystem 'Windows Server Essentials'
                 Get-ControllerFixture -Name 'EMPTY' -OperatingSystem ''
             )
 
