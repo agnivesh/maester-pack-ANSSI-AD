@@ -72,6 +72,67 @@ Describe 'Get-MtAnssiAdDormantAccount' {
         @($result.Dormant).Count | Should -Be 1
     }
 
+    It 'does not report an account whose password changed within the period' {
+        $result = InModuleScope Maester -Parameters @{ Now = $script:now } {
+            $recentPassword = [PSCustomObject]@{
+                SamAccountName = 'recentpwd'; Enabled = $true; Created = $Now.AddDays(-3000)
+                PasswordLastSet = $Now.AddDays(-10); LastLogonDate = $Now.AddDays(-500)
+            }
+            Get-MtAnssiAdDormantAccount -Account @($recentPassword) -Type User `
+                -PasswordCutoff $Now.AddYears(-3) -ActivityCutoff $Now.AddYears(-1)
+        }
+
+        $result.EnabledCount | Should -Be 1
+        @($result.Dormant).Count | Should -Be 0
+    }
+
+    It 'uses the last logon rather than the creation date when there is one' {
+        $result = InModuleScope Maester -Parameters @{ Now = $script:now } {
+            $active = [PSCustomObject]@{
+                SamAccountName = 'oldbutactive'; Enabled = $true; Created = $Now.AddDays(-3000)
+                PasswordLastSet = $Now.AddDays(-1500); LastLogonDate = $Now.AddDays(-10)
+            }
+            Get-MtAnssiAdDormantAccount -Account @($active) -Type User `
+                -PasswordCutoff $Now.AddYears(-3) -ActivityCutoff $Now.AddYears(-1)
+        }
+
+        @($result.Dormant).Count | Should -Be 0
+    }
+
+    It 'keeps the distinguished name of a dormant account' {
+        $result = InModuleScope Maester -Parameters @{ Now = $script:now } {
+            $dormant = [PSCustomObject]@{
+                SamAccountName = 'old'; Enabled = $true; Created = $Now.AddDays(-3000)
+                PasswordLastSet = $Now.AddDays(-1500); LastLogonDate = $Now.AddDays(-500)
+                DistinguishedName = 'CN=old,CN=Users,DC=child,DC=contoso,DC=com'
+            }
+            Get-MtAnssiAdDormantAccount -Account @($dormant) -Type User `
+                -PasswordCutoff $Now.AddYears(-3) -ActivityCutoff $Now.AddYears(-1)
+        }
+
+        $result.Dormant[0].DistinguishedName |
+            Should -Be 'CN=old,CN=Users,DC=child,DC=contoso,DC=com'
+    }
+
+    It 'counts the accounts whose enabled state is unknown without assessing them' {
+        $result = InModuleScope Maester -Parameters @{ Now = $script:now } {
+            $unknown = [PSCustomObject]@{
+                SamAccountName = 'unknown'; Enabled = $null; Created = $Now.AddDays(-3000)
+                PasswordLastSet = $Now.AddDays(-1500); LastLogonDate = $Now.AddDays(-500)
+            }
+            $disabled = [PSCustomObject]@{
+                SamAccountName = 'off'; Enabled = $false; Created = $Now.AddDays(-3000)
+                PasswordLastSet = $Now.AddDays(-1500); LastLogonDate = $Now.AddDays(-500)
+            }
+            Get-MtAnssiAdDormantAccount -Account @($unknown, $null, $disabled) -Type User `
+                -PasswordCutoff $Now.AddYears(-3) -ActivityCutoff $Now.AddYears(-1)
+        }
+
+        $result.UnassessedCount | Should -Be 2
+        $result.EnabledCount | Should -Be 0
+        @($result.Dormant).Count | Should -Be 0
+    }
+
     It 'accepts null and empty input' {
         $results = InModuleScope Maester -Parameters @{ Now = $script:now } {
             $cutoffs = @{ PasswordCutoff = $Now.AddYears(-3); ActivityCutoff = $Now.AddYears(-1) }
@@ -82,6 +143,7 @@ Describe 'Get-MtAnssiAdDormantAccount' {
         }
 
         $results | ForEach-Object { $_.EnabledCount | Should -Be 0 }
+        $results | ForEach-Object { $_.UnassessedCount | Should -Be 0 }
         $results | ForEach-Object { @($_.Dormant).Count | Should -Be 0 }
     }
 }
