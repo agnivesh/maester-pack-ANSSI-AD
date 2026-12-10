@@ -1,0 +1,31 @@
+{
+  "$schema": "https://maester.dev/schemas/maester-pack-guide-1.0.json",
+  "Summary": "Checks an Active Directory domain against the ANSSI and CERT-FR checklist \"Points de controle Active Directory\". The checks only read the data that Maester's Active Directory connection collects; they never change the directory.",
+  "Prerequisites": [
+    { "Text": "PowerShell 7.4 or later and Maester 3.0 or later." },
+    { "Text": "A runner that can reach a domain controller, and an account that can read the domain. A check never passes on data the account cannot read: it skips and says why, or, when it still found a problem, fails and says how many objects it could not assess." },
+    { "Text": "Install the pack.", "Command": "Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack" }
+  ],
+  "Connect": {
+    "Steps": [
+      { "Text": "On a domain-joined Windows machine, connect with your own sign-in.", "Command": "Connect-Maester -Service ActiveDirectory" },
+      { "Text": "On any other machine, name the domain controller and give a credential. This uses Basic sign-in over LDAPS, so the machine must trust the certificate authority of the domain controller.", "Command": "Connect-Maester -Service ActiveDirectory -ActiveDirectoryServer dc01.contoso.com -ActiveDirectoryCredential (Get-Credential) -ActiveDirectoryAuthMode Basic" }
+    ],
+    "Notes": [
+      "The pack opens no connection of its own: it reads the data of Maester's Active Directory connection."
+    ]
+  },
+  "Run": {
+    "Commands": [
+      { "Text": "Run only this pack.", "Command": "Invoke-Maester -Pack ANSSI" }
+    ]
+  },
+  "AppOnly": { "Supported": false },
+  "Links": [
+    { "Text": "ANSSI and CERT-FR checklist (CERTFR-2020-DUR-001)", "Url": "https://cert.cyber.gouv.fr/dur/CERTFR-2020-DUR-001/" }
+  ],
+  "Support": {
+    "Tests": "https://github.com/agnivesh/maester-pack-ANSSI-AD/issues",
+    "Pack": "https://github.com/agnivesh/maester-pack-ANSSI-AD/issues"
+  }
+}

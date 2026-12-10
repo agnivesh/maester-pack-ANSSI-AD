@@ -25,5 +25,69 @@
   ],
   "Homepage": "https://github.com/agnivesh/maester-pack-ANSSI-AD",
   "Support": "https://github.com/agnivesh/maester-pack-ANSSI-AD/issues",
-  "SecurityContact": "https://github.com/agnivesh/maester-pack-ANSSI-AD/security/advisories/new"
+  "SecurityContact": "https://github.com/agnivesh/maester-pack-ANSSI-AD/security/advisories/new",
+  "Guide": "maester-pack.guide.json",
+  "Categories": [
+    "Active Directory",
+    "Identity",
+    "ANSSI"
+  ],
+  "Report": {
+    "Navigation": [
+      {
+        "Title": "Overview",
+        "View": "pack"
+      },
+      {
+        "Section": "Results",
+        "Items": [
+          {
+            "Title": "All results",
+            "Id": "results",
+            "View": "tests"
+          },
+          {
+            "Title": "Not met",
+            "Id": "not-met",
+            "View": "tests",
+            "Result": "Failed"
+          },
+          {
+            "Title": "Not evaluated",
+            "Id": "not-evaluated",
+            "View": "tests",
+            "Result": "Skipped"
+          }
+        ]
+      },
+      {
+        "Section": "Set up",
+        "Items": [
+          {
+            "Title": "Get started",
+            "Id": "start",
+            "View": "guide",
+            "Page": "start"
+          },
+          {
+            "Title": "Connect",
+            "Id": "connect",
+            "View": "guide",
+            "Page": "connect"
+          },
+          {
+            "Title": "Run",
+            "Id": "run",
+            "View": "guide",
+            "Page": "run"
+          }
+        ]
+      },
+      {
+        "Title": "About this pack",
+        "Id": "about",
+        "View": "about"
+      }
+    ]
+  }
 }
