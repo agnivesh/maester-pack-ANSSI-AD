@@ -30,6 +30,9 @@ is expected to have 513 or 514. A computer is a read-only domain controller when
 has SERVER_TRUST_ACCOUNT; any other computer is expected to have 515. The primary group itself
 cannot give the type, since it is the value under test.
 
+Any user with 514 (Domain Guests) passes, although by default only the built-in Guest account (RID
+501) has it: the search does not read `objectSid`, so it cannot tell that account from the others.
+
 Where the accounts come from:
 
 - The computer accounts come from the data Maester collects.
