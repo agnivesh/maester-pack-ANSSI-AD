@@ -47,8 +47,11 @@ BeforeAll {
     }
 
     function Use-Ad {
-        param([object[]] $Computer)
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = @() }
+        param(
+            [AllowNull()] [object[]] $Computer,
+            [AllowNull()] [object[]] $DomainController = @()
+        )
+        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $DomainController }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -66,8 +69,6 @@ Describe 'Test-MtAnssiAdServerInactive' {
             @{ Name = 'passes just under 90 days'; DaysAgo = 89; Expected = $true }
             @{ Name = 'fails just over 90 days'; DaysAgo = 91; Expected = $false }
             @{ Name = 'fails after a year'; DaysAgo = 365; Expected = $false }
-            @{ Name = 'passes when the server has no recorded logon'; DaysAgo = $null
-                Expected = $true }
         ) {
             Use-Ad -Computer @(Get-ComputerFixture -LogonDaysAgo $DaysAgo)
 
@@ -77,7 +78,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
         It 'does not use the age of the password' {
             Use-Ad -Computer @(Get-ComputerFixture -LogonDaysAgo 1 -PasswordDaysAgo 500)
 
-            Test-MtAnssiAdServerInactive | Should -BeTrue
+            Test-MtAnssiAdServerInactive | Should -Be $true
         }
 
         It 'fails when one of several servers is inactive' {
@@ -97,7 +98,18 @@ Describe 'Test-MtAnssiAdServerInactive' {
                     -LogonDaysAgo 500
             )
 
-            Test-MtAnssiAdServerInactive | Should -BeTrue
+            Test-MtAnssiAdServerInactive | Should -Be $true
+        }
+
+        It 'ignores a domain controller known only from its DomainControllers entry' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture
+                Get-ComputerFixture -Name 'DC2' -LogonDaysAgo 500
+            ) -DomainController @(
+                [PSCustomObject]@{ ServerReference = 'CN=DC2,CN=Computers,DC=contoso,DC=com' }
+            )
+
+            Test-MtAnssiAdServerInactive | Should -Be $true
         }
 
         It 'ignores domain controllers' {
@@ -106,7 +118,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
                 Get-ComputerFixture -Name 'DC1' -PrimaryGroupId 516 -LogonDaysAgo 500
             )
 
-            Test-MtAnssiAdServerInactive | Should -BeTrue
+            Test-MtAnssiAdServerInactive | Should -Be $true
         }
 
         It 'ignores cluster accounts' {
@@ -116,7 +128,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
                     -ServicePrincipalName 'MSClusterVirtualServer/CLUSTER1'
             )
 
-            Test-MtAnssiAdServerInactive | Should -BeTrue
+            Test-MtAnssiAdServerInactive | Should -Be $true
         }
 
         It 'ignores disabled servers' {
@@ -125,7 +137,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
                 Get-ComputerFixture -Name 'OLD' -LogonDaysAgo 500 -Enabled $false
             )
 
-            Test-MtAnssiAdServerInactive | Should -BeTrue
+            Test-MtAnssiAdServerInactive | Should -Be $true
         }
     }
 
@@ -188,11 +200,80 @@ Describe 'Test-MtAnssiAdServerInactive' {
         }
     }
 
+    Context 'servers that cannot be assessed' {
+        It 'is skipped when a server <Name>' -ForEach @(
+            @{ Name = 'has no recorded logon'; Logon = $null; Enabled = $true }
+            @{ Name = 'has no enabled state'; Logon = 1; Enabled = $null }
+        ) {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'FINE'
+                Get-ComputerFixture -Name 'UNREAD' -LogonDaysAgo $Logon -Enabled $Enabled
+            )
+
+            Test-MtAnssiAdServerInactive | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 servers could not be assessed'
+            }
+        }
+
+        It 'is skipped when no enabled server has a recorded logon' {
+            Use-Ad -Computer @(Get-ComputerFixture -LogonDaysAgo $null)
+
+            Test-MtAnssiAdServerInactive | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'could not be assessed'
+            }
+        }
+
+        It 'is skipped when a server has no last logon property' {
+            $server = Get-ComputerFixture -Name 'BARE'
+            $server.PSObject.Properties.Remove('LastLogonDate')
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'FINE'; $server)
+
+            Test-MtAnssiAdServerInactive | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'could not be assessed'
+            }
+        }
+
+        It 'ignores a disabled server without a recorded logon' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'FINE'
+                Get-ComputerFixture -Name 'OFF' -LogonDaysAgo $null -Enabled $false
+            )
+
+            Test-MtAnssiAdServerInactive | Should -Be $true
+        }
+
+        It 'fails and counts the servers it could not assess when an inactive one is found' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'OLD' -LogonDaysAgo 200
+                Get-ComputerFixture -Name 'NOLOGON' -LogonDaysAgo $null
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null
+            )
+
+            Test-MtAnssiAdServerInactive | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '1 of 2 enabled servers' -and
+                $Result -match '2 of 3 servers could not be assessed' -and
+                $Result -match 'OLD' -and $Result -notmatch 'NOLOGON' -and
+                $Result -notmatch 'UNKNOWN'
+            }
+        }
+    }
+
     Context 'test cannot run' {
         It 'is skipped when there is no server computer account' {
             Use-Ad -Computer @(Get-ComputerFixture -OperatingSystem 'Windows 11 Pro')
 
-            Test-MtAnssiAdServerInactive | Should -BeNullOrEmpty
+            Test-MtAnssiAdServerInactive | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'enabled server'
@@ -202,17 +283,25 @@ Describe 'Test-MtAnssiAdServerInactive' {
         It 'is skipped when every server account is disabled' {
             Use-Ad -Computer @(Get-ComputerFixture -Enabled $false)
 
-            Test-MtAnssiAdServerInactive | Should -BeNullOrEmpty
+            Test-MtAnssiAdServerInactive | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
         }
 
-        It 'is skipped when there is no computer data' {
-            Use-Ad -Computer $null
+        It 'is skipped when the <Collection> collection was not returned' -ForEach @(
+            @{ Collection = 'Computers' }
+            @{ Collection = 'DomainControllers' }
+        ) {
+            $props = [ordered]@{ Computers = @(Get-ComputerFixture); DomainControllers = @() }
+            $props[$Collection] = $null
+            $state = [PSCustomObject]$props
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdServerInactive | Should -BeNullOrEmpty
+            Test-MtAnssiAdServerInactive | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            $filter = [scriptblock]::Create(
+                "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection not'")
+            Should -Invoke @detail -ParameterFilter $filter
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {
