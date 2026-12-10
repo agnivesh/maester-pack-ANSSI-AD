@@ -10,13 +10,15 @@
     - The trust is inbound or bidirectional: another domain or forest trusts the local domain.
     - CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION (0x800) is set: delegation is explicitly allowed.
 
+    A trust relationship without a direction or attributes cannot be assessed: the test fails
+    when another trust is reported, and is skipped otherwise.
+
     Corresponds to the ANSSI Active Directory checkpoint vuln_trusts_tgt_deleg.
 
     .EXAMPLE
     Test-MtAnssiAdTrustTgtDelegation
 
-    Returns $true when no inbound trust allows Kerberos delegation, $false when at least one
-    does, and $null when the test is skipped.
+    Returns $true when no inbound trust allows delegation, else $false; $null when skipped.
 
     .LINK
     https://maester.dev/docs/commands/Test-MtAnssiAdTrustTgtDelegation
@@ -52,14 +54,22 @@
         return $null
     }
 
-    $trusts = @($adState.Trusts | Where-Object { $null -ne $_ })
-    $delegatingTrusts = @($trusts | Where-Object {
+    $trusts = @($adState.Trusts)
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $trusts `
+            -Property 'TrustDirection', 'TrustAttributes')
+    $unreadNote = "$($unread.Count) of $($trusts.Count) trust relationships could not be " +
+        'assessed: the domain controller did not return their direction or attributes.'
+    $delegatingTrusts = @($trusts | Where-Object { $_ -notin $unread } | Where-Object {
             ($_.TrustDirection -band $directionInbound) -ne 0 -and
             ($_.TrustAttributes -band $enableTgtDelegation) -ne 0
         })
     Write-Verbose "Trusts: $($trusts.Count), allowing TGT delegation: $($delegatingTrusts.Count)"
 
     if ($delegatingTrusts.Count -eq 0) {
+        if ($unread.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+            return $null
+        }
         $summary = 'No inbound trust relationship allowing Kerberos delegation was found.'
         if ($trusts.Count -eq 0) {
             $summary = 'No trust relationship is configured in the domain.'
@@ -69,15 +79,21 @@
     }
 
     $directionNames = @{ 1 = 'Inbound'; 3 = 'Bidirectional' }
-    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $delegatingTrusts -Column ([ordered]@{
+    $table = ConvertTo-MtAnssiAdMarkdownTable `
+        -InputObject @($delegatingTrusts | Sort-Object -Property TrustPartner) `
+        -Column ([ordered]@{
             'Trust partner' = { $_.TrustPartner }
-            'Direction'     = { $directionNames[[int]$_.TrustDirection] }
+            'Direction'     = {
+                $directionNames[[int]$_.TrustDirection] ?? ('0x{0:X}' -f [int]$_.TrustDirection)
+            }
             'Attributes'    = { '0x{0:X}' -f [int]$_.TrustAttributes }
         })
 
     $result = "Found $($delegatingTrusts.Count) inbound trust relationship(s) that allow " +
-        "Kerberos delegation. A compromised resource of a trusting domain can authenticate " +
-        "as the accounts of the local domain that use it.`n`n$table"
+        'Kerberos delegation. A compromised resource of a trusting domain can authenticate ' +
+        'as the accounts of the local domain that use it.'
+    if ($unread.Count -gt 0) { $result += " $unreadNote" }
+    $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

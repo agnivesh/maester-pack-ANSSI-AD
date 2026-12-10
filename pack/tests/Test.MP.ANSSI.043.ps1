@@ -8,6 +8,10 @@
     Kerberos keys (USE_DES_KEY_ONLY, 0x200000). Disabled accounts are ignored: the key
     distribution center does not issue tickets for them.
 
+    The test is skipped when no enabled user account is in the collected data. A user account
+    whose enabled state or flag was not returned cannot be assessed: the test fails when another
+    account is reported, and is skipped otherwise.
+
     Corresponds to the ANSSI Active Directory checkpoint vuln_kerberos_properties_deskey.
 
     .EXAMPLE
@@ -47,12 +51,25 @@
         return $null
     }
 
-    $desOnly = @($adState.Users |
-            Where-Object -Property Enabled -EQ -Value $true |
-            Where-Object -Property UseDESKeyOnly -EQ -Value $true)
-    Write-Verbose "Enabled accounts restricted to DES: $($desOnly.Count)"
+    $users = @($adState.Users)
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $users `
+            -Property 'Enabled', 'UseDESKeyOnly' | Where-Object { $_.Enabled -ne $false })
+    $unreadNote = "$($unread.Count) of $($users.Count) user accounts could not be assessed: the " +
+        'domain controller did not return their userAccountControl.'
+    $enabledUsers = @($users | Where-Object -Property Enabled -EQ -Value $true)
+    $desOnly = @($enabledUsers | Where-Object -Property UseDESKeyOnly -EQ -Value $true)
+    Write-Verbose "Enabled accounts restricted to DES: $($desOnly.Count), unread: $($unread.Count)"
 
     if ($desOnly.Count -eq 0) {
+        if ($unread.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+            return $null
+        }
+        if ($enabledUsers.Count -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                'No enabled user account was collected: Maester may lack read access.')
+            return $null
+        }
         $summary = 'No enabled account is restricted to Kerberos DES encryption.'
         Add-MtTestResultDetail -Result $summary
         return $true
@@ -65,8 +82,9 @@
         })
 
     $result = "Found $($desOnly.Count) enabled account(s) restricted to Kerberos DES encryption. " +
-        "DES is a weak algorithm: tickets issued for these accounts are much easier to crack." +
-        "`n`n$table"
+        'DES is a weak algorithm: tickets issued for these accounts are much easier to crack.'
+    if ($unread.Count -gt 0) { $result += " $unreadNote" }
+    $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

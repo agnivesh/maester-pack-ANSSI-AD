@@ -100,6 +100,19 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
 
             Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $true
         }
+        It 'fails and counts the unassessed controllers when another one has no subscription' {
+            $unknown = Get-ComputerFixture -Name 'DC1'
+            $unknown.DistinguishedName = $null
+            Use-Ad -Computer @($unknown; Get-ComputerFixture -Name 'DC2') -Subscription @()
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 of 2 domain controllers have no SYSVOL' -and
+                $Result -match '\| DC2 \|' -and $Result -notmatch '\| DC1 \|' -and
+                $Result -match '1 of 2 domain controllers could not be assessed'
+            }
+        }
     }
 
     Context 'result text' {
@@ -169,20 +182,64 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
             Use-Ad -Computer @(Get-ComputerFixture -PrimaryGroupId 515) `
                 -Subscription @(Get-SubscriptionFixture)
 
-            Test-MtAnssiAdSysvolNtfrsReplication | Should -BeNullOrEmpty
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'domain controller'
             }
         }
 
-        It 'is skipped when the subscriptions were not collected' {
-            Use-Ad -Computer @(Get-ComputerFixture) -Subscription $null
+        It 'is skipped when the <Collection> collection was not returned' -ForEach @(
+            @{ Collection = 'Computers' }
+            @{ Collection = 'DomainControllers' }
+            @{ Collection = 'DfsrSubscriptions' }
+        ) {
+            $props = [ordered]@{
+                Computers         = @(Get-ComputerFixture)
+                DomainControllers = @()
+                DfsrSubscriptions = @(Get-SubscriptionFixture)
+            }
+            $props[$Collection] = $null
+            $state = [PSCustomObject]$props
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdSysvolNtfrsReplication | Should -BeNullOrEmpty
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $null
+
+            $filter = [scriptblock]::Create(
+                "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection not'")
+            Should -Invoke @detail -ParameterFilter $filter
+        }
+
+        It 'fails for a controller known only from its DomainControllers entry' {
+            $state = [PSCustomObject]@{
+                Computers         = @(
+                    Get-ComputerFixture
+                    Get-ComputerFixture -Name 'DC2' -PrimaryGroupId 515
+                )
+                DomainControllers = @([PSCustomObject]@{
+                        ServerReference = 'CN=DC2,OU=Domain Controllers,DC=contoso,DC=com'
+                    })
+                DfsrSubscriptions = @(Get-SubscriptionFixture)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter { $Result -match '\| DC2 \|' }
+        }
+
+        It 'is skipped and counts the controllers whose distinguished name was not returned' {
+            $unknown = Get-ComputerFixture -Name 'DC2'
+            $unknown.DistinguishedName = $null
+            Use-Ad -Computer @(Get-ComputerFixture; $unknown) `
+                -Subscription @(Get-SubscriptionFixture)
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'subscriptions'
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '1 of 2 domain controllers' -and
+                $SkippedCustomReason -match 'distinguished name'
             }
         }
 

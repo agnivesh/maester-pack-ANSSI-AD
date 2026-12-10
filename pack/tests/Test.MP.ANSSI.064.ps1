@@ -9,8 +9,8 @@
     the flag was set is stored with reversible encryption, so that it can be recovered from a copy
     of the directory.
 
-    The test is skipped when the domain object or its pwdProperties attribute is not in the
-    collected data, because an unknown value is not a safe one.
+    The test is skipped when the domain object or an integer value of its pwdProperties
+    attribute is not in the collected data, because an unknown value is not a safe one.
 
     Corresponds to the ANSSI Active Directory checkpoint
     vuln_reversible_password_priv_namingcontext.
@@ -47,13 +47,18 @@
 
     $adState = Get-MtADDomainState -Categories @('Domain')
 
-    if ($null -eq $adState.Domain.PwdProperties) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'The pwdProperties attribute of the domain was not found in the collected data.')
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Domain'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
         return $null
     }
 
-    $properties = $adState.Domain.PwdProperties
+    $properties = 0
+    if (-not [int]::TryParse([string]$adState.Domain.PwdProperties, [ref]$properties)) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            'The pwdProperties attribute of the domain has no integer value in the collected data.')
+        return $null
+    }
     Write-Verbose "pwdProperties: $properties"
 
     if (($properties -band $storeCleartext) -eq 0) {

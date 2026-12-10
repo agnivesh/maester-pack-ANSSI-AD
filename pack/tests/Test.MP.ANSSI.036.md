@@ -2,7 +2,13 @@
 
 An outbound forest trust means the local forest trusts the other forest. This extends the security boundary of the local forest to include the trusted forest. By default, forest trusts are filtered more strictly than external trusts. This filtering can be relaxed so that the forest trust is treated like an external trust and the SID history mechanism is enabled, for example during a migration.
 
-When the filtering is relaxed, the trusting forest is endangered by the trusted forest. An attacker having compromised the trusted forest can spoof any user or computer of the local forest, except accounts with a RID lower than 1000 (built-in accounts and groups). This attacker can therefore access every resource of the local forest. If a dangerous control path is exposed to any "spoofable" account (virtually any account other than the built-in ones), the attacker could also escalate privileges up to "Domain Admins" and compromise the entire forest.
+When the filtering is relaxed, the trusting forest is endangered by the trusted forest. An attacker
+having compromised the trusted forest can spoof any user or computer of the local forest, except
+accounts with a RID lower than 1000 (built-in accounts and groups), and even those when the trust is
+also a Privileged Identity Management trust (see below). This attacker can therefore access every
+resource of the local forest. If a dangerous control path is exposed to any "spoofable" account
+(virtually any account other than the built-in ones), the attacker could also escalate privileges up
+to "Domain Admins" and compromise the entire forest.
 
 #### Remediation action
 
@@ -20,13 +26,25 @@ The test reads the trust objects of the domain and reports a trust relationship 
 
 - The trust is outbound or bidirectional (`trustDirection` is 2 or 3): the local forest trusts the other forest.
 - The trust is a forest trust: `FOREST_TRANSITIVE` (`0x8`) is set in `trustAttributes`.
-- The filtering is relaxed: `TREAT_AS_EXTERNAL` (`0x40`) is set in `trustAttributes`. When `PIM_TRUST` (`0x400`) is also set, the trust is treated as a Privileged Identity Management trust for SID filtering.
+- The filtering is relaxed: `TREAT_AS_EXTERNAL` (`0x40`) is set in `trustAttributes`.
+
+The test does not read `PIM_TRUST` (`0x400`) on its own. On a forest trust, that flag only has an
+effect together with `TREAT_AS_EXTERNAL`: the trust then becomes a Privileged Identity Management
+trust for SID filtering, which is more permissive than `TREAT_AS_EXTERNAL` alone. It also lets
+through the SIDs with a RID lower than 1000, so even Domain Admins and Enterprise Admins of the
+local forest can be spoofed. Such a trust has `TREAT_AS_EXTERNAL` and is reported. A forest trust
+with `PIM_TRUST` but without `TREAT_AS_EXTERNAL` keeps the default filtering and is not reported.
 
 Inbound-only trusts are not reported: with an inbound trust, the other forest is the one that trusts the local forest. Trusts to domains outside of the forest that are not forest trusts are evaluated by ANSSI-AD-035.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
-If the read of the trusts fails, the domain controller returns nothing for them and the test is skipped. It does not pass on an empty list.
+The test passes when the domain has no trust relationship. If the read of the trusts fails, the
+domain controller returns nothing for them and the test is skipped.
+
+A trust relationship whose `trustDirection` or `trustAttributes` was not returned cannot be
+assessed, and is never counted as compliant. When another trust is reported, the test fails and
+gives the number of trusts it could not assess; otherwise it is skipped.
 
 #### Related links
 

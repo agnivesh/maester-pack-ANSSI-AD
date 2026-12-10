@@ -12,9 +12,18 @@ When reinstalling an out-of-sync server, take care not to introduce a new OWNER 
 
 The test treats a computer account as a server when its `operatingSystem` attribute contains `Server`. It leaves out the domain controllers, which ANSSI-AD-020 checks, and the cluster accounts, the accounts with a service principal name that starts with `MSClusterVirtualServer/`. It ignores the disabled accounts. It fails when the `lastLogonTimestamp` attribute of an enabled server is more than 90 days old.
 
-The `lastLogonTimestamp` attribute is replicated with a delay of up to 14 days by default, which the limit of 90 days absorbs. A server that has no `lastLogonTimestamp` is not counted as inactive: the attribute is empty for an account that never logged on, which does not tell how long the server has been inactive.
+The `lastLogonTimestamp` attribute is replicated with a delay of up to 14 days by default, which
+the limit of 90 days absorbs.
 
-The test is skipped when no enabled server computer account is in the collected data.
+An enabled server without a `lastLogonTimestamp` cannot be assessed: the attribute is empty for an
+account that never logged on, but also when it could not be read, and an empty value does not
+tell how long the server has been inactive. The same applies to a server whose
+`userAccountControl` was not returned, so that its enabled state is unknown. These servers are
+never counted as active: when another server is inactive, the test fails and gives their number;
+otherwise it is skipped.
+
+The test is skipped when the computers or the domain controller entries could not be read, or when
+no enabled server computer account is in the collected data.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

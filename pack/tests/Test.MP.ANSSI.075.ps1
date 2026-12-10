@@ -4,16 +4,20 @@
     ANSSI-AD-075: Authenticated users should not be able to join computers to the domain.
 
     .DESCRIPTION
-    Fails when the ms-DS-MachineAccountQuota attribute of the domain root is not 0. By default
-    any authenticated user may join up to 10 computers to the domain. When the attribute is not
-    set the default of 10 applies.
+    Fails when the ms-DS-MachineAccountQuota attribute of the domain root is greater than 0. By
+    default any authenticated user may join up to 10 computers to the domain. A value of 0 or
+    less lets no one join computers through the quota.
+
+    The test is skipped when the domain object or an integer value of the attribute is not in
+    the collected data.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_user_accounts_machineaccountquota.
 
     .EXAMPLE
     Test-MtAnssiAdDomainMachineAccountQuota
 
-    Returns $true when the quota is 0, $false when it is not, and $null when the test is skipped.
+    Returns $true when the quota is 0 or less, $false when it is greater, and $null when the
+    test is skipped.
 
     .LINK
     https://maester.dev/docs/commands/Test-MtAnssiAdDomainMachineAccountQuota
@@ -38,32 +42,32 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDomainMachineAccountQuota'
 
-    $defaultQuota = 10
-
     $adState = Get-MtADDomainState -Categories @('Domain')
 
-    if ($null -eq $adState.Domain) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'The domain object was not found in the collected data.')
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Domain'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
         return $null
     }
 
-    $quota = $adState.Domain.MsDsMachineAccountQuota
-    $note = ''
-    if ($null -eq $quota) {
-        $quota = $defaultQuota
-        $note = ' (the attribute is not set, so the default applies)'
+    # An empty value cannot be told apart from an attribute that could not be read.
+    $quota = 0
+    if (-not [int]::TryParse([string]$adState.Domain.MsDsMachineAccountQuota, [ref]$quota)) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            'The ms-DS-MachineAccountQuota attribute of the domain has no integer value in the ' +
+            'collected data.')
+        return $null
     }
     Write-Verbose "ms-DS-MachineAccountQuota: $quota"
 
-    if ($quota -eq 0) {
-        $summary = 'ms-DS-MachineAccountQuota is 0: authenticated users cannot join computers ' +
-            'to the domain.'
+    if ($quota -le 0) {
+        $summary = "ms-DS-MachineAccountQuota is $($quota): authenticated users cannot join " +
+            'computers to the domain.'
         Add-MtTestResultDetail -Result $summary
         return $true
     }
 
-    $result = "ms-DS-MachineAccountQuota is $quota$($note): any authenticated user can join up " +
+    $result = "ms-DS-MachineAccountQuota is $($quota): any authenticated user can join up " +
         "to $quota computers to the domain. The computer accounts created this way are owned " +
         "by the account that created them, which gives it full control over them."
 

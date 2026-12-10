@@ -57,6 +57,25 @@ Describe 'Test-MtAnssiAdDomainReversiblePassword' {
 
             Test-MtAnssiAdDomainReversiblePassword | Should -Be $false
         }
+
+        It 'reads the text <Value> as a number' -ForEach @(
+            @{ Value = '1'; Expected = $true }
+            @{ Value = " 17`r`n"; Expected = $false }
+        ) {
+            Use-Domain -PwdProperties $Value
+
+            Test-MtAnssiAdDomainReversiblePassword | Should -Be $Expected
+        }
+
+        It 'shows the value read as an integer, not the raw text' {
+            Use-Domain -PwdProperties " 17`r`n"
+
+            $null = Test-MtAnssiAdDomainReversiblePassword
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'pwdProperties attribute of the domain is 17 and has'
+            }
+        }
     }
 
     Context 'result text' {
@@ -94,23 +113,42 @@ Describe 'Test-MtAnssiAdDomainReversiblePassword' {
     }
 
     Context 'test cannot run' {
-        It 'is skipped when pwdProperties is not set' {
-            Use-Domain -PwdProperties $null
+        It 'is skipped when pwdProperties is <Name>' -ForEach @(
+            @{ Name = 'not set'; Value = $null }
+            @{ Name = 'empty text'; Value = '' }
+            @{ Name = 'not a number'; Value = '[16](https://evil.example)' }
+            @{ Name = 'a list of values'; Value = @(0, 16) }
+        ) {
+            Use-Domain -PwdProperties $Value
 
-            Test-MtAnssiAdDomainReversiblePassword | Should -BeNullOrEmpty
+            Test-MtAnssiAdDomainReversiblePassword | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'pwdProperties' -and
+                $SkippedCustomReason -notmatch 'evil'
+            }
+        }
+
+        It 'is skipped when the domain object has no pwdProperties property' {
+            $state = [PSCustomObject]@{ Domain = [PSCustomObject]@{ Name = 'contoso' } }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdDomainReversiblePassword | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'pwdProperties'
             }
         }
 
-        It 'is skipped when the domain object is missing' {
+        It 'is skipped when the Domain collection was not returned' {
             $state = [PSCustomObject]@{ Domain = $null }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdDomainReversiblePassword | Should -BeNullOrEmpty
+            Test-MtAnssiAdDomainReversiblePassword | Should -Be $null
 
-            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Domain not returned'
+            }
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {

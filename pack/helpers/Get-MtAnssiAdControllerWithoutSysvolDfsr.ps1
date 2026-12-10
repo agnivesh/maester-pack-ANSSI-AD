@@ -9,7 +9,9 @@ function Get-MtAnssiAdControllerWithoutSysvolDfsr {
     account. A controller without it does not replicate SYSVOL with DFS Replication: it still uses
     the obsolete File Replication Service (NTFRS), or its replication is broken.
 
-    The distinguished names are compared without regard to case.
+    The distinguished names are compared without regard to case. A controller whose distinguished
+    name was not collected cannot be matched with a subscription and is left out: the caller
+    counts it as not assessed.
 
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.
@@ -43,7 +45,11 @@ function Get-MtAnssiAdControllerWithoutSysvolDfsr {
     }
 
     $missing = [System.Collections.Generic.List[object]]::new()
-    foreach ($item in $Controller) {
+    $assessable = @($Controller | Where-Object {
+            $_.Computer -and -not (Get-MtAnssiAdIncompleteObject -InputObject @($_.Computer) `
+                    -Property 'DistinguishedName')
+        })
+    foreach ($item in $assessable) {
         $expected = $subscriptionPrefix + [string]$item.Computer.DistinguishedName
         if (-not $subscribed.Contains($expected)) {
             $missing.Add($item)

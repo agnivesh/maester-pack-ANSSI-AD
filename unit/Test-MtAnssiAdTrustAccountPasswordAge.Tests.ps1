@@ -25,7 +25,7 @@ BeforeAll {
         param(
             [string] $Name,
             [AllowNull()] [Nullable[int]] $DaysAgo,
-            [int] $Uac = 0x820,
+            [AllowNull()] [object] $Uac = 0x820,
             [string] $DistinguishedName = "CN=$Name,CN=Users,DC=contoso,DC=com"
         )
         $lastSet = $null
@@ -110,6 +110,15 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
             }
         }
 
+        It 'lists the accounts never set first, then the oldest password first' {
+            $null = Test-MtAnssiAdTrustAccountPasswordAge
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result.IndexOf('NEVER$') -ge 0 -and
+                $Result.IndexOf('NEVER$') -lt $Result.IndexOf('OLD$')
+            }
+        }
+
         It 'shows the distinguished name of the account' {
             $null = Test-MtAnssiAdTrustAccountPasswordAge
 
@@ -120,11 +129,13 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
     }
 
     Context 'no trust account' {
-        It 'passes and says so when the user list is empty' {
-            $state = [PSCustomObject]@{ Users = @() }
+        It 'passes and says so when no user account is a trust account' {
+            $state = [PSCustomObject]@{
+                Users = @(Get-AccountFixture -Name 'regular' -DaysAgo 4000 -Uac 0x200)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdTrustAccountPasswordAge | Should -BeTrue
+            Test-MtAnssiAdTrustAccountPasswordAge | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter { $Result -match 'No trust account was found' }
         }
@@ -133,7 +144,7 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
             $state = [PSCustomObject]@{ Users = @(Get-AccountFixture -Name 'FRESH$' -DaysAgo 10) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdTrustAccountPasswordAge | Should -BeTrue
+            Test-MtAnssiAdTrustAccountPasswordAge | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match 'every trust account was changed within the last year'
@@ -141,7 +152,64 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
         }
     }
 
+    Context 'accounts that cannot be assessed' {
+        It 'is skipped when <Name>' -ForEach @(
+            @{ Name = 'an account has no userAccountControl'
+                Users = { Get-AccountFixture -Name 'unread' -DaysAgo 4000 -Uac $null } }
+            @{ Name = 'the user list holds a null entry'; Users = { $null } }
+            @{ Name = 'an account has no userAccountControl property'
+                Users = {
+                    $bare = Get-AccountFixture -Name 'bare' -DaysAgo 4000
+                    $bare.PSObject.Properties.Remove('UserAccountControl')
+                    $bare
+                }
+            }
+        ) {
+            $state = [PSCustomObject]@{
+                Users = @((& $Users), (Get-AccountFixture -Name 'FRESH$' -DaysAgo 10))
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustAccountPasswordAge | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 user accounts could not be assessed'
+            }
+        }
+
+        It 'fails and counts the accounts it could not assess when a stale one is found' {
+            $state = [PSCustomObject]@{
+                Users = @(
+                    Get-AccountFixture -Name 'OLD$' -DaysAgo 400
+                    Get-AccountFixture -Name 'unread' -DaysAgo 4000 -Uac $null
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustAccountPasswordAge | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 trust account' -and
+                $Result -match '1 of 2 user accounts could not be assessed' -and
+                $Result -notmatch 'unread'
+            }
+        }
+    }
+
     Context 'test cannot run' {
+        It 'is skipped when the user list is empty' {
+            $state = [PSCustomObject]@{ Users = @() }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustAccountPasswordAge | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No user account was collected'
+            }
+        }
+
         It 'lets the exception reach the engine when reading the AD state fails' {
             Mock Get-MtADDomainState -ModuleName Maester -MockWith { throw 'LDAP bind failed' }
 
@@ -175,7 +243,7 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-        Test-MtAnssiAdTrustAccountPasswordAge | Should -BeNullOrEmpty
+        Test-MtAnssiAdTrustAccountPasswordAge | Should -Be $null
 
         $filter = [scriptblock]::Create(
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")

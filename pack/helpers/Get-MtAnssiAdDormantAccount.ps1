@@ -9,6 +9,9 @@ function Get-MtAnssiAdDormantAccount {
     ActivityCutoff. The last activity is the last logon, or the creation date for an account that
     never logged on.
 
+    An account whose enabled state is unknown, or a null entry, is not assessed: it is counted in
+    UnassessedCount, so that the caller does not take it for a disabled account.
+
     A plain loop is used on purpose: directories can hold hundreds of thousands of accounts and
     a script block per account is several times slower.
 
@@ -27,7 +30,8 @@ function Get-MtAnssiAdDormantAccount {
     .EXAMPLE
     Get-MtAnssiAdDormantAccount -Account $users -Type User -PasswordCutoff $a -ActivityCutoff $b
 
-    Returns the number of enabled accounts and the dormant ones.
+    Returns the number of enabled accounts, the number of accounts that could not be assessed and
+    the dormant accounts.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
@@ -49,30 +53,33 @@ function Get-MtAnssiAdDormantAccount {
     Write-Verbose "Looking for dormant $Type accounts."
 
     $enabledCount = 0
+    $unassessedCount = 0
     $dormant = [System.Collections.Generic.List[object]]::new()
 
     foreach ($item in $Account) {
+        if ($null -eq $item.Enabled) { $unassessedCount++; continue }
         if ($item.Enabled -ne $true) { continue }
         $enabledCount++
 
-        $lastActivity = $item.LastLogonDate
-        if ($null -eq $lastActivity) { $lastActivity = $item.Created }
+        $lastActivity = $item.LastLogonDate ?? $item.Created
         $passwordOld = $null -eq $item.PasswordLastSet -or $item.PasswordLastSet -lt $PasswordCutoff
         $inactive = $null -eq $lastActivity -or $lastActivity -lt $ActivityCutoff
 
         if ($passwordOld -and $inactive) {
             $dormant.Add([PSCustomObject]@{
-                    Type            = $Type
-                    SamAccountName  = $item.SamAccountName
-                    PasswordLastSet = $item.PasswordLastSet
-                    LastLogonDate   = $item.LastLogonDate
-                    Created         = $item.Created
+                    Type              = $Type
+                    SamAccountName    = $item.SamAccountName
+                    DistinguishedName = $item.DistinguishedName
+                    PasswordLastSet   = $item.PasswordLastSet
+                    LastLogonDate     = $item.LastLogonDate
+                    Created           = $item.Created
                 })
         }
     }
 
     return [PSCustomObject]@{
-        EnabledCount = $enabledCount
-        Dormant      = $dormant.ToArray()
+        EnabledCount    = $enabledCount
+        UnassessedCount = $unassessedCount
+        Dormant         = $dormant.ToArray()
     }
 }

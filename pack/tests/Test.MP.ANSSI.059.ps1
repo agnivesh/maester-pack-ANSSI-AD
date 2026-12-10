@@ -6,11 +6,11 @@
     .DESCRIPTION
     Fails when an enabled server has not authenticated for more than 90 days, according to the
     lastLogonTimestamp of its computer account. The attribute is replicated with a delay of up to
-    14 days by default, which the limit absorbs. A server without a value is not counted as
-    inactive. A server is a computer account whose operating system name contains Server and that
-    is neither a domain controller nor a cluster account.
+    14 days by default, which the limit absorbs. A server is a computer account whose operating
+    system name contains Server and that is neither a domain controller nor a cluster account.
 
-    The test is skipped when no enabled server computer account is in the collected data.
+    A server without an enabled state or a lastLogonTimestamp cannot be assessed: the test is
+    skipped unless another server is inactive, or when no enabled server is found.
 
     .EXAMPLE
     Test-MtAnssiAdServerInactive
@@ -46,20 +46,32 @@
 
     $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
 
-    $servers = (Get-MtAnssiAdServer -Computer $adState.Computers `
-            -DomainController $adState.DomainControllers).Server
-    $found = Get-MtAnssiAdStaleComputer -Computer @($servers) `
-        -Attribute LastLogonDate -Cutoff $now.AddDays(-$maxAgeDays)
-    $inactive = @($found.Stale)
-    Write-Verbose "Enabled: $($found.EnabledCount), inactive: $($inactive.Count)"
-
-    if ($found.EnabledCount -eq 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'No enabled server computer account was found in the collected data.')
+    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
+    if ($missing) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
         return $null
     }
 
+    $servers = @((Get-MtAnssiAdServer -Computer $adState.Computers `
+                -DomainController $adState.DomainControllers).Server)
+    $found = Get-MtAnssiAdStaleComputer -Computer $servers `
+        -Attribute LastLogonDate -Cutoff $now.AddDays(-$maxAgeDays)
+    $inactive = @($found.Stale)
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $servers `
+            -Property 'Enabled', 'LastLogonDate' | Where-Object { $_.Enabled -ne $false })
+    $unreadNote = "$($unread.Count) of $($servers.Count) servers could not be assessed: their " +
+        'userAccountControl or lastLogonTimestamp has no value in the collected data.'
+
     if ($inactive.Count -eq 0) {
+        if ($unread.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+            return $null
+        }
+        if ($found.EnabledCount -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                'No enabled server computer account was found in the collected data.')
+            return $null
+        }
         Add-MtTestResultDetail -Result (
             "All $($found.EnabledCount) enabled servers authenticated within the last " +
             "$maxAgeDays days.")
@@ -78,8 +90,10 @@
 
     $result = "$($inactive.Count) of $($found.EnabledCount) enabled servers have not " +
         "authenticated for more than $maxAgeDays days. Servers must authenticate and change " +
-        "their password at least every 30 days: a lack of authentication reveals an " +
-        "out-of-sync machine.`n`n$table"
+        'their password at least every 30 days: a lack of authentication reveals an ' +
+        'out-of-sync machine.'
+    if ($unread.Count -gt 0) { $result += " $unreadNote" }
+    $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false
