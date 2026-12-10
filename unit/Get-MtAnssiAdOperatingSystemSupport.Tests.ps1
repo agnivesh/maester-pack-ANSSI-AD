@@ -20,6 +20,11 @@ Describe 'Get-MtAnssiAdOperatingSystemSupport' {
         @{ Text = 'Windows Server 2022 Standard'; Name = 'Windows Server 2022'; End = '2031-10-14' }
         @{ Text = 'Windows Server 2025 Datacenter'; Name = 'Windows Server 2025'
             End = '2034-11-14' }
+        @{ Text = 'windows server 2022 standard'; Name = 'Windows Server 2022'; End = '2031-10-14' }
+        @{ Text = 'Windows Server Standard'; Name = 'Windows Server Semi-Annual Channel'
+            End = '2022-08-09' }
+        @{ Text = 'Windows Server Datacenter'; Name = 'Windows Server Semi-Annual Channel'
+            End = '2022-08-09' }
     ) {
         $result = InModuleScope Maester -Parameters @{ Text = $Text } {
             Get-MtAnssiAdOperatingSystemSupport -OperatingSystem $Text
@@ -42,11 +47,35 @@ Describe 'Get-MtAnssiAdOperatingSystemSupport' {
         $result.Name | Should -Be 'Windows Server 2008 R2'
     }
 
+    # Annual Channel 23H2 reports the product name of Windows Server 2022: only its build tells
+    # them apart.
+    It 'reads build <Version> of <Text> as <Name>' -ForEach @(
+        @{ Text = 'Windows Server 2022 Datacenter'; Version = '10.0 (25398)'
+            Name = 'Windows Server Annual Channel 23H2'; End = '2025-10-24' }
+        @{ Text = 'Windows Server 2022 Standard'; Version = '10.0 (25398)'
+            Name = 'Windows Server Annual Channel 23H2'; End = '2025-10-24' }
+        @{ Text = 'Windows Server 2022 Datacenter'; Version = '10.0 (20348)'
+            Name = 'Windows Server 2022'; End = '2031-10-14' }
+        @{ Text = 'Windows Server 2022 Datacenter'; Version = '10.0 (253980)'
+            Name = 'Windows Server 2022'; End = '2031-10-14' }
+        @{ Text = 'Windows Server 2022 Datacenter'; Version = $null
+            Name = 'Windows Server 2022'; End = '2031-10-14' }
+    ) {
+        $result = InModuleScope Maester -Parameters @{ Text = $Text; Version = $Version } {
+            Get-MtAnssiAdOperatingSystemSupport -OperatingSystem $Text `
+                -OperatingSystemVersion $Version
+        }
+
+        $result.Name | Should -Be $Name
+        $result.EndOfSupport.ToString('yyyy-MM-dd') | Should -Be $End
+    }
+
     It 'returns null for <Text>' -ForEach @(
         @{ Text = $null }
         @{ Text = '' }
         @{ Text = '   ' }
-        @{ Text = 'Windows Server Datacenter' }
+        @{ Text = 'Windows Server' }
+        @{ Text = 'Windows Server Essentials' }
         @{ Text = 'Linux' }
         @{ Text = 'Samba Windows Server 2016' }
     ) {
@@ -54,6 +83,6 @@ Describe 'Get-MtAnssiAdOperatingSystemSupport' {
             Get-MtAnssiAdOperatingSystemSupport -OperatingSystem $Text
         }
 
-        $result | Should -BeNullOrEmpty
+        $result | Should -Be $null
     }
 }
