@@ -270,6 +270,11 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
             Use-Ad -Computer @(Get-ComputerFixture -Flags 0) -Entry @(Get-EntryFixture)
 
             Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 1 computer accounts could not be assessed'
+            }
         }
 
         It 'fails, with the count, when a problem is found anyway' {
