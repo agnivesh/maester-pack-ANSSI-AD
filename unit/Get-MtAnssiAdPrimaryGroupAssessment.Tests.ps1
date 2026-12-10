@@ -5,121 +5,78 @@ BeforeAll {
     $script:readOnlyDc = 83890176
     $script:workstation = 4096
 
-    function Get-UserFixture {
-        param([string] $Name = 'alice', [object] $Group = 513, [object] $Enabled = $true)
-        [PSCustomObject]@{
-            DistinguishedName = "CN=$Name,OU=Users,DC=contoso,DC=com"
-            Name              = $Name
-            Enabled           = $Enabled
-            PrimaryGroupId    = $Group
-        }
-    }
-
     function Get-ComputerFixture {
-        param([string] $Name = 'PC1$', [object] $Group = 515, [object] $Uac = 4096)
+        param(
+            [string] $Name = 'PC1$',
+            [object] $Group = 515,
+            [object] $Uac = 4096,
+            [object] $Enabled = $true
+        )
         [PSCustomObject]@{
             DistinguishedName  = "CN=$Name,CN=Computers,DC=contoso,DC=com"
             Name               = $Name
-            Enabled            = $true
+            Enabled            = $Enabled
             PrimaryGroupId     = $Group
             UserAccountControl = $Uac
         }
     }
 
     function Get-Assessment {
-        param([AllowNull()] [object[]] $User, [AllowNull()] [object[]] $Computer)
-        InModuleScope Maester -Parameters @{ User = $User; Computer = $Computer } {
-            param($User, $Computer)
-            Get-MtAnssiAdPrimaryGroupAssessment -User $User -Computer $Computer
+        param([AllowNull()] [object[]] $Computer)
+        InModuleScope Maester -Parameters @{ Computer = $Computer } {
+            param($Computer)
+            , @(Get-MtAnssiAdPrimaryGroupAssessment -Computer $Computer)
         }
     }
 }
 
 Describe 'Get-MtAnssiAdPrimaryGroupAssessment' {
-    Context 'user accounts' {
-        It 'accepts Domain Users and Domain Guests' {
-            $result = @(Get-Assessment -User @(
-                    (Get-UserFixture -Name 'a' -Group 513)
-                    (Get-UserFixture -Name 'g' -Group 514)
-                ))
-
-            $result.Count | Should -Be 2
-            @($result | Where-Object { $_.IsDeviation }).Count | Should -Be 0
-            $result[0].Type | Should -Be 'User'
-            $result[0].Expected | Should -Be '513 or 514'
-        }
-
-        It 'flags a privileged primary group' {
-            $result = @(Get-Assessment -User @(Get-UserFixture -Group 512))
-
-            $result[0].IsDeviation | Should -Be $true
-            $result[0].PrimaryGroupId | Should -Be 512
-        }
-
-        It 'flags the group of computers and a custom group' {
-            $result = @(Get-Assessment -User @(
-                    (Get-UserFixture -Name 'c' -Group 515)
-                    (Get-UserFixture -Name 'x' -Group 1105)
-                ))
-
-            @($result | Where-Object { $_.IsDeviation }).Count | Should -Be 2
-        }
-
-        It 'reads a primary group id given as text' {
-            $result = @(Get-Assessment -User @(Get-UserFixture -Group '513'))
-
-            $result[0].PrimaryGroupId | Should -Be 513
-            $result[0].IsDeviation | Should -Be $false
-        }
-
-        It 'keeps disabled accounts and reports their state' {
-            $result = @(Get-Assessment -User @(Get-UserFixture -Group 512 -Enabled $false))
-
-            $result.Count | Should -Be 1
-            $result[0].Enabled | Should -Be $false
-            $result[0].IsDeviation | Should -Be $true
-        }
-    }
-
     Context 'computer accounts' {
         It 'accepts Domain Computers for a workstation or server' {
-            $computer = Get-ComputerFixture -Group 515 -Uac $workstation
-            $result = @(Get-Assessment -Computer @($computer))
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group 515 -Uac $workstation)
 
             $result[0].Type | Should -Be 'Computer'
             $result[0].Expected | Should -Be '515'
+            $result[0].Assessed | Should -Be $true
             $result[0].IsDeviation | Should -Be $false
         }
 
         It 'flags a server whose primary group is Domain Controllers' {
-            $computer = Get-ComputerFixture -Group 516 -Uac $workstation
-            $result = @(Get-Assessment -Computer @($computer))
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group 516 -Uac $workstation)
 
             $result[0].IsDeviation | Should -Be $true
         }
 
+        It 'flags a computer in a privileged or a custom group' {
+            $result = Get-Assessment -Computer @(
+                Get-ComputerFixture -Name 'a$' -Group 512
+                Get-ComputerFixture -Name 'b$' -Group 1105
+            )
+
+            $result.Count | Should -Be 2
+            @($result | Where-Object { $_.IsDeviation -eq $true }).Count | Should -Be 2
+        }
+
         It 'accepts Domain Controllers for a writable domain controller' {
-            $result = @(Get-Assessment -Computer @(Get-ComputerFixture -Group 516 -Uac $writableDc))
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group 516 -Uac $writableDc)
 
             $result[0].Type | Should -Be 'DomainController'
             $result[0].Expected | Should -Be '516'
             $result[0].IsDeviation | Should -Be $false
         }
 
-        It 'flags a writable domain controller with another primary group' {
-            $result = @(Get-Assessment -Computer @(Get-ComputerFixture -Group 512 -Uac $writableDc))
-
-            $result[0].IsDeviation | Should -Be $true
-        }
-
-        It 'flags a writable domain controller with Domain Computers' {
-            $result = @(Get-Assessment -Computer @(Get-ComputerFixture -Group 515 -Uac $writableDc))
+        It 'flags a writable domain controller with <Group>' -ForEach @(
+            @{ Group = 512 }
+            @{ Group = 515 }
+            @{ Group = 521 }
+        ) {
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group $Group -Uac $writableDc)
 
             $result[0].IsDeviation | Should -Be $true
         }
 
         It 'accepts the read-only group for a read-only domain controller' {
-            $result = @(Get-Assessment -Computer @(Get-ComputerFixture -Group 521 -Uac $readOnlyDc))
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group 521 -Uac $readOnlyDc)
 
             $result[0].Type | Should -Be 'ReadOnlyDomainController'
             $result[0].Expected | Should -Be '521'
@@ -127,44 +84,103 @@ Describe 'Get-MtAnssiAdPrimaryGroupAssessment' {
         }
 
         It 'flags a read-only domain controller with the writable group' {
-            $result = @(Get-Assessment -Computer @(Get-ComputerFixture -Group 516 -Uac $readOnlyDc))
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group 516 -Uac $readOnlyDc)
 
             $result[0].IsDeviation | Should -Be $true
         }
 
-        It 'treats a computer without userAccountControl as a plain computer' {
-            $result = @(Get-Assessment -Computer @(Get-ComputerFixture -Group 515 -Uac $null))
+        It 'takes PARTIAL_SECRETS_ACCOUNT when both controller flags are set' {
+            $result = Get-Assessment -Computer @(
+                Get-ComputerFixture -Group 521 -Uac (0x04000000 + $writableDc)
+            )
 
-            $result[0].Type | Should -Be 'Computer'
+            $result[0].Type | Should -Be 'ReadOnlyDomainController'
             $result[0].IsDeviation | Should -Be $false
+        }
+
+        It 'reads a userAccountControl value stored as text' {
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group 516 -Uac '532480')
+
+            $result[0].Type | Should -Be 'DomainController'
+            $result[0].IsDeviation | Should -Be $false
+        }
+
+        It 'reads a primary group id given as text' {
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group '515')
+
+            $result[0].PrimaryGroupId | Should -Be 515
+            $result[0].IsDeviation | Should -Be $false
+        }
+
+        It 'keeps a <Label> computer and reports its state' -ForEach @(
+            @{ Label = 'disabled'; Enabled = $false }
+            @{ Label = 'enabled state unknown'; Enabled = $null }
+        ) {
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group 512 -Enabled $Enabled)
+
+            $result.Count | Should -Be 1
+            $result[0].Enabled | Should -Be $Enabled
+            $result[0].IsDeviation | Should -Be $true
+        }
+    }
+
+    Context 'userAccountControl not read' {
+        It 'does not assess a computer in group <Group> when the value is <Label>' -ForEach @(
+            @{ Label = 'null'; Uac = $null; Group = 516 }
+            @{ Label = '0'; Uac = 0; Group = 516 }
+            @{ Label = '0'; Uac = 0; Group = 521 }
+            @{ Label = '0'; Uac = 0; Group = 515 }
+            @{ Label = 'not a number'; Uac = 'x'; Group = 515 }
+        ) {
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group $Group -Uac $Uac)
+
+            $result.Count | Should -Be 1
+            $result[0].Assessed | Should -Be $false
+            $result[0].IsDeviation | Should -Be $null
+        }
+
+        It 'flags a group that no computer type has, whatever the type' {
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group 512 -Uac 0)
+
+            $result[0].Assessed | Should -Be $true
+            $result[0].IsDeviation | Should -Be $true
+            $result[0].Type | Should -Be 'Unknown'
+            $result[0].Expected | Should -Be '515 or 516 or 521'
+        }
+    }
+
+    Context 'primary group not read' {
+        It 'does not assess a computer whose primary group id is <Label>' -ForEach @(
+            @{ Label = 'null'; Group = $null }
+            @{ Label = 'empty'; Group = '' }
+            @{ Label = 'not a number'; Group = 'x' }
+        ) {
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Group $Group)
+
+            $result.Count | Should -Be 1
+            $result[0].Assessed | Should -Be $false
+            $result[0].IsDeviation | Should -Be $null
+            $result[0].PrimaryGroupId | Should -Be $null
         }
     }
 
     Context 'data' {
-        It 'returns nothing for null or empty input' {
-            @(Get-Assessment -User $null -Computer $null).Count | Should -Be 0
-            @(Get-Assessment -User @() -Computer @()).Count | Should -Be 0
+        It 'returns an empty array for null or empty input' {
+            (Get-Assessment -Computer $null).Count | Should -Be 0
+            (Get-Assessment -Computer @()).Count | Should -Be 0
         }
 
-        It 'does not return accounts without a primary group id' {
-            $result = @(Get-Assessment -User @(
-                    (Get-UserFixture -Name 'none' -Group $null)
-                    (Get-UserFixture -Name 'junk' -Group 'x')
-                    (Get-UserFixture -Name 'ok' -Group 513)
-                ))
+        It 'skips null entries' {
+            $result = Get-Assessment -Computer @($null, (Get-ComputerFixture))
 
             $result.Count | Should -Be 1
-            $result[0].Name | Should -Be 'ok'
         }
 
-        It 'returns users and computers together with their names and DNs' {
-            $result = @(Get-Assessment -User @(Get-UserFixture -Name 'u1') `
-                    -Computer @(Get-ComputerFixture -Name 'c1$'))
+        It 'returns the name and distinguished name of each computer' {
+            $result = Get-Assessment -Computer @(Get-ComputerFixture -Name 'c1$')
 
-            $result.Count | Should -Be 2
-            ($result | Where-Object { $_.Name -eq 'u1' }).DistinguishedName |
-                Should -Be 'CN=u1,OU=Users,DC=contoso,DC=com'
-            ($result | Where-Object { $_.Name -eq 'c1$' }).Type | Should -Be 'Computer'
+            $result[0].Name | Should -Be 'c1$'
+            $result[0].DistinguishedName | Should -Be 'CN=c1$,CN=Computers,DC=contoso,DC=com'
         }
     }
 }

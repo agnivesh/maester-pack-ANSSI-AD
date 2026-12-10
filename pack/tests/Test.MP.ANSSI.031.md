@@ -1,4 +1,6 @@
-﻿This test checks that no user or computer account has a primary group below 1000 other than the default of its type.
+﻿This test checks that no computer account has a primary group below 1000 other than the default of
+its type. User accounts are not assessed: Maester core does not collect their `primaryGroupID`
+attribute, so the test reads computer accounts only, and every result says so.
 
 The `primaryGroupID` attribute of an account grants it an implicit membership in a group. Group IDs below 1000 are the built-in groups of the domain, such as Domain Admins (512), and are usually privileged. The membership through the primary group does not appear in the list of members of the group in some interfaces, and it does not generate the group membership change events that administrators monitor. An attacker can use it to give an account privileges while hiding the membership.
 
@@ -21,11 +23,28 @@ If the account legitimately needs the privilege of the group, add it as an expli
 
 #### How the test works
 
-The test reads the primary group ID of every user and computer account, enabled or disabled: the hidden membership applies as soon as a disabled account is enabled again. It compares the value with the default of the account type, and fails when an account has another value lower than 1000. A computer is a read-only domain controller when its `userAccountControl` has the PARTIAL_SECRETS_ACCOUNT flag, and a writable domain controller when it has SERVER_TRUST_ACCOUNT; any other computer is expected to have 515.
+The test reads the primary group ID of every computer account, enabled or disabled: the hidden
+membership applies as soon as a disabled account is enabled again. It compares the value with the
+default of the account type, and fails when an account has another value lower than 1000. A computer
+is a read-only domain controller when its `userAccountControl` has the PARTIAL_SECRETS_ACCOUNT flag,
+and a writable domain controller when it has SERVER_TRUST_ACCOUNT; any other computer is expected to
+have 515. The primary group itself cannot give the type, since it is the value under test.
 
 Values of 1000 and above that differ from the default are not reported here: ANSSI-AD-061 reports every modified primary group, so an account found by this test is also found by that one.
 
-The test does not check whether the account is also an explicit member of the group, and it does not read the members of the groups. Accounts without a primary group ID in the collected data are not evaluated, and the test is skipped when no account has one.
+The test does not check whether the account is also an explicit member of the group, and it does not
+read the members of the groups.
+
+The test does not pass on data it could not read:
+
+- If the read of the computers fails, or returns none (a domain always holds the computer accounts
+  of its domain controllers, so an empty answer points to missing read access), the test is skipped.
+- A computer whose primary group ID was not read cannot be assessed. Neither can a computer whose
+  `userAccountControl` was not read (the collector returns 0 for it) when its primary group is 515,
+  516 or 521, since that value is right for one type and wrong for the others; with any other
+  primary group it is reported, whatever its type. When the test finds no computer but some could
+  not be assessed, it is skipped and gives their number. When it finds one anyway, it fails and
+  gives their number in the result.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
