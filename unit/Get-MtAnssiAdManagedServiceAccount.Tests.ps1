@@ -49,6 +49,28 @@ Describe 'Get-MtAnssiAdManagedServiceAccount' {
         $result.Count | Should -Be 0
     }
 
+    It 'recognizes an object class given as a single text, in any case' {
+        $scalar = Get-ComputerFixture -Name 'g1$'
+        $scalar.ObjectClass = 'msDS-GroupManagedServiceAccount'
+        $lower = Get-ComputerFixture -Name 'm1$' -Extra 'msds-managedserviceaccount'
+
+        $result = @(Get-Account -Computer @($scalar, $lower))
+
+        $result.Type | Should -Be @('gMSA', 'MSA')
+    }
+
+    It 'passes an unknown enabled state and password date through unchanged' {
+        $computer = Get-ComputerFixture -Extra 'msDS-GroupManagedServiceAccount'
+        $computer.Enabled = $null
+        $computer.PasswordLastSet = $null
+
+        $result = @(Get-Account -Computer @($computer))
+
+        $result.Count | Should -Be 1
+        $result[0].Enabled | Should -Be $null
+        $result[0].PasswordLastSet | Should -Be $null
+    }
+
     It 'returns nothing for null or empty input' {
         @(Get-Account -Computer $null).Count | Should -Be 0
         @(Get-Account -Computer @()).Count | Should -Be 0
