@@ -49,9 +49,10 @@ The test does not pass on data it could not read:
   never counts an empty list as compliant. If an administrator emptied the list on purpose, the
   test stays skipped for that RODC.
 - An RODC that the read did not return, an RODC with an empty list, or an entry that cannot be
-  resolved to a SID (an object of another domain of the forest), cannot be assessed. When the test finds nothing but such cases
-  exist, it is skipped and gives their number. When it finds an entry anyway, it fails and gives
-  their number in the result.
+  resolved to a SID through the collected users, computers and groups (for example an object of
+  another domain of the forest, or one whose SID Maester did not return), cannot be assessed.
+  When the test finds nothing but such cases exist, it is skipped and gives their number. When it
+  finds an entry anyway, it fails and gives their number in the result.
 
 #### Related links
 

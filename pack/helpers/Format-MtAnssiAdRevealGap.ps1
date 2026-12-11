@@ -46,8 +46,9 @@ function Format-MtAnssiAdRevealGap {
             'identity may lack read access to msDS-RevealOnDemandGroup.')
     }
     if ($Unresolved -gt 0) {
-        $parts.Add("$Unresolved entries could not be resolved to a SID (they are outside the " +
-            'collected domain) and were not judged.')
+        $parts.Add("$Unresolved entries could not be resolved to a SID through the collected " +
+            'users, computers and groups and were not judged: another domain is one possible ' +
+            'cause, an object whose SID Maester did not return is another.')
     }
     return $parts -join ' '
 }

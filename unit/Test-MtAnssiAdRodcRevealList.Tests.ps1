@@ -192,6 +192,16 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             }
         }
 
+        It 'does not claim an unresolved entry belongs to another domain' {
+            Use-Ad -Row @(Get-Row -List @((Get-Dn 'Domain Admins'), (Get-Dn 'Unknown object')))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -notmatch 'they are outside the collected domain' -and
+                $Result -match 'another domain is one possible cause'
+            }
+        }
+
         It 'fails beside an RODC that the read did not return' {
             $computers = @((Get-ComputerFixture), (Get-ComputerFixture -Name 'RO2'))
             Use-Ad -Computer $computers -Row @(Get-Row -List @(Get-Dn 'Domain Admins'))
