@@ -158,6 +158,11 @@ Describe 'Test-MtAnssiAdRodcNeverRevealList' {
                 -Row @(Get-Row -List @('Administrators'))
 
             Test-MtAnssiAdRodcNeverRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 1 read-only domain controllers could not be fully ' +
+                'assessed' -and
+                $Result -match 'the collected groups do not hold Backup Operators'
+            }
         }
     }
 

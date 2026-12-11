@@ -20,7 +20,7 @@ function Format-MtAnssiAdNeverRevealUnassessed {
     .EXAMPLE
     Format-MtAnssiAdNeverRevealUnassessed -Unassessed 1 -Total 2 -Unknown 'Backup Operators'
 
-    Returns '1 of 2 read-only domain controllers could not be assessed: ...'.
+    Returns '1 of 2 read-only domain controllers could not be fully assessed: ...'.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -36,8 +36,8 @@ function Format-MtAnssiAdNeverRevealUnassessed {
     )
 
     $names = @($Unknown | Where-Object { $_ } | Select-Object -Unique)
-    $text = "$Unassessed of $Total read-only domain controllers could not be assessed: the " +
-    'read did not return them'
+    $text = "$Unassessed of $Total read-only domain controllers could not be fully assessed: " +
+    'the read did not return them'
     if ($names.Count -gt 0) {
         $text += ', or the collected groups do not hold ' + ($names -join ', ')
     }

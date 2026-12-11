@@ -5,9 +5,10 @@ function Write-MtAnssiAdNeverRevealVerdict {
 
     .DESCRIPTION
     Fails when a read-only domain controller of Get-MtAnssiAdRodcNeverRevealGap was read and
-    lacks a required group, with a table. Otherwise skips when an RODC was not returned by the
-    read or a required group was not found among the collected groups, and passes when every
-    RODC was assessed.
+    lacks a required group, with a table, and names the required groups that were not found
+    among the collected groups, also for an RODC with a gap. Otherwise skips when an RODC was not
+    returned by the read or a required group was not found, and passes when every RODC was
+    assessed.
 
     .PARAMETER Controller
     The objects returned by Get-MtAnssiAdRodcNeverRevealGap.
@@ -32,8 +33,7 @@ function Write-MtAnssiAdNeverRevealVerdict {
     )
 
     $findings = @($Controller | Where-Object { $_.Read -and $_.Missing.Count -gt 0 })
-    $unassessed = @($Controller | Where-Object {
-            $findings -notcontains $_ -and (-not $_.Read -or $_.Unknown.Count -gt 0) })
+    $unassessed = @($Controller | Where-Object { -not $_.Read -or $_.Unknown.Count -gt 0 })
     $unassessedText = Format-MtAnssiAdNeverRevealUnassessed -Unassessed $unassessed.Count `
         -Total $Controller.Count -Unknown @($Controller | ForEach-Object { $_.Unknown })
     Write-Verbose "RODCs: $($Controller.Count), with a gap: $($findings.Count)"

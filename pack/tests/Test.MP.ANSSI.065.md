@@ -49,8 +49,9 @@ The test does not pass on data it could not read:
 - If the pack cannot read the lists, the test is skipped with the error. An identity that cannot
   read `msDS-NeverRevealGroup` sees an empty list: the RODC is reported, the test does not pass.
 - An RODC that the read did not return, or a required group that is not among the collected
-  groups, cannot be assessed. When the test finds no gap but such cases exist, it is skipped and
-  gives their number. When it finds one anyway, it fails and gives their number in the result.
+  groups, cannot be fully assessed. When the test finds no gap but such cases exist, it is skipped
+  and gives their number. When it finds one anyway, it fails and gives their number in the
+  result, an RODC with a gap included, and names the required groups that were not found.
 
 #### Related links
 
