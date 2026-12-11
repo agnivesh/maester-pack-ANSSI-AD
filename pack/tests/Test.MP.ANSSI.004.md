@@ -36,7 +36,7 @@ the .NET certificate and DER classes, which work on every platform:
   (SHA-1 when none is named, as RFC 4055 says).
 
 A value that is not a certificate in DER, or whose RSA key is not valid DER, is reported as a
-certificate that cannot be parsed. A value of one byte or none is not judged
+certificate that cannot be parsed, with the parse error. A value of one byte or none is not judged
 and not counted: `cACertificate` is mandatory on the NTAuth store and the AIA and root CA objects,
 so a store whose last certificate was removed keeps a one-byte placeholder. A certificate found in several places is listed once per place.
 Elliptic curve keys are only judged by their signature.

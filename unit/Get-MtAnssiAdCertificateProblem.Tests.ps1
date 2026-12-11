@@ -229,7 +229,20 @@ Describe 'Get-MtAnssiAdCertificateProblem' {
         $result = Get-Assessment -Certificate $certificate
 
         $result.Level | Should -Be 2
-        $result.Problem -join ' | ' | Should -BeExactly 'The certificate cannot be parsed'
+        @($result.Problem).Count | Should -Be 1
+        $result.Problem[0] | Should -BeLike 'The certificate cannot be parsed: ?*'
+        $result.Problem[0] | Should -Not -Match '[\r\n]'
+        $result.Problem[0].Length | Should -BeLessOrEqual 236
+    }
+
+    It 'gives the error of the RSA key decoder, so a bad key can be told from a bad certificate' {
+        $keyInfo = Get-Der -Tag 0x30 -Part @((Get-Der -Tag 0x30 -Part @(
+                    (Get-Oid -Dotted '1.2.840.113549.1.1.1'), @(5, 0))),
+            (Get-Der -Tag 0x03 -Part @(, @(0, 4, 1, 9))))
+
+        $result = Get-Assessment -Certificate (Get-CertFixture -KeyInfo $keyInfo)
+
+        $result.Problem[0] | Should -BeLike '*ReadSequence*'
     }
 
     It 'keeps the subject of a certificate whose key cannot be decoded' {
