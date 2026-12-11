@@ -1,0 +1,62 @@
+﻿This test checks that the reveal list of every read-only domain controller (RODC) holds no built-in, usually privileged, account or group.
+
+An RODC caches the passwords of the accounts its password replication policy allows. The `msDS-RevealOnDemandGroup` attribute of the RODC lists the accounts and groups whose secrets it may cache. The accounts and groups whose RID (the last number of the SID) is lower than 1000 are those that Windows creates, such as Domain Admins (512), Administrators (544) or the built-in Administrator account (500), and most of them are privileged. If one of them is in the list, its password, or the passwords of its members, could be cached on the RODC, which is often placed in a less protected site, and an attacker who compromises the RODC could extract them.
+
+#### Remediation action
+
+Remove the entries of the result from the "Allowed" list of the password replication policy of each RODC, on the Password Replication Policy tab of its computer account in Active Directory Users and Computers, or with PowerShell:
+
+```powershell
+Remove-ADDomainControllerPasswordReplicationPolicy -Identity <RODC> -AllowedList '<entry>'
+```
+
+Allow only the accounts of the site of the RODC, through a dedicated group. Then check which passwords the RODC has already cached (the Accounts whose passwords are stored on this Read-only Domain Controller list, or `Get-ADDomainControllerPasswordReplicationPolicyUsage -Identity <RODC> -RevealedAccounts`) and reset those of privileged accounts.
+
+#### How the test works
+
+The RODCs come from the data Maester collects: a computer account is an RODC when its
+`userAccountControl` has `PARTIAL_SECRETS_ACCOUNT`, when a read-only domain controller entry of the
+configuration partition points to it, or when its primary group is Read-only Domain Controllers
+(521).
+
+Maester does not collect `msDS-RevealOnDemandGroup`, so the pack reads it with one read-only LDAP
+search under the domain naming context, limited to the computer accounts with
+`PARTIAL_SECRETS_ACCOUNT` or the primary group 521. The search uses the domain controller and the
+TLS mode of Maester's connection and binds with no credential, as the identity that runs Maester;
+the result names that identity. When Maester was given a credential, the pack cannot use it, and
+the result says so. A domain without an RODC passes without this read.
+
+Each entry of the list is resolved to its SID through the users, computers and groups Maester
+collects (distinguished names compared without regard to case). A foreign security principal,
+such as Authenticated Users (S-1-5-11), carries its SID in its name. An RODC is reported when an
+entry, user or group, has a RID lower than 1000. The Allowed RODC Password Replication Group
+(RID 571) is accepted: Windows puts it in the list of every RODC, it is empty by default and it is
+not a privileged group. ANSSI-AD-067 checks that it stays empty.
+
+The test reads the direct entries of the list only: a privileged account reached through a custom
+group of the list is not reported. ANSSI-AD-052 reports privileged accounts whose password an RODC
+has already cached. Only the RODCs of the domain that was collected are evaluated.
+
+The test does not pass on data it could not read:
+
+- If the domain, its SID, the users, the computers, the groups or the domain controller entries
+  were not read, or one of the collections is empty (a domain always holds them), the test is
+  skipped.
+- If the pack cannot read the lists, the test is skipped with the error. An identity that cannot
+  read `msDS-RevealOnDemandGroup` sees an empty list: the test cannot tell it from a compliant
+  RODC. The result names the identity that read.
+- An RODC that the read did not return, or an entry that cannot be resolved to a SID (an object of
+  another domain of the forest), cannot be assessed. When the test finds nothing but such cases
+  exist, it is skipped and gives their number. When it finds an entry anyway, it fails and gives
+  their number in the result.
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Dangerous configuration of read-only domain controllers (RODC) (reveal)](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_rodc_reveal)
+- [Microsoft: ms-DS-Reveal-OnDemand-Group attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-revealondemandgroup)
+- [Microsoft: Remove-ADDomainControllerPasswordReplicationPolicy](https://learn.microsoft.com/powershell/module/activedirectory/remove-addomaincontrollerpasswordreplicationpolicy)
+- [Microsoft: Well-known SIDs](https://learn.microsoft.com/windows/win32/secauthz/well-known-sids)
+
+<!--- Results --->
+
+%TestResult%
