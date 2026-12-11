@@ -15,18 +15,23 @@
         , $bytes.ToArray()
     }
 
-    function Get-AllowUpdate {
+    function Get-Setting {
         param([AllowNull()] [object[]] $Property)
         InModuleScope Maester -Parameters @{ Property = $Property } {
             param($Property)
-            Get-MtAnssiAdDnsZoneAllowUpdate -Property $Property
+            Get-MtAnssiAdDnsZoneSetting -Property $Property
         }
+    }
+
+    function Get-AllowUpdate {
+        param([AllowNull()] [object[]] $Property)
+        (Get-Setting -Property $Property).AllowUpdate
     }
 
     $script:type = ConvertTo-PropertyValue -Id 1 -Data ([byte[]](1, 0, 0, 0))
 }
 
-Describe 'Get-MtAnssiAdDnsZoneAllowUpdate' {
+Describe 'Get-MtAnssiAdDnsZoneSetting' {
     It 'reads the dynamic update setting <Value>' -ForEach @(
         @{ Value = 0 }
         @{ Value = 1 }
@@ -66,6 +71,41 @@ Describe 'Get-MtAnssiAdDnsZoneAllowUpdate' {
         $property = @($short, (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@(1))))
 
         Get-AllowUpdate -Property $property | Should -Be 1
+    }
+
+    It 'reads the zone type <Value>' -ForEach @(
+        @{ Value = 1 }
+        @{ Value = 2 }
+        @{ Value = 3 }
+        @{ Value = 4 }
+    ) {
+        $property = @(, (ConvertTo-PropertyValue -Id 1 -Data ([byte[]]($Value, 0, 0, 0))))
+
+        (Get-Setting -Property $property).Type | Should -Be $Value
+    }
+
+    It 'takes the documented default, a primary zone, when the zone type holds no data' {
+        $property = @(, (ConvertTo-PropertyValue -Id 1 -Data ([byte[]]@(3)) -Length 0))
+
+        (Get-Setting -Property $property).Type | Should -Be 1
+    }
+
+    It 'returns no zone type when the property is missing' {
+        $property = @(, (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@(2))))
+
+        $setting = Get-Setting -Property $property
+
+        $null -eq $setting.Type | Should -Be $true
+        $setting.AllowUpdate | Should -Be 2
+    }
+
+    It 'reads the zone type and the update setting from the same values' {
+        $property = @($script:type, (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@(1))))
+
+        $setting = Get-Setting -Property $property
+
+        $setting.Type | Should -Be 1
+        $setting.AllowUpdate | Should -Be 1
     }
 
     It 'reads a value of exactly 21 bytes' {
