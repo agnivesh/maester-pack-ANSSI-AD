@@ -36,6 +36,13 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = 'file://evil/SYSVOL/x.vbs' }
         @{ Command = '\\?\UNC\evil\NETLOGON\x.vbs' }
         @{ Command = 'ftp://evil/share/x.exe' }
+        @{ Command = 'wscript.exe "\\dc1\SYSVOL backup\run.vbs"' }
+        @{ Command = '"\\contoso.com\NETLOGON old\a.cmd" /q' }
+        @{ Command = '"\\dc1\SYSVOL \a.vbs"' }
+        @{ Command = 'wscript.exe \\dc1\SYSVOL backup\run.vbs' }
+        @{ Command = 'wscript.exe //dc1/netlogon old/a.vbs' }
+        @{ Command = "\\dc1\SYSVOL'x\a.vbs" }
+        @{ Command = '\\dc1\SYSVOL;x\a.vbs' }
     ) {
         Get-UncLocation -Command $Command | Should -BeExactly 'File server'
     }
@@ -51,6 +58,8 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = 'file:///\\dc1\NETLOGON\a.cmd' }
         @{ Command = '\\?\UNC\dc1\NETLOGON\a.cmd' }
         @{ Command = '\\.\UNC\contoso.com\SYSVOL\a.cmd' }
+        @{ Command = 'wscript.exe "\\dc1\SYSVOL\contoso.com\scripts\run me.vbs" /b' }
+        @{ Command = 'explorer.exe "\\dc1\NETLOGON"' }
     ) {
         Get-UncLocation -Command $Command | Should -BeExactly 'SYSVOL'
     }

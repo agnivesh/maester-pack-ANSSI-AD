@@ -23,7 +23,12 @@ the command is run with ShellExecute, which also opens `file:` URLs and long UNC
 the device paths `\\?\C:\` and `\\.\pipe` are not. A SYSVOL or NETLOGON share counts as
 SYSVOL only on a server of the forest that Maester read: the DNS name of the domain or of the
 forest root domain, the NetBIOS name of the domain, or the host name or short name of a domain
-controller. The same share name on any other server is an ordinary file share and fails the test. Entries on SYSVOL or NETLOGON are listed but do not fail. The
+controller. The same share name on any other server is an ordinary file share and fails the test.
+A share name may hold spaces, so it is read up to the next `\` or `/`, in quotes or not (Windows
+also tries the longer name of an unquoted path with a space): `"\\dc1\SYSVOL backup\x.vbs"` is on
+the share `SYSVOL backup` and fails, and so does a share name followed by a space and more text.
+Only the exact names SYSVOL and NETLOGON count. Entries on SYSVOL or NETLOGON are listed but do
+not fail. The
 result shows the display specifier with its language code, the attribute, the program and its
 location.
 
