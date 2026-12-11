@@ -1,15 +1,14 @@
 function Get-MtAnssiAdUnconstrainedAccount {
     <#
     .SYNOPSIS
-    Finds the enabled accounts trusted for unconstrained delegation, except writable domain
-    controllers.
+    Finds the accounts trusted for unconstrained delegation, except writable domain controllers.
 
     .DESCRIPTION
-    An enabled user or computer account is returned with Assessed true when it has the
-    TRUSTED_FOR_DELEGATION flag. An account whose enabled or delegation state was not read is
-    returned with Assessed false when it could be such an account: the caller reports it as not
-    assessed. Disabled accounts are left out because they cannot authenticate, and so are the
-    accounts known not to be trusted for delegation.
+    A user or computer account, enabled or disabled, is returned with Assessed true when it has
+    the TRUSTED_FOR_DELEGATION flag. An account whose delegation state was not read is returned
+    with Assessed false: the caller reports it as not assessed. The accounts known not to be
+    trusted for delegation are left out. The enabled state is returned as read, $null when it was
+    not read: it does not decide whether an account is returned.
 
     Only writable domain controllers are left out: unconstrained delegation is their default. A
     computer is one when its userAccountControl has SERVER_TRUST_ACCOUNT (0x2000) without
@@ -34,8 +33,8 @@ function Get-MtAnssiAdUnconstrainedAccount {
     .EXAMPLE
     Get-MtAnssiAdUnconstrainedAccount -User $users -Computer $computers -DomainController $entries
 
-    Returns one object with Type, Name, DistinguishedName, OperatingSystem, LastLogonDate and
-    Assessed for each account.
+    Returns one object with Type, Name, DistinguishedName, Enabled, OperatingSystem, LastLogonDate
+    and Assessed for each account.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -67,16 +66,16 @@ function Get-MtAnssiAdUnconstrainedAccount {
         }
     }
 
-    # Key: Enabled:TrustedForDelegation, where a value that was not read is empty. A key that is
-    # not listed (disabled, or not trusted) leaves the account out.
-    $assessedByState = @{ 'True:True' = $true; 'True:' = $false; ':True' = $false; ':' = $false }
+    # Key: TrustedForDelegation, empty when it was not read. A key that is not listed (not
+    # trusted) leaves the account out.
+    $assessedByTrust = @{ 'True' = $true; '' = $false }
 
     $found = [System.Collections.Generic.List[object]]::new()
     $accountsByType = [ordered]@{ User = $User; Computer = $Computer }
     foreach ($type in $accountsByType.Keys) {
         foreach ($item in $accountsByType[$type]) {
-            $state = '{0}:{1}' -f $item.Enabled, $item.TrustedForDelegation
-            if ($null -eq $item -or -not $assessedByState.ContainsKey($state) -or
+            $trust = [string]$item.TrustedForDelegation
+            if ($null -eq $item -or -not $assessedByTrust.ContainsKey($trust) -or
                 $controllerAccounts.Contains($item)) {
                 continue
             }
@@ -84,9 +83,10 @@ function Get-MtAnssiAdUnconstrainedAccount {
                     Type              = $type
                     Name              = $item.SamAccountName
                     DistinguishedName = $item.DistinguishedName
+                    Enabled           = $item.Enabled
                     OperatingSystem   = $item.OperatingSystem
                     LastLogonDate     = $item.LastLogonDate
-                    Assessed          = $assessedByState[$state]
+                    Assessed          = $assessedByTrust[$trust]
                 })
         }
     }

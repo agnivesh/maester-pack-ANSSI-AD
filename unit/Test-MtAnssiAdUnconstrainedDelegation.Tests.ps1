@@ -130,29 +130,36 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
             Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
         }
 
-        It 'passes when disabled accounts are trusted for delegation' {
-            Use-Ad -User @(Get-UserFixture -Enabled $false) `
-                -Computer @(Get-ComputerFixture -Enabled $false)
+        It 'fails when a disabled account is trusted for delegation' {
+            Use-Ad -User @(Get-UserFixture -Enabled $false)
 
-            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $true
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
+        }
+
+        It 'fails when an account whose enabled state was not read is trusted for delegation' {
+            Use-Ad -Computer @(Get-ComputerFixture -Enabled $null)
+
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
         }
     }
 
     Context 'accounts that cannot be assessed' {
-        It 'is skipped, with the count, when the <Label> of an account was not read' -ForEach @(
-            @{ Label = 'enabled state'; Enabled = $null; Trusted = $true }
-            @{ Label = 'delegation state'; Enabled = $true; Trusted = $null }
+        It 'is skipped, with the count, when the delegation of a <Label> was not read' -ForEach @(
+            @{ Label = 'enabled account'; Enabled = $true }
+            @{ Label = 'disabled account'; Enabled = $false }
+            @{ Label = 'account of unknown state'; Enabled = $null }
         ) {
             Use-Ad -User @(
                 Get-UserFixture -Name 'plain' -Trusted $false
-                Get-UserFixture -Name 'unread' -Enabled $Enabled -Trusted $Trusted
+                Get-UserFixture -Name 'unread' -Enabled $Enabled -Trusted $null
             )
 
             Test-MtAnssiAdUnconstrainedDelegation | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match '^1 of 3 user and computer accounts could not be'
+                $SkippedCustomReason -match '^1 of 3 user and computer accounts could not be' -and
+                $SkippedCustomReason -match 'their delegation flag was not read\.$'
             }
         }
 
@@ -163,7 +170,7 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
             Test-MtAnssiAdUnconstrainedDelegation | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^1 enabled accounts' -and
+                $Result -match '^1 accounts that are not domain controllers' -and
                 $Result -match '1 of 3 user and computer accounts could not be assessed'
             }
         }
@@ -176,11 +183,11 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
             $null = Test-MtAnssiAdUnconstrainedDelegation
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^No enabled account other than a domain controller is trusted '
+                $Result -match '^No account other than a domain controller is trusted '
             }
         }
 
-        It 'lists the accounts with type, system and last logon, computers before users' {
+        It 'lists the accounts with type, state, system and last logon, computers first' {
             Use-Ad -User @(Get-UserFixture -Name 'asvc') -Computer @(
                 Get-ComputerFixture -Name 'ZSRV' -LastLogon ([datetime]'2026-09-01')
             )
@@ -188,9 +195,10 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
             $null = Test-MtAnssiAdUnconstrainedDelegation
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^2 enabled accounts' -and
-                $Result -match '(?s)Computer \| ZSRV\$ \| Windows Server 2022 Standard \| ' +
-                '2026-09-01 \|.*User \| asvc \| +\| \d{4}-\d{2}-\d{2} \|' -and
+                $Result -match '^2 accounts that are not domain controllers' -and
+                $Result -match '(?s)Computer \| ZSRV\$ \| True \| ' +
+                'Windows Server 2022 Standard \| 2026-09-01 \|.*' +
+                'User \| asvc \| True \| +\| \d{4}-\d{2}-\d{2} \|' -and
                 $Result -notmatch 'DC1'
             }
         }
@@ -205,6 +213,19 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '\| child\.contoso\.com \| Computer \| CSRV\$ \|'
             }
+        }
+
+        It 'shows the enabled state <Shown> of an account' -ForEach @(
+            @{ Enabled = $false; Shown = 'False' }
+            @{ Enabled = $null; Shown = 'Unknown' }
+        ) {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'SRV1' -Enabled $Enabled)
+
+            $null = Test-MtAnssiAdUnconstrainedDelegation
+
+            $filter = [scriptblock]::Create(
+                "`$Result -match '\| Computer \| SRV1\`$ \| $Shown \| Windows Server'")
+            Should -Invoke @detail -ParameterFilter $filter
         }
 
         It 'shows Never for an account that never logged on' {
