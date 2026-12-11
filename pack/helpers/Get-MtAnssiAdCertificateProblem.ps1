@@ -8,7 +8,8 @@ function Get-MtAnssiAdCertificateProblem {
     certificate that cannot be parsed, with the error on one line of at most 200 characters.
     Level 3: an RSA key under 2048 bits, a public exponent under 65537, a signature hash other
     than SHA-2 or SHA-3. Elliptic curve keys are not judged beyond their signature. Returns
-    Subject, NotAfter (UTC), Key, Problem (the problem texts), and Level (the most severe level, $null when there is no problem).
+    Subject, NotAfter (UTC), Key, Problem (the problem texts), and Level (the most severe level,
+    $null when there is no problem).
 
     .PARAMETER Certificate
     The DER-encoded certificate.
