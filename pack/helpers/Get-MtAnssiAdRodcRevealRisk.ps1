@@ -11,8 +11,12 @@ function Get-MtAnssiAdRodcRevealRisk {
     accepted; ANSSI-AD-067 checks its members.
 
     Each entry is resolved with Resolve-MtAnssiAdSid. Returns one object per RODC with Name,
-    DistinguishedName, Read (whether the search returned the RODC), Risky (the entries with a
-    RID below 1000, as 'name (SID)') and Unresolved (the number of entries without a SID).
+    DistinguishedName, Read (whether the search returned the RODC), Empty (the RODC was returned
+    without any entry: Windows puts the Allowed RODC Password Replication Group in the list when
+    it installs an RODC, and an empty list cannot be told from an attribute the identity cannot
+    read), Risky (the
+    entries with a RID below 1000, as 'name (SID)') and Unresolved (the number of entries without
+    a SID).
 
     .PARAMETER Controller
     The read-only domain controllers, as returned by Get-MtAnssiAdDomainController.
@@ -62,6 +66,7 @@ function Get-MtAnssiAdRodcRevealRisk {
             Name              = $item.Computer.Name
             DistinguishedName = $item.DistinguishedName
             Read              = $null -ne $read
+            Empty             = $null -ne $read -and $entries.Count -eq 0
             Risky             = @($entries | Where-Object {
                     $null -ne $_.Rid -and $_.Rid -lt 1000 -and $_.Sid -ne $allowedGroup
                 } | ForEach-Object { "$($_.Name) ($($_.Sid))" })

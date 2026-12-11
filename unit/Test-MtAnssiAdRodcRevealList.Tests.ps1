@@ -119,10 +119,31 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             Test-MtAnssiAdRodcRevealList | Should -Be $true
         }
 
-        It 'passes with an empty list' {
-            Use-Ad -Row @(Get-Row -List $null)
+        It 'does not pass when the list of an RODC is <Label>' -ForEach @(
+            @{ Label = 'not returned'; Empty = $false }
+            @{ Label = 'empty'; Empty = $true }
+        ) {
+            $list = if ($Empty) { [string[]]@() } else { $null }
+            Use-Ad -Row @(Get-Row -List $list)
 
-            Test-MtAnssiAdRodcRevealList | Should -Be $true
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be' -and
+                $SkippedCustomReason -match '1 read-only domain controllers returned an empty list'
+            }
+        }
+
+        It 'fails beside an RODC whose list is empty, and says so' {
+            $computers = @((Get-ComputerFixture), (Get-ComputerFixture -Name 'RO2'))
+            Use-Ad -Computer $computers -Row @(
+                Get-Row -List @(Get-Dn 'Domain Admins')
+                Get-Row -Name 'RO2' -List $null
+            )
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 read-only domain controllers returned an empty list'
+            }
         }
 
         It 'fails when an RODC may cache <Label>' -ForEach @(
