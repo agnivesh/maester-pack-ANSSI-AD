@@ -1,0 +1,73 @@
+﻿This test checks that every privileged account is in an enforced authentication policy silo and assigned to it.
+
+An authentication policy silo groups accounts and applies authentication policies to them, for example limiting the computers from which a privileged account may sign in. ANSSI asks that every member of a privileged group be in a properly configured silo: the silo must be enforced (`msDS-AuthNPolicySiloEnforced` TRUE), and each member must also be assigned to it, with the "Assign Authentication Policy Silo" option, which sets the `msDS-AssignedAuthNPolicySilo` attribute of the account.
+
+#### Remediation action
+
+Create an authentication policy and a silo for the privileged accounts (silos need the Windows Server 2012 R2 domain functional level), add the accounts to the silo, assign the silo to each of them, and enforce the silo once its effects are tested:
+
+```powershell
+Grant-ADAuthenticationPolicySiloAccess -Identity 'Tier0' -Account '<account>'
+Set-ADUser -Identity '<account>' -AuthenticationPolicySilo 'Tier0'
+Set-ADAuthenticationPolicySilo -Identity 'Tier0' -Enforce $true
+```
+
+#### How the test works
+
+The pack reads the silos of the forest with one read-only LDAP search: filter
+`(objectClass=msDS-AuthNPolicySilo)` under `CN=AuthN Silos,CN=AuthN Policy Configuration,CN=Services`
+of the configuration partition, attributes `name`, `msDS-AuthNPolicySiloEnforced` and
+`msDS-AuthNPolicySiloMembers`. It reads `msDS-AssignedAuthNPolicySilo` of every privileged account,
+user or computer, enabled or disabled, by distinguished name. For each account the result gives the
+gap:
+
+- "Not a member of an authentication silo": no silo lists the account (also when the forest has no
+  silo);
+- "Assigned to another silo": a silo lists the account, but the account is assigned to another one;
+- "Silo not enforced": the account is in the silo it is assigned to, and that silo is not enforced.
+
+The test does not check the authentication policies the silo applies (what they restrict), nor
+whether the domain functional level allows silos.
+
+An account cannot be assessed when the read does not return it, when it is returned without
+`msDS-AssignedAuthNPolicySilo`, when the silo that lists it is returned without
+`msDS-AuthNPolicySiloEnforced`, or, for an account in no silo, when a silo is returned without
+`msDS-AuthNPolicySiloMembers`: Active Directory leaves out an attribute the identity cannot read,
+so an unset value cannot be told from an unreadable one. The test is skipped when the configuration
+naming context is unknown or a read fails, for example in a forest whose schema has no silos.
+
+How the test finds the privileged accounts:
+
+- ANSSI's checklist names the privileged groups: Administrators (S-1-5-32-544), Domain Admins
+  (RID 512), Domain Controllers (516), Schema Admins (518), Enterprise Admins (519), Key Admins
+  (526), Enterprise Key Admins (527), Account Operators (S-1-5-32-548), Server Operators
+  (S-1-5-32-549), Print Operators (S-1-5-32-550) and Backup Operators (S-1-5-32-551). The test
+  finds them among the groups Maester collects by their SID, never by their name.
+- An account is privileged when it is a member of one of them: directly, through nested groups,
+  or through its primary group (`primaryGroupID`). The users, computers and groups come from
+  Maester. Maester does not collect the `member` attribute of the groups or the
+  `primaryGroupID` of the users, so the pack reads them with two read-only LDAP searches under
+  the domain naming context: `(objectClass=group)` with `member`, read in ranges to the end of
+  long lists, and `(&(objectCategory=person)(objectClass=user))` with `primaryGroupID`. The
+  searches use the domain controller and the TLS mode of Maester's connection and bind with no
+  credential, as the identity that runs Maester; the result names that identity. When Maester
+  was given a credential, the pack cannot use it, and the result says so. The pack reads them
+  once per run and reuses them in the other checks of the run.
+- The list is incomplete when a member of a privileged group cannot be followed: an object of
+  another domain or forest (a foreign security principal, or Enterprise Admins of the forest
+  root seen from a child domain), or a group whose members were not read; or when the primary
+  group of a user or computer was not read. The test then does not pass: it is skipped when it
+  finds nothing, and it gives the reason when it fails. Only the accounts of the domain that was
+  collected are evaluated.
+- The test is skipped when the domain, its SID, the users, the computers or the groups were not
+  read or are empty, when Administrators or Domain Admins is not among the groups, or when the
+  pack cannot read the members or the primary groups (the result gives the error).
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Privileged group members not in an authentication silo](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_silo_priv)
+- [Microsoft: Authentication policies and authentication policy silos](https://learn.microsoft.com/windows-server/security/credentials-protection-and-management/authentication-policies-and-authentication-policy-silos)
+
+<!--- Results --->
+
+%TestResult%
