@@ -5,9 +5,9 @@ function Get-MtAnssiAdCertificateProblem {
 
     .DESCRIPTION
     Level 1: a DSA key, an RSA key under 1024 bits or with the ROCA fingerprint. Level 2: a
-    certificate that cannot be parsed. Level 3: an RSA key under 2048 bits, a public exponent
-    under 65537, a signature hash other than SHA-2 or SHA-3. Elliptic curve keys are not judged
-    beyond their signature. Returns Subject, NotAfter (UTC), Key, Problem (the problem texts),
+    certificate that cannot be parsed, with the error on one line of at most 200 characters.
+    Level 3: an RSA key under 2048 bits, a public exponent under 65537, a signature hash other
+    than SHA-2 or SHA-3. Elliptic curve keys are not judged beyond their signature. Returns Subject, NotAfter (UTC), Key, Problem (the problem texts),
     and Level (the most severe level, $null when there is no problem).
 
     .PARAMETER Certificate
@@ -52,7 +52,10 @@ function Get-MtAnssiAdCertificateProblem {
             }
         )
     } catch {
-        $problem = @([PSCustomObject]@{ Text = 'The certificate cannot be parsed'; Level = 2 })
+        $message = ConvertTo-MtAnssiAdOneLine -Text $_.Exception.Message -MaxLength 200
+        Write-Verbose "The certificate cannot be parsed: $message"
+        $text = "The certificate cannot be parsed: $message"
+        $problem = @([PSCustomObject]@{ Text = $text; Level = 2 })
     }
 
     $level = $null
