@@ -42,7 +42,9 @@ For each domain controller the test reports:
   (0x200000) of `userAccountControl`;
 - no AES: neither bit 0x8 nor bit 0x10. A domain controller without a value counts here: the
   domain controller then falls back to the default of the domain, and ANSSI asks for an explicit
-  setting;
+  setting. The newer AES types of MS-KILE 2.2.7, AES128-CTS-HMAC-SHA256-128 (0x40) and
+  AES256-CTS-HMAC-SHA384-192 (0x80), are not counted as AES: a domain controller that declares
+  only those is reported;
 - RC4 enabled: bit 0x4.
 
 The attribute is the value each domain controller publishes about itself. The test does not read

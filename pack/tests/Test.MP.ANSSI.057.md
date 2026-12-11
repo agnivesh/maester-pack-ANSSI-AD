@@ -29,7 +29,9 @@ identity. When Maester was given a credential, the pack cannot use it, and the r
 An account is reported when neither AES128 (0x8) nor AES256 (0x10) is set, including when the
 attribute is not set or is 0. Disabled accounts are reported too, since a service account can be
 enabled again; the result shows the enabled state, which is empty when `userAccountControl` was
-not read.
+not read. The newer AES types of MS-KILE 2.2.7, AES128-CTS-HMAC-SHA256-128 (0x40) and
+AES256-CTS-HMAC-SHA384-192 (0x80), are not counted as AES: an account that declares only those is
+reported.
 
 Not evaluated:
 
