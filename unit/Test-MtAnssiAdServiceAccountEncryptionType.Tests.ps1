@@ -98,6 +98,17 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
             Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
         }
 
+        It 'shows an empty enabled state for a userAccountControl of <Uac>' -ForEach @(
+            @{ Uac = '0' }, @{ Uac = '-1' }, @{ Uac = 'x' }
+        ) {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types '4' -Uac $Uac))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'svc\\_sql \|  \| MSSQLSvc'
+            }
+        }
+
         It 'reports an account whose enabled state was not read' {
             Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types '4' -Uac $null))
 
