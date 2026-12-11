@@ -22,6 +22,13 @@ Describe 'ConvertTo-MtAnssiAdEncryptionTypeText' {
         @{ Value = 36; Expected = 'RC4, AES session keys (0x24)' }
         @{ Value = 31; Expected = 'DES-CBC-CRC, DES-CBC-MD5, RC4, AES128, AES256 (0x1F)' }
         @{ Value = 56; Expected = 'AES128, AES256, AES session keys (0x38)' }
+        @{ Value = 192; Expected = 'AES128-SHA256, AES256-SHA384 (0xC0)' }
+        @{ Value = 65564; Expected = 'RC4, AES128, AES256, FAST supported (0x1001C)' }
+        @{
+            Value    = 983064
+            Expected = 'AES128, AES256, FAST supported, compound identity supported, ' +
+            'claims supported, resource SID compression disabled (0xF0018)'
+        }
     ) {
         Get-Text -Value $Value | Should -BeExactly $Expected
     }
@@ -44,7 +51,7 @@ Describe 'ConvertTo-MtAnssiAdEncryptionTypeText' {
     }
 
     It 'mentions bits it does not know' {
-        Get-Text -Value 68 | Should -BeExactly 'RC4, other bits (0x44)'
+        Get-Text -Value 260 | Should -BeExactly 'RC4, other bits (0x104)'
     }
 
     It 'reads a value with the highest bit set, stored as a negative number' {
