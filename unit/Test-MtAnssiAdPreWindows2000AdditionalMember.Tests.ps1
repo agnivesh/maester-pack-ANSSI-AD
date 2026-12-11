@@ -1,0 +1,206 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.056.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdPreWindows2000AdditionalMember {
+        InModuleScope Maester { Test-MtAnssiAdPreWindows2000AdditionalMember }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+    $script:evidence = [PSCustomObject]@{
+        ResolvedServer       = 'dc1.contoso.com'
+        TlsMode              = 'Ldaps'
+        DefaultNamingContext = 'DC=contoso,DC=com'
+    }
+    $script:groupDn = 'CN=Pre-Windows 2000 Compatible Access,CN=Builtin,DC=contoso,DC=com'
+    $script:fsp = 'CN={0},CN=ForeignSecurityPrincipals,DC=contoso,DC=com'
+
+    # A member: its DN and the SID the memberOf search returns, or no SID when that search does
+    # not return it.
+    function Get-MemberFixture {
+        param([string] $Sid, [string] $Dn = ($script:fsp -f $Sid), [switch] $Unread)
+        [PSCustomObject]@{ Dn = $Dn; Sid = $Sid; Unread = [bool]$Unread }
+    }
+
+    function Get-SidByte {
+        param([string] $Sid)
+        $hex = InModuleScope Maester -Parameters @{ Sid = $Sid } {
+            param($Sid)
+            ConvertTo-MtAnssiAdSidFilter -Sid $Sid
+        }
+        , [byte[]]@(($hex -split '\\' | Where-Object { $_ }) |
+                ForEach-Object { [Convert]::ToByte($_, 16) })
+    }
+
+    # The directory as the pack's searches see it: the group found by its SID, then its members.
+    function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'NoGroup',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param([object[]] $Member = @(Get-MemberFixture 'S-1-5-11'), [switch] $NoGroup)
+        $state = [PSCustomObject]@{ Domain = @{}; ProtocolEvidence = $script:evidence }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+        $group = @([PSCustomObject]@{
+                DistinguishedName = $script:groupDn
+                Attribute         = @{ member = @($Member | ForEach-Object Dn) }
+            })
+        if ($NoGroup) { $group = @() }
+        $rows = @(foreach ($item in $Member | Where-Object { -not $_.Unread }) {
+                [PSCustomObject]@{
+                    DistinguishedName = $item.Dn
+                    Attribute         = @{ objectSid = @(, (Get-SidByte $item.Sid)) }
+                }
+            })
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '(&(objectClass=group)*'
+        } -MockWith ({ $group }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '(memberOf=*'
+        } -MockWith ({ $rows }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdPreWindows2000AdditionalMember' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+    }
+
+    Context 'verdict' {
+        It 'passes when the group only has Authenticated Users' {
+            Use-Ad
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $true
+        }
+
+        It 'passes when the group is empty' {
+            Use-Ad -Member @()
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $true
+        }
+
+        It 'fails for <Name> next to Authenticated Users' -ForEach @(
+            @{ Name = 'Everyone'; Sid = 'S-1-1-0' }
+            @{ Name = 'Anonymous Logon'; Sid = 'S-1-5-7' }
+            @{ Name = 'an account of the domain'; Sid = 'S-1-5-21-1-2-3-1105' }
+            @{ Name = 'a server of the certificate services'; Sid = 'S-1-5-21-1-2-3-1110' }
+        ) {
+            Use-Ad -Member @((Get-MemberFixture 'S-1-5-11'), (Get-MemberFixture $Sid))
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $false
+        }
+
+        It 'fails for a member merely named like Authenticated Users' {
+            Use-Ad -Member @(
+                Get-MemberFixture 'S-1-5-21-1-2-3-1105' -Dn ($script:fsp -f 'S-1-5-11'))
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $false
+        }
+
+        It 'fails for a member of another domain, which cannot be Authenticated Users' {
+            Use-Ad -Member @((Get-MemberFixture 'S-1-5-11'),
+                (Get-MemberFixture -Dn 'CN=Bob,CN=Users,DC=child,DC=contoso,DC=com' -Unread))
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $false
+        }
+    }
+
+    Context 'result text' {
+        It 'says the group holds only the default member and names the identity that read it' {
+            Use-Ad
+
+            $null = Test-MtAnssiAdPreWindows2000AdditionalMember
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'no member besides Authenticated Users' -and
+                $Result -match 'were read by the pack as CONTOSO\\\\reader'
+            }
+        }
+
+        It 'lists each additional member with its SID and leaves Authenticated Users out' {
+            Use-Ad -Member @((Get-MemberFixture 'S-1-5-11'), (Get-MemberFixture 'S-1-1-0'),
+                (Get-MemberFixture -Dn 'CN=Bob,CN=Users,DC=child,DC=contoso,DC=com' -Unread))
+
+            $null = Test-MtAnssiAdPreWindows2000AdditionalMember
+
+            Should -Invoke @detail -ParameterFilter {
+                $plain = $Result -replace '\\', ''
+                $Result -match '2 members besides Authenticated Users' -and
+                $plain -match '\| Everyone \| S-1-1-0 \|' -and
+                $plain -match 'CN=Bob,CN=Users,DC=child' -and
+                $plain -match 'Not read: a member of another domain' -and
+                $plain -notmatch 'S-1-5-11'
+            }
+        }
+
+        It 'gives the unread members when it fails anyway' {
+            Use-Ad -Member @((Get-MemberFixture 'S-1-1-0'),
+                (Get-MemberFixture -Dn 'CN=Hidden,OU=Staff,DC=contoso,DC=com' -Unread))
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'could not be read were not assessed: 1 '
+            }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when a member of the domain has a SID that could not be read' {
+            Use-Ad -Member @((Get-MemberFixture 'S-1-5-11'),
+                (Get-MemberFixture -Dn 'CN=Hidden,OU=Staff,DC=contoso,DC=com' -Unread))
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'could not be read were not assessed: 1 ' -and
+                $SkippedCustomReason -match 'CONTOSO\\\\reader'
+            }
+        }
+
+        It 'is skipped when no group has the SID S-1-5-32-554' {
+            Use-Ad -NoGroup
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'S-1-5-32-554'
+            }
+        }
+
+        It 'is skipped with the error when the pack cannot read the members' {
+            Use-Ad -Member @(Get-MemberFixture 'S-1-1-0')
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -like '(memberOf=*'
+            } -MockWith { throw 'The LDAP server is unavailable.' }
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'were not assessed' -and
+                $SkippedCustomReason -match 'The LDAP server is unavailable'
+            }
+        }
+
+        It 'is skipped when Maester is not connected' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'ProtocolEvidence'
+            }
+        }
+    }
+}
