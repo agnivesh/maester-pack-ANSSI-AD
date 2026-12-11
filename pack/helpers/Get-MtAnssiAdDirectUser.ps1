@@ -5,8 +5,9 @@
 
     .DESCRIPTION
     Maester core does not collect every attribute of the user accounts, such as primaryGroupID.
-    This reads them with Search-MtAnssiAdLdapUser on the domain controller and with the TLS mode
-    of Maester's connection, as the identity running Maester (Get-MtAnssiAdCurrentIdentity).
+    This reads them with Search-MtAnssiAdLdapUser through Invoke-MtAnssiAdDirectRead, on the
+    domain controller and with the TLS mode of Maester's connection, as the identity running
+    Maester.
 
     Returns User, Identity and Note. User holds the rows read, or $null when the users were not
     read: the read failed, or returned no account (a domain always holds some, so an empty answer
@@ -34,41 +35,27 @@
         [object] $State
     )
 
-    $identity = Get-MtAnssiAdCurrentIdentity
-    $safeIdentity = Get-MtSafeMarkdown $identity
-    $credentialNote = ''
-    if ($null -ne (Get-MtSession).ADCredential) {
-        $credentialNote = " Maester's own connection uses the credential it was given; the pack " +
-        "cannot use it and reads as $safeIdentity, whose read access can differ."
+    $read = Invoke-MtAnssiAdDirectRead -State $State -Subject 'User accounts' -Read {
+        param($Evidence)
+        Search-MtAnssiAdLdapUser -Evidence $Evidence
     }
 
     $user = $null
-    try {
-        $rows = @(Search-MtAnssiAdLdapUser -Evidence $State.ProtocolEvidence |
-                Where-Object { $null -ne $_ })
-        if ($rows.Count -gt 0) {
-            $user = $rows
-            $evidence = $State.ProtocolEvidence
-            $server = Get-MtSafeMarkdown ([string]$evidence.ResolvedServer)
-            $note = "The $($rows.Count) user accounts were read by the pack as $safeIdentity " +
-            "from $server over $($evidence.TlsMode), the domain controller and TLS mode of " +
-            "Maester's connection."
-        } else {
-            $note = "User accounts were not assessed: the pack, reading as $safeIdentity, " +
-            'received none. A domain always holds them: the identity may lack read access.'
-        }
-    } catch {
-        $message = ($_.Exception.Message -replace '\s+', ' ').Trim()
-        if ($message.Length -gt 300) { $message = $message.Substring(0, 300) + '...' }
-        if ($message.Length -eq 0) { $message = 'The error gave no message.' }
-        $note = 'User accounts were not assessed: the pack could not read them as ' +
-        "$safeIdentity. $(Get-MtSafeMarkdown $message)"
-        Write-Verbose "Reading the user accounts failed: $message"
+    if ($null -ne $read.Failure) {
+        $note = $read.Failure
+    } elseif (@($read.Rows).Count -gt 0) {
+        $user = $read.Rows
+        $note = "The $(@($read.Rows).Count) user accounts were read by the pack as " +
+        "$($read.SafeIdentity) from $($read.Server) over $($read.TlsMode), the domain " +
+        "controller and TLS mode of Maester's connection."
+    } else {
+        $note = "User accounts were not assessed: the pack, reading as $($read.SafeIdentity), " +
+        'received none. A domain always holds them: the identity may lack read access.'
     }
 
     return [pscustomobject]@{
         User     = $user
-        Identity = $identity
-        Note     = $note + $credentialNote
+        Identity = $read.Identity
+        Note     = $note + $read.CredentialNote
     }
 }
