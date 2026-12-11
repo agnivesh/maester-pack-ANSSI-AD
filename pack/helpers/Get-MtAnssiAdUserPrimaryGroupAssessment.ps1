@@ -7,10 +7,9 @@
     Returns one object for each user account, in the shape of Get-MtAnssiAdPrimaryGroupAssessment:
     Type User, the expected values, whether it could be assessed, and whether it deviates.
 
-    Defaults: 513 (Domain Users) for every user, and 514 (Domain Guests), the default of the
-    built-in Guest account. Any user with 514 passes: the search does not read objectSid, so it
-    cannot tell the Guest account (RID 501) from the others. The enabled state comes from the
-    ACCOUNTDISABLE flag (0x2) of userAccountControl.
+    Defaults: 513 (Domain Users) and 514 (Domain Guests) for every user, as ANSSI and Microsoft
+    Defender for Identity list them. The enabled state comes from the ACCOUNTDISABLE flag (0x2) of
+    userAccountControl.
 
     A user is returned with Assessed false and IsDeviation $null only when its primary group ID
     was not read: that value is never guessed. Every row of the search is a user, so the expected
