@@ -1,0 +1,66 @@
+﻿This test checks that the password policy of every privileged user account is strong enough.
+
+ANSSI recommends, for privileged accounts, a password policy that forces a change at least every 3 years and requires a length of 8 characters or more. Passwords should not be changed too often either: short lifetimes push users to statistically weaker passwords.
+
+#### Remediation action
+
+Apply a fine-grained password policy (PSO) to the privileged groups, or strengthen the domain password policy, so that the policy of each account in the result requires at least 8 characters and a change at least every 3 years. A PSO applies to a user or to a global security group; the one with the lowest precedence wins.
+
+#### How the test works
+
+For each privileged user account, enabled or disabled, the pack reads `msDS-ResultantPSO`, the
+PSO the domain controllers apply to it, with one read-only LDAP search per 100 accounts, by
+distinguished name. The PSO is looked up among the PSOs Maester collects. An account without a
+resultant PSO gets the domain password policy, as Maester collects it.
+
+The test fails when the policy has a minimum length below 8, a maximum password age of "never"
+(Maester gives 0), or a maximum age above 3 years (1095 days). The result names the policy and
+its weaknesses. Computer accounts are not evaluated: password policies do not apply to them. The
+test does not check whether an account has a password that never expires (ANSSI-AD-015) or how old
+its password is (ANSSI-AD-021).
+
+An account cannot be assessed when the read does not return it, when its resultant PSO is not
+among the PSOs Maester collected (by default only administrators can read PSOs), or when the
+values of its policy were not read. The test is skipped when Maester did not return the PSOs.
+
+Limit: Active Directory gives no resultant PSO to an account that has none, and the test then
+judges the domain policy. An identity that cannot read `msDS-ResultantPSO` sees the same thing, so
+the test may then judge the domain policy for an account that has a PSO. The result names the
+identity that read; run the test as an identity that can read the PSOs.
+
+How the test finds the privileged accounts:
+
+- ANSSI's checklist names the privileged groups: Administrators (S-1-5-32-544), Domain Admins
+  (RID 512), Domain Controllers (516), Schema Admins (518), Enterprise Admins (519), Key Admins
+  (526), Enterprise Key Admins (527), Account Operators (S-1-5-32-548), Server Operators
+  (S-1-5-32-549), Print Operators (S-1-5-32-550) and Backup Operators (S-1-5-32-551). The test
+  finds them among the groups Maester collects by their SID, never by their name.
+- An account is privileged when it is a member of one of them: directly, through nested groups,
+  or through its primary group (`primaryGroupID`). The users, computers and groups come from
+  Maester. Maester does not collect the `member` attribute of the groups or the
+  `primaryGroupID` of the users, so the pack reads them with two read-only LDAP searches under
+  the domain naming context: `(objectClass=group)` with `member`, read in ranges to the end of
+  long lists, and `(&(objectCategory=person)(objectClass=user))` with `primaryGroupID`. The
+  searches use the domain controller and the TLS mode of Maester's connection and bind with no
+  credential, as the identity that runs Maester; the result names that identity. When Maester
+  was given a credential, the pack cannot use it, and the result says so. The pack reads them
+  once per run and reuses them in the other checks of the run.
+- The list is incomplete when a member of a privileged group cannot be followed: an object of
+  another domain or forest (a foreign security principal, or Enterprise Admins of the forest
+  root seen from a child domain), or a group whose members were not read; or when the primary
+  group of a user or computer was not read. The test then does not pass: it is skipped when it
+  finds nothing, and it gives the reason when it fails. Only the accounts of the domain that was
+  collected are evaluated.
+- The test is skipped when the domain, its SID, the users, the computers or the groups were not
+  read or are empty, when Administrators or Domain Admins is not among the groups, or when the
+  pack cannot read the members or the primary groups (the result gives the error).
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Privileged group members with weak password policy](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_privileged_members_password)
+- [Microsoft: Fine-grained password policies](https://learn.microsoft.com/windows-server/identity/ad-ds/get-started/adac/fine-grained-password-policies)
+- [Microsoft: MS-ADTS, msDS-ResultantPSO](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/ad735d45-ba6a-42fc-a41c-e91ced8e72d9)
+
+<!--- Results --->
+
+%TestResult%
