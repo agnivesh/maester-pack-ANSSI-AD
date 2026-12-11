@@ -24,9 +24,10 @@ the device paths `\\?\C:\` and `\\.\pipe` are not. A SYSVOL or NETLOGON share co
 SYSVOL only on a server of the forest that Maester read: the DNS name of the domain or of the
 forest root domain, the NetBIOS name of the domain, or the host name or short name of a domain
 controller. The same share name on any other server is an ordinary file share and fails the test.
-A share name may hold spaces, so it is read up to the next `\` or `/`, in quotes or not (Windows
-also tries the longer name of an unquoted path with a space): `"\\dc1\SYSVOL backup\x.vbs"` is on
-the share `SYSVOL backup` and fails, and so does a share name followed by a space and more text.
+A share name may hold spaces, so it is read up to the next `\` or `/`, in quotes or not: Microsoft
+says the command takes no parameters and may hold spaces, so `\\dc1\SYSVOL tools\run.cmd` is one
+path on the share `SYSVOL tools`, and `"\\dc1\SYSVOL backup\x.vbs"` is on `SYSVOL backup`. Both
+fail, and so does a share name followed by a space and more text.
 Only the exact names SYSVOL and NETLOGON count. Entries on SYSVOL or NETLOGON are listed but do
 not fail. The
 result shows the display specifier with its language code, the attribute, the program and its

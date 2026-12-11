@@ -14,10 +14,11 @@ function Get-MtAnssiAdUncLocation {
     network paths; any other address with a server, such as ftp://, is.
 
     A share name may hold spaces and apostrophes (MS-FSCC 2.1.6), so it is read up to the next \
-    or /, double quote, <, >, | or control character, in quotes or not: CreateProcess also tries
-    the longer name of an unquoted path that holds a space. "\\dc1\SYSVOL backup\x.vbs" is on
-    the share 'SYSVOL backup', and \\dc1\SYSVOL x (a space after the share name) on 'SYSVOL x'.
-    Only the exact names SYSVOL and NETLOGON are trusted.
+    or /, double quote, <, >, | or control character, in quotes or not: the command of a static
+    context menu item takes no parameters and may hold spaces (Microsoft, "Registering a Static
+    Context Menu Item"). "\\dc1\SYSVOL backup\x.vbs" is on the share 'SYSVOL backup', and
+    \\dc1\SYSVOL x (a space after the share name) on 'SYSVOL x'. Only the exact names SYSVOL and
+    NETLOGON are trusted.
 
     Returns 'SYSVOL' when every path is on the SYSVOL or NETLOGON share of a trusted server (a
     trailing dot of the server name aside), 'File server' when one path is on any other share or

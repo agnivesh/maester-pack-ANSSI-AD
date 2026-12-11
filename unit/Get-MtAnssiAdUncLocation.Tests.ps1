@@ -43,6 +43,7 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = 'wscript.exe //dc1/netlogon old/a.vbs' }
         @{ Command = "\\dc1\SYSVOL'x\a.vbs" }
         @{ Command = '\\dc1\SYSVOL;x\a.vbs' }
+        @{ Command = '\\dc1\SYSVOL tools\run.cmd' }
     ) {
         Get-UncLocation -Command $Command | Should -BeExactly 'File server'
     }
@@ -60,6 +61,7 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = '\\.\UNC\contoso.com\SYSVOL\a.cmd' }
         @{ Command = 'wscript.exe "\\dc1\SYSVOL\contoso.com\scripts\run me.vbs" /b' }
         @{ Command = 'explorer.exe "\\dc1\NETLOGON"' }
+        @{ Command = 'wscript.exe \\dc1\SYSVOL\reset.vbs /q' }
     ) {
         Get-UncLocation -Command $Command | Should -BeExactly 'SYSVOL'
     }
