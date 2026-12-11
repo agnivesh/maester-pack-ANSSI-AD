@@ -19,7 +19,8 @@
     identity.
 
     The test is skipped when the computers or domain controller entries were not read or are
-    empty, when no domain controller is found, or when the read fails.
+    empty, when no domain controller is found, when the read fails, or when it finds nothing but
+    the read returned an account without its msDS-AllowedToDelegateTo values.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_delegation_a2d2.
 
@@ -61,6 +62,11 @@
 
     $findings = @($read.Account)
     Write-Verbose "Accounts with constrained delegation to a privileged service: $($findings.Count)"
+    if ($findings.Count -eq 0 -and $read.UnreadText) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "$($read.UnreadText) $($read.ReadNote)")
+        return $null
+    }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             'No account has constrained delegation to a domain controller or to krbtgt. ' +
@@ -69,9 +75,10 @@
     }
 
     $table = Format-MtAnssiAdDelegationTable -Account $findings
+    $note = if ($read.UnreadText) { " $($read.UnreadText)" } else { '' }
     Add-MtTestResultDetail -Result (
         "$($findings.Count) accounts have constrained delegation to a domain controller or to " +
         'krbtgt. They can obtain tickets to a domain controller on behalf of other users and ' +
-        "take over the domain. $($read.ReadNote)`n`n$table")
+        "take over the domain.$note $($read.ReadNote)`n`n$table")
     return $false
 }

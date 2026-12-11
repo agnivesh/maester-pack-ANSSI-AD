@@ -41,14 +41,14 @@
     function Get-Row {
         param(
             [string] $Name = 'svc_app',
-            [string[]] $Target = @('cifs/dc1.contoso.com'),
+            [AllowNull()] [string[]] $Target = @('cifs/dc1.contoso.com'),
             [AllowNull()] [object] $Uac = '512'
         )
         $values = @{
             sAMAccountName             = @($Name)
             objectClass                = @('top', 'person', 'organizationalPerson', 'user')
-            'msDS-AllowedToDelegateTo' = $Target
         }
+        if ($null -ne $Target) { $values['msDS-AllowedToDelegateTo'] = $Target }
         if ($null -ne $Uac) { $values['userAccountControl'] = @([string]$Uac) }
         [PSCustomObject]@{
             DistinguishedName = "CN=$Name,OU=Apps,DC=contoso,DC=com"
@@ -93,6 +93,27 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             Use-Ad -Row @()
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+
+        It 'is skipped when an account is returned without its delegation targets' {
+            Use-Ad -Row @(Get-Row -Target $null)
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 accounts returned by the search for ' +
+                'constrained delegation could not be assessed' -and
+                $SkippedCustomReason -match 'read by the pack'
+            }
+        }
+
+        It 'fails and counts an account returned without its delegation targets' {
+            Use-Ad -Row @((Get-Row), (Get-Row -Name 'svc_x' -Target $null))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 accounts returned by the search for constrained ' +
+                'delegation could not be assessed'
+            }
         }
 
         It 'fails for delegation to <Label>' -ForEach @(

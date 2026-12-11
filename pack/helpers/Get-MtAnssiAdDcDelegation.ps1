@@ -8,10 +8,13 @@ function Get-MtAnssiAdDcDelegation {
     Shared by ANSSI-AD-008 and ANSSI-AD-010. Finds the domain controllers among the collected
     computers, then reads with the pack's own search every account that has
     msDS-AllowedToDelegateTo, with sAMAccountName, objectClass and userAccountControl, as the
-    identity running Maester. Returns Reason, Account and ReadNote: Reason is the sentence to skip
-    with when the computers or the domain controller entries are missing or empty, no domain
-    controller is found, or the read fails; otherwise Account holds the objects of
-    Get-MtAnssiAdPrivilegedDelegation and ReadNote says how the pack read them.
+    identity running Maester. Returns Reason, Account, UnreadText and ReadNote: Reason is the
+    sentence to skip with when the computers or the domain controller entries are missing or
+    empty, no domain controller is found, or the read fails; otherwise Account holds the objects
+    of Get-MtAnssiAdPrivilegedDelegation, UnreadText counts the accounts the search returned
+    without msDS-AllowedToDelegateTo values (empty when there are none) and ReadNote says how the
+    pack read them. The filter matches only accounts with a value the identity can read, so such
+    a row is unread data: it is never taken for an account without delegation.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Computers and DomainControllers
@@ -30,7 +33,7 @@ function Get-MtAnssiAdDcDelegation {
         [object] $State
     )
 
-    $result = [pscustomobject]@{ Reason = $null; Account = @(); ReadNote = '' }
+    $result = [pscustomobject]@{ Reason = $null; Account = @(); UnreadText = ''; ReadNote = '' }
     $categories = @('Computers', 'DomainControllers')
     $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name $categories
     if (-not $result.Reason) {
@@ -57,6 +60,16 @@ function Get-MtAnssiAdDcDelegation {
     }
 
     $result.Account = @(Get-MtAnssiAdPrivilegedDelegation -Row $rows -Controller $controllers)
+    $unread = 0
+    foreach ($row in $rows) {
+        $targets = @($row.Attribute['msDS-AllowedToDelegateTo'] | Where-Object { $_ })
+        if ($targets.Count -eq 0) { $unread++ }
+    }
+    if ($unread -gt 0) {
+        $result.UnreadText = "$unread of $($rows.Count) accounts returned by the search " +
+        'for constrained delegation could not be assessed: their msDS-AllowedToDelegateTo values ' +
+        'were not returned.'
+    }
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject "The $($rows.Count) accounts with constrained delegation"
     return $result

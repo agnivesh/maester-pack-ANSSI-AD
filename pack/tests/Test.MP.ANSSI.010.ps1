@@ -17,7 +17,8 @@
 
     The test is skipped when the computers or domain controller entries were not read or are
     empty, when no domain controller is found, when the read fails, or when it finds nothing but
-    the flags of an account that delegates to a privileged service were not read.
+    the flags of an account that delegates to a privileged service were not read, or the read
+    returned an account without its msDS-AllowedToDelegateTo values.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_delegation_t2a4d.
 
@@ -60,14 +61,18 @@
     $accounts = @($read.Account)
     $findings = @($accounts | Where-Object { $_.ProtocolTransition -eq $true })
     $unassessed = @($accounts | Where-Object { $null -eq $_.ProtocolTransition }).Count
-    $unassessedText = "$unassessed of $($accounts.Count) accounts with constrained delegation " +
-    'to a domain controller or to krbtgt could not be assessed: their userAccountControl was ' +
-    'not read.'
+    $gaps = @($read.UnreadText)
+    if ($unassessed -gt 0) {
+        $gaps += "$unassessed of $($accounts.Count) accounts with constrained delegation to a " +
+        'domain controller or to krbtgt could not be assessed: their userAccountControl was ' +
+        'not read.'
+    }
+    $gapText = @($gaps | Where-Object { $_ }) -join ' '
     Write-Verbose "Accounts with protocol transition to a privileged service: $($findings.Count)"
 
-    if ($findings.Count -eq 0 -and $unassessed -gt 0) {
+    if ($findings.Count -eq 0 -and $gapText) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$unassessedText $($read.ReadNote)")
+            "$gapText $($read.ReadNote)")
         return $null
     }
     if ($findings.Count -eq 0) {
@@ -78,7 +83,7 @@
     }
 
     $table = Format-MtAnssiAdDelegationTable -Account $findings
-    $note = if ($unassessed -gt 0) { " $unassessedText" } else { '' }
+    $note = if ($gapText) { " $gapText" } else { '' }
     Add-MtTestResultDetail -Result (
         "$($findings.Count) accounts have constrained delegation with protocol transition to a " +
         'domain controller or to krbtgt. They can obtain tickets to a domain controller on ' +

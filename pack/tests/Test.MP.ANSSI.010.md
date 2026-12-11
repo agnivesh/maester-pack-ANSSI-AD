@@ -56,8 +56,13 @@ The test does not pass on data it could not read:
 - If the read of the computers or the domain controller entries fails or returns none, or no
   domain controller account is found (a domain always has one), the test is skipped.
 - If the pack cannot read the delegations, the test is skipped with the error. An identity that
-  cannot read `msDS-AllowedToDelegateTo` sees no delegation: the test cannot tell this from a
-  compliant domain. The result names the identity that read.
+  cannot read `msDS-AllowedToDelegateTo` sees no delegation: Active Directory treats a value the
+  identity cannot read as absent, both in the filter and in the returned attributes, so the account
+  is not returned and the test cannot tell this from a compliant domain. The result names the
+  identity that read.
+- An account that the search returns without `msDS-AllowedToDelegateTo` values cannot be
+  assessed. When the test finds nothing but such accounts exist, it is skipped and gives their
+  number. When it finds one anyway, it fails and gives their number in the result.
 - An account that delegates to a privileged service but whose `userAccountControl` was not read
   cannot be assessed. When the test finds nothing but such accounts exist, it is skipped and gives
   their number. When it finds one anyway, it fails and gives their number in the result.
@@ -65,6 +70,7 @@ The test does not pass on data it could not read:
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Constrained delegation with protocol transition to a privileged service](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_delegation_t2a4d)
+- [Microsoft: Access checks on search (MS-ADTS 3.1.1.4.3)](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/8271b44d-a755-4872-a762-1ac57152099d)
 - [Microsoft: sPNMappings attribute](https://learn.microsoft.com/windows/win32/adschema/a-spnmappings)
 - [Microsoft: Kerberos constrained delegation overview](https://learn.microsoft.com/windows-server/security/kerberos/kerberos-constrained-delegation-overview)
 - [Microsoft: Use the UserAccountControl flags to manipulate user account properties](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties)

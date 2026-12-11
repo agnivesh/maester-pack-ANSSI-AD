@@ -42,14 +42,14 @@
     function Get-Row {
         param(
             [string] $Name = 'svc_app',
-            [string[]] $Target = @('cifs/dc1.contoso.com'),
+            [AllowNull()] [string[]] $Target = @('cifs/dc1.contoso.com'),
             [AllowNull()] [object] $Uac = $script:transition
         )
         $values = @{
             sAMAccountName             = @($Name)
             objectClass                = @('top', 'person', 'organizationalPerson', 'user')
-            'msDS-AllowedToDelegateTo' = $Target
         }
+        if ($null -ne $Target) { $values['msDS-AllowedToDelegateTo'] = $Target }
         if ($null -ne $Uac) { $values['userAccountControl'] = @([string]$Uac) }
         [PSCustomObject]@{
             DistinguishedName = "CN=$Name,OU=Apps,DC=contoso,DC=com"
@@ -109,6 +109,27 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
             Use-Ad -Row @(Get-Row -Uac ([string](514 + 0x1000000)))
 
             Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+        }
+
+        It 'is skipped when an account is returned without its delegation targets' {
+            Use-Ad -Row @(Get-Row -Target $null)
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 accounts returned by the search for ' +
+                'constrained delegation could not be assessed' -and
+                $SkippedCustomReason -notmatch 'userAccountControl'
+            }
+        }
+
+        It 'fails and counts an account returned without its delegation targets' {
+            Use-Ad -Row @((Get-Row), (Get-Row -Name 'svc_x' -Target $null))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 accounts returned by the search for constrained ' +
+                'delegation could not be assessed'
+            }
         }
 
         It 'fails beside an account whose flags were not read' {
