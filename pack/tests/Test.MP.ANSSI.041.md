@@ -24,7 +24,7 @@ Enforcing a short password lifespan may be counterproductive, but never-changing
 
 #### How the test works
 
-The test reads the user accounts of the domain, enabled or disabled. It fails when more than 10% of them have `DONT_EXPIRE_PASSWORD` (`0x10000`) set in `userAccountControl`. Disabled accounts are counted, in the count and in the total, because the flag stays on them and applies again as soon as they are enabled. The result table shows the enabled state of each account; the cell is empty when it was not returned. Computer accounts are not counted.
+The test reads the user accounts of the domain, enabled or disabled. It fails when more than 10% of them have `DONT_EXPIRE_PASSWORD` (`0x10000`) set in `userAccountControl`. Disabled accounts are counted, in the count and in the total, because the flag stays on them and applies again as soon as they are enabled. The result table shows the enabled state of each account; the cell is empty when it was not returned. Computer accounts are not counted: a member computer changes its own password, every 30 days by default under its "Domain member: Maximum machine account password age" setting, and the expiration of the domain password policy does not govern it.
 
 The results list the accounts with the oldest password first, up to 100 accounts.
 
