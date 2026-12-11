@@ -271,6 +271,29 @@ Describe 'Get-MtAnssiAdCertificateProblem' {
             'The certificate cannot be parsed: The signature parameters cannot be read.')
     }
 
+    It 'keeps a weakness found before a later step fails: <Name>' -ForEach @(
+        @{ Name = 'DSA key'; Kind = 'dsa'; Weakness = 'DSA key'; Level = 1 }
+        @{ Name = 'RSA key of 512 bits'; Kind = 'rsa64'; Level = 1
+            Weakness = 'RSA key of 512 bits, under 1024' }
+        @{ Name = 'RSA key of 1024 bits'; Kind = 'rsa128'; Level = 2
+            Weakness = 'RSA key of 1024 bits, under 2048' }
+    ) {
+        $keyInfo = switch ($Kind) {
+            'dsa' { Get-DsaKeyInfo }
+            'rsa64' { Get-RsaKeyInfo -Byte 64 }
+            'rsa128' { Get-RsaKeyInfo -Byte 128 }
+        }
+        # RSASSA-PSS with NULL parameters (05 00): .NET imports the certificate, but the
+        # parameters are not a SEQUENCE, so reading the hash of the signature fails.
+        $result = Get-Assessment -Certificate (Get-CertFixture -KeyInfo $keyInfo `
+            -Signature '1.2.840.113549.1.1.10')
+
+        $result.Level | Should -Be $Level
+        @($result.Problem).Count | Should -Be 2
+        $result.Problem[0] | Should -BeExactly $Weakness
+        $result.Problem[1] | Should -BeLike 'The certificate cannot be parsed: *RSASSA-PSS*'
+    }
+
     # Certificates made by .NET at run time prove that the parsing works on this platform with
     # the bytes of a real certificate, not only with the hand-built ones above.
     It 'judges a certificate made by .NET: <Name>' -ForEach @(
