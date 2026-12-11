@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     # A native test is not part of the module: define its function in the module scope so that
@@ -50,8 +50,11 @@ BeforeAll {
     }
 
     function Use-Ad {
-        param([AllowNull()] [object[]] $Computer = @())
-        $state = [PSCustomObject]@{ Computers = $Computer }
+        param(
+            [AllowNull()] [object[]] $Computer = @(),
+            [AllowNull()] [object[]] $ServiceAccount = @()
+        )
+        $state = [PSCustomObject]@{ Computers = $Computer; ServiceAccounts = $ServiceAccount }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -197,14 +200,15 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
     }
 
     Context 'data requested' {
-        It 'reads the Computers category' {
+        It 'reads the Computers and ServiceAccounts categories' {
             Use-Ad -Computer @(Get-AccountFixture)
 
             $null = Test-MtAnssiAdManagedServiceAccountStalePassword
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 1 -and $Categories -contains 'Computers'
+                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
+                $Categories -contains 'ServiceAccounts'
             }
         }
     }
@@ -239,9 +243,35 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'No computer with an object class was collected' -and
-                $SkippedCustomReason -match 'collector must return objectClass for computers'
+                $SkippedCustomReason -match '^2 of 2 computer accounts could not be assessed' -and
+                $SkippedCustomReason -match 'objectClass'
             }
+        }
+
+        It 'fails for a stale gMSA listed in ServiceAccounts when no computer has object classes' {
+            $listed = [PSCustomObject]@{ DistinguishedName = 'CN=old$,DC=contoso,DC=com' }
+            Use-Ad -ServiceAccount @($listed) -Computer @(
+                (Get-AccountFixture -Name 'old$' -LastSet $now.AddDays(-120) -NoClass)
+                (Get-AccountFixture -Name 'pc1$' -NoClass)
+            )
+
+            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 of 1 enabled managed service accounts' -and
+                $Result -match '1 of 2 computer accounts could not be assessed' -and
+                $Result -match 'old\$'
+            }
+        }
+
+        It 'passes when every computer is classified, through objectClass or ServiceAccounts' {
+            $listed = [PSCustomObject]@{ DistinguishedName = 'CN=g1$,DC=contoso,DC=com' }
+            Use-Ad -ServiceAccount @($listed) -Computer @(
+                (Get-AccountFixture -Name 'g1$' -NoClass)
+                (Get-AccountFixture -Name 'pc1$' -Class $script:plain)
+            )
+
+            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $true
         }
 
         It 'fails and counts the accounts it could not assess when a stale one is found' {
@@ -262,6 +292,17 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
     }
 
     Context 'test cannot run' {
+        It 'is skipped when the ServiceAccounts collection was not returned' {
+            Use-Ad -Computer @(Get-AccountFixture) -ServiceAccount $null
+
+            Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'ServiceAccounts not returned'
+            }
+        }
+
         It 'is skipped when the Computers collection was not returned' {
             Use-Ad -Computer $null
 
@@ -280,7 +321,7 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'No computer with an object class was collected'
+                $SkippedCustomReason -match '^No Computers returned by the domain controller'
             }
         }
 

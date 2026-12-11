@@ -14,7 +14,12 @@ If no harmless cause turns up, treat the account as possibly compromised.
 
 #### How the test works
 
-Managed service accounts are objects of the computer class, so the test reads them from the collected computers and recognizes them by their object class, `msDS-GroupManagedServiceAccount` or `msDS-ManagedServiceAccount`. It reports every enabled one whose password was last set more than 90 days ago, or that has no password date at all.
+Managed service accounts are objects of the computer class, so the test reads them from the
+collected computers and recognizes them by their object class, `msDS-GroupManagedServiceAccount`
+or `msDS-ManagedServiceAccount`. A computer listed in Maester's ServiceAccounts category, which
+holds the gMSAs of the domain, is a gMSA too, even when its object class was not returned. It
+reports every enabled one whose password was last set more than 90 days ago, or that has no
+password date at all.
 
 A gMSA gets a new password date when a domain controller computes its next password, which happens
 when a host retrieves the password after the interval has ended. A gMSA that no host retrieves any
@@ -27,15 +32,16 @@ does not read the host settings or the rotation interval; it only looks at the p
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
-The test is skipped when the computers could not be read, or when no collected computer carries its
-object class: a domain always has the computer accounts of its domain controllers. A computer whose
-`objectClass` was not returned may be a managed service account, and an account whose
-`userAccountControl` was not returned has no enabled state: neither can be assessed, and neither is
-counted as compliant. When another account is reported, the test fails and gives their number;
-otherwise it is skipped.
+The test is skipped when the computers or the ServiceAccounts category could not be read, or when
+no computer was collected: a domain always has the computer accounts of its domain controllers. A
+computer whose `objectClass` was not returned and that is not listed as a gMSA may be a standalone
+managed service account, and an account whose `userAccountControl` was not returned has no enabled
+state: neither can be assessed, and neither is counted as compliant. When another account is
+reported, the test fails and gives their number; otherwise it is skipped.
 
-The current Maester collector does not return `objectClass` for computer accounts, so with it the
-test is always skipped. The test runs once the collector returns that attribute.
+The current Maester collector does not return `objectClass` for computer accounts. With it, the
+test finds the gMSAs through the ServiceAccounts category and fails when one of them is stale, but
+it cannot look for standalone MSAs, so it does not pass: when no gMSA is stale, it is skipped.
 
 #### Related links
 
