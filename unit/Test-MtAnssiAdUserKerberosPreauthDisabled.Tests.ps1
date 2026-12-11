@@ -60,6 +60,9 @@ BeforeAll {
 
     # The AD state, with one computer that requires preauthentication unless told otherwise.
     function New-State {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
         param(
             [AllowNull()] [object[]] $User,
             [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture -Name 'FINEPC$')

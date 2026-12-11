@@ -12,6 +12,9 @@
     }
 
     function New-User {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
         param([string] $Name = 'user', [AllowNull()] [object] $NoPreAuth = $false)
         [PSCustomObject]@{
             SamAccountName        = $Name
@@ -24,6 +27,9 @@
     }
 
     function New-Computer {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
         param([string] $Name = 'PC1$', [AllowNull()] [object] $Uac = 4096)
         [PSCustomObject]@{
             SamAccountName     = $Name
