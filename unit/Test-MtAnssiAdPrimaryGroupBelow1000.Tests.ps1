@@ -4,11 +4,7 @@ BeforeAll {
     # A native test is not part of the module: define its function in the module scope so that
     # the mocks of the internal helpers apply, and call it through a proxy of the same name.
     $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.031.ps1"
-    InModuleScope Maester -Parameters @{ Path = $script:testFile; Name = 'Test-MtAnssiAdPrimaryGroupBelow1000' } {
-        param($Path, $Name)
-        $text = (Get-Content -LiteralPath $Path -Raw) -replace "function $Name", "function script:$Name"
-        Invoke-Expression $text
-    }
+    Import-AnssiPackFile -Path $script:testFile
 
     function Test-MtAnssiAdPrimaryGroupBelow1000 {
         InModuleScope Maester { Test-MtAnssiAdPrimaryGroupBelow1000 }
@@ -61,6 +57,9 @@ BeforeAll {
 
     # The computers come from Maester, the users from the pack's own search.
     function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'User',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $User = @(Get-UserRow))
         $state = [PSCustomObject]@{ Computers = $Computer; ProtocolEvidence = $script:evidence }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())

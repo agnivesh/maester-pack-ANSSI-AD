@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-Runs PSScriptAnalyzer on the pack and fails on any finding.
+Runs PSScriptAnalyzer on the pack, its unit tests and this tool, and fails on any finding.
 
 .DESCRIPTION
 The pre-commit hook (.pre-commit-config.yaml) and CI (.github/workflows/psscriptanalyzer.yml) both
@@ -13,12 +13,12 @@ searches PATH for every command name it cannot resolve, and those folders make t
 minute per file.
 
 .PARAMETER Path
-The files or folders to analyze. Defaults to the pack folder.
+The files or folders to analyze. Defaults to the pack, unit and tools folders.
 
 .EXAMPLE
 ./tools/Invoke-PackAnalyzer.ps1
 
-Analyzes every PowerShell file in the pack.
+Analyzes every PowerShell file in the pack, its unit tests and this tool.
 
 .EXAMPLE
 ./tools/Invoke-PackAnalyzer.ps1 pack/helpers/Get-MtAnssiAdServer.ps1 `
@@ -29,7 +29,9 @@ Analyzes the two files, as the pre-commit hook does with the staged files.
 [CmdletBinding()]
 param(
     [Parameter(ValueFromRemainingArguments)]
-    [string[]] $Path = @(Join-Path -Path (Split-Path -Path $PSScriptRoot) -ChildPath 'pack')
+    [string[]] $Path = @('pack', 'unit', 'tools' | ForEach-Object {
+            Join-Path -Path (Split-Path -Path $PSScriptRoot) -ChildPath $_
+        })
 )
 
 $ErrorActionPreference = 'Stop'

@@ -3,8 +3,8 @@ repos:
   - repo: local
     hooks:
       - id: psscriptanalyzer
-        name: PSScriptAnalyzer (pack)
-        description: Runs tools/Invoke-PackAnalyzer.ps1 on the staged PowerShell files of the pack.
+        name: PSScriptAnalyzer
+        description: Runs tools/Invoke-PackAnalyzer.ps1 on the staged PowerShell files.
         language: system
         entry: pwsh -NoProfile -File tools/Invoke-PackAnalyzer.ps1
-        files: ^pack/.*\.ps1$
+        files: ^(pack|unit|tools)/.*\.ps1$
