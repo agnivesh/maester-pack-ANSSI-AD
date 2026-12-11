@@ -2,10 +2,13 @@
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     function Get-UncLocation {
-        param([string] $Command)
-        InModuleScope Maester -Parameters @{ Command = $Command } {
-            param($Command)
-            Get-MtAnssiAdUncLocation -Command $Command
+        param(
+            [string] $Command,
+            [string[]] $Trusted = @('contoso.com', 'CONTOSO', 'dc1.contoso.com', 'DC1')
+        )
+        InModuleScope Maester -Parameters @{ Command = $Command; Trusted = $Trusted } {
+            param($Command, $Trusted)
+            Get-MtAnssiAdUncLocation -Command $Command -TrustedServer $Trusted
         }
     }
 }
@@ -21,15 +24,26 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = '//fs/share/x.vbs' }
         @{ Command = 'wscript \\contoso.com\SYSVOL\a.vbs \\fs1\x\b.vbs' }
         @{ Command = '\\fs1\SYSVOL2\a.cmd' }
+        @{ Command = '\\evil\SYSVOL\contoso.com\scripts\a.vbs' }
+        @{ Command = '\\evil.contoso.com\NETLOGON\a.vbs' }
+        @{ Command = '\\contoso.com.evil.net\SYSVOL\a.vbs' }
     ) {
         Get-UncLocation -Command $Command | Should -BeExactly 'File server'
     }
 
-    It 'finds a SYSVOL or NETLOGON share in <Command>' -ForEach @(
+    It 'finds a SYSVOL or NETLOGON share of the domain in <Command>' -ForEach @(
         @{ Command = '\\contoso.com\SYSVOL\a.cmd' }
-        @{ Command = 'wscript.exe //contoso.com/netlogon/a.vbs' }
+        @{ Command = 'wscript.exe //CONTOSO.COM/netlogon/a.vbs' }
+        @{ Command = '\\contoso\NETLOGON\a.cmd' }
+        @{ Command = '\\dc1\SYSVOL\a.cmd' }
+        @{ Command = '\\dc1.contoso.com.\SYSVOL\a.cmd' }
     ) {
         Get-UncLocation -Command $Command | Should -BeExactly 'SYSVOL'
+    }
+
+    It 'trusts no SYSVOL share when no server is known' {
+        Get-UncLocation -Command '\\contoso.com\SYSVOL\a.cmd' -Trusted @() |
+            Should -BeExactly 'File server'
     }
 
     It 'finds no share in <Command>' -ForEach @(

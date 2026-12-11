@@ -9,14 +9,19 @@ function Get-MtAnssiAdUncLocation {
     cmd /c or powershell -File. A web address (https://...) and the local device paths \\?\ and
     \\.\ are not network paths.
 
-    Returns 'File server' when one path is on a share other than SYSVOL or NETLOGON, 'SYSVOL'
-    when every path is on SYSVOL or NETLOGON, and $null when the command holds no network path.
+    Returns 'SYSVOL' when every path is on the SYSVOL or NETLOGON share of a trusted server (a
+    trailing dot of the server name aside), 'File server' when one path is on any other share or
+    server, and $null when the command holds no network path.
 
     .PARAMETER Command
     The command, for example the third field of a context menu entry.
 
+    .PARAMETER TrustedServer
+    The names of the servers whose SYSVOL and NETLOGON shares belong to the forest
+    (Get-MtAnssiAdSysvolServer). Names are compared without regard to case.
+
     .EXAMPLE
-    Get-MtAnssiAdUncLocation -Command 'C:\Windows\System32\wscript.exe \\fs1\tools\reset.vbs'
+    Get-MtAnssiAdUncLocation -Command 'wscript.exe \\fs1\tools\reset.vbs' -TrustedServer $servers
 
     Returns 'File server'.
     #>
@@ -25,14 +30,19 @@ function Get-MtAnssiAdUncLocation {
     param(
         [Parameter(Mandatory)]
         [AllowEmptyString()]
-        [string] $Command
+        [string] $Command,
+
+        [AllowEmptyCollection()]
+        [string[]] $TrustedServer = @()
     )
 
     $pattern = '(?<![\w:])(?:\\\\|//)([^\\/\s"''<>|]+)[\\/]([^\\/\s"''<>|]+)'
     $location = $null
     foreach ($match in [regex]::Matches($Command, $pattern)) {
-        if ($match.Groups[1].Value -in '?', '.') { continue }
-        if ($match.Groups[2].Value -notin 'SYSVOL', 'NETLOGON') { return 'File server' }
+        $server = $match.Groups[1].Value.TrimEnd('.')
+        if ($server -in '?', '') { continue }
+        $isSysvol = $match.Groups[2].Value -in 'SYSVOL', 'NETLOGON'
+        if (-not $isSysvol -or $server -notin $TrustedServer) { return 'File server' }
         $location = 'SYSVOL'
     }
     return $location

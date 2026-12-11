@@ -8,15 +8,18 @@ function Get-MtAnssiAdDisplaySpecifierScript {
     per adminContextMenu or shellContextMenu value whose command holds a network path anywhere
     (Get-MtAnssiAdUncLocation), with Specifier (the display specifier name and its locale),
     DistinguishedName, Attribute, Command and Location: 'SYSVOL' when every path is on SYSVOL or
-    NETLOGON, 'File server' otherwise. Commands that are COM class IDs or local paths are left
+    NETLOGON of a trusted server, 'File server' otherwise. Commands that are COM class IDs or local paths are left
     out.
 
     .PARAMETER DisplaySpecifier
     The display specifiers, as Search-MtAnssiAdLdap returns them: DistinguishedName and an
     Attribute table with name, adminContextMenu and shellContextMenu.
 
+    .PARAMETER TrustedServer
+    The servers whose SYSVOL and NETLOGON shares belong to the forest (Get-MtAnssiAdSysvolServer).
+
     .EXAMPLE
-    Get-MtAnssiAdDisplaySpecifierScript -DisplaySpecifier $specifiers
+    Get-MtAnssiAdDisplaySpecifierScript -DisplaySpecifier $specifiers -TrustedServer $servers
 
     Returns the entries that run a program from a file share.
     #>
@@ -25,7 +28,10 @@ function Get-MtAnssiAdDisplaySpecifierScript {
     param(
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
-        [object[]] $DisplaySpecifier
+        [object[]] $DisplaySpecifier,
+
+        [AllowEmptyCollection()]
+        [string[]] $TrustedServer = @()
     )
 
     foreach ($specifier in $DisplaySpecifier) {
@@ -37,7 +43,7 @@ function Get-MtAnssiAdDisplaySpecifierScript {
         @($specifier.Attribute['shellContextMenu'] | ForEach-Object { , @('shellContextMenu', $_) })
         foreach ($pair in $values) {
             $command = (([string]$pair[1]) -split ',', 3)[-1].Trim()
-            $location = Get-MtAnssiAdUncLocation -Command $command
+            $location = Get-MtAnssiAdUncLocation -Command $command -TrustedServer $TrustedServer
             if (-not $location) { continue }
             [PSCustomObject]@{
                 Specifier         = $name

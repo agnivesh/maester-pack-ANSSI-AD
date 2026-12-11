@@ -32,10 +32,15 @@
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param([object[]] $Specifier = @(Get-Specifier))
         $state = [PSCustomObject]@{
-            RootDSE          = [PSCustomObject]@{
+            Domain            = [PSCustomObject]@{
+                DnsRoot = 'contoso.com'; Forest = 'contoso.com'; NetBIOSName = 'CONTOSO'
+            }
+            DomainControllers = @(
+                [PSCustomObject]@{ Name = 'DC1'; DnsHostName = 'dc1.contoso.com' })
+            RootDSE           = [PSCustomObject]@{
                 ConfigurationNamingContext = 'CN=Configuration,DC=x'
             }
-            ProtocolEvidence = [PSCustomObject]@{
+            ProtocolEvidence  = [PSCustomObject]@{
                 ResolvedServer = 'dc1.contoso.com'; TlsMode = 'Ldaps'; DefaultNamingContext = 'DC=x'
             }
         }
@@ -86,6 +91,36 @@ Describe 'Test-MtAnssiAdDisplaySpecifierScript' {
                 $text -match '^1 context menu entries of the display specifiers run a' -and
                 $text -match 'adminContextMenu \| fs1toolsa\.vbs \| File server' -and
                 $text -match 'read by the pack as CONTOSOreader'
+            }
+        }
+    }
+
+    Context 'servers of SYSVOL' {
+        It 'passes for SYSVOL on <Server>, a server of the domain' -ForEach @(
+            @{ Server = 'contoso.com' }
+            @{ Server = 'CONTOSO' }
+            @{ Server = 'dc1.contoso.com' }
+            @{ Server = 'DC1' }
+        ) {
+            Use-Ad -Specifier @(Get-Specifier -Admin "1,&A,\\$Server\SYSVOL\a.cmd")
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -Be $true
+        }
+
+        It 'fails for a SYSVOL share on a server that is not of the domain' {
+            Use-Ad -Specifier @(Get-Specifier -Admin '1,&A,\\evil\SYSVOL\contoso.com\a.vbs')
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -Be $false
+        }
+
+        It 'reads the domain and the domain controllers' {
+            Use-Ad
+
+            $null = Test-MtAnssiAdDisplaySpecifierScript
+
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $Categories -contains 'Domain' -and $Categories -contains 'DomainControllers'
             }
         }
     }
@@ -165,8 +200,10 @@ Describe 'Test-MtAnssiAdDisplaySpecifierScript' {
         It 'is skipped when the RootDSE names no configuration partition' {
             Use-Ad
             $state = [PSCustomObject]@{
-                RootDSE          = [PSCustomObject]@{ ConfigurationNamingContext = '' }
-                ProtocolEvidence = [PSCustomObject]@{ ResolvedServer = 'dc1' }
+                Domain            = [PSCustomObject]@{ DnsRoot = 'contoso.com' }
+                DomainControllers = @([PSCustomObject]@{ Name = 'DC1' })
+                RootDSE           = [PSCustomObject]@{ ConfigurationNamingContext = '' }
+                ProtocolEvidence  = [PSCustomObject]@{ ResolvedServer = 'dc1' }
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
@@ -175,6 +212,24 @@ Describe 'Test-MtAnssiAdDisplaySpecifierScript' {
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
                 $SkippedCustomReason -match 'does not name the naming context'
+            }
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+        }
+
+        It 'is skipped when the domain controllers were not read' {
+            Use-Ad
+            $state = [PSCustomObject]@{
+                Domain            = [PSCustomObject]@{ DnsRoot = 'contoso.com' }
+                DomainControllers = @()
+                RootDSE           = [PSCustomObject]@{ ConfigurationNamingContext = 'CN=C' }
+                ProtocolEvidence  = [PSCustomObject]@{ ResolvedServer = 'dc1' }
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'DomainControllers'
             }
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
         }

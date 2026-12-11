@@ -18,7 +18,8 @@
         param([object[]] $Specifier)
         InModuleScope Maester -Parameters @{ Specifier = $Specifier } {
             param($Specifier)
-            @(Get-MtAnssiAdDisplaySpecifierScript -DisplaySpecifier $Specifier)
+            @(Get-MtAnssiAdDisplaySpecifierScript -DisplaySpecifier $Specifier `
+                    -TrustedServer 'contoso.com')
         }
     }
 }
@@ -43,6 +44,12 @@ Describe 'Get-MtAnssiAdDisplaySpecifierScript' {
 
         $result[0].Location | Should -BeExactly 'SYSVOL'
         $result[0].Attribute | Should -BeExactly 'shellContextMenu'
+    }
+
+    It 'does not trust a SYSVOL share on a server that is not of the domain' {
+        $result = Get-Script -Specifier @(Get-Specifier -Admin '1,&Go,\\evil\SYSVOL\a.cmd')
+
+        $result[0].Location | Should -BeExactly 'File server'
     }
 
     It 'does not take a share that only starts like SYSVOL for it' {
