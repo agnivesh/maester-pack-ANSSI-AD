@@ -58,6 +58,18 @@ Describe 'Get-MtAnssiAdDisplaySpecifierScript' {
         $result[0].Location | Should -BeExactly 'File server'
     }
 
+    It 'finds a share anywhere in the command: <Command>' -ForEach @(
+        @{ Command = 'C:\Windows\System32\wscript.exe \\fs1\tools\reset.vbs' }
+        @{ Command = 'cmd /c \\fs\s\x.bat' }
+        @{ Command = '//fs/share/x.vbs' }
+    ) {
+        $result = Get-Script -Specifier @(Get-Specifier -Admin "1,&Run,$Command")
+
+        $result.Count | Should -Be 1
+        $result[0].Command | Should -BeExactly $Command
+        $result[0].Location | Should -BeExactly 'File server'
+    }
+
     It 'leaves out COM class IDs and local programs' {
         $result = Get-Script -Specifier @(Get-Specifier -Admin @(
                 '2,{12345678-1234-1234-1234-123456789012}'

@@ -5,11 +5,11 @@ function Get-MtAnssiAdDisplaySpecifierScript {
 
     .DESCRIPTION
     A static context menu value has the form <order>,<menu text>,<command>. Returns one object
-    per adminContextMenu or shellContextMenu value whose command is a UNC path
-    (\\server\share\..., in quotes or not), with Specifier (the display specifier name and its
-    locale), DistinguishedName, Attribute, Command and Location: 'SYSVOL' when the share is
-    SYSVOL or NETLOGON, 'File server' otherwise. Commands that are COM class IDs or local paths
-    are left out.
+    per adminContextMenu or shellContextMenu value whose command holds a network path anywhere
+    (Get-MtAnssiAdUncLocation), with Specifier (the display specifier name and its locale),
+    DistinguishedName, Attribute, Command and Location: 'SYSVOL' when every path is on SYSVOL or
+    NETLOGON, 'File server' otherwise. Commands that are COM class IDs or local paths are left
+    out.
 
     .PARAMETER DisplaySpecifier
     The display specifiers, as Search-MtAnssiAdLdap returns them: DistinguishedName and an
@@ -37,9 +37,8 @@ function Get-MtAnssiAdDisplaySpecifierScript {
         @($specifier.Attribute['shellContextMenu'] | ForEach-Object { , @('shellContextMenu', $_) })
         foreach ($pair in $values) {
             $command = (([string]$pair[1]) -split ',', 3)[-1].Trim()
-            if ($command -notmatch '^"?\\\\[^\\"]+\\([^\\"]+)') { continue }
-            $location = 'File server'
-            if ($Matches[1] -in 'SYSVOL', 'NETLOGON') { $location = 'SYSVOL' }
+            $location = Get-MtAnssiAdUncLocation -Command $command
+            if (-not $location) { continue }
             [PSCustomObject]@{
                 Specifier         = $name
                 DistinguishedName = $dn
