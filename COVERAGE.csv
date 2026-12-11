@@ -9,7 +9,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 008,vuln_delegation_a2d2,Constrained authentication delegation to privileged service,1,,,None,"Not in the pack yet. Needs msDS-AllowedToDelegateTo of the accounts, which Maester's collector does not return."
 009,vuln_delegation_sourcedeleg,Resource-based constrained delegation on privileged services,1,,,None,"Not in the pack yet. Needs msDS-AllowedToActOnBehalfOfOtherIdentity of the accounts, which Maester's collector does not return."
 010,vuln_delegation_t2a4d,Constrained delegation with protocol transition to a privileged service,1,,,None,"Not in the pack yet. Needs msDS-AllowedToDelegateTo of the accounts, which Maester's collector does not return."
-011,vuln_delegation_t4d,Unconstrained authentication delegation,1,MP.ANSSI.011,Only domain controllers should be trusted for unconstrained delegation,Partial,Disabled accounts trusted for unconstrained delegation are not reported; ANSSI's text does not exclude them.
+011,vuln_delegation_t4d,Unconstrained authentication delegation,1,MP.ANSSI.011,Only domain controllers should be trusted for unconstrained delegation,Full,
 012,vuln_display_specifier,Dangerous Display Specifiers,1,,,None,Not in the pack yet. Needs its own LDAP read of the display specifiers in the configuration partition.
 013,vuln_dnsadmins,Dangerous permissions on the DnsAdmins group,1,,,None,Not in the pack yet. Needs its own LDAP read of the ACL of the DnsAdmins group and its members.
 014,vuln_dnszone_bad_prop,Misconfigured DNS zones,1/3,,,None,Not in the pack yet. Needs its own LDAP read of the DNS zones and their update settings.
@@ -17,8 +17,8 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 016,vuln_dsheuristics_bad,Dangerous dsHeuristics settings,1/2/3,MP.ANSSI.016,The dSHeuristics attribute should not hold dangerous settings,Full,
 017,vuln_functional_level,Insufficient forest and domains functional levels,1/3/4,MP.ANSSI.017,The forest functional level should be at least Windows Server 2016,Full,
 018,vuln_kerberos_properties_preauth_priv,Kerberos preauthentication disabled for privileged accounts,1,,,None,Not in the pack yet. Needs its own LDAP read of the privileged accounts (recursive membership of the privileged groups).
-019,vuln_password_change_dc_no_change,Domain controllers with passwords unchanged for more than 45 days,1,MP.ANSSI.019,Domain controller passwords should be changed at least every 45 days,Partial,Disabled domain controller accounts are not checked; ANSSI's text does not exclude them.
-020,vuln_password_change_inactive_dc,Inactive domain controllers,1,MP.ANSSI.020,Domain controllers should authenticate at least every 45 days,Partial,Disabled domain controller accounts are not checked; ANSSI's text does not exclude them.
+019,vuln_password_change_dc_no_change,Domain controllers with passwords unchanged for more than 45 days,1,MP.ANSSI.019,Domain controller passwords should be changed at least every 45 days,Full,
+020,vuln_password_change_inactive_dc,Inactive domain controllers,1,MP.ANSSI.020,Domain controllers should authenticate at least every 45 days,Full,
 021,vuln_password_change_priv,Privileged account passwords age too old,1,,,None,Not in the pack yet. Needs its own LDAP read of the privileged accounts (recursive membership of the privileged groups).
 022,vuln_permissions_adminsdholder,Dangerous permissions on the adminSDHolder object,1/2,,,None,"Not in the pack yet. Needs its own LDAP read of the ACL of the AdminSDHolder object, and the privileged accounts (recursive membership of the privileged groups)."
 023,vuln_permissions_dc,Dangerous ACLs expose domain controller objects (attack path),1/2,,,None,"Not in the pack yet. Needs its own LDAP read of the ACLs of the domain controller objects, and the privileged accounts (recursive membership of the privileged groups)."
