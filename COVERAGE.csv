@@ -6,9 +6,9 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 005,vuln_critical_objects,Critical objects unavailable,1,,,None,Not in the pack yet. Needs its own LDAP read of the critical objects of the domain (well-known containers and objects).
 006,vuln_dc_inconsistent_uac,Domain controllers in inconsistent state,1,MP.ANSSI.006,Domain controller computer accounts should have consistent attributes,Partial,"Does not check that a read-only domain controller has its nTDSDSARO entry, and does not read msDS-Behavior-Version."
 007,vuln_dc_obsolete,DC/RODC with an obsolete operating system,1,MP.ANSSI.007,Domain controllers should not run an obsolete operating system,Full,
-008,vuln_delegation_a2d2,Constrained authentication delegation to privileged service,1,,,None,"Not in the pack yet. Needs msDS-AllowedToDelegateTo of the accounts, which Maester's collector does not return."
-009,vuln_delegation_sourcedeleg,Resource-based constrained delegation on privileged services,1,,,None,"Not in the pack yet. Needs msDS-AllowedToActOnBehalfOfOtherIdentity of the accounts, which Maester's collector does not return."
-010,vuln_delegation_t2a4d,Constrained delegation with protocol transition to a privileged service,1,,,None,"Not in the pack yet. Needs msDS-AllowedToDelegateTo of the accounts, which Maester's collector does not return."
+008,vuln_delegation_a2d2,Constrained authentication delegation to privileged service,1,MP.ANSSI.008,No account should have constrained delegation to a domain controller,Partial,Recognizes only domain controllers and the krbtgt service as privileged services; other privileged servers and accounts need the privileged-account resolution of wave 3.
+009,vuln_delegation_sourcedeleg,Resource-based constrained delegation on privileged services,1,MP.ANSSI.009,No domain controller should allow resource-based constrained delegation,Partial,Recognizes only domain controllers and krbtgt accounts as privileged services; other privileged servers and accounts need the privileged-account resolution of wave 3. The allowed accounts are not listed (no descriptor parser yet); the verdict does not need them.
+010,vuln_delegation_t2a4d,Constrained delegation with protocol transition to a privileged service,1,MP.ANSSI.010,No account should have protocol transition to a domain controller,Full,
 011,vuln_delegation_t4d,Unconstrained authentication delegation,1,MP.ANSSI.011,Only domain controllers should be trusted for unconstrained delegation,Partial,Disabled accounts trusted for unconstrained delegation are not reported; ANSSI's text does not exclude them.
 012,vuln_display_specifier,Dangerous Display Specifiers,1,,,None,Not in the pack yet. Needs its own LDAP read of the display specifiers in the configuration partition.
 013,vuln_dnsadmins,Dangerous permissions on the DnsAdmins group,1,,,None,Not in the pack yet. Needs its own LDAP read of the ACL of the DnsAdmins group and its members.
@@ -38,7 +38,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 037,vuln_user_accounts_dormant,Dormant accounts,1,MP.ANSSI.037,No more than 25% of enabled accounts should be dormant,Partial,The 25% is computed over the scanned domain; ANSSI computes it over all accounts of the forest.
 038,vuln_adupdate_bad,Bad Active Directory versions,2,,,None,Not in the pack yet. Needs its own LDAP read of the forest and domain update revision objects.
 039,vuln_compatible_2000_anonymous,"The ""Pre-Windows 2000 Compatible Access"" group includes ""Anonymous""",2,,,None,Not in the pack yet. Needs its own LDAP read of the members of the Pre-Windows 2000 Compatible Access group.
-040,vuln_dc_crypto,DC/RODC supported encryption algorithms,2/3/4,,,None,"Not in the pack yet. Needs msDS-SupportedEncryptionTypes of the domain controllers, which Maester's collector does not return."
+040,vuln_dc_crypto,DC/RODC supported encryption algorithms,2/3/4,MP.ANSSI.040,Domain controllers should only support AES for Kerberos,Full,
 041,vuln_dont_expire,Accounts with never-expiring passwords,2,MP.ANSSI.041,No more than 10% of accounts should have a never-expiring password,Partial,The 10% counts enabled user accounts only; ANSSI counts all accounts.
 042,vuln_guest,Guest account enabled,2,MP.ANSSI.042,The Guest account should be disabled,Full,
 043,vuln_kerberos_properties_deskey,Use of Kerberos with weak encryption,2,MP.ANSSI.043,User accounts should not be restricted to Kerberos DES encryption,Partial,Disabled user accounts with USE_DES_KEY_ONLY are not reported; ANSSI's text does not exclude them.
@@ -55,7 +55,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 054,vuln_sysvol_ntfrs,SYSVOL replication through NTFRS,2,MP.ANSSI.054,SYSVOL should be replicated with DFS Replication instead of NTFRS,Partial,"Checks only that a DFSR SYSVOL subscription exists, so it passes while a migration still replicates with NTFRS."
 055,vuln_trusts_accounts,Trust account passwords unchanged for more than a year,2,MP.ANSSI.055,Trust account passwords should be changed at least once a year,Full,
 056,vuln_compatible_2000_not_default,"Use of the ""Pre-Windows 2000 Compatible Access"" group",3,,,None,Not in the pack yet. Needs its own LDAP read of the members of the Pre-Windows 2000 Compatible Access group.
-057,vuln_kerberos_properties_encryption,Service accounts supported encryption algorithms,3,,,None,"Not in the pack yet. Needs msDS-SupportedEncryptionTypes of the service accounts, which Maester's collector does not return."
+057,vuln_kerberos_properties_encryption,Service accounts supported encryption algorithms,3,MP.ANSSI.057,Service accounts should declare support for Kerberos AES encryption,Full,
 058,vuln_owner,Incorrect object owners,3,,,None,Not in the pack yet. Needs its own LDAP read of the owners of the directory objects.
 059,vuln_password_change_inactive_servers,Inactive servers,3,MP.ANSSI.059,Servers should authenticate at least every 90 days,Full,
 060,vuln_password_change_server_no_change_45,Servers with passwords unchanged for more than 45 days,3,MP.ANSSI.060,Server passwords should be changed at least every 45 days,Full,
@@ -63,15 +63,15 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 062,vuln_protected_users,Privileged accounts outside of the Protected Users group,3,,,None,Not in the pack yet. Needs its own LDAP read of the privileged accounts (recursive membership of the privileged groups) and the members of Protected Users.
 063,vuln_reversible_password_priv_uac,Privileged accounts with passwords stored using reversible encryption,3,,,None,Not in the pack yet. Needs its own LDAP read of the privileged accounts (recursive membership of the privileged groups).
 064,vuln_reversible_password_priv_namingcontext,[BETA] Passwords stored in cleartext because of a configuration at the naming context root,3,MP.ANSSI.064,Domain passwords should not be stored with reversible encryption,Full,
-065,vuln_rodc_never_reveal,Dangerous configuration of read-only domain controllers (RODC) (neverReveal),3,,,None,"Not in the pack yet. Needs msDS-NeverRevealGroup of the RODCs, which Maester's collector does not return."
-066,vuln_rodc_reveal,Dangerous configuration of read-only domain controllers (RODC) (reveal),3,,,None,"Not in the pack yet. Needs msDS-RevealOnDemandGroup of the RODCs, which Maester's collector does not return."
+065,vuln_rodc_never_reveal,Dangerous configuration of read-only domain controllers (RODC) (neverReveal),3,MP.ANSSI.065,Each RODC never-reveal list should hold the default privileged groups,Full,
+066,vuln_rodc_reveal,Dangerous configuration of read-only domain controllers (RODC) (reveal),3,MP.ANSSI.066,The reveal list of an RODC should not hold privileged accounts or groups,Full,
 067,vuln_rodc_allowed_group,Dangerous configuration of replication groups for read-only domain controllers (RODCs) (allow),3,,,None,Not in the pack yet. Needs its own LDAP read of the members of the Allowed RODC Password Replication Group.
 068,vuln_rodc_denied_group,Dangerous configuration of replication groups for read-only domain controllers (RODCs) (denied),3,,,None,Not in the pack yet. Needs its own LDAP read of the members of the Denied RODC Password Replication Group.
-069,vuln_rodc_orphan_krbtgt,Orphan RODC krbtgt accounts,3,,,None,"Not in the pack yet. Needs msDS-KrbTgtLink of the RODCs, which Maester's collector does not return."
+069,vuln_rodc_orphan_krbtgt,Orphan RODC krbtgt accounts,3,MP.ANSSI.069,Every RODC krbtgt account should be linked to a domain controller,Full,
 070,vuln_sidhistory_present,Accounts or groups with SID history set,3,MP.ANSSI.070,"Users, computers and groups should not have a SID history",Full,
 071,vuln_trusts_tgt_deleg,Inbound trust relationships with delegation,3,MP.ANSSI.071,Inbound trust relationships should not allow Kerberos delegation,Full,
-072,vuln_group_loop,Loops in group memberships,4,,,None,"Not in the pack yet. Needs memberOf of the groups, which Maester's collector does not return."
+072,vuln_group_loop,Loops in group memberships,4,MP.ANSSI.072,Group nesting should not contain loops,Full,
 073,vuln_silo_priv,Privileged group members not in an authentication silo,4,,,None,Not in the pack yet. Needs its own LDAP read of the privileged accounts (recursive membership of the privileged groups) and their authentication silo assignment.
-074,vuln_smartcard_expire_passwords,Missing password expiration for smart card users,4,,,None,"Not in the pack yet. Needs msDS-ExpirePasswordsOnSmartCardOnlyAccounts of the domain, which Maester's collector does not return."
+074,vuln_smartcard_expire_passwords,Missing password expiration for smart card users,4,MP.ANSSI.074,Passwords of smart card only accounts should expire,Full,
 075,vuln_user_accounts_machineaccountquota,Unrestricted domain join,4,MP.ANSSI.075,Authenticated users should not be able to join computers to the domain,Full,
 -,vuln_sd_failed_sd_read_on_priv,Critical information missing for privileged accounts,3,,,None,"Not planned. ANSSI reports it when its own collection could not read the security descriptors of privileged accounts: a note on that run, not a directory setting."
