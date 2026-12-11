@@ -30,6 +30,7 @@ function Get-MtAnssiAdCertificateProblem {
     $subject = ''
     $notAfter = $null
     $keyName = ''
+    $x509 = $null
     try {
         $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Certificate)
         $subject = $x509.Subject
@@ -57,6 +58,8 @@ function Get-MtAnssiAdCertificateProblem {
         Write-Verbose "The certificate cannot be parsed: $message"
         $text = "The certificate cannot be parsed: $message"
         $problem = @([PSCustomObject]@{ Text = $text; Level = 2 })
+    } finally {
+        if ($null -ne $x509) { $x509.Dispose() }
     }
 
     $level = $null
@@ -67,7 +70,7 @@ function Get-MtAnssiAdCertificateProblem {
         Subject  = $subject
         NotAfter = $notAfter
         Key      = $keyName
-        Problem  = [string[]]@(foreach ($item in $problem) { $item.Text })
+        Problem  = [string[]]@($problem | ForEach-Object -MemberName Text)
         Level    = $level
     }
 }

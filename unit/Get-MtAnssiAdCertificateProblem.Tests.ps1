@@ -257,6 +257,20 @@ Describe 'Get-MtAnssiAdCertificateProblem' {
         $result.Level | Should -Be 2
     }
 
+    It 'returns the parse problem, without throwing, when a step after decoding fails' {
+        Mock Get-MtAnssiAdSignatureWeakness -ModuleName Maester -MockWith {
+            throw 'The signature parameters cannot be read.'
+        }
+
+        $result = Get-Assessment -Certificate (Get-CertFixture -KeyInfo (Get-RsaKeyInfo) `
+            -CommonName 'Late')
+
+        $result.Subject | Should -BeExactly 'CN=Late'
+        $result.Level | Should -Be 2
+        $result.Problem | Should -Be @(
+            'The certificate cannot be parsed: The signature parameters cannot be read.')
+    }
+
     # Certificates made by .NET at run time prove that the parsing works on this platform with
     # the bytes of a real certificate, not only with the hand-built ones above.
     It 'judges a certificate made by .NET: <Name>' -ForEach @(
