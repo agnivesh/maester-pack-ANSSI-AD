@@ -6,8 +6,12 @@ function Get-MtAnssiAdUncLocation {
     .DESCRIPTION
     Finds every network path in the command, wherever it stands: \\server\share or
     //server/share, alone, in quotes or as the argument of an interpreter such as wscript.exe,
-    cmd /c or powershell -File. A web address (https://...) and the local device paths \\?\ and
-    \\.\ are not network paths.
+    cmd /c or powershell -File. The command is run with ShellExecute, which also opens file: URLs
+    and long UNC paths: file://server/share, file:\\server\share and file:///\\server\share hold
+    the path as it is, and \\?\UNC\server\share and \\.\UNC\server\share are read as
+    \\server\share first. An http: or https: address, a local path or file: URL (a server name
+    cannot hold a colon, so C: is not one) and the device paths \\?\C:\ and \\.\pipe are not
+    network paths; any other address with a server, such as ftp://, is.
 
     Returns 'SYSVOL' when every path is on the SYSVOL or NETLOGON share of a trusted server (a
     trailing dot of the server name aside), 'File server' when one path is on any other share or
@@ -36,9 +40,10 @@ function Get-MtAnssiAdUncLocation {
         [string[]] $TrustedServer = @()
     )
 
-    $pattern = '(?<![\w:])(?:\\\\|//)([^\\/\s"''<>|]+)[\\/]([^\\/\s"''<>|]+)'
+    $text = $Command -replace '(?i)\\\\[?.]\\UNC\\', '\\'
+    $pattern = '(?<!\w)(?<!https?:)(?:\\\\|//)([^\\/\s"''<>|:]+)[\\/]([^\\/\s"''<>|]+)'
     $location = $null
-    foreach ($match in [regex]::Matches($Command, $pattern)) {
+    foreach ($match in [regex]::Matches($text, $pattern, 'IgnoreCase')) {
         $server = $match.Groups[1].Value.TrimEnd('.')
         if ($server -in '?', '') { continue }
         $isSysvol = $match.Groups[2].Value -in 'SYSVOL', 'NETLOGON'

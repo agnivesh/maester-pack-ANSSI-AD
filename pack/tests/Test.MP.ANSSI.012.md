@@ -16,8 +16,11 @@ partition (every language container), attributes `name`, `adminContextMenu` and
 `shellContextMenu`. A static entry has the form `<order>,<menu text>,<command>`. The test fails for
 each entry whose command holds a network path (`\\server\share\...` or `//server/share/...`)
 on a share other than SYSVOL or NETLOGON, wherever the path stands: alone, in quotes, or as the
-argument of an interpreter such as `wscript.exe`, `cmd /c` or `powershell -File`. Web addresses and
-the local device paths `\\?\` and `\\.\` are not network paths. A SYSVOL or NETLOGON share counts as
+argument of an interpreter such as `wscript.exe`, `cmd /c` or `powershell -File`. Microsoft says
+the command is run with ShellExecute, which also opens `file:` URLs and long UNC paths, so
+`file://server/share/...`, `file:\\server\share\...`, `\\?\UNC\server\share\...` and
+`\\.\UNC\server\share\...` are network paths too. `http:` and `https:` addresses, local paths and
+the device paths `\\?\C:\` and `\\.\pipe` are not. A SYSVOL or NETLOGON share counts as
 SYSVOL only on a server of the forest that Maester read: the DNS name of the domain or of the
 forest root domain, the NetBIOS name of the domain, or the host name or short name of a domain
 controller. The same share name on any other server is an ordinary file share and fails the test. Entries on SYSVOL or NETLOGON are listed but do not fail. The
@@ -33,7 +36,7 @@ Some things are not checked:
 
 - entries that load a COM component (`<order>,{class ID}`): the component is installed on each
   administrator's computer, not stored in the directory;
-- programs on a local drive or at a web address;
+- programs on a local drive or at an `http:` or `https:` address;
 - the SYSVOL of another domain of the forest reached by that domain's name: only the scanned
   domain, the forest root domain and the domain controllers are known, so such an entry is
   reported as a file server;
