@@ -1,21 +1,56 @@
 ﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
+    $script:config = 'CN=Configuration,DC=contoso,DC=com'
+    $script:domainDns = 'DC=DomainDnsZones,DC=child,DC=contoso,DC=com'
+    $script:forestDns = 'DC=ForestDnsZones,DC=contoso,DC=com'
+    $script:custom = 'DC=CustomDns,DC=contoso,DC=com'
+
+    function Get-CrossRef {
+        param([string] $Name, [int] $Flag)
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$($Name.Length),CN=Partitions,$script:config"
+            Attribute         = @{ nCName = @($Name); systemFlags = @([string]$Flag) }
+        }
+    }
+
+    # The crossRefs of a forest of two domains, with the default DNS partitions of both.
+    $script:defaultCrossRef = @(
+        Get-CrossRef -Name 'DC=contoso,DC=com' -Flag 3
+        Get-CrossRef -Name 'DC=child,DC=contoso,DC=com' -Flag 3
+        Get-CrossRef -Name $script:config -Flag 1
+        Get-CrossRef -Name "CN=Schema,$script:config" -Flag 1
+        Get-CrossRef -Name $script:domainDns -Flag 5
+        Get-CrossRef -Name 'DC=DomainDnsZones,DC=contoso,DC=com' -Flag 5
+        Get-CrossRef -Name $script:forestDns -Flag 5
+    )
+
     function Get-Scope {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'CrossRef',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param(
-            [string[]] $NamingContext = @(
-                'DC=child,DC=contoso,DC=com', 'DC=DomainDnsZones,DC=child,DC=contoso,DC=com',
-                'DC=ForestDnsZones,DC=contoso,DC=com'),
-            [string] $DnsRoot = 'child.contoso.com'
+            [string[]] $NamingContext = @('DC=child,DC=contoso,DC=com', $script:config,
+                "CN=Schema,$script:config", $script:domainDns, $script:forestDns),
+            [string] $DnsRoot = 'child.contoso.com',
+            [object[]] $CrossRef = $script:defaultCrossRef
         )
         $state = [PSCustomObject]@{
-            Domain  = [PSCustomObject]@{ DnsRoot = $DnsRoot; Forest = 'contoso.com' }
-            RootDSE = [PSCustomObject]@{
-                DefaultNamingContext    = 'DC=child,DC=contoso,DC=com'
-                RootDomainNamingContext = 'DC=contoso,DC=com'
-                NamingContexts          = $NamingContext
+            Domain           = [PSCustomObject]@{ DnsRoot = $DnsRoot; Forest = 'contoso.com' }
+            RootDSE          = [PSCustomObject]@{
+                DefaultNamingContext       = 'DC=child,DC=contoso,DC=com'
+                RootDomainNamingContext    = 'DC=contoso,DC=com'
+                ConfigurationNamingContext = $script:config
+                SchemaNamingContext        = "CN=Schema,$script:config"
+                NamingContexts             = $NamingContext
+            }
+            ProtocolEvidence = [PSCustomObject]@{
+                ResolvedServer       = 'dc1.child.contoso.com'
+                TlsMode              = 'Ldaps'
+                DefaultNamingContext = 'DC=child,DC=contoso,DC=com'
             }
         }
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $CrossRef }.GetNewClosure())
         InModuleScope Maester -Parameters @{ State = $state } {
             param($State)
             Get-MtAnssiAdDnsZoneScope -State $State
@@ -24,14 +59,30 @@
 }
 
 Describe 'Get-MtAnssiAdDnsZoneScope' {
+    BeforeEach {
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+    }
+
     It 'searches the System container and both DNS partitions when the controller holds them' {
         $scope = Get-Scope
 
         $scope.Reason | Should -BeNullOrEmpty
         $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
-            'DC=DomainDnsZones,DC=child,DC=contoso,DC=com', 'DC=ForestDnsZones,DC=contoso,DC=com')
+            $script:domainDns, $script:forestDns)
         @($scope.Unhosted).Count | Should -Be 0
         $scope.DnsRoot | Should -BeExactly 'child.contoso.com'
+    }
+
+    It 'reads the crossRefs of the Partitions container' {
+        $null = Get-Scope
+
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+            -ParameterFilter {
+            $SearchBase -eq "CN=Partitions,$script:config" -and
+            $Filter -eq '(objectClass=crossRef)' -and
+            $Attribute -contains 'nCName' -and $Attribute -contains 'systemFlags'
+        }
     }
 
     It 'names a DNS partition the controller does not hold, and does not search it' {
@@ -39,7 +90,64 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
 
         $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
             'dc=domaindnszones,DC=child,DC=contoso,DC=com')
-        $scope.Unhosted | Should -Be @('DC=ForestDnsZones,DC=contoso,DC=com')
+        $scope.Unhosted | Should -Be @($script:forestDns)
+    }
+
+    It 'searches a custom application partition the controller holds' {
+        $scope = Get-Scope -NamingContext @($script:domainDns, $script:forestDns,
+            $script:custom) -CrossRef ($script:defaultCrossRef + @(
+                Get-CrossRef -Name $script:custom -Flag 5))
+
+        $scope.SearchBase | Should -Contain $script:custom
+        @($scope.Unhosted).Count | Should -Be 0
+    }
+
+    It 'names a custom application partition the controller does not hold' {
+        $scope = Get-Scope -CrossRef ($script:defaultCrossRef + @(
+                Get-CrossRef -Name $script:custom -Flag 5))
+
+        $scope.SearchBase | Should -Not -Contain $script:custom
+        $scope.Unhosted | Should -Be @($script:custom)
+    }
+
+    It 'names a crossRef whose naming context was not read' {
+        $hidden = [PSCustomObject]@{
+            DistinguishedName = "CN=Hidden,CN=Partitions,$script:config"; Attribute = @{}
+        }
+        $scope = Get-Scope -CrossRef ($script:defaultCrossRef + @($hidden))
+
+        $scope.Unhosted | Should -Be @("CN=Hidden,CN=Partitions,$script:config")
+    }
+
+    It 'leaves out the DomainDnsZones partition of another domain and the other partitions' {
+        $scope = Get-Scope -NamingContext @($script:domainDns, $script:forestDns,
+            'DC=contoso,DC=com', $script:config)
+
+        $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
+            $script:domainDns, $script:forestDns)
+        @($scope.Unhosted).Count | Should -Be 0
+    }
+
+    It 'gives the read failure as the reason when the crossRefs cannot be read' {
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'LDAP failed' }
+        $state = [PSCustomObject]@{
+            Domain           = [PSCustomObject]@{ DnsRoot = 'child.contoso.com' }
+            RootDSE          = [PSCustomObject]@{ ConfigurationNamingContext = $script:config }
+            ProtocolEvidence = [PSCustomObject]@{ ResolvedServer = 'dc1'; TlsMode = 'Ldaps' }
+        }
+
+        $scope = InModuleScope Maester -Parameters @{ State = $state } {
+            param($State)
+            Get-MtAnssiAdDnsZoneScope -State $State
+        }
+
+        $scope.Reason | Should -Match 'LDAP failed'
+    }
+
+    It 'gives a reason when no crossRef is visible' {
+        $scope = Get-Scope -CrossRef @()
+
+        $scope.Reason | Should -Match 'found no partitions of the forest'
     }
 
     It 'gives a reason when <Name>' -ForEach @(

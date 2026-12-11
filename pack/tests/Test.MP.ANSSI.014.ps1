@@ -5,7 +5,7 @@
 
     .DESCRIPTION
     Reads the DNS zones stored in Active Directory (below CN=System of the domain naming context
-    and in the DomainDnsZones and ForestDnsZones partitions) and fails when a primary zone
+    and in the application partitions, DNS ones included) and fails when a primary zone
     accepts nonsecure dynamic updates, which let anyone on the network add or replace records
     without authenticating. The zone of the domain and the _msdcs zones are level 1 (Critical);
     any other zone is level 3 (Medium). The most severe level found is reported.
@@ -15,7 +15,7 @@
     the result names that identity.
 
     The test is skipped when a read fails, when no zone is visible, when the domain controller
-    does not hold a DNS partition, or when the setting of a zone could not be read, unless a zone
+    lacks a partition that may hold zones, or when a zone setting could not be read, unless a zone
     that accepts nonsecure updates is found anyway.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_dnszone_bad_prop.

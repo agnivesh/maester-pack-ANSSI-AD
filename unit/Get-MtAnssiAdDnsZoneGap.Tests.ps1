@@ -44,8 +44,9 @@ Describe 'Get-MtAnssiAdDnsZoneGap' {
 
     It 'names the DNS partitions the domain controller does not hold, escaped' {
         Get-Gap -Zone @(Get-ZoneRow 2) -Unhosted 'DC=ForestDnsZones,DC=a_b,DC=com' |
-            Should -BeExactly ('The domain controller read does not hold these DNS partitions, ' +
-                'whose zones were not assessed: DC=ForestDnsZones,DC=a\_b,DC=com. ')
+            Should -BeExactly ('The domain controller read does not hold these partitions, which ' +
+                'hold or may hold DNS zones that were not assessed: ' +
+                'DC=ForestDnsZones,DC=a\_b,DC=com. ')
     }
 
     It 'says when no zone was found' {

@@ -6,8 +6,8 @@ function Get-MtAnssiAdDnsZoneGap {
     .DESCRIPTION
     Returns a markdown-safe text, empty when every zone could be assessed, that names:
 
-    - the DNS partitions the domain controller does not hold (Get-MtAnssiAdDnsZoneScope), whose
-      zones the pack cannot read there;
+    - the partitions that hold or may hold DNS zones and that the domain controller does not hold
+      (Get-MtAnssiAdDnsZoneScope), whose zones the pack cannot read there;
     - the number of zones whose type was not read, and of primary zones whose dynamic update
       setting is not 0, 1 or 2, for example because it was not read; zones of other types are
       not judged, so their update setting does not matter;
@@ -18,7 +18,7 @@ function Get-MtAnssiAdDnsZoneGap {
     The zones returned by Get-MtAnssiAdDnsZoneFinding.
 
     .PARAMETER Unhosted
-    The DNS partitions the domain controller does not hold.
+    The partitions that may hold DNS zones and that the domain controller does not hold.
 
     .EXAMPLE
     Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted
@@ -38,8 +38,8 @@ function Get-MtAnssiAdDnsZoneGap {
 
     $gap = ''
     if ($Unhosted.Count -gt 0) {
-        $gap += 'The domain controller read does not hold these DNS partitions, whose zones were ' +
-        "not assessed: $(Get-MtSafeMarkdown ($Unhosted -join ', ')). "
+        $gap += 'The domain controller read does not hold these partitions, which hold or may ' +
+        "hold DNS zones that were not assessed: $(Get-MtSafeMarkdown ($Unhosted -join ', ')). "
     }
     $unread = @($Zone | Where-Object {
             $null -eq $_.Type -or ($_.Type -eq 1 -and $_.AllowUpdate -notin 0, 1, 2)

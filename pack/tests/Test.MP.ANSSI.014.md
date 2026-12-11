@@ -28,7 +28,14 @@ for `(objectClass=dnsZone)`, attributes `name` and `dNSProperty`, under:
 
 - `CN=System` of the domain naming context, where older zones are kept;
 - the DomainDnsZones partition of the domain and the ForestDnsZones partition of the forest, when
-  the domain controller holds them (it lists them in the `namingContexts` of its RootDSE).
+  the domain controller holds them (it lists them in the `namingContexts` of its RootDSE);
+- every other application partition of the forest that the domain controller holds: Windows DNS
+  can also store zones in custom application partitions, and the directory does not mark which
+  partitions hold DNS zones. The application partitions are found as Microsoft documents it: the
+  `crossRef` objects of `CN=Partitions` of the configuration partition (attributes `nCName` and
+  `systemFlags`) whose `systemFlags` has `FLAG_CR_NTDS_NC` and not `FLAG_CR_NTDS_DOMAIN`, the
+  configuration and schema partitions left out. The DomainDnsZones partitions of other domains
+  are left out too: their zones belong to those domains.
 
 For each zone the test decodes the `dNSProperty` values as Microsoft documents them (MS-DNSP
 2.3.2.1) and reads the zone type (`DSPROPERTY_ZONE_TYPE`) and the dynamic update setting
@@ -54,8 +61,14 @@ Some things are not checked:
 
 The test does not pass on data it could not read:
 
-- If the domain, its DNS name or the RootDSE was not read, or a search fails, the test is skipped
-  and gives the error or the reason.
+- If the domain, its DNS name or the RootDSE was not read, a search fails, or no `crossRef` is
+  visible (every forest holds them), the test is skipped and gives the error or the reason.
+- An application partition that the domain controller does not hold may hold DNS zones that
+  cannot be read there, and a `crossRef` returned without its `nCName` or `systemFlags` cannot be
+  told apart. Both are named as not assessed (below). An application partition that holds no DNS
+  zone, held only by other domain controllers, is named too: the directory does not say which
+  partitions hold zones. Run the test against a domain controller that holds them, or accept the
+  skip after checking those partitions.
 - A zone whose type is missing, or a primary zone whose dynamic update setting is missing, holds no
   data (MS-DNSP gives no default for it) or has another value, cannot be assessed. A type property
   without data means a primary zone, the default MS-DNSP gives. A DNS partition that the domain controller does not hold
