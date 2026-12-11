@@ -20,9 +20,10 @@ code that a pack cannot call:
 | `Get-MtLdapRootDse` | 11 | Reads the naming contexts from the RootDSE |
 | `Get-MtLdapCaCertificate`, `Get-MtLdapDnsZone`, `Get-MtLdapDisplaySpecifier`, `Get-MtLdapObjectOwner`, `Invoke-MtLdapSearch` | 1 to 2 each | Targeted reads |
 
-On top of that sit 89 ANSSI helpers (about 5,000 lines) that the pack does not have yet, 123 of
-them with unit tests in the old suite. Ten checks need no internal command at all: they read
-attributes that Maester's collector does not return, such as `msDS-AllowedToDelegateTo`.
+On top of that sit 89 ANSSI helpers (about 5,000 lines) that the pack does not have yet. The
+old suite has 123 unit test files for these checks and helpers. Ten checks need no internal
+command at all: they read attributes that Maester's collector does not return, such as
+`msDS-AllowedToDelegateTo`.
 
 Exported Maester commands checked as shortcuts:
 
