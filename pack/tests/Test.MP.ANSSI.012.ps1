@@ -5,16 +5,15 @@
 
     .DESCRIPTION
     Fails when a context menu entry of a display specifier (adminContextMenu or
-    shellContextMenu) runs a program from a file share other than SYSVOL or NETLOGON. Display
-    specifiers extend the menus of the Active Directory consoles for the whole forest, so whoever
-    can change that program runs code as each administrator who uses the menu. Entries that run a
-    program from SYSVOL or NETLOGON are listed but do not fail the test.
+    shellContextMenu) runs a program from a file share other than SYSVOL or NETLOGON of the
+    domain, the forest root domain or a domain controller. Whoever can change that program runs
+    code as each administrator who uses the menu. Entries on SYSVOL or NETLOGON are listed.
 
-    Maester does not collect display specifiers, so the pack reads them itself from the
-    configuration partition, on the domain controller and with the TLS mode of Maester's
-    connection, as the identity running Maester; the result names that identity.
+    The pack reads the display specifiers itself, as the identity running Maester, on the
+    domain controller and with the TLS mode of Maester's connection; the result names it.
 
-    The test is skipped when the display specifiers cannot be read or none is found.
+    The test is skipped when the domain, the domain controllers or the display specifiers cannot
+    be read, or none is found.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_display_specifier.
 
@@ -47,7 +46,15 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDisplaySpecifierScript'
 
-    $adState = Get-MtADDomainState -Categories @('Domain')
+    $adState = Get-MtADDomainState -Categories @('Domain', 'DomainControllers')
+    $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Domain', 'DomainControllers'
+    if (-not $reason) {
+        $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'DomainControllers'
+    }
+    if ($reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
+        return $null
+    }
     $read = Read-MtAnssiAdObject -State $adState -Subject 'display specifiers' `
         -SearchBase "CN=DisplaySpecifiers,$($adState.RootDSE.ConfigurationNamingContext)" `
         -Filter '(objectClass=displaySpecifier)' `
@@ -58,7 +65,10 @@
     }
 
     $count = @($read.Row).Count
-    $entries = @(Get-MtAnssiAdDisplaySpecifierScript -DisplaySpecifier $read.Row |
+    $servers = Get-MtAnssiAdSysvolServer -Domain $adState.Domain `
+        -DomainController $adState.DomainControllers
+    $entries = @(Get-MtAnssiAdDisplaySpecifierScript -DisplaySpecifier $read.Row `
+            -TrustedServer $servers |
             Sort-Object -Property Location, Specifier, Command)
     $findings = @($entries | Where-Object { $_.Location -eq 'File server' })
     Write-Verbose "Display specifiers: $count, file server programs: $($findings.Count)"

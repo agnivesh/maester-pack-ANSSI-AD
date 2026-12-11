@@ -17,7 +17,10 @@ partition (every language container), attributes `name`, `adminContextMenu` and
 each entry whose command holds a network path (`\\server\share\...` or `//server/share/...`)
 on a share other than SYSVOL or NETLOGON, wherever the path stands: alone, in quotes, or as the
 argument of an interpreter such as `wscript.exe`, `cmd /c` or `powershell -File`. Web addresses and
-the local device paths `\\?\` and `\\.\` are not network paths. Entries on SYSVOL or NETLOGON are listed but do not fail. The
+the local device paths `\\?\` and `\\.\` are not network paths. A SYSVOL or NETLOGON share counts as
+SYSVOL only on a server of the forest that Maester read: the DNS name of the domain or of the
+forest root domain, the NetBIOS name of the domain, or the host name or short name of a domain
+controller. The same share name on any other server is an ordinary file share and fails the test. Entries on SYSVOL or NETLOGON are listed but do not fail. The
 result shows the display specifier with its language code, the attribute, the program and its
 location.
 
@@ -31,12 +34,13 @@ Some things are not checked:
 - entries that load a COM component (`<order>,{class ID}`): the component is installed on each
   administrator's computer, not stored in the directory;
 - programs on a local drive or at a web address;
-- the server in front of a SYSVOL or NETLOGON share: any server with a share of that name counts as
-  SYSVOL;
+- the SYSVOL of another domain of the forest reached by that domain's name: only the scanned
+  domain, the forest root domain and the domain controllers are known, so such an entry is
+  reported as a file server;
 - who can actually write to the shares.
 
-The test does not pass on data it could not read: if the search fails, or finds no display
-specifier (every forest holds them, so an empty answer points to missing read access), the test is
+The test does not pass on data it could not read: if the domain or the domain controllers were not
+read (every domain has some), or the search fails, or finds no display specifier (every forest holds them, so an empty answer points to missing read access), the test is
 skipped and gives the error or the reason.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
