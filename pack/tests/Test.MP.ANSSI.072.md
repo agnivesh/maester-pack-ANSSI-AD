@@ -16,9 +16,10 @@ that runs Maester; the result names that identity. When Maester was given a cred
 cannot use it, and the result says so.
 
 The test builds the graph of the groups that hold other groups of the domain (distinguished names
-compared without regard to case). A nesting is stored twice: in `member` of the group that holds
-and in `memberOf`, the back link, of the group that is held. The test keeps a nesting when either
-side shows it. It then looks for the strongly connected components of the graph: each set of
+compared without regard to case). A nesting shows in two places: in `member` of the group that
+holds, and in `memberOf` of the group that is held, a back link that the directory derives from
+`member`. Each is checked for read access against the security descriptor of its own object. The
+test keeps a nesting when either side shows it. It then looks for the strongly connected components of the graph: each set of
 groups that reach each other through nesting is one loop, and a group that holds itself is a loop
 of one. Each loop is listed once, with its groups and its size.
 

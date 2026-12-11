@@ -4,9 +4,10 @@ function Get-MtAnssiAdGroupEdge {
     Builds the nesting edges between groups from both member and memberOf.
 
     .DESCRIPTION
-    A nesting is stored twice: in the member attribute of the parent group and in the memberOf
-    back link of the member group. An edge from parent to member is kept when either side shows
-    it. Both attributes belong to the Group-Membership property set, so an identity denied that
+    A nesting shows in two places: in the member attribute of the parent group, and in memberOf
+    of the member group, a back link that the directory derives from member. Each is checked for
+    read access against the security descriptor of its own object. An edge from parent to member
+    is kept when either side shows it. Both attributes belong to the Group-Membership property set, so an identity denied that
     set sees neither and the edge is lost; memberOf helps only when a restriction hides one
     attribute, or one group of the two. Only groups of the lookup are kept: a row whose
     distinguished name is not in the lookup is skipped. Each edge appears once.
