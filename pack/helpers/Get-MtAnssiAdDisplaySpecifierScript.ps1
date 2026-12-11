@@ -8,8 +8,8 @@ function Get-MtAnssiAdDisplaySpecifierScript {
     per adminContextMenu or shellContextMenu value whose command holds a network path anywhere
     (Get-MtAnssiAdUncLocation), with Specifier (the display specifier name and its locale),
     DistinguishedName, Attribute, Command and Location: 'SYSVOL' when every path is on SYSVOL or
-    NETLOGON of a trusted server, 'File server' otherwise. Commands that are COM class IDs or local paths are left
-    out.
+    NETLOGON of a trusted server, 'File server' otherwise. Commands that are COM class IDs or
+    local paths are left out.
 
     .PARAMETER DisplaySpecifier
     The display specifiers, as Search-MtAnssiAdLdap returns them: DistinguishedName and an
