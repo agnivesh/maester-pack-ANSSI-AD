@@ -1,0 +1,93 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    function ConvertTo-PropertyValue {
+        param([uint32] $Id, [byte[]] $Data)
+        $bytes = [System.Collections.Generic.List[byte]]::new()
+        foreach ($value in [uint32]$Data.Length, 1, 0, 1, $Id) {
+            $bytes.AddRange([BitConverter]::GetBytes([uint32]$value))
+        }
+        $bytes.AddRange($Data)
+        $bytes.Add(0)
+        , $bytes.ToArray()
+    }
+
+    # A DNS zone as the pack's search returns it.
+    function Get-ZoneFixture {
+        param([string] $Name, [AllowNull()] [object] $AllowUpdate)
+        $attribute = @{ name = @($Name) }
+        if ($null -ne $AllowUpdate) {
+            $attribute['dNSProperty'] = @(
+                , (ConvertTo-PropertyValue -Id 1 -Data ([byte[]](1, 0, 0, 0)))
+                , (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@([byte]$AllowUpdate)))
+            )
+        }
+        [PSCustomObject]@{
+            DistinguishedName = "DC=$Name,CN=MicrosoftDNS,DC=DomainDnsZones,DC=x"
+            Attribute         = $attribute
+        }
+    }
+
+    function Get-Zone {
+        param([object[]] $Zone)
+        InModuleScope Maester -Parameters @{ Zone = $Zone } {
+            param($Zone)
+            @(Get-MtAnssiAdDnsZoneFinding -Zone $Zone -DnsRoot 'child.contoso.com')
+        }
+    }
+}
+
+Describe 'Get-MtAnssiAdDnsZoneFinding' {
+    It 'gives level 1 to the zone of the domain and to the _msdcs zones, level 3 to others' {
+        $result = Get-Zone -Zone @(
+            Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate 1
+            Get-ZoneFixture -Name '_msdcs.contoso.com' -AllowUpdate 1
+            Get-ZoneFixture -Name 'CHILD.contoso.com' -AllowUpdate 1
+            Get-ZoneFixture -Name '_msdcs.child.contoso.com' -AllowUpdate 1
+            Get-ZoneFixture -Name 'contoso.com' -AllowUpdate 1
+        )
+
+        @($result | ForEach-Object { "$($_.Name):$($_.Level)" }) -join ';' | Should -BeExactly (
+            '_msdcs.child.contoso.com:1;_msdcs.contoso.com:1;CHILD.contoso.com:1;' +
+            'apps.contoso.com:3;contoso.com:3')
+        $result[1].DistinguishedName |
+            Should -BeExactly 'DC=_msdcs.contoso.com,CN=MicrosoftDNS,DC=DomainDnsZones,DC=x'
+    }
+
+    It 'returns the update setting <Value> of each zone' -ForEach @(
+        @{ Value = 0 }
+        @{ Value = 1 }
+        @{ Value = 2 }
+    ) {
+        $result = Get-Zone -Zone @(Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate $Value)
+
+        $result[0].AllowUpdate | Should -Be $Value
+    }
+
+    It 'returns a zone whose update setting was not read, with no setting' {
+        $result = Get-Zone -Zone @(Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate $null)
+
+        $result.Count | Should -Be 1
+        $null -eq $result[0].AllowUpdate | Should -Be $true
+    }
+
+    It 'leaves out zones whose name starts with two dots' {
+        $result = Get-Zone -Zone @(
+            Get-ZoneFixture -Name '..Deleted-old.contoso.com' -AllowUpdate 1
+            Get-ZoneFixture -Name '..TrustAnchors' -AllowUpdate $null
+        )
+
+        $result.Count | Should -Be 0
+    }
+
+    It 'reads the zone name from the DN when the name was not returned' {
+        $zone = Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate 1
+        $zone.Attribute.Remove('name')
+
+        (Get-Zone -Zone @($zone))[0].Name | Should -BeExactly 'apps.contoso.com'
+    }
+
+    It 'returns nothing for no zone' {
+        (Get-Zone -Zone @()).Count | Should -Be 0
+    }
+}

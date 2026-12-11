@@ -1,0 +1,91 @@
+﻿function Test-MtAnssiAdDnsZoneInsecureUpdate {
+    <#
+    .SYNOPSIS
+    ANSSI-AD-014: DNS zones should accept only secure dynamic updates.
+
+    .DESCRIPTION
+    Reads the DNS zones stored in Active Directory (below CN=System of the domain naming context
+    and in the DomainDnsZones and ForestDnsZones partitions) and fails when a zone accepts
+    nonsecure dynamic updates, which let anyone on the network add or replace records without
+    authenticating. The zone of the domain and the _msdcs zones are level 1 (Critical); any other
+    zone is level 3 (Medium). The most severe level found is reported.
+
+    Maester does not collect the DNS zones, so the pack reads them itself, on the domain
+    controller and with the TLS mode of Maester's connection, as the identity running Maester;
+    the result names that identity.
+
+    The test is skipped when a read fails, when no zone is visible, when the domain controller
+    does not hold a DNS partition, or when the setting of a zone could not be read, unless a zone
+    that accepts nonsecure updates is found anyway.
+
+    Corresponds to the ANSSI Active Directory checkpoint vuln_dnszone_bad_prop.
+
+    .EXAMPLE
+    Test-MtAnssiAdDnsZoneInsecureUpdate
+
+    Returns $true when no zone accepts nonsecure dynamic updates, $false when one does, and $null
+    when the test is skipped.
+
+    .LINK
+    https://maester.dev/docs/commands/Test-MtAnssiAdDnsZoneInsecureUpdate
+    #>
+    [MaesterTest(
+        Id = 'MP.ANSSI.014',
+        Title = 'DNS zones should accept only secure dynamic updates',
+        Product = 'ad',
+        Feature = 'dns',
+        Area = 'infrastructure',
+        ResourceType = 'DnsZone',
+        Severity = 'Critical',
+        UserImpact = 'Low',
+        ImplementationCost = 'Low',
+        Mitre = 'T1557',
+        Service = 'ActiveDirectory',
+        Author = 'agnivesh'
+    )]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    Write-Verbose 'Starting Test-MtAnssiAdDnsZoneInsecureUpdate'
+
+    $adState = Get-MtADDomainState -Categories @('Domain')
+    $scope = Get-MtAnssiAdDnsZoneScope -State $adState
+    $read = $null
+    if (-not $scope.Reason) {
+        $read = Read-MtAnssiAdObject -State $adState -Subject 'DNS zones' `
+            -SearchBase $scope.SearchBase -Filter '(objectClass=dnsZone)' -Attribute 'name' `
+            -BinaryAttribute 'dNSProperty'
+    }
+    $reason = $scope.Reason ?? $read.Reason
+    if ($reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
+        return $null
+    }
+
+    $zones = @(Get-MtAnssiAdDnsZoneFinding -Zone $read.Row -DnsRoot $scope.DnsRoot)
+    $findings = @($zones | Where-Object { $_.AllowUpdate -eq 1 })
+    $gap = Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted
+    Write-Verbose "DNS zones: $($zones.Count), accepting nonsecure updates: $($findings.Count)"
+
+    if ($findings.Count -eq 0 -and $gap) {
+        Add-MtTestResultDetail -SkippedCustomReason "$gap$($read.Note)" -SkippedBecause Custom
+        return $null
+    }
+    if ($findings.Count -eq 0) {
+        Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade 1, 3) -Result (
+            "None of the $($zones.Count) DNS zones stored in Active Directory accepts nonsecure " +
+            "dynamic updates. $($read.Note)")
+        return $true
+    }
+
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $findings -Column ([ordered]@{
+            'Zone'               = { $_.Name }
+            'Distinguished name' = { $_.DistinguishedName }
+            'Severity'           = { Get-MtAnssiAdSeverity -Grade $_.Level }
+        })
+    Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade @($findings.Level)) -Result (
+        "$($findings.Count) of $($zones.Count) DNS zones accept nonsecure dynamic updates. " +
+        "$gap$($read.Note)`n`n$table")
+    return $false
+}

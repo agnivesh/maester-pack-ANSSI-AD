@@ -1,0 +1,248 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.014.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdDnsZoneInsecureUpdate {
+        InModuleScope Maester { Test-MtAnssiAdDnsZoneInsecureUpdate }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+    $script:domainDns = 'DC=DomainDnsZones,DC=child,DC=contoso,DC=com'
+    $script:forestDns = 'DC=ForestDnsZones,DC=contoso,DC=com'
+
+    function ConvertTo-PropertyValue {
+        param([uint32] $Id, [byte[]] $Data)
+        $bytes = [System.Collections.Generic.List[byte]]::new()
+        foreach ($value in [uint32]$Data.Length, 1, 0, 1, $Id) {
+            $bytes.AddRange([BitConverter]::GetBytes([uint32]$value))
+        }
+        $bytes.AddRange($Data)
+        $bytes.Add(0)
+        , $bytes.ToArray()
+    }
+
+    # A DNS zone as the pack's search returns it; no setting leaves dNSProperty out.
+    function Get-ZoneFixture {
+        param([string] $Name, [AllowNull()] [object] $AllowUpdate = 2,
+            [string] $Base = $script:domainDns)
+        $attribute = @{ name = @($Name) }
+        if ($null -ne $AllowUpdate) {
+            $attribute['dNSProperty'] = @(
+                , (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@([byte]$AllowUpdate))))
+        }
+        [PSCustomObject]@{
+            DistinguishedName = "DC=$Name,CN=MicrosoftDNS,$Base"
+            Attribute         = $attribute
+        }
+    }
+
+    # The zones are returned by the search under the base they belong to.
+    function Use-Ad {
+        param(
+            [object[]] $Zone = @(
+                Get-ZoneFixture -Name 'child.contoso.com'
+                Get-ZoneFixture -Name '_msdcs.contoso.com' -Base $script:forestDns
+            ),
+            [string[]] $NamingContext = @($script:domainDns, $script:forestDns)
+        )
+        $state = [PSCustomObject]@{
+            Domain           = [PSCustomObject]@{ DnsRoot = 'child.contoso.com' }
+            RootDSE          = [PSCustomObject]@{
+                DefaultNamingContext    = 'DC=child,DC=contoso,DC=com'
+                RootDomainNamingContext = 'DC=contoso,DC=com'
+                NamingContexts          = @('DC=child,DC=contoso,DC=com') + $NamingContext
+            }
+            ProtocolEvidence = [PSCustomObject]@{
+                ResolvedServer       = 'dc1.contoso.com'
+                TlsMode              = 'Ldaps'
+                DefaultNamingContext = 'DC=child,DC=contoso,DC=com'
+            }
+        }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        $inDomain = @($Zone | Where-Object { $_.DistinguishedName.EndsWith($script:domainDns) })
+        $inForest = @($Zone | Where-Object { $_.DistinguishedName.EndsWith($script:forestDns) })
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { }
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $SearchBase -like 'DC=DomainDnsZones,*'
+        } -MockWith ({ $inDomain }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $SearchBase -like 'DC=ForestDnsZones,*'
+        } -MockWith ({ $inForest }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+    }
+
+    Context 'verdict' {
+        It 'passes when every zone accepts only secure updates, at the most severe level' {
+            Use-Ad
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Severity -eq 'Critical' -and
+                $Result -match '^None of the 2 DNS zones stored in Active Directory accepts' -and
+                $Result -match 'were read by the pack as CONTOSO\\\\reader'
+            }
+        }
+
+        It 'passes for a zone that accepts no dynamic update' {
+            Use-Ad -Zone @(Get-ZoneFixture -Name 'child.contoso.com' -AllowUpdate 0)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+        }
+
+        It 'fails at level <Level> (<Expected>) for the zone <Name>' -ForEach @(
+            @{ Name = 'child.contoso.com'; Level = 1; Expected = 'Critical' }
+            @{ Name = '_msdcs.contoso.com'; Level = 1; Expected = 'Critical' }
+            @{ Name = 'apps.contoso.com'; Level = 3; Expected = 'Medium' }
+        ) {
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'other.contoso.com'
+                Get-ZoneFixture -Name $Name -AllowUpdate 1
+            )
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Severity -eq $Expected -and
+                $Result -match '^1 of 2 DNS zones accept nonsecure dynamic updates' -and
+                ($Result -replace '\\', '') -match "\| $Name \|"
+            }
+        }
+
+        It 'reports the most severe level found' {
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate 1
+                Get-ZoneFixture -Name 'child.contoso.com' -AllowUpdate 1
+            )
+
+            $null = Test-MtAnssiAdDnsZoneInsecureUpdate
+
+            Should -Invoke @detail -ParameterFilter { $Severity -eq 'Critical' }
+        }
+
+        It 'fails and gives the zones not assessed when it finds one anyway' {
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate 1
+                Get-ZoneFixture -Name 'child.contoso.com' -AllowUpdate $null
+            ) -NamingContext @($script:domainDns)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'could not be read were not assessed: 1\.' -and
+                $Result -match 'does not hold these DNS partitions'
+            }
+        }
+    }
+
+    Context 'data read' {
+        It 'searches the System container and the DNS partitions the controller holds' {
+            Use-Ad -NamingContext @($script:forestDns)
+
+            $null = Test-MtAnssiAdDnsZoneInsecureUpdate
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 2 -Exactly
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $SearchBase -eq 'CN=System,DC=child,DC=contoso,DC=com' -and
+                $Filter -eq '(objectClass=dnsZone)' -and $BinaryAttribute -contains 'dNSProperty'
+            }
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $SearchBase -eq $script:forestDns }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when a zone has a dynamic update setting that could not be read' {
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'child.contoso.com'
+                Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate $null
+            )
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'could not be read were not assessed: 1\.' -and
+                $SkippedCustomReason -match 'CONTOSO\\\\reader'
+            }
+        }
+
+        It 'is skipped when the domain controller does not hold a DNS partition' {
+            Use-Ad -NamingContext @($script:domainDns)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                ($SkippedCustomReason -replace '\\', '') -match
+                'DC=ForestDnsZones,DC=contoso,DC=com'
+            }
+        }
+
+        It 'is skipped when no DNS zone is visible' {
+            Use-Ad -Zone @()
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No DNS zone stored in Active Directory was found'
+            }
+        }
+
+        It 'is skipped with the error when the zones cannot be read' {
+            Use-Ad
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $SearchBase -like 'DC=DomainDnsZones,*'
+            } -MockWith { throw 'LDAP search failed' }
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'DNS zones were not assessed' -and
+                $SkippedCustomReason -match 'LDAP search failed'
+            }
+        }
+
+        It 'is skipped when the DNS name of the domain was not read' {
+            Use-Ad
+            $state = [PSCustomObject]@{
+                Domain = [PSCustomObject]@{ DnsRoot = '' }; RootDSE = @{}; ProtocolEvidence = @{}
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'DNS name'
+            }
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+        }
+
+        It 'is skipped when Maester is not connected' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'not returned'
+            }
+        }
+    }
+}

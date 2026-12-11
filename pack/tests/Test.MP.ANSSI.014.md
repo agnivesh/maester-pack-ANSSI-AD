@@ -1,0 +1,74 @@
+﻿This test checks that the DNS zones stored in Active Directory accept only secure dynamic updates.
+
+With dynamic updates, computers register and refresh their own DNS records. When a zone accepts "nonsecure and secure" updates (`ZONE_UPDATE_UNSECURE`), any device on the network can add a record or replace an existing one without authenticating. An attacker can then point a well-known name, such as a file server, a proxy or an administration console, to a machine of their own and wait for users and administrators to connect and hand over their credentials. With "secure only", a record can be changed only by an authenticated account that has the right to do so.
+
+#### Severity levels
+
+| Condition | ANSSI level | Maester severity |
+| --- | --- | --- |
+| The zone of the domain, or an `_msdcs` zone (which locates the domain controllers), accepts nonsecure updates | 1 | Critical |
+| Any other zone stored in Active Directory accepts nonsecure updates | 3 | Medium |
+
+A passing result is reported with the most severe level the test can raise, Critical.
+
+#### Remediation action
+
+Set each zone listed in the results to accept secure dynamic updates only, in the DNS Manager console (zone properties, General tab, Dynamic updates: Secure only) or with:
+
+```
+dnscmd <servername> /Config <zone> /AllowUpdate 2
+```
+
+The setting is stored in Active Directory, so changing it on one DNS server applies to all servers that load the zone.
+
+#### How the test works
+
+Maester does not collect the DNS zones, so the pack reads them itself with read-only LDAP searches
+for `(objectClass=dnsZone)`, attributes `name` and `dNSProperty`, under:
+
+- `CN=System` of the domain naming context, where older zones are kept;
+- the DomainDnsZones partition of the domain and the ForestDnsZones partition of the forest, when
+  the domain controller holds them (it lists them in the `namingContexts` of its RootDSE).
+
+For each zone the test decodes the `dNSProperty` values as Microsoft documents them (MS-DNSP
+2.3.2.1) and reads the dynamic update setting (property `DSPROPERTY_ZONE_ALLOW_UPDATE`): 0 none,
+1 nonsecure and secure, 2 secure only. It fails when a zone has 1. Zones whose name starts with two
+dots, which the DNS server uses for deleted zones and trust anchors, are left out. The zone of the
+domain and the `_msdcs` zones are found by name.
+
+The searches use the same domain controller and the same TLS mode as Maester's connection, and bind
+with no credential, as the identity that runs Maester. The result names that identity. When Maester
+was given a credential, the pack cannot use it: it reads as the identity that runs Maester, whose
+read access can differ, and the result says so.
+
+Some things are not checked:
+
+- the other properties of the zones: ANSSI names `DSPROPERTY_ZONE_ALLOW_UPDATE` as its example of a
+  misconfigured property, and its recommendation covers that property only;
+- zones that are not stored in Active Directory (file-backed primary or secondary zones on a DNS
+  server);
+- the permissions on the zones and their records;
+- zones of other domains of the forest stored in their own domain partition.
+
+The test does not pass on data it could not read:
+
+- If the domain, its DNS name or the RootDSE was not read, or a search fails, the test is skipped
+  and gives the error or the reason.
+- A zone whose dynamic update setting is missing, holds no data (MS-DNSP gives no default for it)
+  or has another value cannot be assessed. A DNS partition that the domain controller does not hold
+  cannot be read there. When no zone is found at all, the identity may lack read access, or DNS may
+  not be stored in Active Directory. In each case the test is skipped and says what was not
+  assessed, unless it finds a zone that accepts nonsecure updates: it then fails and says what was
+  not assessed in the result.
+
+Each row of the result table starts with the domain that holds the object, read from its distinguished name.
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Misconfigured DNS zones](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_dnszone_bad_prop)
+- [Microsoft Learn: MS-DNSP, dnsProperty](https://learn.microsoft.com/openspecs/windows_protocols/ms-dnsp/445c7843-e4a1-4222-8c0f-630c230a4c80)
+- [Microsoft Learn: MS-DNSP, Property Id](https://learn.microsoft.com/openspecs/windows_protocols/ms-dnsp/3af63871-0cc4-4179-916c-5caade55a8f3)
+
+<!--- Results --->
+
+%TestResult%
