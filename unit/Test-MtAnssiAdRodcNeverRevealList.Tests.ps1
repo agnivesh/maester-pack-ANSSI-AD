@@ -1,0 +1,262 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.065.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdRodcNeverRevealList {
+        InModuleScope Maester { Test-MtAnssiAdRodcNeverRevealList }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+    $script:evidence = [PSCustomObject]@{
+        ResolvedServer       = 'dc1.contoso.com'
+        TlsMode              = 'Ldaps'
+        SkipCertificateCheck = $false
+        DefaultNamingContext = 'DC=contoso,DC=com'
+    }
+    $script:groupSpec = [ordered]@{
+        'Administrators'                         = 'S-1-5-32-544'
+        'Server Operators'                       = 'S-1-5-32-549'
+        'Account Operators'                      = 'S-1-5-32-548'
+        'Backup Operators'                       = 'S-1-5-32-551'
+        'Denied RODC Password Replication Group' = 'S-1-5-21-1-2-3-572'
+        'Domain Users'                           = 'S-1-5-21-1-2-3-513'
+    }
+
+    function Get-GroupDn {
+        param([string] $Name)
+        $container = if ($script:groupSpec[$Name] -like 'S-1-5-32-*') { 'Builtin' } else { 'Users' }
+        "CN=$Name,CN=$container,DC=contoso,DC=com"
+    }
+
+    # The groups as Maester collects them; Sid has a Value, like a SecurityIdentifier.
+    function Get-GroupFixture {
+        param([string[]] $Leave = @())
+        foreach ($name in $script:groupSpec.Keys) {
+            if ($Leave -contains $name) { continue }
+            [PSCustomObject]@{
+                DistinguishedName = Get-GroupDn $name
+                Name              = $name
+                Sid               = [PSCustomObject]@{ Value = $script:groupSpec[$name] }
+            }
+        }
+    }
+
+    function Get-ComputerFixture {
+        param([string] $Name = 'RO1', [int] $Uac = 83890176, [int] $Group = 521)
+        [PSCustomObject]@{
+            DistinguishedName  = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            Name               = $Name
+            UserAccountControl = $Uac
+            PrimaryGroupId     = $Group
+        }
+    }
+
+    $script:required = @('Administrators', 'Server Operators', 'Account Operators',
+        'Backup Operators', 'Denied RODC Password Replication Group')
+
+    # The RODC row of the pack's own search; $null for List leaves the attribute out.
+    function Get-Row {
+        param([string] $Name = 'RO1', [AllowNull()] [string[]] $List = $script:required)
+        $values = @{}
+        if ($null -ne $List) {
+            $values['msDS-NeverRevealGroup'] = @($List | ForEach-Object { Get-GroupDn $_ })
+        }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            Attribute         = $values
+        }
+    }
+
+    function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Row',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param(
+            [AllowNull()] [object[]] $Computer = @(
+                (Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516), (Get-ComputerFixture)),
+            [AllowNull()] [object[]] $Group = @(Get-GroupFixture),
+            [AllowNull()] [object[]] $Row = @(Get-Row),
+            [AllowNull()] [object] $DomainSid = [PSCustomObject]@{ Value = 'S-1-5-21-1-2-3' }
+        )
+        $state = [PSCustomObject]@{
+            Domain            = [PSCustomObject]@{ DomainSID = $DomainSid }
+            Computers         = $Computer
+            Groups            = $Group
+            DomainControllers = @(
+                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+            ProtocolEvidence  = $script:evidence
+        }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdRodcNeverRevealList' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
+    }
+
+    Context 'verdict' {
+        It 'passes when every RODC lists the five groups' {
+            Use-Ad
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -Be $true
+        }
+
+        It 'passes with other groups in the list too' {
+            Use-Ad -Row @(Get-Row -List ($script:required + 'Domain Users'))
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -Be $true
+        }
+
+        It 'fails when an RODC misses <Missing>' -ForEach @(
+            @{ Missing = 'Administrators' }, @{ Missing = 'Server Operators' }
+            @{ Missing = 'Account Operators' }, @{ Missing = 'Backup Operators' }
+            @{ Missing = 'Denied RODC Password Replication Group' }
+        ) {
+            Use-Ad -Row @(Get-Row -List @($script:required | Where-Object { $_ -ne $Missing }))
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -Be $false
+        }
+
+        It 'fails when the list of an RODC is empty' {
+            Use-Ad -Row @(Get-Row -List $null)
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -Be $false
+        }
+
+        It 'compares distinguished names without regard to case' {
+            $row = Get-Row
+            $row.Attribute['msDS-NeverRevealGroup'] = @(
+                $row.Attribute['msDS-NeverRevealGroup'] | ForEach-Object { $_.ToLowerInvariant() })
+            Use-Ad -Row @($row)
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -Be $true
+        }
+
+        It 'passes without reading when the domain has no RODC' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516)
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -Be $true
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'no read-only domain controller'
+            }
+        }
+
+        It 'fails when a group is missing beside a required group that was not found' {
+            Use-Ad -Group @(Get-GroupFixture -Leave 'Backup Operators') `
+                -Row @(Get-Row -List @('Administrators'))
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -Be $false
+        }
+    }
+
+    Context 'result text' {
+        It 'counts the RODCs and names the identity when it passes' {
+            Use-Ad
+
+            Test-MtAnssiAdRodcNeverRevealList
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'all 1 read-only domain controllers hold' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+
+        It 'lists the RODCs with the missing groups, escaped' {
+            $computers = @((Get-ComputerFixture -Name 'RO_1'), (Get-ComputerFixture -Name 'RO2'))
+            Use-Ad -Computer $computers `
+                -Row @((Get-Row -Name 'RO_1' -List @('Administrators')), (Get-Row -Name 'RO2'))
+
+            Test-MtAnssiAdRodcNeverRevealList
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 read-only domain controllers do not' -and
+                $Result -match ('RO\\_1 \| Server Operators, Account Operators, Backup ' +
+                    'Operators, Denied RODC Password Replication Group \|') -and
+                $Result -notmatch '\| RO2 \|'
+            }
+        }
+    }
+
+    Context 'data requested' {
+        It 'reads the never-reveal list of the RODC accounts only' {
+            Use-Ad
+
+            Test-MtAnssiAdRodcNeverRevealList
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $Filter -eq ('(&(objectCategory=computer)(|(userAccountControl:' +
+                    '1.2.840.113556.1.4.803:=67108864)(primaryGroupID=521)))') -and
+                ($Attribute -join ',') -eq 'msDS-NeverRevealGroup'
+            }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when the domain SID was not read' {
+            Use-Ad -DomainSid $null
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'SID of the domain was not read'
+            }
+        }
+
+        It 'is skipped when the groups were not returned' {
+            Use-Ad -Group $null
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter { $SkippedCustomReason -match 'Groups' }
+        }
+
+        It 'is skipped when the computers are empty' {
+            Use-Ad -Computer @()
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Computers'
+            }
+        }
+
+        It 'is skipped with the error when the read fails' {
+            Use-Ad
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Timeout.' }
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Timeout\.' -and $SkippedCustomReason -match 'CONTOSO'
+            }
+        }
+
+        It 'is skipped when the read did not return the RODC' {
+            Use-Ad -Row @()
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be'
+            }
+        }
+
+        It 'is skipped when a required group was not found and the others are listed' {
+            Use-Ad -Group @(Get-GroupFixture -Leave 'Backup Operators')
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be' -and
+                $SkippedCustomReason -match 'Backup Operators'
+            }
+        }
+    }
+}
