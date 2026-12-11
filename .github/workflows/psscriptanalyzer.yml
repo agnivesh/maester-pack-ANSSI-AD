@@ -41,6 +41,6 @@ jobs:
           }
           Install-Module @module
 
-      - name: Run PSScriptAnalyzer on the pack
+      - name: Run PSScriptAnalyzer on the pack, its unit tests and tools
         shell: pwsh
         run: ./tools/Invoke-PackAnalyzer.ps1
