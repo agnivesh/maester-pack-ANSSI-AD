@@ -43,8 +43,8 @@ function Get-MtAnssiAdGroupLoop {
     $reverse = @{}
     foreach ($item in $Group) {
         $parent = [string]$item.DistinguishedName
-        $members = @($item.Attribute['member'] | Where-Object { $byDn.ContainsKey([string]$_) })
-        $forward[$parent] = @($members | ForEach-Object { $byDn[[string]$_].DistinguishedName })
+        $forward[$parent] = @(Select-MtAnssiAdGroupMember -Member $item.Attribute['member'] `
+                -Group $byDn)
         foreach ($child in $forward[$parent]) {
             if (-not $reverse.ContainsKey($child)) {
                 $reverse[$child] = [System.Collections.Generic.List[string]]::new()
