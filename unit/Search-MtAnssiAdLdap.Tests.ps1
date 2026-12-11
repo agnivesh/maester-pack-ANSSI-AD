@@ -279,6 +279,59 @@ Describe 'Search-MtAnssiAdLdap' {
             @($rows[0].Attribute['member']) | Should -Be @('m0', 'm1', 'm2')
         }
 
+        It 'ignores an empty range next to the populated one, listed <Order>' -ForEach @(
+            @{ Order = 'first'; EmptyFirst = $true }
+            @{ Order = 'last'; EmptyFirst = $false }
+        ) {
+            $script:emptyFirst = $EmptyFirst
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                switch ($Number) {
+                    1 { return New-RangeResponse -Range '0-1' -Member 'm0', 'm1' }
+                    3 { return New-RangeResponse -Range '4-*' -Member 'm4' }
+                }
+                $value = [ordered]@{}
+                if ($script:emptyFirst) { $value['member;range=2-*'] = [string[]]@() }
+                $value['member;range=2-3'] = [string[]]@('m2', 'm3')
+                if (-not $script:emptyFirst) { $value['member;range=2-*'] = [string[]]@() }
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=g,DC=x' -Value $value)
+            }
+
+            $rows = Search-Ldap -Parameter $group
+
+            @($rows[0].Attribute['member']) | Should -Be @('m0', 'm1', 'm2', 'm3', 'm4')
+        }
+
+        It 'throws when a continuation returns ranges without any value' {
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                if ($Number -eq 1) { return New-RangeResponse -Range '0-1' -Member 'm0', 'm1' }
+                $entry = New-FakeEntry -Dn 'CN=g,DC=x' -Value @{
+                    'member;range=2-*' = [string[]]@()
+                }
+                New-FakeResponse -Entry @($entry)
+            }
+
+            { Search-Ldap -Parameter $group } | Should -Throw '*did not return the values*'
+        }
+
+        It 'throws when a continuation returns two populated ranges' {
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                if ($Number -eq 1) { return New-RangeResponse -Range '0-1' -Member 'm0', 'm1' }
+                if ($Number -gt 2) { return New-RangeResponse -Range '4-*' -Member 'm4' }
+                $entry = New-FakeEntry -Dn 'CN=g,DC=x' -Value ([ordered]@{
+                        'member;range=2-3' = [string[]]@('m2', 'm3')
+                        'member;range=2-*' = [string[]]@('m2', 'm3', 'm4')
+                    })
+                New-FakeResponse -Entry @($entry)
+            }
+
+            { Search-Ldap -Parameter $group } | Should -Throw '*did not return the values*'
+        }
     }
 
     Context 'search that fails' {
