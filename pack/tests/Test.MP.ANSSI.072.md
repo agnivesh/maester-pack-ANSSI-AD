@@ -19,9 +19,10 @@ The test builds the graph of the groups that hold other groups of the domain (di
 compared without regard to case). A nesting shows in two places: in `member` of the group that
 holds, and in `memberOf` of the group that is held, a back link that the directory derives from
 `member`. Each is checked for read access against the security descriptor of its own object. The
-test keeps a nesting when either side shows it. It then looks for the strongly connected components of the graph: each set of
-groups that reach each other through nesting is one loop, and a group that holds itself is a loop
-of one. Each loop is listed once, with its groups and its size.
+test keeps a nesting when either side shows it. It then looks for the strongly connected
+components of the graph: each set of groups that reach each other through nesting is one loop,
+and a group that holds itself is a loop of one. Each loop is listed once, with its groups and its
+size.
 
 The test sees the groups of the domain that was collected. A loop that goes through a group of
 another domain of the forest, or of another forest, is not found. Membership through the primary
