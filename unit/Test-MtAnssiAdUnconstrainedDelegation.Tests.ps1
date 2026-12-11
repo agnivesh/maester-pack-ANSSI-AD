@@ -275,6 +275,17 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
             }
         }
 
+        It 'is skipped, not thrown, when Maester returns no state' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdUnconstrainedDelegation | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Users, Computers, DomainControllers not returned'
+            }
+        }
+
         It 'lets the exception reach the engine when reading the AD state fails' {
             Mock Get-MtADDomainState -ModuleName Maester -MockWith { throw 'LDAP bind failed' }
 
