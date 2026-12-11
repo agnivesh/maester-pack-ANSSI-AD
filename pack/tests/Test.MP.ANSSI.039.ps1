@@ -1,0 +1,85 @@
+﻿function Test-MtAnssiAdPreWindows2000AnonymousAccess {
+    <#
+    .SYNOPSIS
+    ANSSI-AD-039: The Pre-Windows 2000 Compatible Access group should not include Anonymous Logon.
+
+    .DESCRIPTION
+    Fails when the built-in group Pre-Windows 2000 Compatible Access (S-1-5-32-554) has the
+    Anonymous Logon identity (S-1-5-7) as a direct member. This membership allows anonymous
+    access to some of the content of Active Directory on the domain controllers.
+
+    Maester does not collect group members, so the pack reads them itself, on the domain
+    controller and with the TLS mode of Maester's connection, as the identity running Maester;
+    the result names that identity. The group is found by its SID, since its name is translated
+    in localized installations, and each member by the SID the directory holds for it.
+
+    Other members are reported by ANSSI-AD-056. The test is skipped when the group cannot be
+    read or is not found, and when a member of the domain could not be read with its SID and
+    no Anonymous Logon member was found.
+
+    Corresponds to the ANSSI Active Directory checkpoint vuln_compatible_2000_anonymous.
+
+    .EXAMPLE
+    Test-MtAnssiAdPreWindows2000AnonymousAccess
+
+    Returns $true when Anonymous Logon is not a member, $false when it is, and $null when the
+    test is skipped.
+
+    .LINK
+    https://maester.dev/docs/commands/Test-MtAnssiAdPreWindows2000AnonymousAccess
+    #>
+    [MaesterTest(
+        Id = 'MP.ANSSI.039',
+        Title = 'The Pre-Windows 2000 Compatible Access group should not include Anonymous Logon',
+        Product = 'ad',
+        Feature = 'groups',
+        Area = 'access-control',
+        ResourceType = 'Group',
+        Severity = 'High',
+        UserImpact = 'Medium',
+        ImplementationCost = 'Low',
+        Mitre = 'T1087.002',
+        Service = 'ActiveDirectory',
+        Author = 'agnivesh'
+    )]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    Write-Verbose 'Starting Test-MtAnssiAdPreWindows2000AnonymousAccess'
+
+    $adState = Get-MtADDomainState -Categories @('Domain')
+    $groupName = 'the Pre-Windows 2000 Compatible Access group (S-1-5-32-554)'
+    $read = Read-MtAnssiAdGroupMember -State $adState -Sid 'S-1-5-32-554' -Name $groupName
+    if ($read.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
+        return $null
+    }
+
+    $group = $read.Group
+    $anonymous = @($group.Member | Where-Object { $_.Sid -eq 'S-1-5-7' })
+    $note = $read.Note
+    Write-Verbose "Members: $(@($group.Member).Count), Anonymous Logon: $($anonymous.Count)"
+
+    if ($anonymous.Count -eq 0 -and $read.Unread.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "No member of $groupName is Anonymous Logon (S-1-5-7) among those read. $note")
+        return $null
+    }
+    if ($anonymous.Count -eq 0) {
+        Add-MtTestResultDetail -Result (
+            "The Pre-Windows 2000 Compatible Access group does not include Anonymous Logon " +
+            "(S-1-5-7). It has $(@($group.Member).Count) direct members. $note")
+        return $true
+    }
+
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $anonymous -Column ([ordered]@{
+            'Member of Pre-Windows 2000 Compatible Access' = { $_.DistinguishedName }
+            'SID'                                          = { $_.Sid }
+        })
+    Add-MtTestResultDetail -Result (
+        'The Pre-Windows 2000 Compatible Access group includes Anonymous Logon (S-1-5-7), which ' +
+        'allows anonymous access to some of the content of Active Directory on the domain ' +
+        "controllers. $note`n`n$table")
+    return $false
+}
