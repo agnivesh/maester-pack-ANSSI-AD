@@ -1,0 +1,301 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:evidence = [PSCustomObject]@{
+        ResolvedServer       = 'dc1.contoso.com'
+        TlsMode              = 'Ldaps'
+        SkipCertificateCheck = $false
+        DefaultNamingContext = 'DC=contoso,DC=com'
+    }
+
+    # A stand-in for one SearchResultEntry. A value given as a byte array is returned when the
+    # caller asks for byte[]; any other value is returned as text.
+    function New-FakeEntry {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
+        param([string] $Dn, [System.Collections.IDictionary] $Value = @{})
+        $attributes = @{}
+        foreach ($name in $Value.Keys) {
+            $attribute = [PSCustomObject]@{ Values = @($Value[$name]) }
+            $attribute | Add-Member -MemberType ScriptMethod -Name GetValues -Value {
+                param($Type)
+                if ($Type -eq [byte[]]) {
+                    return , [object[]]@($this.Values | ForEach-Object { , [byte[]]$_ })
+                }
+                , [string[]]@($this.Values | ForEach-Object { [string]$_ })
+            }
+            $attributes[$name] = $attribute
+        }
+        $attributes | Add-Member -NotePropertyName AttributeNames -NotePropertyValue @($Value.Keys)
+        [PSCustomObject]@{ DistinguishedName = $Dn; Attributes = $attributes }
+    }
+
+    # One response: its entries, its result code, and the paging cookie of the next page.
+    function New-FakeResponse {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
+        param([object[]] $Entry = @(), [byte[]] $Cookie = @(), [string] $ResultCode = 'Success')
+        $controls = @()
+        if ($Cookie.Length -gt 0) {
+            $type = [System.DirectoryServices.Protocols.PageResultResponseControl]
+            $flags = [System.Reflection.BindingFlags]'NonPublic, Instance'
+            $constructor = $type.GetConstructors($flags) |
+                Where-Object { $_.GetParameters().Count -eq 4 }
+            $controls = @($constructor.Invoke(@(0, $Cookie, $false, [byte[]]@())))
+        }
+        [PSCustomObject]@{
+            ResultCode = [System.DirectoryServices.Protocols.ResultCode]$ResultCode
+            Entries    = $Entry
+            Controls   = $controls
+        }
+    }
+
+    # A stand-in for the bound connection. Respond gets each request and its number (from 1) and
+    # returns the response; it may throw. The requests and the disposal are recorded.
+    function Use-FakeConnection {
+        param([scriptblock] $Respond)
+        $script:connection = [PSCustomObject]@{
+            Requests = [System.Collections.Generic.List[object]]::new()
+            Disposed = 0
+            Respond  = $Respond
+        }
+        $script:connection | Add-Member -MemberType ScriptMethod -Name SendRequest -Value {
+            param($Request)
+            $this.Requests.Add($Request)
+            & $this.Respond $Request $this.Requests.Count
+        }
+        $script:connection | Add-Member -MemberType ScriptMethod -Name Dispose -Value {
+            $this.Disposed++
+        }
+        $fake = $script:connection
+        Mock Open-MtAnssiAdLdapConnection -ModuleName Maester -MockWith ({ $fake }.GetNewClosure())
+    }
+
+    function Search-Ldap {
+        param([hashtable] $Parameter)
+        if (-not $Parameter.ContainsKey('Evidence')) { $Parameter['Evidence'] = $script:evidence }
+        InModuleScope Maester -Parameters @{ Splat = $Parameter } {
+            param($Splat)
+            , @(Search-MtAnssiAdLdap @Splat)
+        }
+    }
+
+    # A response holding group CN=g,DC=x with one range of its members, such as 'member;range=0-1'.
+    function New-RangeResponse {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
+        param([string] $Range, [string[]] $Member)
+        $entry = New-FakeEntry -Dn 'CN=g,DC=x' -Value @{ "member;range=$Range" = $Member }
+        New-FakeResponse -Entry @($entry)
+    }
+
+    $script:user = @{ Filter = '(objectClass=user)'; Attribute = @('sAMAccountName') }
+    $script:group = @{ Filter = '(objectClass=group)'; Attribute = @('member') }
+}
+
+Describe 'Search-MtAnssiAdLdap' {
+    Context 'connection details that are not usable' {
+        It 'throws without opening a connection when the evidence is missing' {
+            Mock Open-MtAnssiAdLdapConnection -ModuleName Maester -MockWith { throw 'opened' }
+
+            { Search-Ldap -Parameter (@{ Evidence = $null } + $user) } |
+                Should -Throw '*ProtocolEvidence*'
+
+            Should -Invoke Open-MtAnssiAdLdapConnection -ModuleName Maester -Times 0 -Exactly
+        }
+    }
+
+    Context 'request' {
+        It 'searches the subtree of the naming context by default, for the attributes asked' {
+            Use-FakeConnection -Respond { New-FakeResponse }
+
+            $null = Search-Ldap -Parameter @{
+                Filter = '(objectClass=computer)'; Attribute = @('name')
+                BinaryAttribute = @('objectSid')
+            }
+
+            $request = $script:connection.Requests[0]
+            $request.DistinguishedName | Should -Be 'DC=contoso,DC=com'
+            $request.Filter | Should -Be '(objectClass=computer)'
+            [string]$request.Scope | Should -Be 'Subtree'
+            @($request.Attributes) | Should -Be @('name', 'objectSid')
+        }
+
+        It 'uses the search base and scope it is given' {
+            Use-FakeConnection -Respond { New-FakeResponse }
+
+            $null = Search-Ldap -Parameter (@{
+                    SearchBase = 'CN=Configuration,DC=contoso,DC=com'; Scope = 'OneLevel'
+                } + $user)
+
+            $request = $script:connection.Requests[0]
+            $request.DistinguishedName | Should -Be 'CN=Configuration,DC=contoso,DC=com'
+            [string]$request.Scope | Should -Be 'OneLevel'
+        }
+
+        It 'asks for pages of 1000 entries' {
+            Use-FakeConnection -Respond { New-FakeResponse }
+
+            $null = Search-Ldap -Parameter $user
+
+            $paging = @($script:connection.Requests[0].Controls).Where({
+                    $_ -is [System.DirectoryServices.Protocols.PageResultRequestControl] })
+            $paging.Count | Should -Be 1
+            $paging[0].PageSize | Should -Be 1000
+        }
+    }
+
+    Context 'results' {
+        It 'returns each entry with its distinguished name and its values as text' {
+            Use-FakeConnection -Respond {
+                New-FakeResponse -Entry @(
+                    New-FakeEntry -Dn 'CN=alice,DC=contoso,DC=com' -Value @{
+                        sAMAccountName = 'alice'; servicePrincipalName = @('http/a', 'http/b')
+                    }
+                )
+            }
+
+            $rows = Search-Ldap -Parameter $user
+
+            $rows.Count | Should -Be 1
+            $rows[0].DistinguishedName | Should -Be 'CN=alice,DC=contoso,DC=com'
+            @($rows[0].Attribute['samaccountname']) | Should -Be @('alice')
+            @($rows[0].Attribute['servicePrincipalName']) | Should -Be @('http/a', 'http/b')
+        }
+
+        It 'returns a binary attribute as bytes' {
+            Use-FakeConnection -Respond {
+                New-FakeResponse -Entry @(
+                    New-FakeEntry -Dn 'CN=pc,DC=contoso,DC=com' -Value @{
+                        objectSid = , [byte[]]@(1, 5, 0)
+                    }
+                )
+            }
+
+            $rows = Search-Ldap -Parameter @{
+                Filter = '(objectClass=computer)'; Attribute = @(); BinaryAttribute = @('objectSid')
+            }
+
+            $value = @($rows[0].Attribute['objectSid'])
+            $value.Count | Should -Be 1
+            , $value[0] | Should -BeOfType [byte[]]
+            $value[0] | Should -Be @(1, 5, 0)
+        }
+
+        It 'leaves out an attribute that the directory did not return' {
+            Use-FakeConnection -Respond {
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=bob,DC=contoso,DC=com')
+            }
+
+            $rows = Search-Ldap -Parameter $user
+
+            $rows[0].Attribute.ContainsKey('sAMAccountName') | Should -BeFalse
+        }
+
+        It 'reads every page and sends the cookie of the previous page' {
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                if ($Number -eq 1) {
+                    return New-FakeResponse -Cookie 7, 8 -Entry @(New-FakeEntry -Dn 'CN=a,DC=x')
+                }
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=b,DC=x')
+            }
+
+            $rows = Search-Ldap -Parameter $user
+
+            @($rows.DistinguishedName) | Should -Be @('CN=a,DC=x', 'CN=b,DC=x')
+            $paging = @($script:connection.Requests[1].Controls).Where({
+                    $_ -is [System.DirectoryServices.Protocols.PageResultRequestControl] })
+            [byte[]]$paging[0].Cookie | Should -Be @(7, 8)
+        }
+
+        It 'follows a ranged attribute to its end, with base searches on the entry' {
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                switch ($Number) {
+                    1 { New-RangeResponse -Range '0-1' -Member 'm0', 'm1' }
+                    2 { New-RangeResponse -Range '2-3' -Member 'm2', 'm3' }
+                    default { New-RangeResponse -Range '4-*' -Member 'm4' }
+                }
+            }
+
+            $rows = Search-Ldap -Parameter $group
+
+            @($rows[0].Attribute['member']) | Should -Be @('m0', 'm1', 'm2', 'm3', 'm4')
+            $rows[0].Attribute.Keys | Should -Not -Contain 'member;range=0-1'
+            $follow = $script:connection.Requests[1]
+            $follow.DistinguishedName | Should -Be 'CN=g,DC=x'
+            [string]$follow.Scope | Should -Be 'Base'
+            @($follow.Attributes) | Should -Be @('member;range=2-*')
+            @($script:connection.Requests[2].Attributes) | Should -Be @('member;range=4-*')
+        }
+    }
+
+    Context 'search that fails' {
+        It 'disposes of the connection after the search' {
+            Use-FakeConnection -Respond { New-FakeResponse }
+
+            $null = Search-Ldap -Parameter $user
+
+            $script:connection.Disposed | Should -Be 1
+        }
+
+        It 'throws and disposes of the connection when the request fails' {
+            Use-FakeConnection -Respond { throw 'The LDAP server is unavailable.' }
+
+            { Search-Ldap -Parameter $user } | Should -Throw '*server is unavailable*'
+
+            $script:connection.Disposed | Should -Be 1
+        }
+
+        It 'throws, not a partial answer, when a page ends with <Code>' -ForEach @(
+            @{ Code = 'SizeLimitExceeded' }
+            @{ Code = 'InsufficientAccessRights' }
+        ) {
+            $script:code = $Code
+            Use-FakeConnection -Respond {
+                New-FakeResponse -ResultCode $script:code -Entry @(New-FakeEntry -Dn 'CN=a,DC=x')
+            }
+
+            { Search-Ldap -Parameter $user } | Should -Throw "*$Code*"
+
+            $script:connection.Disposed | Should -Be 1
+        }
+
+        It 'throws, not the rows of the first page, when a later page fails' {
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                if ($Number -eq 2) { throw 'The LDAP server is unavailable.' }
+                New-FakeResponse -Cookie 1 -Entry @(New-FakeEntry -Dn 'CN=a,DC=x')
+            }
+            $script:rows = $null
+
+            { $script:rows = Search-Ldap -Parameter $user } | Should -Throw '*unavailable*'
+
+            $script:rows | Should -BeNullOrEmpty
+            $script:connection.Disposed | Should -Be 1
+        }
+
+        It 'throws when a range of a ranged attribute cannot be read' {
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                if ($Number -eq 2) {
+                    return New-FakeResponse -ResultCode 'InsufficientAccessRights'
+                }
+                New-RangeResponse -Range '0-1' -Member 'm0', 'm1'
+            }
+
+            { Search-Ldap -Parameter $group } |
+                Should -Throw '*InsufficientAccessRights*'
+
+            $script:connection.Disposed | Should -Be 1
+        }
+    }
+}
