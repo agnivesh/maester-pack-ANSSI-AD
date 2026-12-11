@@ -175,6 +175,16 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
     }
 
     Context 'test cannot run' {
+        It 'is skipped with the reason when Maester returned no state' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { @() }
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Computers, DomainControllers not returned'
+            }
+        }
+
         It 'is skipped when the computers were not returned' {
             Use-Ad -Computer $null
 

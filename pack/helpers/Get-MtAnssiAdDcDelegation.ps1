@@ -31,8 +31,11 @@ function Get-MtAnssiAdDcDelegation {
     )
 
     $result = [pscustomobject]@{ Reason = $null; Account = @(); ReadNote = '' }
-    $result.Reason = Get-MtAnssiAdEmptyDataReason -State $State `
-        -Name 'Computers', 'DomainControllers'
+    $categories = @('Computers', 'DomainControllers')
+    $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name $categories
+    if (-not $result.Reason) {
+        $result.Reason = Get-MtAnssiAdEmptyDataReason -State $State -Name $categories
+    }
     if ($result.Reason) { return $result }
 
     $controllers = @(Get-MtAnssiAdDomainController -Computer $State.Computers `
