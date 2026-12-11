@@ -6,10 +6,11 @@ function Get-MtAnssiAdServiceAccountAesSupport {
     .DESCRIPTION
     Takes the rows of the pack's search for user accounts with a servicePrincipalName and
     returns one object per account with Name, DistinguishedName, Enabled (from
-    userAccountControl, $null when not read), ServicePrincipalName (all names), Types (the value
-    of msDS-SupportedEncryptionTypes) and SupportsAes: $true when AES128 (0x8) or AES256 (0x10)
-    is set, $false when neither is set or the attribute is not set, $null when the value is not
-    a number.
+    userAccountControl; $null when it was not read, is 0 or negative, as
+    ConvertTo-MtAnssiAdUserAccountControl rules), ServicePrincipalName (all names), Types (the
+    value of msDS-SupportedEncryptionTypes) and SupportsAes: $true when AES128 (0x8) or AES256
+    (0x10) is set, $false when neither is set or the attribute is not set, $null when the value
+    is not a number.
 
     The krbtgt account of the domain and those of the read-only domain controllers (krbtgt_*)
     are left out: they are the accounts of the key distribution center, not service accounts.
@@ -41,11 +42,10 @@ function Get-MtAnssiAdServiceAccountAesSupport {
         if ([string]::IsNullOrEmpty($types) -or [int]::TryParse($types, [ref]$value)) {
             $supportsAes = ($value -band 0x18) -ne 0
         }
-        $flags = 0
+        $flags = ConvertTo-MtAnssiAdUserAccountControl `
+            -Value @($item.Attribute['userAccountControl'])[0]
         $enabled = $null
-        if ([int]::TryParse([string]@($item.Attribute['userAccountControl'])[0], [ref]$flags)) {
-            $enabled = ($flags -band 0x2) -eq 0
-        }
+        if ($null -ne $flags) { $enabled = ($flags -band 0x2) -eq 0 }
 
         [pscustomobject]@{
             Name                 = $name
