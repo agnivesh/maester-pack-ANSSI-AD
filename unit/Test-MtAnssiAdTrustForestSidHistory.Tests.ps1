@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     # A native test is not part of the module: define its function in the module scope so that
@@ -13,6 +13,8 @@ BeforeAll {
     function Test-MtAnssiAdTrustForestSidHistory {
         InModuleScope Maester { Test-MtAnssiAdTrustForestSidHistory }
     }
+
+    $script:rootDomain = [PSCustomObject]@{ DnsRoot = 'contoso.com'; Forest = 'contoso.com' }
 
     $script:detail = @{
         CommandName = 'Add-MtTestResultDetail'
@@ -75,6 +77,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
                 Direction = 2; Attributes = 0x20; Expected = $true }
         ) {
             $state = [PSCustomObject]@{
+                Domain = $script:rootDomain
                 Trusts = @(Get-TrustFixture -Partner 'partner.example' -Direction $Direction `
                         -Attributes $Attributes)
             }
@@ -83,20 +86,24 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
             Test-MtAnssiAdTrustForestSidHistory | Should -Be $Expected
         }
 
-        It 'reads only the Trusts category of the AD state' {
-            $state = [PSCustomObject]@{ Trusts = @() }
+        It 'reads only the Trusts and Domain categories of the AD state' {
+            $state = [PSCustomObject]@{ Domain = $script:rootDomain; Trusts = @() }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdTrustForestSidHistory
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
-                -ParameterFilter { @($Categories).Count -eq 1 -and $Categories -contains 'Trusts' }
+                -ParameterFilter {
+                @($Categories).Count -eq 2 -and $Categories -contains 'Trusts' -and
+                $Categories -contains 'Domain'
+            }
         }
     }
 
     Context 'several trust relationships' {
         BeforeEach {
             $state = [PSCustomObject]@{
+                Domain = $script:rootDomain
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example' -Attributes 0x48
                     Get-TrustFixture -Partner 'good.example' -Attributes 0x8
@@ -126,7 +133,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
     Context 'no trust relationship' {
         It 'passes and says so when the trust list is empty' {
-            $state = [PSCustomObject]@{ Trusts = @() }
+            $state = [PSCustomObject]@{ Domain = $script:rootDomain; Trusts = @() }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustForestSidHistory | Should -Be $true
@@ -138,6 +145,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
         It 'says none was found when no forest trust has SID history enabled' {
             $state = [PSCustomObject]@{
+                Domain = $script:rootDomain
                 Trusts = @(Get-TrustFixture -Partner 'good.example' -Attributes 0x8)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -158,6 +166,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
             $trust = Get-TrustFixture -Partner 'unread.example' -Attributes 0x8
             $trust.$Property = $null
             $state = [PSCustomObject]@{
+                Domain = $script:rootDomain
                 Trusts = @($trust, (Get-TrustFixture -Partner 'good.example' -Attributes 0x8))
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -171,7 +180,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
         }
 
         It 'is skipped when the trust list holds a null entry' {
-            $state = [PSCustomObject]@{ Trusts = @($null) }
+            $state = [PSCustomObject]@{ Domain = $script:rootDomain; Trusts = @($null) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustForestSidHistory | Should -Be $null
@@ -184,6 +193,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
         It 'does not need the trust type' {
             $state = [PSCustomObject]@{
+                Domain = $script:rootDomain
                 Trusts = @(Get-TrustFixture -Partner 'good.example' -Type $null -Attributes 0x8)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -193,6 +203,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
         It 'fails and counts the trusts it could not assess when a relaxed trust is found' {
             $state = [PSCustomObject]@{
+                Domain = $script:rootDomain
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example' -Attributes 0x48
                     Get-TrustFixture -Partner 'unread.example' -Attributes $null
@@ -223,6 +234,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
         It 'escapes markdown in the trust partner name' {
             $partner = '[click](https://evil.example)|x'
             $state = [PSCustomObject]@{
+                Domain = $script:rootDomain
                 Trusts = @(Get-TrustFixture -Partner $partner -Attributes 0x48)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -236,10 +248,40 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
         }
     }
 
+    Context 'domain that is not the forest root' {
+        It 'is skipped, not passed, on a child domain that holds no forest trust' {
+            $child = [PSCustomObject]@{ DnsRoot = 'child.contoso.com'; Forest = 'contoso.com' }
+            $state = [PSCustomObject]@{ Domain = $child; Trusts = @() }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustForestSidHistory | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'forest root domain contoso\.com'
+            }
+        }
+
+        It 'is skipped when the forest root cannot be told from the domain data' {
+            $state = [PSCustomObject]@{
+                Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' }
+                Trusts = @()
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustForestSidHistory | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'forest root'
+            }
+        }
+    }
+
     It 'is skipped when the <Collection> collection was not returned' -ForEach @(
         @{ Collection = 'Trusts' }
+        @{ Collection = 'Domain' }
     ) {
-        $props = [ordered]@{ Trusts = @() }
+        $props = [ordered]@{ Domain = $script:rootDomain; Trusts = @() }
         $props[$Collection] = $null
         $state = [PSCustomObject]$props
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
