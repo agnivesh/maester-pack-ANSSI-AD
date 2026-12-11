@@ -90,14 +90,15 @@ Describe 'Test-MtAnssiAdDcInactive' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match '1 domain controller account\(s\) could not be assessed'
+                $SkippedCustomReason -match '^1 domain controller account\(s\) could not be ' +
+                'assessed: the directory returned no lastLogonTimestamp for them\.$'
             }
         }
 
-        It 'does not pass when the enabled state of a controller is unknown' {
+        It 'does not pass when a disabled controller has no recorded logon' {
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'FINE'
-                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -LogonDaysAgo 400
+                Get-ComputerFixture -Name 'NOLOGON' -Enabled $false -LogonDaysAgo $null
             )
 
             Test-MtAnssiAdDcInactive | Should -Be $null
@@ -106,6 +107,20 @@ Describe 'Test-MtAnssiAdDcInactive' {
                 $SkippedBecause -eq 'Custom' -and
                 $SkippedCustomReason -match '1 domain controller account\(s\) could not be assessed'
             }
+        }
+
+        It 'judges a controller whose enabled state is unknown by its logon: <Name>' -ForEach @(
+            @{ Name = 'an old one fails'; DaysAgo = 400; Expected = $false }
+            @{ Name = 'a recent one passes'; DaysAgo = 1; Expected = $true }
+        ) {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'FINE'
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -LogonDaysAgo $DaysAgo
+            )
+
+            Test-MtAnssiAdDcInactive | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'could not be assessed' }
         }
 
         It 'fails and counts the controllers that could not be assessed' {
@@ -118,7 +133,7 @@ Describe 'Test-MtAnssiAdDcInactive' {
             Test-MtAnssiAdDcInactive | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '2 domain controller account\(s\) could not be assessed' -and
+                $Result -match '1 domain controller account\(s\) could not be assessed' -and
                 $Result -match 'OLD \|' -and $Result -notmatch 'NOLOGON \|'
             }
         }
@@ -150,13 +165,36 @@ Describe 'Test-MtAnssiAdDcInactive' {
             Test-MtAnssiAdDcInactive | Should -BeTrue
         }
 
-        It 'ignores disabled domain controller accounts' {
+        It 'fails for a disabled domain controller account that is inactive' {
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'DC1'
                 Get-ComputerFixture -Name 'OLD' -LogonDaysAgo 400 -Enabled $false
             )
 
-            Test-MtAnssiAdDcInactive | Should -BeTrue
+            Test-MtAnssiAdDcInactive | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 of 2 domain controller computer accounts' -and
+                $Result -match 'OLD \| Writable \| False \|' -and $Result -notmatch 'DC1 \|'
+            }
+        }
+
+        It 'passes when a disabled domain controller account authenticated recently' {
+            Use-Ad -Computer @(Get-ComputerFixture -Enabled $false)
+
+            Test-MtAnssiAdDcInactive | Should -Be $true
+        }
+
+        It 'shows Unknown for an inactive controller whose enabled state was not read' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -LogonDaysAgo 90
+            )
+
+            $null = Test-MtAnssiAdDcInactive
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'UNKNOWN \| Writable \| Unknown \| \d{4}-\d{2}-\d{2} \|'
+            }
         }
     }
 
@@ -167,8 +205,8 @@ Describe 'Test-MtAnssiAdDcInactive' {
             $null = Test-MtAnssiAdDcInactive
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^All 2 enabled domain controllers authenticated within the last ' +
-                '45 days\.$'
+                $Result -match '^All 2 domain controller computer accounts authenticated within ' +
+                'the last 45 days\.$'
             }
         }
 
@@ -182,10 +220,10 @@ Describe 'Test-MtAnssiAdDcInactive' {
             $null = Test-MtAnssiAdDcInactive
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '2 of 3 enabled domain controllers' -and
+                $Result -match '2 of 3 domain controller computer accounts' -and
                 $Result -match '\| contoso\.com \|' -and
-                $Result -match '(?s)OLDEST \| Writable \| \d{4}-\d{2}-\d{2} \| 12[01] \|.*' +
-                'NEWER \| ReadOnly \| \d{4}-\d{2}-\d{2} \| (59|60) \|' -and
+                $Result -match '(?s)OLDEST \| Writable \| True \| \d{4}-\d{2}-\d{2} \| ' +
+                '12[01] \|.*NEWER \| ReadOnly \| True \| \d{4}-\d{2}-\d{2} \| (59|60) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -196,7 +234,7 @@ Describe 'Test-MtAnssiAdDcInactive' {
             $null = Test-MtAnssiAdDcInactive
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'DC1 \| Writable \| \d{4}-\d{2}-\d{2} \| 60 \|'
+                $Result -match 'DC1 \| Writable \| True \| \d{4}-\d{2}-\d{2} \| 60 \|'
             }
         }
 
@@ -235,18 +273,7 @@ Describe 'Test-MtAnssiAdDcInactive' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'enabled domain controller'
-            }
-        }
-
-        It 'is skipped when every domain controller account is disabled' {
-            Use-Ad -Computer @(Get-ComputerFixture -Enabled $false)
-
-            Test-MtAnssiAdDcInactive | Should -Be $null
-
-            Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'enabled domain controller'
+                $SkippedCustomReason -match '^No domain controller computer account was found'
             }
         }
 
