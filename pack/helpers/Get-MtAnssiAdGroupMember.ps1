@@ -71,7 +71,8 @@ function Get-MtAnssiAdGroupMember {
             IsInDomain        = $domain -eq (Get-MtAnssiAdDnDomain -DistinguishedName $dn)
         }
     }
-    Write-Verbose "Group $Sid has $($memberDn.Count) members, $($sidByDn.Count) read with a SID."
+    $withSid = @($member | Where-Object { $null -ne $_.Sid }).Count
+    Write-Verbose "Group $Sid has $($memberDn.Count) members, $withSid read with a SID."
     return [pscustomobject]@{
         DistinguishedName = $group.DistinguishedName
         Member            = @($member)

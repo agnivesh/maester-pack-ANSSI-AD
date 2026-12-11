@@ -122,6 +122,22 @@ Describe 'Get-MtAnssiAdGroupMember' {
         (Get-GroupMember).Member[0].Sid | Should -BeNullOrEmpty
     }
 
+    It 'counts in its verbose message only the members read with a SID' {
+        Use-Directory -Group @(Get-Row -Dn $script:groupDn -Attribute @{
+                member = @($script:fspDn, $script:userDn) }) -Member @(
+            Get-Row -Dn $script:fspDn -Attribute @{ objectSid = @(, (Get-SidByte 'S-1-5-11')) }
+            Get-Row -Dn $script:userDn -Attribute @{ objectSid = @(, [byte[]](9, 9)) }
+        )
+
+        $verbose = InModuleScope Maester -Parameters @{ Evidence = $script:evidence } {
+            param($Evidence)
+            Get-MtAnssiAdGroupMember -Evidence $Evidence -Sid 'S-1-5-32-554' -Verbose 4>&1 |
+                Where-Object { $_ -is [System.Management.Automation.VerboseRecord] }
+        }
+
+        @($verbose.Message) -match 'has 2 members, 1 read with a SID' | Should -Not -BeNullOrEmpty
+    }
+
     It 'returns an empty member list for an empty group, without a memberOf search' {
         Use-Directory -Group @(Get-Row -Dn $script:groupDn -Attribute @{})
 
