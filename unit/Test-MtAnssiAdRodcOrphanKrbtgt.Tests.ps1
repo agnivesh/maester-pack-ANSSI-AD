@@ -196,7 +196,8 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
 
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match '1 of 2 user accounts could not be assessed'
+                $SkippedCustomReason -match '1 of 2 user accounts could not be assessed' -and
+                $SkippedCustomReason -match 'read by the pack as CONTOSO\\\\scanner'
             }
         }
     }
