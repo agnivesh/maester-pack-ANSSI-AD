@@ -85,6 +85,17 @@ Describe 'Get-MtAnssiAdCertificateFinding' {
         $rows.Count | Should -Be 0
     }
 
+    It 'does not judge the placeholder of an emptied store: <Name>' -ForEach @(
+        @{ Name = 'one zero byte'; Value = @(0) }
+        @{ Name = 'no byte'; Value = @() }
+    ) {
+        $rows = Get-Finding -Object @(Get-Store -Dn 'CN=NTAuthCertificates' -Certificate @(
+                , [byte[]]$Value))
+
+        $rows.Count | Should -Be 0
+        Should -Invoke Get-MtAnssiAdCertificateProblem -ModuleName Maester -Times 0 -Exactly
+    }
+
     It 'returns nothing for no object' {
         (Get-Finding -Object @()).Count | Should -Be 0
     }

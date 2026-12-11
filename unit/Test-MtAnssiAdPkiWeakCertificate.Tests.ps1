@@ -42,8 +42,8 @@
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         $objects = @(foreach ($count in $CertificateCount) {
-                $values = @(foreach ($n in 1..$count) { , [byte[]]($n) })
-                if ($Certificate) { $values = $Certificate }
+                $values = @(foreach ($n in 1..$count) { , [byte[]](0x30, $n) })
+                if ($PSBoundParameters.ContainsKey('Certificate')) { $values = $Certificate }
                 [PSCustomObject]@{
                     DistinguishedName = "CN=o$count,CN=Services,CN=Configuration,DC=contoso,DC=com"
                     Attribute         = @{ cACertificate = $values }
@@ -105,6 +105,20 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             Should -Invoke @detail -ParameterFilter {
                 $Severity -eq 'High' -and $Result -match 'The certificate cannot be parsed'
             }
+        }
+    }
+
+    Context 'stores left empty' {
+        It 'passes and counts no certificate for the placeholder of an empty store: <Name>' `
+            -ForEach @(
+            @{ Name = 'one zero byte'; Value = @(0) }
+            @{ Name = 'no byte'; Value = @() }
+        ) {
+            Use-Ad -CertificateCount @(1) -Certificate @(, [byte[]]$Value)
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match '^None of the 0 certificates' }
         }
     }
 

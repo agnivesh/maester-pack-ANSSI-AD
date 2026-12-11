@@ -18,7 +18,8 @@
     the result names that identity. The certificates are parsed with .NET, which works on every
     platform.
 
-    The test is skipped when the read fails. A forest without certificates passes.
+    The test is skipped when the read fails. A forest without certificates passes, and so does a
+    store whose only value is the one-byte placeholder left when its certificates were removed.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_certificates_vuln.
 
@@ -61,7 +62,10 @@
     }
 
     $count = 0
-    foreach ($item in $read.Row) { $count += @($item.Attribute['cACertificate']).Count }
+    foreach ($item in $read.Row) {
+        $count += @($item.Attribute['cACertificate'] |
+                Where-Object { Test-MtAnssiAdCertificateValue -Value $_ }).Count
+    }
     $findings = @(Get-MtAnssiAdCertificateFinding -Object @($read.Row))
     Write-Verbose "Certificates: $count, weak: $($findings.Count)"
 
