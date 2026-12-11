@@ -242,6 +242,17 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
     }
 
     Context 'test cannot run' {
+        It 'is skipped, not thrown, when Maester returns no state' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $null
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Computers not returned'
+            }
+        }
+
         It 'is skipped, without reading users, when the computers were <Label>' -ForEach @(
             @{ Label = 'not returned'; Computer = $null; Reason = 'Computers not returned' }
             @{ Label = 'empty'; Computer = @(); Reason = '^No Computers returned' }
