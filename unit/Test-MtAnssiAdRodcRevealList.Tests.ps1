@@ -222,6 +222,8 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
 
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'all 1 read-only domain controllers hold no account or group' -and
+                $Result -match 'apart from the Allowed RODC Password Replication Group of the ' +
+                'domain \(RID 571\), which is accepted' -and
                 $Result -match 'read by the pack as CONTOSO\\\\scanner'
             }
         }
