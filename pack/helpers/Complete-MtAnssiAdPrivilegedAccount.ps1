@@ -9,7 +9,8 @@ function Complete-MtAnssiAdPrivilegedAccount {
     domain: when one of them is missing the result gets a Reason and no account. The other
     groups may be absent (Schema Admins and Enterprise Admins exist only in the forest root
     domain, Key Admins only from Windows Server 2016). Then resolves the closure and sets
-    Account, Unresolved, UnknownPrimaryGroup and Complete.
+    Account, Unresolved, UnknownPrimaryGroup and Complete. Administrators or Domain Admins
+    returned without members also count as unresolved (Get-MtAnssiAdUnreadCoreGroup).
 
     .PARAMETER Result
     The result object of Get-MtAnssiAdPrivilegedAccount, with Index, MemberMap and DomainSid.
@@ -42,7 +43,7 @@ function Complete-MtAnssiAdPrivilegedAccount {
     $closure = Resolve-MtAnssiAdPrivilegedClosure -RootGroup @($rootGroup) `
         -MemberMap $Result.MemberMap -Index $Result.Index
     $Result.Account = @($closure.Account)
-    $Result.Unresolved = @($closure.Unresolved)
+    $Result.Unresolved = @($closure.Unresolved) + @(Get-MtAnssiAdUnreadCoreGroup -Result $Result)
     $Result.UnknownPrimaryGroup = $closure.UnknownPrimaryGroup
     $Result.Complete = $Result.Unresolved.Count -eq 0 -and $Result.UnknownPrimaryGroup -eq 0
     Write-Verbose "Privileged accounts: $($Result.Account.Count), complete: $($Result.Complete)"

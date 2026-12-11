@@ -68,12 +68,13 @@ function Use-PrivilegedAd {
         [hashtable] $PrimaryGroup = @{},
         [System.Collections.IDictionary] $Extra = @{}
     )
+    # A group named in Member with the value $null is returned without its member attribute.
     $rows = foreach ($item in $Group) {
-        [PSCustomObject]@{
-            DistinguishedName = $item.DistinguishedName
-            Attribute         = @{ member = @(foreach ($name in $Member[$item.Name]) {
-                        Get-FixtureDn $name }) }
+        $attribute = @{}
+        if (-not ($Member.ContainsKey($item.Name) -and $null -eq $Member[$item.Name])) {
+            $attribute['member'] = @(foreach ($name in $Member[$item.Name]) { Get-FixtureDn $name })
         }
+        [PSCustomObject]@{ DistinguishedName = $item.DistinguishedName; Attribute = $attribute }
     }
     $userRows = foreach ($item in $User) {
         $groupId = 513

@@ -67,6 +67,15 @@ Describe 'Read-MtAnssiAdGroupMemberMap' {
         @($map.Member['CN=Empty,CN=Users,DC=contoso,DC=com']).Count | Should -Be 0
     }
 
+    It 'lists the groups returned without a member attribute' {
+        Use-Directory
+
+        $map = Read-Map -Evidence (New-Evidence)
+
+        $map.NoMember.Contains('cn=empty,cn=users,dc=contoso,dc=com') | Should -BeTrue
+        $map.NoMember.Contains('CN=Domain Admins,CN=Users,DC=contoso,DC=com') | Should -BeFalse
+    }
+
     It 'returns the primary group of each user, $null when it was not read' {
         Use-Directory
 

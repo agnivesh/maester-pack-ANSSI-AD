@@ -47,12 +47,14 @@
             [hashtable] $PrimaryGroup = @{ alice = 513 },
             [AllowNull()] [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid }
         )
+        # A group named in Member with the value $null is returned without its member attribute.
         $rows = foreach ($item in $Group) {
-            [PSCustomObject]@{
-                DistinguishedName = $item.DistinguishedName
-                Attribute         = @{ member = @(foreach ($name in $Member[$item.Name]) {
-                            if ($name -like 'CN=*') { $name } else { Get-Dn $name } }) }
+            $attribute = @{}
+            if (-not ($Member.ContainsKey($item.Name) -and $null -eq $Member[$item.Name])) {
+                $attribute['member'] = @(foreach ($name in $Member[$item.Name]) {
+                        if ($name -like 'CN=*') { $name } else { Get-Dn $name } })
             }
+            [PSCustomObject]@{ DistinguishedName = $item.DistinguishedName; Attribute = $attribute }
         }
         $userRows = foreach ($name in $PrimaryGroup.Keys) {
             [PSCustomObject]@{
@@ -193,6 +195,27 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             $privileged.Complete | Should -BeFalse
             $privileged.UnknownPrimaryGroup | Should -Be 1
             Format-Note $privileged | Should -Match '1 users or computers'
+        }
+
+        It 'is not complete when <Name> is returned without its members' -ForEach @(
+            @{ Name = 'Administrators' }, @{ Name = 'Domain Admins' }
+        ) {
+            $member = @{ 'Domain Admins' = @('alice'); Administrators = @('Domain Admins') }
+            $member[$Name] = $null
+            Use-Ad -Member $member
+
+            $privileged = Get-Privileged
+
+            $privileged.Complete | Should -BeFalse
+            Format-Note $privileged | Should -Match ([regex]::Escape("CN=$Name,CN=Users"))
+        }
+
+        It 'is complete when an operator group is returned without its members' {
+            $groups = @(Get-BaseGroup) + @(Get-Object -Name 'Account Operators' -Rid 'S-1-5-32-548')
+            $member = @{ 'Domain Admins' = @('alice'); 'Account Operators' = $null }
+            Use-Ad -Group $groups -Member $member
+
+            (Get-Privileged).Complete | Should -BeTrue
         }
 
         It 'escapes the names in the note' {

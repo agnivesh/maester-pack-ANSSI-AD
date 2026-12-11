@@ -34,7 +34,11 @@ How the test finds the privileged accounts:
 - The list is incomplete when a member of a privileged group cannot be followed: an object of
   another domain or forest (a foreign security principal, or Enterprise Admins of the forest
   root seen from a child domain), or a group whose members were not read; or when the primary
-  group of a user or computer was not read. The test then does not pass: it is skipped when it
+  group of a user or computer was not read. Active Directory leaves out an attribute the
+  identity cannot read, so a group returned without `member` is empty or unreadable. Most
+  privileged groups are empty by default and are taken as empty; Administrators and Domain
+  Admins are not, so either of them returned without `member` makes the list incomplete. An
+  identity that cannot read the members of another privileged group sees it as empty. The test then does not pass: it is skipped when it
   finds nothing, and it gives the reason when it fails. Only the accounts of the domain that was
   collected are evaluated.
 - The test is skipped when the domain, its SID, the users, the computers or the groups were not

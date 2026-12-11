@@ -11,8 +11,10 @@ function Read-MtAnssiAdGroupMemberMap {
 
     Returns Member, a hashtable from the distinguished name of each group to its members (an
     empty list for a group without members), and PrimaryGroup, a hashtable from the
-    distinguished name of each user to its primaryGroupID ($null when it was not read). Keys
-    ignore case.
+    distinguished name of each user to its primaryGroupID ($null when it was not read), and
+    NoMember, the groups returned without a member attribute: Active Directory leaves out an
+    attribute the identity cannot read, so such a group is empty or unreadable. Keys ignore
+    case.
 
     The result is kept for the run in a variable of the pack's module, with the
     ProtocolEvidence object it was read for. A later call with the same object (the same
@@ -49,12 +51,21 @@ function Read-MtAnssiAdGroupMemberMap {
     $users = @(Search-MtAnssiAdLdapUser -Evidence $evidence)
 
     $member = ConvertTo-MtAnssiAdGroupMemberTable -Row $groups
+    $noMember = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($row in $groups) {
+        if (-not $row.Attribute.ContainsKey('member')) {
+            $null = $noMember.Add([string]$row.DistinguishedName)
+        }
+    }
     $primaryGroup = @{}
     foreach ($row in $users) {
         if ($null -ne $row) { $primaryGroup[[string]$row.DistinguishedName] = $row.PrimaryGroupId }
     }
 
-    $data = [pscustomobject]@{ Member = $member; PrimaryGroup = $primaryGroup }
+    $data = [pscustomobject]@{
+        Member = $member; PrimaryGroup = $primaryGroup; NoMember = $noMember
+    }
     $script:MtAnssiAdMemberCache = [pscustomobject]@{ Evidence = $evidence; Data = $data }
     Write-Verbose "Read the members of $($member.Count) groups and $($primaryGroup.Count) users."
     return $data

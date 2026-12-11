@@ -37,6 +37,7 @@ function Get-MtAnssiAdPrivilegedAccount {
     $result = [pscustomobject]@{
         Reason = $null; Account = @(); Unresolved = @(); UnknownPrimaryGroup = 0
         Complete = $false; ReadNote = ''; Index = $null; MemberMap = @{}; DomainSid = ''
+        NoMember = $null
     }
     $result.Reason = Get-MtAnssiAdRodcStateReason -State $State `
         -Name 'Users', 'Computers', 'Groups'
@@ -56,6 +57,7 @@ function Get-MtAnssiAdPrivilegedAccount {
     $result.Index = Get-MtAnssiAdDirectoryIndex -User $State.Users -Computer $State.Computers `
         -Group $State.Groups -PrimaryGroup $map.PrimaryGroup -DomainSid $result.DomainSid
     $result.MemberMap = $map.Member
+    $result.NoMember = $map.NoMember
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject 'The members of the groups and the primary groups of the users'
     return Complete-MtAnssiAdPrivilegedAccount -Result $result
