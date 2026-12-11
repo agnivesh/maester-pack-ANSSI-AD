@@ -14,7 +14,7 @@
     the result names that identity. The group is found by its SID, and each member is judged by
     the SID the directory holds for it. A member of another domain of the forest cannot be
     Authenticated Users and is reported. Anonymous Logon is reported here too, and by the more
-    severe ANSSI-AD-039. An empty group passes.
+    severe ANSSI-AD-039. A group that shows no member is skipped: it is never empty by default.
 
     The test is skipped when the group cannot be read or is not found, and when a member of the
     domain could not be read with its SID and no additional member was found.
@@ -52,7 +52,7 @@
 
     $adState = Get-MtADDomainState -Categories @('Domain')
     $read = Read-MtAnssiAdGroupMember -State $adState -Sid 'S-1-5-32-554' `
-        -Name 'the Pre-Windows 2000 Compatible Access group (S-1-5-32-554)'
+        -Name 'the Pre-Windows 2000 Compatible Access group (S-1-5-32-554)' -NeverEmpty
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null

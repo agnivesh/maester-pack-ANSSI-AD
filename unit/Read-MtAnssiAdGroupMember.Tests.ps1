@@ -10,11 +10,12 @@
     }
 
     function Read-Group {
-        param([AllowNull()] [object] $State = $script:state)
-        InModuleScope Maester -Parameters @{ State = $State } {
-            param($State)
+        param([AllowNull()] [object] $State = $script:state, [switch] $NeverEmpty)
+        InModuleScope Maester -Parameters @{ State = $State; NeverEmpty = [bool]$NeverEmpty } {
+            param($State, $NeverEmpty)
             Read-MtAnssiAdGroupMember -State $State -Sid 'S-1-5-21-1-2-3-571' `
-                -Name 'the Allowed RODC Password Replication Group (RID 571)'
+                -Name 'the Allowed RODC Password Replication Group (RID 571)' `
+                -NeverEmpty:$NeverEmpty
         }
     }
 }
@@ -60,6 +61,31 @@ Describe 'Read-MtAnssiAdGroupMember' {
         @($result.Unread.DistinguishedName) | Should -Be @('CN=A', 'CN=B')
         $result.Note | Should -BeLike ('Members held in the domain whose SID could not be read ' +
             'were not assessed: 2 (*). The group and its members were read*')
+    }
+
+    # An identity that cannot read the Membership property set sees every group as empty.
+    It 'gives the reason, naming the identity, when a group never empty by default has none' {
+        Mock Get-MtAnssiAdGroupMember -ModuleName Maester -MockWith {
+            [PSCustomObject]@{ DistinguishedName = 'CN=G,DC=contoso,DC=com'; Member = @() }
+        }
+
+        $result = Read-Group -NeverEmpty
+
+        $result.Group | Should -BeNullOrEmpty
+        $result.Reason | Should -BeLike ('*reading as CONTOSO\\reader, found no member of the ' +
+            'Allowed RODC Password Replication Group (RID 571)*Windows never leaves it empty*' +
+            'read access to group membership*')
+    }
+
+    It 'returns a group that may be empty with no member and no reason' {
+        Mock Get-MtAnssiAdGroupMember -ModuleName Maester -MockWith {
+            [PSCustomObject]@{ DistinguishedName = 'CN=G,DC=contoso,DC=com'; Member = @() }
+        }
+
+        $result = Read-Group
+
+        $result.Reason | Should -BeNullOrEmpty
+        @($result.Group.Member).Count | Should -Be 0
     }
 
     It 'gives the reason, naming the identity, when no group has the SID' {

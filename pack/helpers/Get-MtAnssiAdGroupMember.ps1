@@ -17,8 +17,9 @@ function Get-MtAnssiAdGroupMember {
     Active Directory returns an attribute the identity cannot read as if it did not exist
     (MS-ADTS 3.1.1.4.3), so a group whose member attribute is hidden looks empty. The members
     are therefore the member values of the group and, in addition, every object the second
-    search returns (memberOf is checked on each member, not on the group): to hide a member held
-    in the domain, both must be hidden from the identity.
+    search returns (memberOf is read on each member, not on the group). This finds members held
+    in the domain when only the member attribute of the group is hidden; a deny on the Membership
+    property set, which holds both attributes, hides both, and the group then looks empty.
 
     Returns $null when no group has the SID. Otherwise returns DistinguishedName and Member: one
     object per member with DistinguishedName, Sid and IsInDomain. Sid is $null when the

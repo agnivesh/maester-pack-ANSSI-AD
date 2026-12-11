@@ -59,7 +59,7 @@
         return $null
     }
     $read = Read-MtAnssiAdGroupMember -State $adState -Sid "$($scope.DomainSid)-572" `
-        -Name 'the Denied RODC Password Replication Group (RID 572)'
+        -Name 'the Denied RODC Password Replication Group (RID 572)' -NeverEmpty
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null

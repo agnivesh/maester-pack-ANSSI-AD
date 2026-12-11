@@ -22,8 +22,10 @@ LDAP searches under the domain naming context:
 
 The members are the `member` values of the group and every object the second search returns.
 Active Directory returns an attribute the identity cannot read as if it did not exist (MS-ADTS
-3.1.1.4.3), so a group whose `member` attribute is hidden looks empty; `memberOf` is checked on
-each member instead, so a member is missed only when both are hidden from the identity.
+3.1.1.4.3). The second search reads `memberOf` on each member, so it still finds the members held
+in the domain when only the `member` attribute of the group is hidden. Both attributes belong to
+the Membership property set, though, and a deny on that set hides both: an identity that cannot
+read group membership sees the group empty. The result names the identity that read.
 
 The test fails when a direct member does not have the SID S-1-5-11. A member is judged by the SID
 the directory holds for it, not by its name. A member of another domain of the forest is reported
@@ -32,8 +34,8 @@ the group, and the result shows that its SID was not read. The result names Ever
 Logon; Anonymous Logon is also the subject of the more severe ANSSI-AD-039, so a domain that has it
 fails both tests.
 
-An empty group passes: ANSSI only forbids additional members. Only direct members are evaluated, a
-nested membership is not followed.
+ANSSI only forbids additional members, but a group that shows no member at all is not assessed (see
+below). Only direct members are evaluated, a nested membership is not followed.
 
 The searches use the same domain controller and the same TLS mode as Maester's connection, and
 bind with no credential, as the identity that runs Maester. The result names that identity. When
@@ -48,10 +50,14 @@ The test does not pass on data it could not read:
   example when the identity cannot read it. When the test finds no additional member but such
   members exist, it is skipped and gives their number. When it finds one anyway, it fails and gives
   their number in the result.
-- Limit: when both the `member` attribute of the group and the `memberOf` attribute of a member
-  are hidden from the identity, the member cannot be told apart from no member, and the test can
-  pass. A hidden member of another domain of the forest is missed when the group's `member`
-  attribute is hidden. Run Maester as an identity that can read both.
+- Windows never leaves the group empty: it holds Everyone and Anonymous Logon, or Authenticated
+  Users, depending on the permissions mode chosen when the domain was created (Microsoft, Active
+  Directory security groups). A group that shows no member at all is therefore not assessed: the
+  test is skipped and names the identity, which may lack read access to group membership. A group
+  emptied on purpose is skipped too.
+- Limit: when the `member` attribute of the group is hidden and the second search finds only some
+  of the members, the others are missed and the test can pass; a member of another domain of the
+  forest is then missed too. Run Maester as an identity that can read group membership.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 

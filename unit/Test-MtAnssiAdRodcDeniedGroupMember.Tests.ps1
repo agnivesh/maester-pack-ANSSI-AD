@@ -129,10 +129,16 @@ Describe 'Test-MtAnssiAdRodcDeniedGroupMember' {
             }
         }
 
-        It 'fails when the group is empty' {
+        # Windows never leaves the group empty by default: no member at all is not assessed.
+        It 'is skipped when the group shows no member' {
             Use-Ad -Member @()
 
-            Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $false
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -BeNullOrEmpty
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'found no member of.*never leaves it empty'
+            }
         }
 
         It 'does not take a group of another domain for a default member' {

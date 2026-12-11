@@ -31,8 +31,10 @@ LDAP searches under the domain naming context:
 
 The members are the `member` values of the group and every object the second search returns.
 Active Directory returns an attribute the identity cannot read as if it did not exist (MS-ADTS
-3.1.1.4.3), so a group whose `member` attribute is hidden looks empty; `memberOf` is checked on
-each member instead, so a member is missed only when both are hidden from the identity.
+3.1.1.4.3). The second search reads `memberOf` on each member, so it still finds the members held
+in the domain when only the `member` attribute of the group is hidden. Both attributes belong to
+the Membership property set, though, and a deny on that set hides both: an identity that cannot
+read group membership sees the group empty. The result names the identity that read.
 
 The test fails when the SID of a required member is not among the SIDs of the direct members. A
 member is judged by its SID, not by its name: a group of another domain with the same name does
@@ -61,6 +63,9 @@ The test does not pass on data it could not read:
   for certain, and the test fails. It then says how many are missing at least (the members not
   found less the members whose SID was not read), lists every member not found, which may include
   some whose SID could not be read, and gives the number of those.
+- Windows never leaves the group empty (Microsoft, Active Directory security groups, lists its
+  default members), so a group that shows no member at all is not assessed: the test is skipped
+  and names the identity, which may lack read access to group membership.
 - A required member hidden from the identity in both the group's `member` attribute and its own
   `memberOf` attribute is reported missing: the test fails, it never passes on it.
 

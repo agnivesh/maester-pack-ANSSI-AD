@@ -82,10 +82,16 @@ Describe 'Test-MtAnssiAdPreWindows2000AdditionalMember' {
             Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $true
         }
 
-        It 'passes when the group is empty' {
+        # Windows never leaves the group empty by default: no member at all is not assessed.
+        It 'is skipped when the group shows no member' {
             Use-Ad -Member @()
 
-            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $true
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -BeNullOrEmpty
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'found no member of.*never leaves it empty'
+            }
         }
 
         It 'fails for <Name> next to Authenticated Users' -ForEach @(

@@ -50,7 +50,8 @@
 
     $adState = Get-MtADDomainState -Categories @('Domain')
     $groupName = 'the Pre-Windows 2000 Compatible Access group (S-1-5-32-554)'
-    $read = Read-MtAnssiAdGroupMember -State $adState -Sid 'S-1-5-32-554' -Name $groupName
+    $read = Read-MtAnssiAdGroupMember -State $adState -Sid 'S-1-5-32-554' -Name $groupName `
+        -NeverEmpty
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null

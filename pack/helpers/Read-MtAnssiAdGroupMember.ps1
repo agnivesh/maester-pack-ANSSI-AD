@@ -17,7 +17,10 @@ function Read-MtAnssiAdGroupMember {
     - Maester returned no details of its connection (no state, or no ProtocolEvidence);
     - the read failed: the error, on one line (Format-MtAnssiAdReadFailure);
     - no group has the SID: every domain holds the built-in groups, so the identity may lack read
-      access.
+      access;
+    - with NeverEmpty, the group has no member: Windows never leaves it empty by default, and an
+      identity that cannot read group membership (the Membership property set holds member and
+      memberOf, MS-ADTS 3.1.1.4.3) sees it empty. Group is then $null.
 
     Each reason names the identity that read and ends with the note about a credential Maester
     was given, if any.
@@ -31,6 +34,10 @@ function Read-MtAnssiAdGroupMember {
     .PARAMETER Name
     The group as the reason names it, for example
     'the Pre-Windows 2000 Compatible Access group (S-1-5-32-554)'.
+
+    .PARAMETER NeverEmpty
+    The group always has members by default (Microsoft's list of default security groups), so
+    no member at all is not assessed.
 
     .EXAMPLE
     $read = Read-MtAnssiAdGroupMember -State $adState -Sid 'S-1-5-32-554' -Name $name
@@ -48,7 +55,9 @@ function Read-MtAnssiAdGroupMember {
         [string] $Sid,
 
         [Parameter(Mandatory)]
-        [string] $Name
+        [string] $Name,
+
+        [switch] $NeverEmpty
     )
 
     $result = [pscustomobject]@{ Group = $null; Unread = @(); Note = $null; Reason = $null }
@@ -67,6 +76,13 @@ function Read-MtAnssiAdGroupMember {
         $result.Reason = "The pack, reading as $($context.SafeIdentity), found no group with the " +
         "SID of $Name. Every domain holds it: the identity may lack read access." +
         $context.CredentialNote
+        return $result
+    }
+    if ($NeverEmpty -and @($result.Group.Member).Count -eq 0) {
+        $result.Group = $null
+        $result.Reason = "The pack, reading as $($context.SafeIdentity), found no member of " +
+        "$Name. Windows never leaves it empty by default: the identity may lack read access to " +
+        'group membership, or the members were removed.' + $context.CredentialNote
         return $result
     }
 

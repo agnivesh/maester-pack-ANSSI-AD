@@ -22,8 +22,10 @@ LDAP searches under the domain naming context:
 
 The members are the `member` values of the group and every object the second search returns.
 Active Directory returns an attribute the identity cannot read as if it did not exist (MS-ADTS
-3.1.1.4.3), so a group whose `member` attribute is hidden looks empty; `memberOf` is checked on
-each member instead, so a member is missed only when both are hidden from the identity.
+3.1.1.4.3). The second search reads `memberOf` on each member, so it still finds the members held
+in the domain when only the `member` attribute of the group is hidden. Both attributes belong to
+the Membership property set, though, and a deny on that set hides both: an identity that cannot
+read group membership sees the group empty. The result names the identity that read.
 
 The test fails when a direct member has the SID S-1-5-7. A member is judged by the SID the
 directory holds for it, not by its name.
@@ -46,9 +48,13 @@ The test does not pass on data it could not read:
   their number in the result. A member of another domain of the forest cannot be Anonymous Logon,
   whose foreign security principal is always held in the domain of the group, so it does not block
   the verdict.
-- Limit: when both the `member` attribute of the group and the `memberOf` attribute of a member
-  are hidden from the identity, the member cannot be told apart from no member, and the test can
-  pass. Run Maester as an identity that can read both.
+- Windows never leaves the group empty: it holds Everyone and Anonymous Logon, or Authenticated
+  Users, depending on the permissions mode chosen when the domain was created (Microsoft, Active
+  Directory security groups). A group that shows no member at all is therefore not assessed: the
+  test is skipped and names the identity, which may lack read access to group membership.
+- Limit: when the `member` attribute of the group is hidden and the second search finds only some
+  of the members, the others are missed and the test can pass. Run Maester as an identity that
+  can read group membership.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 

@@ -22,8 +22,10 @@ searches under the domain naming context:
 
 The members are the `member` values of the group and every object the second search returns.
 Active Directory returns an attribute the identity cannot read as if it did not exist (MS-ADTS
-3.1.1.4.3), so a group whose `member` attribute is hidden looks empty; `memberOf` is checked on
-each member instead, so a member is missed only when both are hidden from the identity.
+3.1.1.4.3). The second search reads `memberOf` on each member, so it still finds the members held
+in the domain when only the `member` attribute of the group is hidden. Both attributes belong to
+the Membership property set, though, and a deny on that set hides both: an identity that cannot
+read group membership sees the group empty. The result names the identity that read.
 
 The test fails when the group has at least one direct member, whether or not its SID could be read.
 A member that is only nested through another group still counts: the nested group itself is a
@@ -38,11 +40,11 @@ The test does not pass on data it could not read: it is skipped and gives the re
 domain or its SID was not read, when a search fails, or when the group is not found (every domain
 prepared for RODCs holds it, so its absence points to missing read access).
 
-Limit: the group is empty by default, so an empty result cannot prove that the membership was
-readable. When both the `member` attribute of the group and the `memberOf` attribute of a member
-are hidden from the identity, or when the group's `member` attribute is hidden and the member is in
-another domain of the forest, the member is missed and the test can pass. Run Maester as an
-identity that can read both.
+Limit: the group has no member by default (Microsoft, Active Directory security groups), so a group
+that shows no member passes. An identity that cannot read group membership sees it empty, and the
+result names that identity. When only the `member` attribute of the group is hidden, members held
+in the domain are still found by the second search, but a member of another domain of the forest
+is missed. Run Maester as an identity that can read group membership.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 
