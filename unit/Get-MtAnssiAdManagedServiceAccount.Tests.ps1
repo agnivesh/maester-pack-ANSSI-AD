@@ -25,6 +25,9 @@
     }
 
     function New-ServiceAccount {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
         param([AllowNull()] [string] $Dn)
         [PSCustomObject]@{ DistinguishedName = $Dn }
     }
