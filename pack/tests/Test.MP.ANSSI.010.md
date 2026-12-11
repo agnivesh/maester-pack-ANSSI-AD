@@ -28,8 +28,12 @@ identity. When Maester was given a credential, the pack cannot use it, and the r
 
 An SPN has the form `service/host[:port][/name]`. As ANSSI's checkpoint states, the services
 handled are those of the domain controllers and the krbtgt service: a target is privileged when
-its service is `krbtgt`, or when its host is the DNS name or the short name of a domain controller
-or read-only domain controller of the domain, compared without regard to case. An account is
+its service is `krbtgt`, when its host is the DNS name or the short name of a domain controller or
+read-only domain controller of the domain, or when the whole target is one of the SPNs of a domain
+controller account, as Maester collects them. The last rule catches the targets that name a domain
+controller by the GUID of its directory service object, such as `ldap/<guid>._msdcs.<forest>` or the
+replication service `E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>`. All names are compared
+without regard to case. An account is
 reported when its `userAccountControl` has `TRUSTED_TO_AUTH_FOR_DELEGATION` (0x1000000) and at least
 one target is privileged; the result lists only the privileged targets. Disabled accounts are
 reported too, since they can be enabled again. ANSSI-AD-008 reports every constrained delegation
@@ -37,8 +41,8 @@ to these services, with or without protocol transition.
 
 What the test does not check:
 
-- SPNs that name a domain controller by something other than its host name, such as its IP
-  address, an alias, or the GUID of its directory service object.
+- SPNs that name a domain controller by something that is neither its host name nor one of the
+  SPNs of its account, such as its IP address or an alias not registered on the account.
 - Domain controllers of other domains of the forest.
 
 The test does not pass on data it could not read:

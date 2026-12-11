@@ -25,8 +25,12 @@ connection and binds with no credential, as the identity that runs Maester; the 
 identity. When Maester was given a credential, the pack cannot use it, and the result says so.
 
 An SPN has the form `service/host[:port][/name]`. A delegation target is privileged when its
-service is `krbtgt`, or when its host is the DNS name or the short name of a domain controller or
-read-only domain controller of the domain, compared without regard to case. An account is
+service is `krbtgt`, when its host is the DNS name or the short name of a domain controller or
+read-only domain controller of the domain, or when the whole target is one of the SPNs of a domain
+controller account, as Maester collects them. The last rule catches the targets that name a domain
+controller by the GUID of its directory service object, such as `ldap/<guid>._msdcs.<forest>` or the
+replication service `E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>`. All names are compared
+without regard to case. An account is
 reported when at least one target is privileged; the result lists only the privileged targets.
 
 Every account is reported: user, computer or service account, enabled or disabled (a disabled
@@ -40,8 +44,8 @@ What the test does not check:
 - Privileged services other than domain controllers and krbtgt, such as the servers of the
   administration tier or the services of privileged accounts. ANSSI's checkpoint covers every
   privileged service; the pack does not resolve privileged accounts yet.
-- SPNs that name a domain controller by something other than its host name, such as its IP
-  address, an alias, or the GUID of its directory service object.
+- SPNs that name a domain controller by something that is neither its host name nor one of the
+  SPNs of its account, such as its IP address or an alias not registered on the account.
 - Domain controllers of other domains of the forest.
 - Resource-based constrained delegation, which ANSSI-AD-009 checks, and unconstrained
   delegation, which ANSSI-AD-011 checks.

@@ -5,8 +5,12 @@ function Select-MtAnssiAdPrivilegedSpn {
 
     .DESCRIPTION
     A service principal name has the form class/host[:port][/name]. A name is kept when its class
-    is krbtgt, or when its host is one of the domain controller host names given. The comparison
-    ignores case, because the lookup is a hashtable. A name without a host part matches no host.
+    is krbtgt, when its host is one of the domain controller host names given, or when the whole
+    name is one of the service principal names of a domain controller account. The last rule
+    catches the names that use the GUID of the directory service object of a domain controller,
+    such as ldap/<guid>._msdcs.<forest> or the replication service
+    E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>. The comparisons ignore case, because
+    the lookups are hashtables. A name without a host part matches no host.
 
     .PARAMETER ServicePrincipalName
     The service principal names to check.
@@ -14,8 +18,12 @@ function Select-MtAnssiAdPrivilegedSpn {
     .PARAMETER ControllerHost
     A hashtable whose keys are the DNS names and short names of the domain controllers.
 
+    .PARAMETER ControllerSpn
+    A hashtable whose keys are the service principal names of the domain controller accounts.
+
     .EXAMPLE
-    Select-MtAnssiAdPrivilegedSpn -ServicePrincipalName $spns -ControllerHost $hosts
+    Select-MtAnssiAdPrivilegedSpn -ServicePrincipalName $spns -ControllerHost $hosts `
+        -ControllerSpn $controllerSpns
 
     Returns the names that target a domain controller or the krbtgt service.
     #>
@@ -26,13 +34,18 @@ function Select-MtAnssiAdPrivilegedSpn {
         [string[]] $ServicePrincipalName,
 
         [Parameter(Mandatory)]
-        [hashtable] $ControllerHost
+        [hashtable] $ControllerHost,
+
+        [Parameter(Mandatory)]
+        [hashtable] $ControllerSpn
     )
 
     foreach ($spn in $ServicePrincipalName) {
         $parts = ([string]$spn) -split '/'
         $hostName = ($parts[1] -split ':')[0]
-        if ($parts[0] -eq 'krbtgt' -or $ControllerHost.ContainsKey($hostName)) {
+        $isController = $ControllerHost.ContainsKey($hostName) -or
+        $ControllerSpn.ContainsKey([string]$spn)
+        if ($parts[0] -eq 'krbtgt' -or $isController) {
             $spn
         }
     }
