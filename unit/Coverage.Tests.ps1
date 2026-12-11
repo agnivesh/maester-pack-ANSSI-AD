@@ -30,6 +30,14 @@ Describe 'COVERAGE.csv' {
         $ids = @($rows.'ANSSI ID')
         foreach ($id in $ids) { $id | Should -Match '^vuln_[a-z0-9_]+$' }
         @($ids | Sort-Object -Unique).Count | Should -Be $ids.Count
+        # 75 numbered checkpoints, and vuln_sd_failed_sd_read_on_priv without a number.
+        $rows.Count | Should -Be 76
+    }
+
+    It 'lists every checkpoint number from 001 to 075 once' {
+        $numbers = @($rows.Number | Where-Object { $_ -ne '-' })
+        $expected = @(1..75 | ForEach-Object { '{0:D3}' -f $_ })
+        @($numbers | Sort-Object) | Should -Be $expected
     }
 
     It 'gives every row a coverage of Full, Partial or None' {
