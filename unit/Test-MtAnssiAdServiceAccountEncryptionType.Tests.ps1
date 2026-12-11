@@ -1,0 +1,217 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.057.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdServiceAccountEncryptionType {
+        InModuleScope Maester { Test-MtAnssiAdServiceAccountEncryptionType }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+    $script:evidence = [PSCustomObject]@{
+        ResolvedServer       = 'dc1.contoso.com'
+        TlsMode              = 'Ldaps'
+        SkipCertificateCheck = $false
+        DefaultNamingContext = 'DC=contoso,DC=com'
+    }
+
+    # A user with a service principal name, as the pack's own search returns it. A value of
+    # $null leaves the attribute out.
+    function Get-Row {
+        param(
+            [string] $Name = 'svc_sql',
+            [object] $Types = '24',
+            [object] $Uac = '512',
+            [string[]] $Spn = @('MSSQLSvc/sql1.contoso.com:1433')
+        )
+        $values = @{ sAMAccountName = @($Name); servicePrincipalName = $Spn }
+        if ($null -ne $Types) { $values['msDS-SupportedEncryptionTypes'] = @([string]$Types) }
+        if ($null -ne $Uac) { $values['userAccountControl'] = @([string]$Uac) }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,CN=Users,DC=contoso,DC=com"
+            Attribute         = $values
+        }
+    }
+
+    function Get-Krbtgt {
+        Get-Row -Name 'krbtgt' -Types $null -Uac '514' -Spn @('kadmin/changepw')
+    }
+
+    function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Row',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param(
+            [AllowNull()] [object[]] $Row = @((Get-Krbtgt), (Get-Row)),
+            [AllowNull()] [object] $Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' }
+        )
+        $state = [PSCustomObject]@{ Domain = $Domain; ProtocolEvidence = $script:evidence }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
+    }
+
+    Context 'verdict' {
+        It 'passes for <Types>, which declares AES' -ForEach @(
+            @{ Types = '8' }, @{ Types = '16' }, @{ Types = '24' }, @{ Types = '28' }
+            @{ Types = '-2147483620' }
+        ) {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types $Types))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
+        }
+
+        It 'fails for <Label>, which declares no AES' -ForEach @(
+            @{ Label = 'RC4 only'; Types = '4' }
+            @{ Label = 'DES and RC4'; Types = '7' }
+            @{ Label = 'zero'; Types = '0' }
+            @{ Label = 'AES session keys only'; Types = '32' }
+            @{ Label = 'no value'; Types = $null }
+        ) {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types $Types))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
+        }
+
+        It 'fails when one of several accounts has no AES' {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row), (Get-Row -Name 'svc_web' -Types '4'))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
+        }
+
+        It 'reports a disabled account' {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types '4' -Uac '514'))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
+        }
+
+        It 'reports an account whose enabled state was not read' {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types '4' -Uac $null))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
+        }
+
+        It 'does not judge the krbtgt accounts of the domain and of the RODCs' {
+            Use-Ad -Row @(
+                Get-Krbtgt
+                Get-Row -Name 'KRBTGT_123' -Types $null -Spn @('kadmin/changepw')
+            )
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
+        }
+
+        It 'fails beside an account whose value is not a number' {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types '4'), (Get-Row -Name 'odd' -Types 'x'))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 service accounts could not be assessed'
+            }
+        }
+    }
+
+    Context 'result text' {
+        It 'counts the service accounts and names the identity when it passes' {
+            Use-Ad
+
+            Test-MtAnssiAdServiceAccountEncryptionType
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'All 1 user accounts with a service principal name' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner from dc1\.contoso\.com'
+            }
+        }
+
+        It 'says so when no account other than krbtgt has a service principal name' {
+            Use-Ad -Row @(Get-Krbtgt)
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'No user account other than krbtgt has a service principal name'
+            }
+        }
+
+        It 'lists the accounts without AES, escaped, with state, name and value' {
+            Use-Ad -Row @(
+                Get-Krbtgt
+                Get-Row
+                Get-Row -Name 'svc_*web' -Types '4' -Uac '514' -Spn @('HTTP/web1', 'HTTP/web2')
+            )
+
+            Test-MtAnssiAdServiceAccountEncryptionType
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 user accounts with a service principal name do not' -and
+                $Result -match 'svc\\_\\\*web \| False \| HTTP/web1, HTTP/web2 \|' -and
+                $Result -match 'HTTP/web2 \| RC4 \\\(0x4\\\)' -and
+                $Result -notmatch 'svc\\_sql'
+            }
+        }
+    }
+
+    Context 'data requested' {
+        It 'reads only the users with a service principal name, with four attributes' {
+            Use-Ad
+
+            Test-MtAnssiAdServiceAccountEncryptionType
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $Filter -eq
+                '(&(objectClass=user)(!(objectClass=computer))(servicePrincipalName=*))' -and
+                ($Attribute -join ',') -eq ('sAMAccountName,servicePrincipalName,' +
+                    'msDS-SupportedEncryptionTypes,userAccountControl')
+            }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when Maester returned no domain' {
+            Use-Ad -Domain $null
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -BeNullOrEmpty
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+        }
+
+        It 'is skipped with the error when the read fails' {
+            Use-Ad
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Denied.' }
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Denied\.' -and $SkippedCustomReason -match 'CONTOSO'
+            }
+        }
+
+        It 'is skipped when the read returns no account, not even krbtgt' {
+            Use-Ad -Row @()
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'received none'
+            }
+        }
+
+        It 'is skipped when no finding is made but a value is not a number' {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row), (Get-Row -Name 'odd' -Types 'x'))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 2 service accounts could not be assessed'
+            }
+        }
+    }
+}
