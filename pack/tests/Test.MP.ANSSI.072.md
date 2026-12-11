@@ -1,0 +1,42 @@
+﻿This test checks that group nesting has no loop.
+
+A loop exists when groups are, through nesting, members of each other, for example group A is a member of group B and group B is a member of group A, or when a group is a member of itself. A loop gives no extra rights in Active Directory, but it can make the tools used to review group membership, and the scripts that expand nested groups, fail or give wrong answers.
+
+#### Remediation action
+
+For each loop in the result, find out which membership is intended and remove the others, so that the nesting goes in one direction only. ANSSI recommends this for hygiene.
+
+#### How the test works
+
+Maester does not collect the members of the groups, so the pack reads them with one read-only
+LDAP search: filter `(objectClass=group)` under the domain naming context, attributes `name` and
+`member`. A long member list is read in ranges to its end. The search uses the domain controller
+and the TLS mode of Maester's connection and binds with no credential, as the identity that runs
+Maester; the result names that identity. When Maester was given a credential, the pack cannot use
+it, and the result says so.
+
+The test builds the graph of the groups that hold other groups of the domain (distinguished names
+compared without regard to case) and looks for its strongly connected components: each set of
+groups that reach each other through nesting is one loop, and a group that holds itself is a loop
+of one. Each loop is listed once, with its groups and its size.
+
+The test sees the groups of the domain that was collected. A loop that goes through a group of
+another domain of the forest, or of another forest, is not found. Membership through the primary
+group (`primaryGroupID`) is not part of `member` and cannot make a loop between groups.
+
+The test does not pass on data it could not read:
+
+- If Maester did not return the domain, or the pack cannot read the groups, the test is skipped
+  with the reason. A failure to read any range of a long member list fails the whole read.
+- If the read returns no group, the test is skipped: a domain always holds built-in groups, so an
+  empty answer points to missing read access.
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Loops in group memberships](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_group_loop)
+- [Microsoft: Member attribute](https://learn.microsoft.com/windows/win32/adschema/a-member)
+- [Microsoft: Searching using range retrieval](https://learn.microsoft.com/windows/win32/adsi/attribute-range-retrieval)
+
+<!--- Results --->
+
+%TestResult%

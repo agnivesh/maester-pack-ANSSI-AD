@@ -1,0 +1,68 @@
+function Write-MtAnssiAdRevealVerdict {
+    <#
+    .SYNOPSIS
+    Writes the result of ANSSI-AD-066 and returns its verdict.
+
+    .DESCRIPTION
+    Fails when a read-only domain controller of Get-MtAnssiAdRodcRevealRisk was read and its
+    reveal list holds an entry with a RID below 1000, with a table. Otherwise skips when an RODC
+    was not returned by the read, returned an empty list, or has an entry that could not be
+    resolved, and passes when every RODC was assessed.
+
+    .PARAMETER Controller
+    The objects returned by Get-MtAnssiAdRodcRevealRisk.
+
+    .PARAMETER ReadNote
+    The sentence that says how the pack read the lists.
+
+    .EXAMPLE
+    Write-MtAnssiAdRevealVerdict -Controller $risks -ReadNote $note
+
+    Returns $true, $false or $null, after it adds the result detail.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]] $Controller,
+
+        [Parameter(Mandatory)]
+        [string] $ReadNote
+    )
+
+    $findings = @($Controller | Where-Object { $_.Risky.Count -gt 0 })
+    $unassessed = @($Controller | Where-Object {
+            $findings -notcontains $_ -and (-not $_.Read -or $_.Empty -or $_.Unresolved -gt 0) })
+    $unread = @($Controller | Where-Object { -not $_.Read }).Count
+    $unresolved = [int]($Controller | Measure-Object -Property Unresolved -Sum).Sum
+    $empty = @($Controller | Where-Object { $_.Empty }).Count
+    $gapText = Format-MtAnssiAdRevealGap -Unread $unread -Empty $empty -Unresolved $unresolved
+    $unassessedText = "$($unassessed.Count) of $($Controller.Count) read-only domain " +
+    "controllers could not be assessed. $gapText"
+    Write-Verbose "RODCs: $($Controller.Count), with a privileged entry: $($findings.Count)"
+
+    if ($findings.Count -eq 0 -and $unassessed.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "$unassessedText $ReadNote")
+        return $null
+    }
+    if ($findings.Count -eq 0) {
+        Add-MtTestResultDetail -Result (
+            "The reveal lists of all $($Controller.Count) read-only domain controllers hold no " +
+            "account or group with a RID below 1000. $ReadNote")
+        return $true
+    }
+
+    $table = ConvertTo-MtAnssiAdMarkdownTable `
+        -InputObject @($findings | Sort-Object -Property Name) `
+        -Column ([ordered]@{
+            'Read-only domain controller' = { $_.Name }
+            'Privileged entries'          = { $_.Risky -join ', ' }
+        })
+    $note = if ($gapText) { " $gapText" } else { '' }
+    Add-MtTestResultDetail -Result (
+        "$($findings.Count) of $($Controller.Count) read-only domain controllers may cache the " +
+        "password of a built-in, usually privileged, account or group.$note $ReadNote`n`n$table")
+    return $false
+}

@@ -1,0 +1,199 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.010.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdDelegationProtocolTransition {
+        InModuleScope Maester { Test-MtAnssiAdDelegationProtocolTransition }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+    $script:transition = [string](512 + 0x1000000)
+    $script:guidSpn = 'ldap/7a1f3c2e-0b4d-4e5f-9a8b-1c2d3e4f5a6b._msdcs.contoso.com'
+    $script:drsSpn = 'E3514235-4B06-11D1-AB04-00C04FC2DCD2/' +
+    '7a1f3c2e-0b4d-4e5f-9a8b-1c2d3e4f5a6b/contoso.com'
+    $script:evidence = [PSCustomObject]@{
+        ResolvedServer       = 'dc1.contoso.com'
+        TlsMode              = 'Ldaps'
+        SkipCertificateCheck = $false
+        DefaultNamingContext = 'DC=contoso,DC=com'
+    }
+
+    function Get-ComputerFixture {
+        param([string] $Name = 'DC1', [int] $Uac = 532480, [int] $Group = 516)
+        [PSCustomObject]@{
+            DistinguishedName  = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            Name               = $Name
+            DnsHostName        = "$($Name.ToLowerInvariant()).contoso.com"
+            UserAccountControl = $Uac
+            PrimaryGroupId     = $Group
+            ServicePrincipalName = [string[]]@(
+                "ldap/$($Name.ToLowerInvariant()).contoso.com", $script:guidSpn, $script:drsSpn,
+                'HOST/alt.contoso.com', 'HOST/ALT')
+        }
+    }
+
+    function Get-Row {
+        param(
+            [string] $Name = 'svc_app',
+            [string[]] $Target = @('cifs/dc1.contoso.com'),
+            [AllowNull()] [object] $Uac = $script:transition
+        )
+        $values = @{
+            sAMAccountName             = @($Name)
+            objectClass                = @('top', 'person', 'organizationalPerson', 'user')
+            'msDS-AllowedToDelegateTo' = $Target
+        }
+        if ($null -ne $Uac) { $values['userAccountControl'] = @([string]$Uac) }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,OU=Apps,DC=contoso,DC=com"
+            Attribute         = $values
+        }
+    }
+
+    function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Row',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param(
+            [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture),
+            [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com'))
+        )
+        $state = [PSCustomObject]@{
+            Computers         = $Computer
+            DomainControllers = @(
+                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+            ProtocolEvidence  = $script:evidence
+        }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
+    }
+
+    Context 'verdict' {
+        It 'passes when no account delegates to a domain controller or to krbtgt' {
+            Use-Ad
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+        }
+
+        It 'passes for delegation to a domain controller without protocol transition' {
+            Use-Ad -Row @(Get-Row -Uac '512')
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+        }
+
+        It 'fails for protocol transition to <Label>' -ForEach @(
+            @{ Label = 'a domain controller service'; Spn = 'ldap/dc1.contoso.com' }
+            @{ Label = 'the krbtgt service'; Spn = 'krbtgt/CONTOSO.COM' }
+        ) {
+            Use-Ad -Row @(Get-Row -Target @($Spn))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+        }
+
+        It 'fails for a disabled account' {
+            Use-Ad -Row @(Get-Row -Uac ([string](514 + 0x1000000)))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+        }
+
+        It 'fails beside an account whose flags were not read' {
+            Use-Ad -Row @((Get-Row), (Get-Row -Name 'svc_x' -Uac $null))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 accounts with constrained delegation to a domain ' +
+                'controller or to krbtgt could not be assessed'
+            }
+        }
+    }
+
+    Context 'domain controller named by the GUID of its directory service object' {
+        It 'fails for a target that is a service principal name of a domain controller: <Kind>' `
+            -ForEach @(@{ Kind = 'ldap' }, @{ Kind = 'replication' }) {
+            $spn = if ($Kind -eq 'ldap') { $script:guidSpn } else { $script:drsSpn }
+            Use-Ad -Row @(Get-Row -Target @($spn))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+        }
+    }
+
+    Context 'domain controller named by an alternate name of its account' {
+        It 'fails for <Spn>, a service on a host named by a SPN of a domain controller' `
+            -ForEach @(
+            @{ Spn = 'cifs/alt.contoso.com' }
+            @{ Spn = 'ldap/alt.contoso.com' }
+            @{ Spn = 'cifs/ALT' }
+            @{ Spn = 'http/Alt.Contoso.Com:8080' }
+            @{ Spn = 'cifs/alt.contoso.com.' }
+        ) {
+            Use-Ad -Row @(Get-Row -Target @($Spn))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+        }
+
+        It 'passes for a service on an unrelated host' {
+            Use-Ad -Row @(Get-Row -Target @('cifs/alt2.contoso.com', 'cifs/ALTX'))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+        }
+    }
+
+    Context 'result text' {
+        It 'lists only the accounts with protocol transition, escaped' {
+            Use-Ad -Row @((Get-Row -Name 'svc_*a'), (Get-Row -Name 'svc_b' -Uac '512'))
+
+            Test-MtAnssiAdDelegationProtocolTransition
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 accounts have constrained delegation with protocol' -and
+                $Result -match 'svc\\_\\\*a \| User \| True \| True \|' -and
+                $Result -match 'True \| cifs/dc1\.contoso\.com \|' -and
+                $Result -notmatch 'svc\\_b' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when the computers were not returned' {
+            Use-Ad -Computer $null
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped with the error when the read fails' {
+            Use-Ad
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Unwilling.' }
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Unwilling\.'
+            }
+        }
+
+        It 'is skipped when no finding is made but the flags of an account were not read' {
+            Use-Ad -Row @(Get-Row -Uac $null)
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 accounts' -and
+                $SkippedCustomReason -match 'read by the pack'
+            }
+        }
+    }
+}

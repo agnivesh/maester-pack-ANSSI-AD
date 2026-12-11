@@ -1,0 +1,300 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.066.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdRodcRevealList {
+        InModuleScope Maester { Test-MtAnssiAdRodcRevealList }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+    $script:evidence = [PSCustomObject]@{
+        ResolvedServer       = 'dc1.contoso.com'
+        TlsMode              = 'Ldaps'
+        SkipCertificateCheck = $false
+        DefaultNamingContext = 'DC=contoso,DC=com'
+    }
+    $script:domainSid = 'S-1-5-21-1-2-3'
+
+    function Get-ObjectFixture {
+        param([string] $Name, [string] $Rid, [string] $Container = 'Users')
+        $sid = if ($Rid -like 'S-*') { $Rid } else { "$script:domainSid-$Rid" }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,CN=$Container,DC=contoso,DC=com"
+            Name              = $Name
+            Sid               = [PSCustomObject]@{ Value = $sid }
+        }
+    }
+
+    function Get-GroupFixture {
+        @(
+            Get-ObjectFixture -Name 'Allowed RODC Password Replication Group' -Rid '571'
+            Get-ObjectFixture -Name 'Domain Admins' -Rid '512'
+            Get-ObjectFixture -Name 'Branch Users' -Rid '1105'
+            Get-ObjectFixture -Name 'Administrators' -Rid 'S-1-5-32-544' -Container 'Builtin'
+        )
+    }
+
+    function Get-UserFixture {
+        @(
+            Get-ObjectFixture -Name 'Administrator' -Rid '500'
+            Get-ObjectFixture -Name 'alice' -Rid '1106'
+        )
+    }
+
+    function Get-Dn {
+        param([string] $Name, [string] $Container = 'Users')
+        "CN=$Name,CN=$Container,DC=contoso,DC=com"
+    }
+
+    function Get-ComputerFixture {
+        param([string] $Name = 'RO1', [int] $Uac = 83890176, [int] $Group = 521)
+        [PSCustomObject]@{
+            DistinguishedName  = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            Name               = $Name
+            UserAccountControl = $Uac
+            PrimaryGroupId     = $Group
+            Sid                = [PSCustomObject]@{ Value = "$script:domainSid-2001" }
+        }
+    }
+
+    # The RODC row of the pack's own search; $null for List leaves the attribute out.
+    function Get-Row {
+        param(
+            [string] $Name = 'RO1',
+            [AllowNull()] [string[]] $List = @(
+                (Get-Dn 'Allowed RODC Password Replication Group'), (Get-Dn 'Branch Users'))
+        )
+        $values = @{}
+        if ($null -ne $List) { $values['msDS-RevealOnDemandGroup'] = $List }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            Attribute         = $values
+        }
+    }
+
+    function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Row',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param(
+            [AllowNull()] [object[]] $Computer = @(
+                (Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516), (Get-ComputerFixture)),
+            [AllowNull()] [object[]] $Group = @(Get-GroupFixture),
+            [AllowNull()] [object[]] $User = @(Get-UserFixture),
+            [AllowNull()] [object[]] $Row = @(Get-Row),
+            [AllowNull()] [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid }
+        )
+        $state = [PSCustomObject]@{
+            Domain            = [PSCustomObject]@{ DomainSID = $DomainSid }
+            Users             = $User
+            Computers         = $Computer
+            Groups            = $Group
+            DomainControllers = @(
+                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+            ProtocolEvidence  = $script:evidence
+        }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdRodcRevealList' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
+    }
+
+    Context 'verdict' {
+        It 'passes with the default entry and a custom group' {
+            Use-Ad
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $true
+        }
+
+        It 'does not pass when the list of an RODC is <Label>' -ForEach @(
+            @{ Label = 'not returned'; Empty = $false }
+            @{ Label = 'empty'; Empty = $true }
+        ) {
+            $list = if ($Empty) { [string[]]@() } else { $null }
+            Use-Ad -Row @(Get-Row -List $list)
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be' -and
+                $SkippedCustomReason -match '1 read-only domain controllers returned an empty list'
+            }
+        }
+
+        It 'fails beside an RODC whose list is empty, and says so' {
+            $computers = @((Get-ComputerFixture), (Get-ComputerFixture -Name 'RO2'))
+            Use-Ad -Computer $computers -Row @(
+                Get-Row -List @(Get-Dn 'Domain Admins')
+                Get-Row -Name 'RO2' -List $null
+            )
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 read-only domain controllers returned an empty list'
+            }
+        }
+
+        It 'fails when an RODC may cache <Label>' -ForEach @(
+            @{ Label = 'a privileged domain group'; Name = 'Domain Admins'; Container = 'Users' }
+            @{ Label = 'a built-in group'; Name = 'Administrators'; Container = 'Builtin' }
+            @{ Label = 'a built-in user'; Name = 'Administrator'; Container = 'Users' }
+        ) {
+            Use-Ad -Row @(Get-Row -List @((Get-Dn 'Branch Users'), (Get-Dn $Name $Container)))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+        }
+
+        It 'fails for a well-known SID added as a foreign security principal' {
+            $fsp = 'CN=S-1-5-11,CN=ForeignSecurityPrincipals,DC=contoso,DC=com'
+            Use-Ad -Row @(Get-Row -List @($fsp))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+        }
+
+        It 'passes for a user of RID 1000 or more' {
+            Use-Ad -Row @(Get-Row -List @(Get-Dn 'alice'))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $true
+        }
+
+        It 'passes without reading when the domain has no RODC' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516)
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $true
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+        }
+
+        It 'resolves the entries without regard to case' {
+            Use-Ad -Row @(Get-Row -List @((Get-Dn 'Domain Admins').ToLowerInvariant()))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+        }
+
+        It 'fails beside an entry outside the collected data' {
+            $other = 'CN=Enterprise Admins,CN=Users,DC=root,DC=com'
+            Use-Ad -Row @(Get-Row -List @((Get-Dn 'Domain Admins'), $other))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 entries could not be resolved' -and $Result -notmatch 'returned'
+            }
+        }
+
+        It 'fails beside an RODC that the read did not return' {
+            $computers = @((Get-ComputerFixture), (Get-ComputerFixture -Name 'RO2'))
+            Use-Ad -Computer $computers -Row @(Get-Row -List @(Get-Dn 'Domain Admins'))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 read-only domain controllers were not returned by the read' -and
+                $Result -notmatch 'resolved'
+            }
+        }
+    }
+
+    Context 'result text' {
+        It 'counts the RODCs and names the identity when it passes' {
+            Use-Ad
+
+            Test-MtAnssiAdRodcRevealList
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'all 1 read-only domain controllers hold no account or group' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+
+        It 'lists every privileged entry of an RODC, escaped' {
+            $computers = @((Get-ComputerFixture -Name 'RO_1'), (Get-ComputerFixture -Name 'RO2'))
+            Use-Ad -Computer $computers -Row @(
+                Get-Row -Name 'RO_1' -List @((Get-Dn 'Domain Admins'), (Get-Dn 'Administrator'))
+                Get-Row -Name 'RO2'
+            )
+
+            Test-MtAnssiAdRodcRevealList
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 read-only domain controllers may cache' -and
+                $Result -match ('RO\\_1 \| Domain Admins \\\(S-1-5-21-1-2-3-512\\\), ' +
+                    'Administrator \\\(S-1-5-21-1-2-3-500\\\) \|') -and
+                $Result -notmatch '\| RO2 \|'
+            }
+        }
+    }
+
+    Context 'data requested' {
+        It 'reads the reveal list of the RODC accounts only' {
+            Use-Ad
+
+            Test-MtAnssiAdRodcRevealList
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $Filter -match '67108864' -and ($Attribute -join ',') -eq 'msDS-RevealOnDemandGroup'
+            }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when the domain SID was not read' {
+            Use-Ad -DomainSid $null
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'SID of the domain was not read'
+            }
+        }
+
+        It 'is skipped when the users were not returned' {
+            Use-Ad -User $null
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Users'
+            }
+        }
+
+        It 'is skipped with the error when the read fails' {
+            Use-Ad
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Refused.' }
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Refused\.' -and $SkippedCustomReason -match 'CONTOSO'
+            }
+        }
+
+        It 'is skipped when the read did not return the RODC' {
+            Use-Ad -Row @()
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be' -and
+                $SkippedCustomReason -match '1 read-only domain controllers were not returned'
+            }
+        }
+
+        It 'is skipped when the only other entry is outside the collected data' {
+            $other = 'CN=Enterprise Admins,CN=Users,DC=root,DC=com'
+            Use-Ad -Row @(Get-Row -List @((Get-Dn 'Branch Users'), $other))
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be' -and
+                $SkippedCustomReason -match '1 entries could not be resolved'
+            }
+        }
+    }
+}
