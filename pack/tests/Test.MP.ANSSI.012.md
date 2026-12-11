@@ -1,0 +1,59 @@
+﻿This test checks that the Active Directory consoles are not set up to run programs stored on ordinary file servers.
+
+Display specifiers are forest-wide objects that tell the Active Directory consoles what to show, including extra entries in the right-click menu of users, groups and other objects. Such an entry can start any program or script, by path. When that path points to a share on an ordinary file server, whoever can write to that share can replace the script, and it then runs with the rights of the administrator who clicks the menu entry. That turns a file server, usually much less protected than the domain controllers, into a way to take over administrator accounts.
+
+#### Remediation action
+
+ANSSI recommends that scripts referenced by display specifiers be deleted or moved to the SYSVOL share of a domain controller. For each entry listed in the results with the location "File server", remove it from the display specifier if it is no longer used. If it is still needed, move the program to the SYSVOL share of the domain, which by default only administrators can change, and update the entry. Then check who can write to the old share and to the program, in case it was already tampered with.
+
+Entries that point to SYSVOL or NETLOGON do not fail the test, but each should still be needed: remove the ones that are not.
+
+#### How the test works
+
+Maester does not collect display specifiers, so the pack reads them itself with one read-only LDAP
+search: filter `(objectClass=displaySpecifier)` under `CN=DisplaySpecifiers` of the configuration
+partition (every language container), attributes `name`, `adminContextMenu` and
+`shellContextMenu`. A static entry has the form `<order>,<menu text>,<command>`. The test fails for
+each entry whose command holds a network path (`\\server\share\...` or `//server/share/...`)
+on a share other than SYSVOL or NETLOGON, wherever the path stands: alone, in quotes, or as the
+argument of an interpreter such as `wscript.exe`, `cmd /c` or `powershell -File`. Microsoft says
+the command is run with ShellExecute, which also opens `file:` URLs and long UNC paths, so
+`file://server/share/...`, `file:\\server\share\...`, `\\?\UNC\server\share\...` and
+`\\.\UNC\server\share\...` are network paths too. `http:` and `https:` addresses, local paths and
+the device paths `\\?\C:\` and `\\.\pipe` are not. A SYSVOL or NETLOGON share counts as
+SYSVOL only on a server of the forest that Maester read: the DNS name of the domain or of the
+forest root domain, the NetBIOS name of the domain, or the host name or short name of a domain
+controller. The same share name on any other server is an ordinary file share and fails the test. Entries on SYSVOL or NETLOGON are listed but do not fail. The
+result shows the display specifier with its language code, the attribute, the program and its
+location.
+
+The search uses the same domain controller and the same TLS mode as Maester's connection, and binds
+with no credential, as the identity that runs Maester. The result names that identity. When Maester
+was given a credential, the pack cannot use it: it reads as the identity that runs Maester, whose
+read access can differ, and the result says so.
+
+Some things are not checked:
+
+- entries that load a COM component (`<order>,{class ID}`): the component is installed on each
+  administrator's computer, not stored in the directory;
+- programs on a local drive or at an `http:` or `https:` address;
+- the SYSVOL of another domain of the forest reached by that domain's name: only the scanned
+  domain, the forest root domain and the domain controllers are known, so such an entry is
+  reported as a file server;
+- who can actually write to the shares.
+
+The test does not pass on data it could not read: if the domain or the domain controllers were not
+read (every domain has some), or the search fails, or finds no display specifier (every forest holds them, so an empty answer points to missing read access), the test is
+skipped and gives the error or the reason.
+
+Each row of the result table starts with the domain that holds the object, read from its distinguished name.
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Dangerous Display Specifiers](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_display_specifier)
+- [Microsoft Learn: Display specifiers](https://learn.microsoft.com/windows/win32/ad/display-specifiers)
+- [Microsoft Learn: Registering a static context menu item](https://learn.microsoft.com/windows/win32/ad/registering-a-static-context-menu-item)
+
+<!--- Results --->
+
+%TestResult%

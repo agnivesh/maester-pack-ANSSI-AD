@@ -1,0 +1,256 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.004.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdPkiWeakCertificate {
+        InModuleScope Maester { Test-MtAnssiAdPkiWeakCertificate }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+
+    # A self-signed RSA certificate made by .NET, as the directory stores it.
+    function New-CertificateByte {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
+        param([int] $Bits = 2048)
+        $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+            'CN=Contoso Root CA', [System.Security.Cryptography.RSA]::Create($Bits),
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        $now = [System.DateTimeOffset]::UtcNow
+        , $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears(1)).RawData
+    }
+
+    # The objects the search returns: one per entry of CertificateCount, with that many values.
+    function Use-Ad {
+        param([int[]] $CertificateCount = @(2, 1), [object[]] $Certificate)
+        $state = [PSCustomObject]@{
+            RootDSE          = [PSCustomObject]@{
+                ConfigurationNamingContext = 'CN=Configuration,DC=contoso,DC=com'
+            }
+            ProtocolEvidence = [PSCustomObject]@{
+                ResolvedServer = 'dc1.contoso.com'; TlsMode = 'Ldaps'; DefaultNamingContext = 'DC=x'
+            }
+        }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        $objects = @(foreach ($count in $CertificateCount) {
+                $values = @(foreach ($n in 1..$count) { , [byte[]](0x30, $n) })
+                if ($PSBoundParameters.ContainsKey('Certificate')) { $values = $Certificate }
+                [PSCustomObject]@{
+                    DistinguishedName = "CN=o$count,CN=Services,CN=Configuration,DC=contoso,DC=com"
+                    Attribute         = @{ cACertificate = $values }
+                }
+            })
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $objects }.GetNewClosure())
+    }
+
+    function Use-Finding {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Finding',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param([object[]] $Finding = @())
+        Mock Get-MtAnssiAdCertificateFinding -ModuleName Maester `
+            -MockWith ({ $Finding }.GetNewClosure())
+    }
+
+    function Get-FindingFixture {
+        param([string] $Subject, [int] $Level, [AllowNull()] [Nullable[datetime]] $NotAfter)
+        [PSCustomObject]@{
+            DistinguishedName = 'CN=NTAuthCertificates,CN=Public Key Services'
+            Subject           = $Subject
+            NotAfter          = $NotAfter
+            Problem           = [string[]]@('DSA key', 'Signature sha1DSA, not SHA-2 or SHA-3')
+            Level             = $Level
+        }
+    }
+}
+
+Describe 'Test-MtAnssiAdPkiWeakCertificate' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+    }
+
+    Context 'verdict on real certificates' {
+        It 'passes for a 2048-bit RSA certificate signed with SHA-256' {
+            Use-Ad -CertificateCount @(1) -Certificate @(New-CertificateByte)
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+        }
+
+        It 'fails at Medium for a 1024-bit RSA certificate' {
+            Use-Ad -CertificateCount @(1) -Certificate @(New-CertificateByte -Bits 1024)
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Severity -eq 'Medium' -and $Result -match 'RSA key of 1024 bits, under 2048'
+            }
+        }
+
+        It 'fails at High for a value that is not a certificate' {
+            Use-Ad -CertificateCount @(1) -Certificate @(, [byte[]](1, 2, 3))
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Severity -eq 'High' -and $Result -match 'The certificate cannot be parsed'
+            }
+        }
+    }
+
+    Context 'stores left empty' {
+        It 'passes and counts no certificate for the placeholder of an empty store: <Name>' `
+            -ForEach @(
+            @{ Name = 'one zero byte'; Value = @(0) }
+            @{ Name = 'no byte'; Value = @() }
+        ) {
+            Use-Ad -CertificateCount @(1) -Certificate @(, [byte[]]$Value)
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match '^None of the 0 certificates' }
+        }
+    }
+
+    Context 'verdict and severity' {
+        It 'passes when no certificate is weak and reports the most severe level' {
+            Use-Ad
+            Use-Finding
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Severity -eq 'Critical' -and
+                $Result -match '^None of the 3 certificates stored in Active Directory has a' -and
+                $Result -match 'were read by the pack as CONTOSO\\\\reader'
+            }
+        }
+
+        It 'passes when no certificate is stored' {
+            Use-Ad -CertificateCount @()
+            Use-Finding
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match '^None of the 0 certificates' }
+        }
+
+        It 'fails with severity <Expected> for certificates of level <Levels>' -ForEach @(
+            @{ Levels = '1'; Expected = 'Critical' }
+            @{ Levels = '2'; Expected = 'High' }
+            @{ Levels = '3'; Expected = 'Medium' }
+            @{ Levels = '3,2'; Expected = 'High' }
+            @{ Levels = '3,1,2'; Expected = 'Critical' }
+        ) {
+            $finding = @($Levels -split ',' | ForEach-Object {
+                    Get-FindingFixture -Subject "CN=ca$_" -Level ([int]$_) -NotAfter $null })
+            Use-Ad
+            Use-Finding -Finding $finding
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $false
+
+            $count = $finding.Count
+            Should -Invoke @detail -ParameterFilter {
+                $Severity -eq $Expected -and
+                $Result -match "^$count of the 3 certificates stored in Active Directory have"
+            }
+        }
+    }
+
+    Context 'result text' {
+        It 'lists the certificates with their expiry, problems and severity' {
+            $date = [datetime]::new(2019, 3, 5, 0, 0, 0, [System.DateTimeKind]::Utc)
+            Use-Ad
+            Use-Finding -Finding @(Get-FindingFixture -Subject 'CN=Old_CA' -Level 1 -NotAfter $date)
+
+            $null = Test-MtAnssiAdPkiWeakCertificate
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match (('\| CN=NTAuthCertificates,CN=Public Key' +
+                        ' Services \| ') +
+                    'CN=Old_CA \| 2019-03-05 \| DSA key; Signature sha1DSA, not SHA-2 or SHA-3 ' +
+                    '\| Critical \|')
+            }
+        }
+
+        It 'shows Unknown for a certificate without an expiry date' {
+            Use-Ad
+            Use-Finding -Finding @(Get-FindingFixture -Subject '' -Level 2 -NotAfter $null)
+
+            $null = Test-MtAnssiAdPkiWeakCertificate
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\|  \| Unknown \| .* \| High \|'
+            }
+        }
+    }
+
+    Context 'data read' {
+        It 'reads the certificates below the Services container of the configuration partition' {
+            Use-Ad
+            Use-Finding
+
+            $null = Test-MtAnssiAdPkiWeakCertificate
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $SearchBase -eq 'CN=Services,CN=Configuration,DC=contoso,DC=com' -and
+                $Filter -eq '(cACertificate=*)' -and $BinaryAttribute -contains 'cACertificate'
+            }
+            Should -Invoke Get-MtAnssiAdCertificateFinding -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { @($Object).Count -eq 2 }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped with the error when the certificates cannot be read' {
+            Use-Ad
+            Use-Finding
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'LDAP failed' }
+
+            $null -eq (Test-MtAnssiAdPkiWeakCertificate) | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'LDAP failed' -and
+                $SkippedCustomReason -match 'CONTOSO\\\\reader'
+            }
+            Should -Invoke Get-MtAnssiAdCertificateFinding -ModuleName Maester -Times 0 -Exactly
+        }
+
+        It 'is skipped when the RootDSE names no configuration partition' {
+            Use-Ad
+            $state = [PSCustomObject]@{
+                RootDSE          = [PSCustomObject]@{ ConfigurationNamingContext = $null }
+                ProtocolEvidence = @{}
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null -eq (Test-MtAnssiAdPkiWeakCertificate) | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'does not name the naming context'
+            }
+        }
+
+        It 'is skipped when Maester is not connected' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            $null -eq (Test-MtAnssiAdPkiWeakCertificate) | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'not returned'
+            }
+        }
+    }
+}
