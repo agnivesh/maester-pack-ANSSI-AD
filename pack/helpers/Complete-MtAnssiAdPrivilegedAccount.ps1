@@ -1,0 +1,50 @@
+function Complete-MtAnssiAdPrivilegedAccount {
+    <#
+    .SYNOPSIS
+    Finds the privileged groups in the index and fills the result of
+    Get-MtAnssiAdPrivilegedAccount with the accounts they reach.
+
+    .DESCRIPTION
+    Looks the privileged groups up by SID. Administrators and Domain Admins exist in every
+    domain: when one of them is missing the result gets a Reason and no account. The other
+    groups may be absent (Schema Admins and Enterprise Admins exist only in the forest root
+    domain, Key Admins only from Windows Server 2016). Then resolves the closure and sets
+    Account, Unresolved, UnknownPrimaryGroup and Complete.
+
+    .PARAMETER Result
+    The result object of Get-MtAnssiAdPrivilegedAccount, with Index, MemberMap and DomainSid.
+
+    .EXAMPLE
+    Complete-MtAnssiAdPrivilegedAccount -Result $result
+
+    Returns the same object, filled.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [object] $Result
+    )
+
+    foreach ($sid in 'S-1-5-32-544', "$($Result.DomainSid)-512") {
+        if ($null -eq $Result.Index.BySid[$sid]) {
+            $Result.Reason = "The group $sid is not among the groups Maester returned: the " +
+            'privileged accounts cannot be listed. A domain always holds it: the identity may ' +
+            'lack read access.'
+            return $Result
+        }
+    }
+
+    $rootGroup = foreach ($sid in (Get-MtAnssiAdPrivilegedGroupSid -DomainSid $Result.DomainSid)) {
+        $entry = $Result.Index.BySid[$sid]
+        if ($null -ne $entry -and $entry.Kind -eq 'Group') { $entry.Item }
+    }
+    $closure = Resolve-MtAnssiAdPrivilegedClosure -RootGroup @($rootGroup) `
+        -MemberMap $Result.MemberMap -Index $Result.Index
+    $Result.Account = @($closure.Account)
+    $Result.Unresolved = @($closure.Unresolved)
+    $Result.UnknownPrimaryGroup = $closure.UnknownPrimaryGroup
+    $Result.Complete = $Result.Unresolved.Count -eq 0 -and $Result.UnknownPrimaryGroup -eq 0
+    Write-Verbose "Privileged accounts: $($Result.Account.Count), complete: $($Result.Complete)"
+    return $Result
+}
