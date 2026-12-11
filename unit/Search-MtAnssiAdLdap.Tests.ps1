@@ -236,6 +236,30 @@ Describe 'Search-MtAnssiAdLdap' {
         }
     }
 
+    Context 'ranged attributes as the directory returns them' {
+        It 'keeps every range of a binary attribute as bytes' {
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                $range = if ($Number -eq 1) { 'blob;range=0-0' } else { 'blob;range=1-*' }
+                $bytes = if ($Number -eq 1) { [byte[]](1, 2) } else { [byte[]](200, 3) }
+                $entry = New-FakeEntry -Dn 'CN=g,DC=x' -Value @{ $range = @(, $bytes) }
+                New-FakeResponse -Entry @($entry)
+            }
+
+            $rows = Search-Ldap -Parameter @{
+                Filter = '(objectClass=*)'; Attribute = @(); BinaryAttribute = @('blob')
+            }
+
+            $value = @($rows[0].Attribute['blob'])
+            $value.Count | Should -Be 2
+            , $value[0] | Should -BeOfType [byte[]]
+            , $value[1] | Should -BeOfType [byte[]]
+            $value[1] | Should -Be @(200, 3)
+        }
+
+    }
+
     Context 'search that fails' {
         It 'disposes of the connection after the search' {
             Use-FakeConnection -Respond { New-FakeResponse }

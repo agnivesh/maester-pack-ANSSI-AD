@@ -45,7 +45,8 @@ function ConvertFrom-MtAnssiAdLdapEntry {
         if ([string]$attributeName -match ';range=\d+-(\d+)$') {
             $next = [int]$Matches[1] + 1
             $read += @(Get-MtAnssiAdLdapRangedValue -Connection $Connection `
-                    -DistinguishedName $Entry.DistinguishedName -Name $name -Start $next)
+                    -DistinguishedName $Entry.DistinguishedName -Name $name -Start $next `
+                    -ValueType $type)
         }
         $values[$name] = $read
     }
