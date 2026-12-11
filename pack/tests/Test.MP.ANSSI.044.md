@@ -1,4 +1,4 @@
-﻿This test checks that every enabled user account requires Kerberos preauthentication.
+﻿This test checks that every user account, enabled or disabled, requires Kerberos preauthentication.
 
 Kerberos preauthentication ensures that a user requesting a Ticket Granting Ticket (TGT) knows a given authentication secret. By default, all user accounts require it, because their `DONT_REQ_PREAUTH` property is not set. The property exists for backward compatibility with older Kerberos implementations.
 
@@ -21,17 +21,18 @@ Set-ADAccountControl -Identity <account> -DoesNotRequirePreAuth $false
 
 #### How the test works
 
-The test reads the user accounts of the domain and reports the enabled accounts that have `DONT_REQ_PREAUTH` (`0x400000`) set in `userAccountControl`. Disabled accounts are ignored, because the key distribution center does not answer for them.
+The test reads the user accounts of the domain and reports the accounts that have `DONT_REQ_PREAUTH` (`0x400000`) set in `userAccountControl`, enabled or disabled. A disabled account is reported too, because the flag stays on it and applies again as soon as the account is enabled. The result table shows the enabled state of each account; the cell is empty when it was not returned. Computer accounts are not checked.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
 If the read of the users fails, the domain controller returns nothing for them and the test is
-skipped. It is skipped as well when no enabled user account is in the collected data: a domain
-always has one, so the account that ran Maester may not be allowed to read them.
+skipped. It is skipped as well when no user account is in the collected data: a domain always
+has some, so the account that ran Maester may not be allowed to read them.
 
-A user account whose `userAccountControl` was not returned has no enabled state or flags, so it
-cannot be assessed, and it is never counted as compliant. When another account is reported, the test
-fails and gives the number of accounts it could not assess; otherwise it is skipped.
+A user account whose `DONT_REQ_PREAUTH` flag was not returned cannot be assessed, and it is never
+counted as compliant. When another account is reported, the test fails and gives the number of
+accounts it could not assess; otherwise it is skipped. The verdict does not need the enabled state,
+so an account whose enabled state was not returned is still assessed.
 
 #### Related links
 
