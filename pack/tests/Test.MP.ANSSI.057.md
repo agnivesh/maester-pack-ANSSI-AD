@@ -35,9 +35,10 @@ Not evaluated:
 
 - computer accounts, including managed service accounts and group managed service accounts, which
   are computer objects;
-- the `krbtgt` account of the domain and the `krbtgt_` accounts of read-only domain controllers,
-  which belong to the key distribution center rather than to a service. The `krbtgt` account has
-  the service principal name `kadmin/changepw`.
+- the `krbtgt` account of the domain and the accounts of read-only domain controllers, named
+  `krbtgt_` followed by a number, which belong to the key distribution center rather than to a
+  service. Any other account whose name starts with `krbtgt_` is evaluated. The `krbtgt` account
+  has the service principal name `kadmin/changepw`.
 
 The test does not check the encryption types the domain controllers actually use, the
 `DefaultDomainSupportedEncTypes` registry value, or whether the AES keys of the account exist.
@@ -57,6 +58,7 @@ The test does not pass on data it could not read:
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Service accounts supported encryption algorithms](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_kerberos_properties_encryption)
+- [Microsoft: krbtgt_##### accounts of read-only domain controllers](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/kdc-service-on-rodc-cant-start-error-1450)
 - [Microsoft: KB5021131, how to manage the Kerberos protocol changes related to CVE-2022-37966](https://support.microsoft.com/topic/kb5021131-how-to-manage-the-kerberos-protocol-changes-related-to-cve-2022-37966-fd837ac3-cdec-4e76-a6ec-86e67501407d)
 - [Microsoft: Detect and remediate RC4 usage in Kerberos](https://learn.microsoft.com/windows-server/security/kerberos/detect-remediate-rc4-kerberos)
 - [Microsoft Defender for Identity: Weak cipher usage](https://learn.microsoft.com/defender-for-identity/security-posture-assessments/accounts)

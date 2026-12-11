@@ -124,6 +124,18 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
             Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
         }
 
+        It 'judges <Name>, which is not a krbtgt account of the KDC' -ForEach @(
+            @{ Name = 'krbtgt_web' }, @{ Name = 'krbtgt_' }, @{ Name = 'krbtgt_12a' }
+            @{ Name = 'krbtgtsvc' }
+        ) {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Name $Name -Types $null))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 1 user accounts with a service principal name do not'
+            }
+        }
+
         It 'fails beside an account whose value is not a number' {
             Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types '4'), (Get-Row -Name 'odd' -Types 'x'))
 
@@ -151,7 +163,8 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
 
             Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'No user account other than krbtgt has a service principal name'
+                $Result -match 'No user account other than the krbtgt accounts of the key ' +
+                'distribution center has a service principal name'
             }
         }
 

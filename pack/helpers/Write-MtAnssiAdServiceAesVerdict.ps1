@@ -45,7 +45,8 @@ function Write-MtAnssiAdServiceAesVerdict {
         $text = "All $($Account.Count) user accounts with a service principal name declare " +
         'support for Kerberos AES encryption.'
         if ($Account.Count -eq 0) {
-            $text = 'No user account other than krbtgt has a service principal name.'
+            $text = 'No user account other than the krbtgt accounts of the key distribution ' +
+            'center has a service principal name.'
         }
         Add-MtTestResultDetail -Result "$text $ReadNote"
         return $true
