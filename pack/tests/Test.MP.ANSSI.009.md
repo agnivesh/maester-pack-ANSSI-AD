@@ -58,6 +58,7 @@ The test does not pass on data it could not read:
 - [Microsoft: Kerberos constrained delegation overview, resource-based constrained delegation](https://learn.microsoft.com/windows-server/security/kerberos/kerberos-constrained-delegation-overview)
 - [Microsoft: ms-DS-Allowed-To-Act-On-Behalf-Of-Other-Identity attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-allowedtoactonbehalfofotheridentity)
 - [Microsoft: Set-ADComputer, PrincipalsAllowedToDelegateToAccount](https://learn.microsoft.com/powershell/module/activedirectory/set-adcomputer)
+- [Microsoft: krbtgt_##### accounts of read-only domain controllers](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/kdc-service-on-rodc-cant-start-error-1450)
 
 <!--- Results --->
 

@@ -106,6 +106,14 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Test-MtAnssiAdDcResourceDelegation | Should -Be $false
         }
 
+        It 'does not take <Name> for a krbtgt account' -ForEach @(
+            @{ Name = 'krbtgt_app' }, @{ Name = 'krbtgt_' }, @{ Name = 'krbtgt_12a' }
+        ) {
+            Use-Ad -Row @(Get-Row -Name $Name -Dn "CN=$Name,CN=Users,DC=contoso,DC=com")
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+        }
+
         It 'joins a domain controller without regard to case' {
             Use-Ad -Row @(Get-Row -Dn 'cn=dc1,ou=domain controllers,dc=contoso,dc=com')
 
@@ -129,7 +137,7 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Use-Ad -Row @(
                 Get-Row
                 Get-Row -Name 'RO1$' -Dn 'CN=RO1,OU=Domain Controllers,DC=contoso,DC=com'
-                Get-Row -Name 'krbtgt_9*' -Dn 'CN=krbtgt_9,CN=Users,DC=contoso,DC=com'
+                Get-Row -Name 'krbtgt_9' -Dn 'CN=krbtgt_9,CN=Users,DC=contoso,DC=com'
                 Get-Row -Name 'APP1$' -Dn 'CN=APP1,OU=Servers,DC=contoso,DC=com'
             )
 
@@ -139,7 +147,7 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
                 $Result -match '3 privileged accounts allow resource-based' -and
                 $Result -match 'RO1\$ \| Read-only domain controller \| 8 \|' -and
                 $Result -match 'DC1\$ \| Writable domain controller \| 8 \|' -and
-                $Result -match 'krbtgt\\_9\\\* \| krbtgt account \| 8 \|' -and
+                $Result -match 'krbtgt\\_9 \| krbtgt account \| 8 \|' -and
                 $Result -notmatch 'APP1' -and
                 $Result -match 'does not list the accounts'
             }

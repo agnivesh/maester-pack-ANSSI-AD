@@ -9,7 +9,8 @@ function Get-MtAnssiAdDcResourceDelegation {
     msDS-AllowedToActOnBehalfOfOtherIdentity attribute, a security descriptor that lists the
     accounts allowed to delegate to it. Returns one object for each row whose distinguished name
     is that of a domain controller (compared without regard to case), or whose sAMAccountName is
-    krbtgt or starts with krbtgt_, whatever the descriptor allows. The descriptor is not parsed:
+    krbtgt or krbtgt_ followed by a number (the krbtgt account of a read-only domain controller,
+    as Windows names it), whatever the descriptor allows. The descriptor is not parsed:
     each result gives its size in bytes.
 
     .PARAMETER Row
@@ -45,7 +46,7 @@ function Get-MtAnssiAdDcResourceDelegation {
     foreach ($item in $Row) {
         $name = [string]@($item.Attribute['sAMAccountName'])[0]
         $type = $typeByDn[[string]$item.DistinguishedName]
-        if (-not $type -and ($name -eq 'krbtgt' -or $name -like 'krbtgt_*')) {
+        if (-not $type -and ($name -eq 'krbtgt' -or $name -match '^krbtgt_[0-9]+$')) {
             $type = 'krbtgt account'
         }
         if (-not $type) { continue }
