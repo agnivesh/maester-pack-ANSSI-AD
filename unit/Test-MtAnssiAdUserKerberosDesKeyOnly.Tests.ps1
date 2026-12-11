@@ -53,8 +53,8 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
                 Enabled = $true; DesOnly = $true; Expected = $false }
             @{ Name = 'passes for an enabled account that is not restricted to DES'
                 Enabled = $true; DesOnly = $false; Expected = $true }
-            @{ Name = 'passes for a disabled account restricted to DES'
-                Enabled = $false; DesOnly = $true; Expected = $true }
+            @{ Name = 'fails for a disabled account restricted to DES'
+                Enabled = $false; DesOnly = $true; Expected = $false }
             @{ Name = 'passes for a disabled account that is not restricted to DES'
                 Enabled = $false; DesOnly = $false; Expected = $true }
         ) {
@@ -89,19 +89,21 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         }
 
-        It 'fails when at least one enabled account is restricted to DES' {
+        It 'fails when at least one account is restricted to DES' {
             Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $false
         }
 
-        It 'lists only the enabled accounts restricted to DES' {
+        It 'lists the enabled and disabled accounts restricted to DES with their state' {
             $null = Test-MtAnssiAdUserKerberosDesKeyOnly
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'Found 2 enabled account' -and
-                $Result -match 'legacyapp \| \d{4}-\d{2}-\d{2} \|' -and
-                $Result -match 'neverset \| Never \|' -and
-                $Result -notmatch 'fine' -and
-                $Result -notmatch 'disabledflagged'
+                $Result -match 'Found 3 user account\(s\) restricted' -and
+                $Result -match '1 of them disabled' -and
+                $Result -match '\| Account \| Enabled \|' -and
+                $Result -match 'legacyapp \| True \| \d{4}-\d{2}-\d{2} \|' -and
+                $Result -match 'neverset \| True \| Never \|' -and
+                $Result -match 'disabledflagged \| False \|' -and
+                $Result -notmatch 'fine'
             }
         }
     }
@@ -114,19 +116,18 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
             Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -eq 'No enabled account is restricted to Kerberos DES encryption.'
+                $Result -eq 'No user account is restricted to Kerberos DES encryption.'
             }
         }
 
     }
 
     Context 'accounts that cannot be assessed' {
-        It 'is skipped when an account has no <Property>' -ForEach @(
-            @{ Property = 'Enabled' }
-            @{ Property = 'UseDESKeyOnly' }
+        It 'is skipped when <Kind> account has no UseDESKeyOnly' -ForEach @(
+            @{ Kind = 'an enabled'; Enabled = $true }
+            @{ Kind = 'a disabled'; Enabled = $false }
         ) {
-            $user = Get-UserFixture -Name 'unread'
-            $user.$Property = $null
+            $user = Get-UserFixture -Name 'unread' -Enabled $Enabled -DesOnly $null
             $state = [PSCustomObject]@{ Users = @($user, (Get-UserFixture -Name 'fine')) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
@@ -164,16 +165,31 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
             }
         }
 
-        It 'ignores a disabled account whose flag was not returned' {
+        It 'does not need the enabled state to pass' {
             $state = [PSCustomObject]@{
                 Users = @(
-                    Get-UserFixture -Name 'off' -Enabled $false -DesOnly $null
+                    Get-UserFixture -Name 'unknown' -Enabled $null
                     Get-UserFixture -Name 'fine'
                 )
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $true
+        }
+
+        It 'reports an account restricted to DES whose enabled state was not returned' {
+            $state = [PSCustomObject]@{
+                Users = @(Get-UserFixture -Name 'unknown' -Enabled $null -DesOnly $true)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 user account' -and
+                $Result -match 'unknown \|  \|' -and
+                $Result -notmatch 'could not be assessed'
+            }
         }
 
         It 'fails and counts the accounts it could not assess when one is found' {
@@ -189,8 +205,8 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
             Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'Found 1 enabled account' -and
-                $Result -match '2 of 3 user accounts could not be assessed' -and
+                $Result -match 'Found 1 user account' -and
+                $Result -match '1 of 3 user accounts could not be assessed' -and
                 $Result -match 'flagged' -and
                 $Result -notmatch 'unread' -and
                 $Result -notmatch 'unknown'
@@ -199,20 +215,24 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
     }
 
     Context 'test cannot run' {
-        It 'is skipped when <Name>' -ForEach @(
-            @{ Name = 'the user list is empty'; Enabled = @() }
-            @{ Name = 'no user account is enabled'; Enabled = @($false, $false) }
-        ) {
-            $users = @($Enabled | ForEach-Object { Get-UserFixture -Enabled $_ -DesOnly $true })
-            $state = [PSCustomObject]@{ Users = $users }
+        It 'is skipped when the user list is empty' {
+            $state = [PSCustomObject]@{ Users = @() }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'No enabled user account was collected'
+                $SkippedCustomReason -match 'No user account was collected'
             }
+        }
+
+        It 'passes when every account is disabled and none is restricted to DES' {
+            $users = @($false, $false | ForEach-Object { Get-UserFixture -Enabled $_ })
+            $state = [PSCustomObject]@{ Users = $users }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $true
         }
 
         It 'lets the exception reach the engine when reading the AD state fails' {
