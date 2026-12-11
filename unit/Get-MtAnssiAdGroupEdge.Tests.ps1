@@ -52,6 +52,19 @@ Describe 'Get-MtAnssiAdGroupEdge' {
         @($edge.Reverse['CN=A,DC=x']).Count | Should -Be 0
     }
 
+    It 'skips a row that is not a group of the lookup' {
+        $group = @((Get-Group -Name 'A' -Member 'B'), (Get-Group -Name 'B' -MemberOf 'A'))
+        $outside = Get-Group -Name 'Outside' -Member 'A' -MemberOf 'B'
+        $edge = InModuleScope Maester -Parameters @{ Group = $group + $outside } {
+            param($Group)
+            Get-MtAnssiAdGroupEdge -Group $Group -Lookup @{ 'CN=A,DC=x' = 1; 'CN=B,DC=x' = 1 }
+        }
+
+        @($edge.Forward.Keys | Sort-Object) | Should -Be @('CN=A,DC=x', 'CN=B,DC=x')
+        @($edge.Forward['CN=A,DC=x']) | Should -Be @('CN=B,DC=x')
+        @($edge.Reverse['CN=A,DC=x']).Count | Should -Be 0
+    }
+
     It 'gives every group of the lookup a key, with or without edges' {
         $edge = Get-Edge -Group @((Get-Group -Name 'A'), (Get-Group -Name 'B'))
 

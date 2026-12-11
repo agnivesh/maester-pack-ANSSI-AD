@@ -8,8 +8,8 @@ function Get-MtAnssiAdGroupEdge {
     back link of the member group. An edge from parent to member is kept when either side shows
     it. Both attributes belong to the Group-Membership property set, so an identity denied that
     set sees neither and the edge is lost; memberOf helps only when a restriction hides one
-    attribute, or one group of the two. Only groups of the lookup are kept. Each edge appears
-    once.
+    attribute, or one group of the two. Only groups of the lookup are kept: a row whose
+    distinguished name is not in the lookup is skipped. Each edge appears once.
 
     Returns Forward (a hashtable from each group to the groups it holds) and Reverse (from each
     group to the groups that hold it), both keyed by every group of the lookup, with sets of
@@ -47,6 +47,7 @@ function Get-MtAnssiAdGroupEdge {
 
     foreach ($item in $Group) {
         $node = [string]$item.DistinguishedName
+        if (-not $Lookup.ContainsKey($node)) { continue }
         $children = Select-MtAnssiAdGroupMember -Member $item.Attribute['member'] -Group $Lookup
         foreach ($child in $children) {
             if ($forward[$node].Add($child)) { $null = $reverse[$child].Add($node) }
