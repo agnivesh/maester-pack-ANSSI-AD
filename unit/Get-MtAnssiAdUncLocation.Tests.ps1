@@ -27,6 +27,15 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = '\\evil\SYSVOL\contoso.com\scripts\a.vbs' }
         @{ Command = '\\evil.contoso.com\NETLOGON\a.vbs' }
         @{ Command = '\\contoso.com.evil.net\SYSVOL\a.vbs' }
+        @{ Command = 'file://evil/share/x.exe' }
+        @{ Command = 'FILE://evil/share/x.exe' }
+        @{ Command = 'file:\\evil\share\x.exe' }
+        @{ Command = 'file:///\\evil\share\x.exe' }
+        @{ Command = '\\?\UNC\evil\share\x.vbs' }
+        @{ Command = '\\.\unc\evil\share\x.vbs' }
+        @{ Command = 'file://evil/SYSVOL/x.vbs' }
+        @{ Command = '\\?\UNC\evil\NETLOGON\x.vbs' }
+        @{ Command = 'ftp://evil/share/x.exe' }
     ) {
         Get-UncLocation -Command $Command | Should -BeExactly 'File server'
     }
@@ -37,6 +46,11 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = '\\contoso\NETLOGON\a.cmd' }
         @{ Command = '\\dc1\SYSVOL\a.cmd' }
         @{ Command = '\\dc1.contoso.com.\SYSVOL\a.cmd' }
+        @{ Command = 'file://contoso.com/SYSVOL/a.vbs' }
+        @{ Command = 'file:\\DC1\sysvol\a.cmd' }
+        @{ Command = 'file:///\\dc1\NETLOGON\a.cmd' }
+        @{ Command = '\\?\UNC\dc1\NETLOGON\a.cmd' }
+        @{ Command = '\\.\UNC\contoso.com\SYSVOL\a.cmd' }
     ) {
         Get-UncLocation -Command $Command | Should -BeExactly 'SYSVOL'
     }
@@ -50,6 +64,9 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = 'C:\Windows\notepad.exe' }
         @{ Command = '{12345678-1234-1234-1234-123456789012}' }
         @{ Command = 'https://intranet.contoso.com/tools/run.hta' }
+        @{ Command = 'HTTP://intranet/tools/run.hta' }
+        @{ Command = 'file:///C:/Tools/run.exe' }
+        @{ Command = 'file:C:\Tools\run.exe' }
         @{ Command = '\\?\C:\Tools\run.exe' }
         @{ Command = '\\.\pipe\tools' }
         @{ Command = '\\fs1' }
