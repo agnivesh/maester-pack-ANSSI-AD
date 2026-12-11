@@ -5,9 +5,8 @@
 
     .DESCRIPTION
     Maester core does not collect every attribute of the user accounts, such as primaryGroupID.
-    This reads them with Search-MtAnssiAdLdapUser through Invoke-MtAnssiAdDirectRead, on the
-    domain controller and with the TLS mode of Maester's connection, as the identity running
-    Maester.
+    This reads them with Search-MtAnssiAdLdapUser on the domain controller and with the TLS mode
+    of Maester's connection, as the identity running Maester (Get-MtAnssiAdReadContext).
 
     Returns User, Identity and Note. User holds the rows read, or $null when the users were not
     read: the read failed, or returned no account (a domain always holds some, so an empty answer
@@ -35,27 +34,29 @@
         [object] $State
     )
 
-    $read = Invoke-MtAnssiAdDirectRead -State $State -Subject 'User accounts' -Read {
-        param($Evidence)
-        Search-MtAnssiAdLdapUser -Evidence $Evidence
-    }
-
+    $context = Get-MtAnssiAdReadContext -State $State
     $user = $null
-    if ($null -ne $read.Failure) {
-        $note = $read.Failure
-    } elseif (@($read.Rows).Count -gt 0) {
-        $user = $read.Rows
-        $note = "The $(@($read.Rows).Count) user accounts were read by the pack as " +
-        "$($read.SafeIdentity) from $($read.Server) over $($read.TlsMode), the domain " +
-        "controller and TLS mode of Maester's connection."
-    } else {
-        $note = "User accounts were not assessed: the pack, reading as $($read.SafeIdentity), " +
-        'received none. A domain always holds them: the identity may lack read access.'
+    try {
+        $rows = @(Search-MtAnssiAdLdapUser -Evidence $State.ProtocolEvidence |
+                Where-Object { $null -ne $_ })
+        if ($rows.Count -gt 0) {
+            $user = $rows
+            $note = "The $($rows.Count) user accounts were read by the pack as " +
+            "$($context.SafeIdentity) from $($context.Server) over $($context.TlsMode), the " +
+            "domain controller and TLS mode of Maester's connection."
+        } else {
+            $note = 'User accounts were not assessed: the pack, reading as ' +
+            "$($context.SafeIdentity), received none. A domain always holds them: the identity " +
+            'may lack read access.'
+        }
+    } catch {
+        $note = Format-MtAnssiAdReadFailure -Subject 'User accounts' -ErrorRecord $_ `
+            -SafeIdentity $context.SafeIdentity
     }
 
     return [pscustomobject]@{
         User     = $user
-        Identity = $read.Identity
-        Note     = $note + $read.CredentialNote
+        Identity = $context.Identity
+        Note     = $note + $context.CredentialNote
     }
 }
