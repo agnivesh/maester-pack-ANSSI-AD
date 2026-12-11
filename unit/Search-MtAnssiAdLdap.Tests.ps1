@@ -258,6 +258,27 @@ Describe 'Search-MtAnssiAdLdap' {
             $value[1] | Should -Be @(200, 3)
         }
 
+        It 'keeps the ranged values when the empty plain attribute comes <Order>' -ForEach @(
+            @{ Order = 'first'; PlainFirst = $true }
+            @{ Order = 'last'; PlainFirst = $false }
+        ) {
+            $script:plainFirst = $PlainFirst
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                if ($Number -gt 1) { return New-RangeResponse -Range '2-*' -Member 'm2' }
+                $value = [ordered]@{}
+                if ($script:plainFirst) { $value['member'] = [string[]]@() }
+                $value['member;range=0-1'] = [string[]]@('m0', 'm1')
+                if (-not $script:plainFirst) { $value['member'] = [string[]]@() }
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=g,DC=x' -Value $value)
+            }
+
+            $rows = Search-Ldap -Parameter $group
+
+            @($rows[0].Attribute['member']) | Should -Be @('m0', 'm1', 'm2')
+        }
+
     }
 
     Context 'search that fails' {
