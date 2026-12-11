@@ -35,7 +35,8 @@ function Write-MtAnssiAdNeverRevealVerdict {
     $findings = @($Controller | Where-Object { $_.Read -and $_.Missing.Count -gt 0 })
     $unassessed = @($Controller | Where-Object { -not $_.Read -or $_.Unknown.Count -gt 0 })
     $unassessedText = Format-MtAnssiAdNeverRevealUnassessed -Unassessed $unassessed.Count `
-        -Total $Controller.Count -Unknown @($Controller | ForEach-Object { $_.Unknown })
+        -Total $Controller.Count -Unread @($Controller | Where-Object { -not $_.Read }).Count `
+        -Unknown @($Controller | ForEach-Object { $_.Unknown })
     Write-Verbose "RODCs: $($Controller.Count), with a gap: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and $unassessed.Count -gt 0) {

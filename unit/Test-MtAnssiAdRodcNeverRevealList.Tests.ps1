@@ -250,7 +250,8 @@ Describe 'Test-MtAnssiAdRodcNeverRevealList' {
 
             Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be'
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be' -and
+                $SkippedCustomReason -match 'the read did not return them\.'
             }
         }
 
@@ -260,7 +261,8 @@ Describe 'Test-MtAnssiAdRodcNeverRevealList' {
             Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be' -and
-                $SkippedCustomReason -match 'Backup Operators'
+                $SkippedCustomReason -match 'the collected groups do not hold Backup Operators' -and
+                $SkippedCustomReason -notmatch 'did not return'
             }
         }
     }
