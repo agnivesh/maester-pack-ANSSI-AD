@@ -12,10 +12,16 @@ function Get-MtAnssiAdGroupMember {
        to the end).
     2. (memberOf=<group DN>): the objectSid of each member held in the domain, including the
        foreign security principals that stand for Everyone, Anonymous Logon or Authenticated
-       Users. It runs only when the group has members.
+       Users. It always runs.
+
+    Active Directory returns an attribute the identity cannot read as if it did not exist
+    (MS-ADTS 3.1.1.4.3), so a group whose member attribute is hidden looks empty. The members
+    are therefore the member values of the group and, in addition, every object the second
+    search returns (memberOf is checked on each member, not on the group): to hide a member held
+    in the domain, both must be hidden from the identity.
 
     Returns $null when no group has the SID. Otherwise returns DistinguishedName and Member: one
-    object per member value with DistinguishedName, Sid and IsInDomain. Sid is $null when the
+    object per member with DistinguishedName, Sid and IsInDomain. Sid is $null when the
     second search did not return the member: a member of another domain of the forest, or an
     object the identity cannot read. IsInDomain tells whether the member's DN is in the domain
     naming context (its DC= components, read by Get-MtAnssiAdDnDomain, name the same domain).
@@ -51,16 +57,28 @@ function Get-MtAnssiAdGroupMember {
         return $null
     }
 
-    $memberDn = @($group.Attribute['member'] | Where-Object { $_ })
+    $memberDn = [System.Collections.Generic.List[string]]::new()
+    foreach ($dn in @($group.Attribute['member'] | Where-Object { $_ })) { $memberDn.Add($dn) }
+    $listedCount = $memberDn.Count
+    $listed = @{}
+    foreach ($dn in $memberDn) { $listed[$dn] = $true }
+
+    $dnFilter = ConvertTo-MtAnssiAdLdapFilterValue -Value $group.DistinguishedName
+    $rows = Search-MtAnssiAdLdap -Evidence $Evidence -Filter "(memberOf=$dnFilter)" `
+        -Attribute @() -BinaryAttribute 'objectSid'
     $sidByDn = @{}
-    if ($memberDn.Count -gt 0) {
-        $dnFilter = ConvertTo-MtAnssiAdLdapFilterValue -Value $group.DistinguishedName
-        $rows = Search-MtAnssiAdLdap -Evidence $Evidence -Filter "(memberOf=$dnFilter)" `
-            -Attribute @() -BinaryAttribute 'objectSid'
-        foreach ($row in $rows) {
-            $bytes = @($row.Attribute['objectSid'])[0]
-            $sidByDn[$row.DistinguishedName] = ConvertFrom-MtAnssiAdSidByte -Byte $bytes
+    foreach ($row in $rows) {
+        $bytes = @($row.Attribute['objectSid'])[0]
+        $sidByDn[$row.DistinguishedName] = ConvertFrom-MtAnssiAdSidByte -Byte $bytes
+        if (-not $listed.ContainsKey($row.DistinguishedName)) {
+            $listed[$row.DistinguishedName] = $true
+            $memberDn.Add($row.DistinguishedName)
         }
+    }
+    if ($memberDn.Count -gt $listedCount) {
+        $hidden = $memberDn.Count - $listedCount
+        Write-Verbose ("Group $Sid lists $listedCount members; memberOf found $hidden more: " +
+            'its member attribute is hidden, at least in part.')
     }
 
     $domain = Get-MtAnssiAdDnDomain -DistinguishedName ([string]$Evidence.DefaultNamingContext)

@@ -138,16 +138,57 @@ Describe 'Get-MtAnssiAdGroupMember' {
         @($verbose.Message) -match 'has 2 members, 1 read with a SID' | Should -Not -BeNullOrEmpty
     }
 
-    It 'returns an empty member list for an empty group, without a memberOf search' {
+    It 'returns an empty member list when neither the group nor the memberOf search finds one' {
         Use-Directory -Group @(Get-Row -Dn $script:groupDn -Attribute @{})
 
         $result = Get-GroupMember
 
         $result.DistinguishedName | Should -BeExactly $script:groupDn
         @($result.Member).Count | Should -Be 0
-        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly -ParameterFilter {
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
             $Filter -like '(memberOf=*'
         }
+    }
+
+    # Active Directory returns an attribute the reader cannot read as if it did not exist
+    # (MS-ADTS 3.1.1.4.3): a group whose member attribute is hidden looks empty.
+    It 'finds the members of a group returned without its member attribute' {
+        Use-Directory -Group @(Get-Row -Dn $script:groupDn -Attribute @{}) -Member @(
+            Get-Row -Dn $script:userDn -Attribute @{
+                objectSid = @(, (Get-SidByte 'S-1-5-21-1-2-3-1105')) }
+        )
+
+        $result = Get-GroupMember
+
+        @($result.Member).Count | Should -Be 1
+        $result.Member[0].DistinguishedName | Should -BeExactly $script:userDn
+        $result.Member[0].Sid | Should -BeExactly 'S-1-5-21-1-2-3-1105'
+        $result.Member[0].IsInDomain | Should -Be $true
+    }
+
+    It 'adds the members found only by the memberOf search to those the group lists' {
+        Use-Directory -Group @(Get-Row -Dn $script:groupDn -Attribute @{
+                member = @($script:otherDomainDn, $script:fspDn) }) -Member @(
+            Get-Row -Dn $script:fspDn.ToUpperInvariant() -Attribute @{
+                objectSid = @(, (Get-SidByte 'S-1-5-11')) }
+            Get-Row -Dn $script:userDn -Attribute @{
+                objectSid = @(, (Get-SidByte 'S-1-5-21-1-2-3-1105')) }
+        )
+
+        $result = Get-GroupMember
+
+        @($result.Member.DistinguishedName) |
+            Should -Be @($script:otherDomainDn, $script:fspDn, $script:userDn)
+        @($result.Member.Sid) | Should -Be @($null, 'S-1-5-11', 'S-1-5-21-1-2-3-1105')
+    }
+
+    It 'throws when the memberOf search fails for a group returned without members' {
+        Use-Directory -Group @(Get-Row -Dn $script:groupDn -Attribute @{})
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '(memberOf=*'
+        } -MockWith { throw 'Size limit exceeded.' }
+
+        { Get-GroupMember } | Should -Throw 'Size limit exceeded.'
     }
 
     It 'returns null when no group has the SID' {

@@ -20,6 +20,11 @@ LDAP searches under the domain naming context:
   domain, including the foreign security principals that stand for Authenticated Users, Everyone
   and Anonymous Logon.
 
+The members are the `member` values of the group and every object the second search returns.
+Active Directory returns an attribute the identity cannot read as if it did not exist (MS-ADTS
+3.1.1.4.3), so a group whose `member` attribute is hidden looks empty; `memberOf` is checked on
+each member instead, so a member is missed only when both are hidden from the identity.
+
 The test fails when a direct member does not have the SID S-1-5-11. A member is judged by the SID
 the directory holds for it, not by its name. A member of another domain of the forest is reported
 too: it cannot be Authenticated Users, whose foreign security principal is held in the domain of
@@ -43,6 +48,10 @@ The test does not pass on data it could not read:
   example when the identity cannot read it. When the test finds no additional member but such
   members exist, it is skipped and gives their number. When it finds one anyway, it fails and gives
   their number in the result.
+- Limit: when both the `member` attribute of the group and the `memberOf` attribute of a member
+  are hidden from the identity, the member cannot be told apart from no member, and the test can
+  pass. A hidden member of another domain of the forest is missed when the group's `member`
+  attribute is hidden. Run Maester as an identity that can read both.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 

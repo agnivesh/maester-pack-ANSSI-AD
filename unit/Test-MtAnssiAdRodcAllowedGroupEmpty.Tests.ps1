@@ -48,7 +48,8 @@
         param(
             [object[]] $Member = @(Get-MemberFixture 'S-1-5-21-1-2-3-1105'),
             [switch] $NoGroup,
-            [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid }
+            [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid },
+            [switch] $HiddenMember
         )
         $state = [PSCustomObject]@{
             Domain           = [PSCustomObject]@{ DomainSID = $DomainSid }
@@ -60,6 +61,7 @@
                 DistinguishedName = $script:groupDn
                 Attribute         = @{ member = @($Member | ForEach-Object Dn) }
             })
+        if ($HiddenMember) { $group[0].Attribute = @{} }
         if ($NoGroup) { $group = @() }
         $rows = @(foreach ($item in $Member | Where-Object { -not $_.Unread }) {
                 [PSCustomObject]@{
@@ -92,6 +94,12 @@ Describe 'Test-MtAnssiAdRodcAllowedGroupEmpty' {
 
         It 'fails when the group has a member' {
             Use-Ad
+
+            Test-MtAnssiAdRodcAllowedGroupEmpty | Should -Be $false
+        }
+
+        It 'fails when the group hides its member attribute but the member is found by memberOf' {
+            Use-Ad -HiddenMember
 
             Test-MtAnssiAdRodcAllowedGroupEmpty | Should -Be $false
         }

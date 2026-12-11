@@ -17,8 +17,13 @@ searches under the domain naming context:
   its `member` values, read to the end when the directory returns them in ranges. The group is
   found by its SID, the SID of the domain that Maester collected followed by 571, so the test works
   whatever the language of the domain.
-- `(memberOf=<distinguished name of the group>)`, when the group has members: the `objectSid` of
-  each member held in the domain, shown in the result.
+- `(memberOf=<distinguished name of the group>)`: the `objectSid` of each member held in the
+  domain, shown in the result.
+
+The members are the `member` values of the group and every object the second search returns.
+Active Directory returns an attribute the identity cannot read as if it did not exist (MS-ADTS
+3.1.1.4.3), so a group whose `member` attribute is hidden looks empty; `memberOf` is checked on
+each member instead, so a member is missed only when both are hidden from the identity.
 
 The test fails when the group has at least one direct member, whether or not its SID could be read.
 A member that is only nested through another group still counts: the nested group itself is a
@@ -32,6 +37,12 @@ whose read access can differ, and the result says so.
 The test does not pass on data it could not read: it is skipped and gives the reason when the
 domain or its SID was not read, when a search fails, or when the group is not found (every domain
 prepared for RODCs holds it, so its absence points to missing read access).
+
+Limit: the group is empty by default, so an empty result cannot prove that the membership was
+readable. When both the `member` attribute of the group and the `memberOf` attribute of a member
+are hidden from the identity, or when the group's `member` attribute is hidden and the member is in
+another domain of the forest, the member is missed and the test can pass. Run Maester as an
+identity that can read both.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 
