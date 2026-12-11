@@ -1,0 +1,169 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    . "$PSScriptRoot/Initialize-AnssiPrivilegedFixture.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.052.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdRodcRevealedPrivilegedAccount {
+        InModuleScope Maester { Test-MtAnssiAdRodcRevealedPrivilegedAccount }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+
+    function Get-Rodc {
+        param([string] $Name = 'RO1')
+        Get-FixtureObject -Name $Name -Rid '2001' -Extra @{
+            DistinguishedName = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            PrimaryGroupId = 521; UserAccountControl = 83890176 }
+    }
+
+    $script:entries = @([PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+
+    # Maester's state with an RODC, and the msDS-RevealedUsers the pack reads, by RODC name: a
+    # list of account names, $null to leave the attribute out, or no key for no row.
+    function Use-Revealed {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Revealed',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param(
+            [hashtable] $Revealed = @{ RO1 = @('RO1', 'krbtgt_1234') },
+            [object[]] $Rodc = @(Get-Rodc),
+            [hashtable] $Member = @{ 'Domain Admins' = @('alice') }
+        )
+        $computers = @(
+            Get-FixtureObject -Name 'PC1' -Rid '1200' -Extra @{
+                PrimaryGroupId = 515; UserAccountControl = 4096 }
+            Get-FixtureObject -Name 'DC1' -Rid '1000' -Extra @{
+                PrimaryGroupId = 516; UserAccountControl = 532480 }
+        ) + $Rodc
+        Use-PrivilegedAd -Computer $computers -Member $Member `
+            -Extra @{ DomainControllers = $script:entries }
+        $rows = foreach ($name in $Revealed.Keys) {
+            $attribute = @{}
+            if ($null -ne $Revealed[$name]) {
+                $attribute['msDS-RevealedUsers'] = @($Revealed[$name] | ForEach-Object {
+                        "B:8:0A000000:$(Get-FixtureDn $_)" })
+            }
+            [PSCustomObject]@{
+                DistinguishedName = "CN=$name,OU=Domain Controllers,DC=contoso,DC=com"
+                Attribute         = $attribute
+            }
+        }
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '*67108864*'
+        } -MockWith ({ $rows }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
+    BeforeEach { Initialize-PrivilegedTest }
+
+    Context 'verdict' {
+        It 'passes when no privileged account is revealed on an RODC' {
+            Use-Revealed
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $true
+        }
+
+        It 'fails when a privileged account is revealed on an RODC' {
+            Use-Revealed -Revealed @{ RO1 = @('RO1', 'alice') }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $false
+        }
+
+        It 'passes without reading when the domain has no RODC' {
+            Use-Revealed -Rodc @()
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $true
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+                -ParameterFilter { $Filter -like '*67108864*' }
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'no read-only domain controller'
+            }
+        }
+
+        It 'matches the distinguished names without regard to case' {
+            Use-Revealed -Revealed @{ RO1 = @('RO1', 'CN=ALICE,CN=USERS,DC=CONTOSO,DC=COM') }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $false
+        }
+    }
+
+    Context 'result text' {
+        It 'counts the RODCs and names the identity when it passes' {
+            Use-Revealed
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'None of the 1 privileged accounts is revealed on the 1' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+
+        It 'lists each account with the RODC that holds its secrets, escaped' {
+            Use-Revealed -Rodc @((Get-Rodc), (Get-Rodc -Name 'RO_2')) -Revealed @{
+                RO1 = @('RO1', 'alice'); 'RO_2' = @('RO_2', 'alice') }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 privileged accounts are revealed on read-only domain' -and
+                $Result -match '\| alice \| User \| True \| RO1, RO\\_2 \|'
+            }
+        }
+    }
+
+    Context 'data that could not be read' {
+        It 'is skipped when an RODC is returned without revealed accounts' {
+            Use-Revealed -Revealed @{ RO1 = $null }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be'
+            }
+        }
+
+        It 'is skipped when the read does not return an RODC' {
+            Use-Revealed -Revealed @{}
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
+        }
+
+        It 'fails beside an RODC that could not be assessed' {
+            Use-Revealed -Rodc @((Get-Rodc), (Get-Rodc -Name 'RO2')) -Revealed @{
+                RO1 = @('RO1', 'alice'); RO2 = $null }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 read-only domain controllers could not be assessed'
+            }
+        }
+
+        It 'is skipped with the error when the read fails' {
+            Use-Revealed
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -like '*67108864*'
+            } -MockWith { throw 'Denied.' }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Denied\.'
+            }
+        }
+
+        It 'is skipped when the list of privileged accounts is incomplete' {
+            Use-Revealed -Member @{
+                'Domain Admins' = @('alice'); Administrators = @('CN=EA,CN=Users,DC=root,DC=com')
+            }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
+        }
+    }
+}
