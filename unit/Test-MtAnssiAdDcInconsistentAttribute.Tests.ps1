@@ -187,6 +187,17 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
     }
 
     Context 'test cannot run' {
+        It 'is skipped, not thrown, when Maester returns no state' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Computers, DomainControllers not returned'
+            }
+        }
+
         It 'is skipped when no domain controller computer account is found' {
             Use-Ad -Computer @(Get-ComputerFixture -Flags 4096 -PrimaryGroupId 515)
 
