@@ -1,0 +1,127 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    . "$PSScriptRoot/Initialize-AnssiPrivilegedFixture.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.062.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdPrivilegedProtectedUserMembership {
+        InModuleScope Maester { Test-MtAnssiAdPrivilegedProtectedUserMembership }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+
+    $script:groups = @(Get-FixtureGroup -Also 'Protected Users') +
+    @(Get-FixtureObject -Name 'Tier0' -Rid '1500')
+}
+
+Describe 'Test-MtAnssiAdPrivilegedProtectedUserMembership' {
+    BeforeEach { Initialize-PrivilegedTest }
+
+    Context 'verdict' {
+        It 'passes when every privileged user is a member of Protected Users' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $true
+        }
+
+        It 'passes for a member through a nested group' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('Tier0'); Tier0 = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $true
+        }
+
+        It 'fails for a privileged user outside Protected Users' {
+            Use-PrivilegedAd -Group $groups -Member @{ 'Domain Admins' = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
+        }
+
+        It 'fails for a disabled privileged user outside Protected Users too' {
+            $user = Get-FixtureObject -Name 'alice' -Rid '1100' -Extra @{ Enabled = $false }
+            Use-PrivilegedAd -User @($user) -Group $groups -Member @{ 'Domain Admins' = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
+        }
+
+        It 'fails for every privileged user when the domain has no Protected Users group' {
+            Use-PrivilegedAd
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'The domain has no Protected Users group'
+            }
+        }
+
+        It 'does not evaluate privileged computer accounts' {
+            $computer = Get-FixtureObject -Name 'DC1' -Rid '1000' -Extra @{
+                PrimaryGroupId = 516; UserAccountControl = 532480 }
+            Use-PrivilegedAd -Computer @($computer) -Group ($groups + @(
+                    Get-FixtureObject -Name 'Domain Controllers' -Rid '516')) -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $true
+        }
+    }
+
+    Context 'result text' {
+        It 'counts the privileged users and names the identity when it passes' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'All 1 privileged user accounts are members of Protected Users' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+
+        It 'lists the accounts outside the group' {
+            Use-PrivilegedAd -Group $groups -Member @{ 'Domain Admins' = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 1 privileged user accounts are not members of Protected' -and
+                $Result -match '\| alice \| User \| True \|'
+            }
+        }
+    }
+
+    Context 'data that could not be read' {
+        It 'is skipped when a member of Protected Users could not be followed' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice')
+                'Protected Users' = @('CN=G,CN=Users,DC=other,DC=com')
+            }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 privileged user accounts could not be assessed'
+            }
+        }
+
+        It 'is skipped when the list of privileged accounts is incomplete' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('alice')
+                Administrators = @('CN=EA,CN=Users,DC=root,DC=com')
+            }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped with the reason when the privileged accounts cannot be listed' {
+            Use-PrivilegedAd -Group @(Get-FixtureObject -Name 'Administrators' -Rid 'S-1-5-32-544')
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -BeNullOrEmpty
+        }
+    }
+}
