@@ -4,22 +4,18 @@
     ANSSI-AD-004: CA certificates in Active Directory should use strong keys and signatures.
 
     .DESCRIPTION
-    Reads the certificates that Active Directory publishes to the forest (the cACertificate
-    values below the Services container of the configuration partition: certification
-    authorities, AIA objects, the NTAuth store and enrollment services) and fails when one has a
-    weak key or signature. A DSA key, an RSA key under 1024 bits or with the ROCA weakness is
-    level 1 (Critical); a certificate that cannot be parsed is level 2 (High); an RSA key under
-    2048 bits, a public exponent under 65537 or a signature hash other than SHA-2 or SHA-3 is
-    level 3 (Medium). Expired certificates are judged too. The most severe level found is
-    reported.
+    Reads the cACertificate values of the certificationAuthority and pKIEnrollmentService
+    objects below the Services container of the configuration partition (root CAs, AIA, the
+    NTAuth store, enrollment services) and fails when a certificate has a weak key or signature.
+    A DSA key, an RSA key under 1024 bits or with the ROCA weakness is level 1 (Critical); a
+    certificate that cannot be parsed is level 2 (High); an RSA key under 2048 bits, an exponent
+    under 65537 or a hash other than SHA-2 or SHA-3 is level 3 (Medium). Expired certificates
+    are judged too; the most severe level is reported. The pack reads them itself, as the
+    identity running Maester, and parses them with .NET.
 
-    Maester does not collect these certificates, so the pack reads them itself, on the domain
-    controller and with the TLS mode of Maester's connection, as the identity running Maester;
-    the result names that identity. The certificates are parsed with .NET, which works on every
-    platform.
-
-    The test is skipped when the read fails. A forest without certificates passes, and so does a
-    store whose only value is the one-byte placeholder left when its certificates were removed.
+    The test is skipped when the read fails, or when an object is returned without its
+    cACertificate value (unreadable) and no weak certificate is found. A forest without
+    certificates passes, and so does a store holding only the one-byte placeholder.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_certificates_vuln.
 
@@ -55,20 +51,33 @@
     $adState = Get-MtADDomainState -Categories @('Domain')
     $read = Read-MtAnssiAdObject -State $adState -Subject 'objects that hold CA certificates' `
         -SearchBase "CN=Services,$($adState.RootDSE.ConfigurationNamingContext)" `
-        -Filter '(cACertificate=*)' -Attribute @() -BinaryAttribute 'cACertificate'
+        -Filter '(|(objectClass=certificationAuthority)(objectClass=pKIEnrollmentService))' `
+        -Attribute @() -BinaryAttribute 'cACertificate'
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
 
+    $held = @($read.Row | Where-Object { $_.Attribute.ContainsKey('cACertificate') })
+    $unread = @($read.Row).Count - $held.Count
     $count = 0
-    foreach ($item in $read.Row) {
+    foreach ($item in $held) {
         $count += @($item.Attribute['cACertificate'] |
                 Where-Object { Test-MtAnssiAdCertificateValue -Value $_ }).Count
     }
-    $findings = @(Get-MtAnssiAdCertificateFinding -Object @($read.Row))
-    Write-Verbose "Certificates: $count, weak: $($findings.Count)"
+    $findings = @(Get-MtAnssiAdCertificateFinding -Object $held)
+    Write-Verbose "Certificates: $count, weak: $($findings.Count), objects unread: $unread"
 
+    $note = $read.Note
+    if ($unread -gt 0) {
+        $note = 'Objects that hold CA certificates returned without their cACertificate value ' +
+        "were not assessed: $unread (the identity may lack read access to it). $note"
+    }
+    if ($findings.Count -eq 0 -and $unread -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "None of the $count certificates read has a weak key or signature. $note")
+        return $null
+    }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade 1, 2, 3) -Result (
             "None of the $count certificates stored in Active Directory has a weak key or " +
@@ -85,6 +94,6 @@
         })
     Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade @($findings.Level)) -Result (
         "$($findings.Count) of the $count certificates stored in Active Directory have a weak " +
-        "key or signature. $($read.Note)`n`n$table")
+        "key or signature. $note`n`n$table")
     return $false
 }

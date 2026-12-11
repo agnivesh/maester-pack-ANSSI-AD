@@ -31,7 +31,7 @@
 
     # The objects the search returns: one per entry of CertificateCount, with that many values.
     function Use-Ad {
-        param([int[]] $CertificateCount = @(2, 1), [object[]] $Certificate)
+        param([int[]] $CertificateCount = @(2, 1), [object[]] $Certificate, [int] $Unread = 0)
         $state = [PSCustomObject]@{
             RootDSE          = [PSCustomObject]@{
                 ConfigurationNamingContext = 'CN=Configuration,DC=contoso,DC=com'
@@ -49,6 +49,13 @@
                     Attribute         = @{ cACertificate = $values }
                 }
             })
+        # An object returned without its cACertificate value, as when the reader cannot read it.
+        for ($n = 1; $n -le $Unread; $n++) {
+            $objects += [PSCustomObject]@{
+                DistinguishedName = "CN=hidden$n,CN=Services,CN=Configuration,DC=contoso,DC=com"
+                Attribute         = @{}
+            }
+        }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $objects }.GetNewClosure())
     }
 
@@ -119,6 +126,49 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter { $Result -match '^None of the 0 certificates' }
+        }
+    }
+
+    # cACertificate is mandatory on certificationAuthority and set on every enrollment service
+    # (MS-WCCE 3.2.2.2); AD returns a value the reader cannot read as absent (MS-ADTS 3.1.1.4.3).
+    Context 'objects returned without cACertificate' {
+        It 'is skipped with their number when no certificate read is weak' {
+            Use-Ad -Unread 2
+            Use-Finding
+
+            $null -eq (Test-MtAnssiAdPkiWeakCertificate) | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^None of the 3 certificates read has a weak' -and
+                $SkippedCustomReason -match ('Objects that hold CA certificates returned without ' +
+                    'their cACertificate value were not assessed: 2 ') -and
+                $SkippedCustomReason -match 'CONTOSO\\\\reader'
+            }
+        }
+
+        It 'fails and gives their number when a certificate read is weak' {
+            Use-Ad -Unread 1
+            Use-Finding -Finding @(Get-FindingFixture -Subject 'CN=ca' -Level 1 -NotAfter $null)
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Severity -eq 'Critical' -and
+                $Result -match '^1 of the 3 certificates stored in Active Directory have' -and
+                $Result -match ('Objects that hold CA certificates returned without their ' +
+                    'cACertificate value were not assessed: 1 ')
+            }
+        }
+
+        It 'judges only the objects whose cACertificate was returned' {
+            Use-Ad -Unread 1
+            Use-Finding
+
+            $null = Test-MtAnssiAdPkiWeakCertificate
+
+            Should -Invoke Get-MtAnssiAdCertificateFinding -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { @($Object).Count -eq 2 }
         }
     }
 
@@ -205,7 +255,9 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
                 $SearchBase -eq 'CN=Services,CN=Configuration,DC=contoso,DC=com' -and
-                $Filter -eq '(cACertificate=*)' -and $BinaryAttribute -contains 'cACertificate'
+                $Filter -eq ('(|(objectClass=certificationAuthority)' +
+                    '(objectClass=pKIEnrollmentService))') -and
+                $BinaryAttribute -contains 'cACertificate'
             }
             Should -Invoke Get-MtAnssiAdCertificateFinding -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { @($Object).Count -eq 2 }

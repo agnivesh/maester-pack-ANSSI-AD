@@ -25,8 +25,12 @@ Back up each object before you change it: a certificate that is still needed to 
 #### How the test works
 
 Maester does not collect these certificates, so the pack reads them itself with one read-only LDAP
-search: filter `(cACertificate=*)` under the Services container of the configuration partition,
-attribute `cACertificate` read as bytes. Each certificate is checked, expired ones included, with
+search: filter `(|(objectClass=certificationAuthority)(objectClass=pKIEnrollmentService))` under
+the Services container of the configuration partition (the root CAs, AIA objects, the NTAuth store
+and the enrollment services), attribute `cACertificate` read as bytes. The objects are found by
+class, not by `(cACertificate=*)`: Active Directory treats a value the identity cannot read as
+absent, in the filter too (MS-ADTS 3.1.1.4.3), so such a store would not be returned at all. Each
+certificate is checked, expired ones included, with
 the .NET certificate and DER classes, which work on every platform:
 
 - the key type: a DSA key is level 1;
@@ -57,9 +61,13 @@ Some things are not checked:
 - whether a certificate is revoked.
 
 If the search fails, or the RootDSE does not name the configuration partition, the test is skipped
-and gives the error or the reason. A forest without any certificate in these containers (no
-certification authority was ever published) passes, and the result says how many certificates were
-read.
+and gives the error or the reason. `cACertificate` is mandatory on `certificationAuthority`, and an
+enterprise CA writes its certificate to its enrollment service object (MS-WCCE 3.2.2.2), so an
+object returned without it is one whose value the identity cannot read: it is not assessed. When no
+weak certificate is found and such objects exist, the test is skipped and gives their number; when
+a weak certificate is found anyway, the test fails and gives their number. A forest without any
+certificate in these containers (no certification authority was ever published) passes, and the
+result says how many certificates were read.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 
