@@ -39,7 +39,7 @@ Maester is not used. When the read fails, the users are not assessed and the res
 | MP.ANSSI.041 | No more than 10% of accounts should have a never-expiring password |
 | MP.ANSSI.042 | The Guest account should be disabled |
 | MP.ANSSI.043 | User accounts should not be restricted to Kerberos DES encryption |
-| MP.ANSSI.044 | Kerberos preauthentication should be required for user accounts |
+| MP.ANSSI.044 | Kerberos preauthentication should be required for every account |
 | MP.ANSSI.045 | The krbtgt account password should be changed at least once a year |
 | MP.ANSSI.046 | Server passwords should be changed at least every 90 days |
 | MP.ANSSI.047 | Cluster account passwords should be changed at least every 3 years |
