@@ -83,7 +83,8 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
 
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'no loop among the 2 groups' -and
-                $Result -match 'hidden on both groups' -and
+                $Result -match 'An identity that cannot read the memberships of a group sees ' +
+                'it as empty, which can hide a loop' -and
                 $Result -match 'read by the pack as CONTOSO\\\\scanner'
             }
         }

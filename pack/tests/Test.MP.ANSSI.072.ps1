@@ -11,8 +11,8 @@
     Maester does not collect the members of the groups, so the pack reads the name and the
     member and memberOf attributes of every group itself, in ranges to the end of long lists, on
     the domain controller and with the TLS mode of Maester's connection, as the identity running
-    Maester; the result names that identity. A nesting hidden from that identity on both groups
-    cannot be seen.
+    Maester; the result names that identity. An identity that cannot read the memberships of a
+    group (the Group-Membership property set) sees it as empty, which can hide a loop.
 
     The test is skipped when the domain was not returned, or when the read fails or returns no
     group (every domain holds built-in groups).
@@ -78,9 +78,9 @@
 
     if ($loops.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            "Group nesting has no loop among the $($groups.Count) groups. A nesting is seen when " +
-            'the identity can read it on either group, in member or in memberOf; one hidden on ' +
-            "both groups cannot be seen. $note")
+            "Group nesting has no loop among the $($groups.Count) groups. An identity that " +
+            'cannot read the memberships of a group sees it as empty, which can hide a loop. ' +
+            $note)
         return $true
     }
 

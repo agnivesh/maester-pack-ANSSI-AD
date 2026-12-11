@@ -5,10 +5,11 @@ function Get-MtAnssiAdGroupEdge {
 
     .DESCRIPTION
     A nesting is stored twice: in the member attribute of the parent group and in the memberOf
-    back link of the member group. Active Directory hides a value the reading identity cannot
-    read without an error, so a hidden member attribute looks like an empty group. An edge from
-    parent to member is kept when either side shows it, so a nesting is lost only when it is
-    hidden on both groups. Only groups of the lookup are kept. Each edge appears once.
+    back link of the member group. An edge from parent to member is kept when either side shows
+    it. Both attributes belong to the Group-Membership property set, so an identity denied that
+    set sees neither and the edge is lost; memberOf helps only when a restriction hides one
+    attribute, or one group of the two. Only groups of the lookup are kept. Each edge appears
+    once.
 
     Returns Forward (a hashtable from each group to the groups it holds) and Reverse (from each
     group to the groups that hold it), both keyed by every group of the lookup, with sets of

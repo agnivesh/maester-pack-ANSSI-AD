@@ -34,15 +34,17 @@ The test does not pass on data it could not read:
   empty answer points to missing read access.
 
 Limit: Active Directory treats a value the identity cannot read as absent and returns no error,
-so a group whose `member` attribute is hidden looks like an empty group. Because the test also
-reads `memberOf`, a nesting is lost only when it is hidden on both groups: in `member` of the
-group that holds and in `memberOf` of the group that is held. A loop hidden that way is not found;
-the passing result says so.
+so a group whose memberships are hidden looks like an empty group. `member` and `memberOf` both
+belong to the Group-Membership property set: an identity that cannot read that set sees every
+group as empty, and the test can then pass on a loop it could not see. Reading `memberOf` as well
+helps only when a restriction hides one of the two attributes, or applies to only one of the two
+groups of a nesting. The passing result states this limit and names the identity that read.
 
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Loops in group memberships](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_group_loop)
 - [Microsoft: Member attribute](https://learn.microsoft.com/windows/win32/adschema/a-member)
+- [Microsoft: Membership property set](https://learn.microsoft.com/windows/win32/adschema/r-membership)
 - [Microsoft: Is-Member-Of-DL (memberOf) attribute](https://learn.microsoft.com/windows/win32/adschema/a-memberof)
 - [Microsoft: Access checks on search (MS-ADTS 3.1.1.4.3)](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/8271b44d-a755-4872-a762-1ac57152099d)
 - [Microsoft: Searching using range retrieval](https://learn.microsoft.com/windows/win32/adsi/attribute-range-retrieval)
