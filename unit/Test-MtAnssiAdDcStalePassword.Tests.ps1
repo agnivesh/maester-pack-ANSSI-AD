@@ -93,41 +93,49 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             Test-MtAnssiAdDcStalePassword | Should -BeTrue
         }
 
-        It 'ignores disabled domain controller accounts' {
+        It 'fails for a disabled domain controller account with a stale password' {
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'DC1'
                 Get-ComputerFixture -Name 'OLD' -PasswordDaysAgo 400 -Enabled $false
             )
 
-            Test-MtAnssiAdDcStalePassword | Should -BeTrue
-        }
-
-        It 'fails and counts the controllers whose enabled state is unknown' {
-            Use-Ad -Computer @(
-                Get-ComputerFixture -Name 'OLD' -PasswordDaysAgo 90
-                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null
-            )
-
             Test-MtAnssiAdDcStalePassword | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '1 domain controller account\(s\) could not be assessed' -and
-                $Result -match 'OLD \|' -and $Result -notmatch 'UNKNOWN \|'
+                $Result -match '^1 of 2 domain controller computer accounts' -and
+                $Result -match 'OLD \| Writable \| False \|' -and $Result -notmatch 'DC1 \|'
             }
         }
 
-        It 'does not pass when the enabled state of a controller is unknown' {
+        It 'passes when a disabled domain controller account changed its password' {
+            Use-Ad -Computer @(Get-ComputerFixture -Enabled $false)
+
+            Test-MtAnssiAdDcStalePassword | Should -Be $true
+        }
+
+        It 'judges a controller whose enabled state is unknown by its password: <Name>' -ForEach @(
+            @{ Name = 'a stale one fails'; DaysAgo = 90; Expected = $false }
+            @{ Name = 'a recent one passes'; DaysAgo = 10; Expected = $true }
+        ) {
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'FINE'
-                Get-ComputerFixture -Name 'UNKNOWN1' -Enabled $null -PasswordDaysAgo 400
-                Get-ComputerFixture -Name 'UNKNOWN2' -Enabled $null
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -PasswordDaysAgo $DaysAgo
             )
 
-            Test-MtAnssiAdDcStalePassword | Should -Be $null
+            Test-MtAnssiAdDcStalePassword | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'could not be assessed' }
+        }
+
+        It 'shows Unknown for a stale controller whose enabled state was not read' {
+            Use-Ad -Computer @(
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -PasswordDaysAgo 90
+            )
+
+            $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match '2 domain controller account\(s\) could not be assessed'
+                $Result -match 'UNKNOWN \| Writable \| Unknown \| \d{4}-\d{2}-\d{2} \|'
             }
         }
     }
@@ -139,8 +147,8 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^All 2 enabled domain controllers changed their password within ' +
-                'the last 45 days\.$'
+                $Result -match '^All 2 domain controller computer accounts changed their ' +
+                'password within the last 45 days\.$'
             }
         }
 
@@ -154,10 +162,11 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '2 of 3 enabled domain controller computer accounts' -and
+                $Result -match '2 of 3 domain controller computer accounts' -and
                 $Result -match '\| contoso\.com \|' -and
-                $Result -match '(?s)OLDEST \| Writable \| \d{4}-\d{2}-\d{2} \| 12[01] \|.*' +
-                'NEWER \| ReadOnly \| \d{4}-\d{2}-\d{2} \| (59|60) \|' -and
+                $Result -match '(?s)OLDEST \| Writable \| True \| \d{4}-\d{2}-\d{2} \| ' +
+                '12[01] \|.*' +
+                'NEWER \| ReadOnly \| True \| \d{4}-\d{2}-\d{2} \| (59|60) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -168,7 +177,7 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'DC1 \| Writable \| \d{4}-\d{2}-\d{2} \| 60 \|'
+                $Result -match 'DC1 \| Writable \| True \| \d{4}-\d{2}-\d{2} \| 60 \|'
             }
         }
 
@@ -190,7 +199,7 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'DC1 \| Writable \| Never \| n/a \|'
+                $Result -match 'DC1 \| Writable \| True \| Never \| n/a \|'
             }
         }
 
@@ -229,18 +238,7 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'enabled domain controller'
-            }
-        }
-
-        It 'is skipped when every domain controller account is disabled' {
-            Use-Ad -Computer @(Get-ComputerFixture -Enabled $false)
-
-            Test-MtAnssiAdDcStalePassword | Should -Be $null
-
-            Should -Invoke @detail -ParameterFilter {
-                $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'enabled domain controller'
+                $SkippedCustomReason -match '^No domain controller computer account was found'
             }
         }
 
