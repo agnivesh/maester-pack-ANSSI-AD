@@ -142,12 +142,22 @@ Describe 'Test-MtAnssiAdDcEncryptionType' {
             }
         }
 
-        It 'reports DES found in the value when the flags were not read' {
+        It 'reports DES found in the value and counts the flags that were not read' {
             Use-Ad -Row @(Get-Row -Types 1 -Uac $null)
 
             Test-MtAnssiAdDcEncryptionType | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -notmatch 'could not be assessed'
+                $Result -match '1 of 1 domain controllers could not be assessed'
+            }
+        }
+
+        It 'reports RC4 and counts a controller whose DES-only flag was not read' {
+            Use-Ad -Row @(Get-Row -Types 28 -Uac $null)
+
+            Test-MtAnssiAdDcEncryptionType | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'RC4 enabled' -and
+                $Result -match '1 of 1 domain controllers could not be assessed'
             }
         }
     }

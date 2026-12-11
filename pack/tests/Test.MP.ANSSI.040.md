@@ -58,7 +58,8 @@ The test does not pass on data it could not read:
 - A domain controller whose account the read did not return, whose value is not a number, or whose
   `userAccountControl` was not read cannot be fully assessed. When the test finds nothing but such
   domain controllers exist, it is skipped and gives their number. When it finds a weak algorithm
-  anyway, it fails and gives their number in the result.
+  anyway, it fails and gives their number in the result, a controller with a finding included:
+  the value not read could hold a more severe finding.
 
 #### Related links
 

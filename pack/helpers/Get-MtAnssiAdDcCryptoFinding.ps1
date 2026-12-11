@@ -8,8 +8,8 @@ function Get-MtAnssiAdDcCryptoFinding {
     regard to case, and returns one object per controller with Name, DistinguishedName, Type,
     Types (the value of msDS-SupportedEncryptionTypes), Grade (the most severe grade found, or
     $null), Condition (the findings as text) and Assessed. A controller without a row, with a
-    value that is not a number or with userAccountControl not read is not assessed, unless a
-    finding is made anyway.
+    value that is not a number or with userAccountControl not read is not assessed, even when a
+    finding is made anyway: the value not read could add a more severe finding.
 
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.
@@ -56,7 +56,7 @@ function Get-MtAnssiAdDcCryptoFinding {
             Types             = $types
             Grade             = ($grades | Measure-Object -Minimum).Minimum
             Condition         = @($result.Condition | ForEach-Object { $_.Text }) -join ', '
-            Assessed          = $result.Complete -or $grades.Count -gt 0
+            Assessed          = $result.Complete
         }
     }
 }
