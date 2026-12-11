@@ -1,0 +1,57 @@
+﻿This test checks that no privileged user account has a service principal name (SPN).
+
+The `servicePrincipalName` attribute links Kerberos service names to an account. When an account holds one, any user of the domain can request a service ticket for it, encrypted with one of the Kerberos keys of the account, and try to crack its password offline (Kerberoasting). By default only computer accounts have SPNs, and ANSSI asks that the attribute stay empty on every privileged account.
+
+#### Remediation action
+
+If the account must stay privileged, clear its `servicePrincipalName` attribute and change its password. If it does not need its privileged group memberships, remove it from those groups and delegate it only the rights it needs. A service that needs a privileged account with an SPN should use a group managed service account (gMSA), whose password is long, random and rotated by the domain.
+
+#### How the test works
+
+The test fails when a privileged user account, enabled or disabled, has at least one value in
+`servicePrincipalName`, as Maester collects it. Computer accounts are not evaluated: they have SPNs
+by design, and managed service accounts (sMSA) and group managed service accounts (gMSA), which
+ANSSI accepts, are computer objects. Maester returns an empty list both when the account has no SPN
+and when the attribute could not be read; the test cannot tell the two apart.
+
+ANSSI also accepts a privileged user account with an SPN when a fine-grained password policy (PSO)
+with a length of 32 characters or more and an expiry of less than 3 years applies to it, its
+password changed after the last change of that policy, and it can use only AES. The test does not
+evaluate this exception: such an account is reported, and you can document it.
+
+How the test finds the privileged accounts:
+
+- ANSSI's checklist names the privileged groups: Administrators (S-1-5-32-544), Domain Admins
+  (RID 512), Domain Controllers (516), Schema Admins (518), Enterprise Admins (519), Key Admins
+  (526), Enterprise Key Admins (527), Account Operators (S-1-5-32-548), Server Operators
+  (S-1-5-32-549), Print Operators (S-1-5-32-550) and Backup Operators (S-1-5-32-551). The test
+  finds them among the groups Maester collects by their SID, never by their name.
+- An account is privileged when it is a member of one of them: directly, through nested groups,
+  or through its primary group (`primaryGroupID`). The users, computers and groups come from
+  Maester. Maester does not collect the `member` attribute of the groups or the
+  `primaryGroupID` of the users, so the pack reads them with two read-only LDAP searches under
+  the domain naming context: `(objectClass=group)` with `member`, read in ranges to the end of
+  long lists, and `(&(objectCategory=person)(objectClass=user))` with `primaryGroupID`. The
+  searches use the domain controller and the TLS mode of Maester's connection and bind with no
+  credential, as the identity that runs Maester; the result names that identity. When Maester
+  was given a credential, the pack cannot use it, and the result says so. The pack reads them
+  once per run and reuses them in the other checks of the run.
+- The list is incomplete when a member of a privileged group cannot be followed: an object of
+  another domain or forest (a foreign security principal, or Enterprise Admins of the forest
+  root seen from a child domain), or a group whose members were not read; or when the primary
+  group of a user or computer was not read. The test then does not pass: it is skipped when it
+  finds nothing, and it gives the reason when it fails. Only the accounts of the domain that was
+  collected are evaluated.
+- The test is skipped when the domain, its SID, the users, the computers or the groups were not
+  read or are empty, when Administrators or Domain Admins is not among the groups, or when the
+  pack cannot read the members or the primary groups (the result gives the error).
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Privileged accounts with SPN](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_spn_priv)
+- [Microsoft: Service principal names](https://learn.microsoft.com/windows/win32/ad/service-principal-names)
+- [Microsoft: Group managed service accounts overview](https://learn.microsoft.com/windows-server/identity/ad-ds/manage/group-managed-service-accounts/group-managed-service-accounts/group-managed-service-accounts-overview)
+
+<!--- Results --->
+
+%TestResult%
