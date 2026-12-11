@@ -1,4 +1,4 @@
-﻿This test checks that no more than 10% of the enabled user accounts have a password that never expires.
+﻿This test checks that no more than 10% of the user accounts, enabled or disabled, have a password that never expires.
 
 Active Directory enforces periodic password changes only for accounts whose password is allowed to expire. A password that never expires stays the same until someone changes it by hand, and some of these passwords end up unchanged for more than 10 years, which increases the likelihood of exposure, reuse or weakness. The flag is often set on service accounts and shared accounts, for which no password change procedure is documented.
 
@@ -24,19 +24,20 @@ Enforcing a short password lifespan may be counterproductive, but never-changing
 
 #### How the test works
 
-The test reads the user accounts of the domain and keeps the enabled ones. It fails when more than 10% of them have `DONT_EXPIRE_PASSWORD` (`0x10000`) set in `userAccountControl`. Disabled accounts are ignored, in the count and in the total, because they cannot be used to log on.
+The test reads the user accounts of the domain, enabled or disabled. It fails when more than 10% of them have `DONT_EXPIRE_PASSWORD` (`0x10000`) set in `userAccountControl`. Disabled accounts are counted, in the count and in the total, because the flag stays on them and applies again as soon as they are enabled. The result table shows the enabled state of each account; the cell is empty when it was not returned. Computer accounts are not counted: a member computer changes its own password, every 30 days by default under its "Domain member: Maximum machine account password age" setting, and the expiration of the domain password policy does not govern it.
 
 The results list the accounts with the oldest password first, up to 100 accounts.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
 If the read of the users fails, the domain controller returns nothing for them and the test is
-skipped. It is skipped as well when no enabled user account is in the collected data: a domain
-always has one, so the account that ran Maester may not be allowed to read them.
+skipped. It is skipped as well when no user account is in the collected data: a domain always
+has some, so the account that ran Maester may not be allowed to read them.
 
-A user account whose `userAccountControl` was not returned has no enabled state or flags, so it
-cannot be assessed, and it is never counted as compliant. When the limit is exceeded even if all
-these accounts were compliant, the test fails and gives their number; otherwise it is skipped.
+A user account whose `DONT_EXPIRE_PASSWORD` flag was not returned cannot be assessed, and it is
+never counted as compliant. When the limit is exceeded even if all these accounts were compliant,
+the test fails and gives their number; otherwise it is skipped. The verdict does not need the
+enabled state, so an account whose enabled state was not returned is still counted.
 
 #### Related links
 
