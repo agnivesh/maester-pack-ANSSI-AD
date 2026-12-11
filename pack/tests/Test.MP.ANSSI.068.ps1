@@ -84,12 +84,16 @@
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $missing -Column ([ordered]@{
-            'Missing default member' = { $_.Name }
-            'SID'                    = { $_.Sid }
+            'Default member not found' = { $_.Name }
+            'SID'                      = { $_.Sid }
         })
+    $gap = "$($missing.Count) default members."
+    if ($read.Unread.Count -gt 0) {
+        $gap = "default members, at least $($missing.Count - $read.Unread.Count); the members " +
+        'listed may include members whose SID could not be read.'
+    }
     Add-MtTestResultDetail -Result (
-        "The Denied RODC Password Replication Group is missing $($missing.Count) default " +
-        'members. Read-only domain controllers may cache their passwords. ' +
-        "$note`n`n$table")
+        "The Denied RODC Password Replication Group is missing $gap Read-only domain " +
+        "controllers may cache their passwords. $note`n`n$table")
     return $false
 }

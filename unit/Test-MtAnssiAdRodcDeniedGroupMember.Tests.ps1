@@ -160,7 +160,19 @@ Describe 'Test-MtAnssiAdRodcDeniedGroupMember' {
             Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
+                $Result -match 'is missing default members, at least 1;' -and
+                $Result -match 'listed may include members whose SID could not be read' -and
                 $Result -match 'could not be read were not assessed: 1 '
+            }
+        }
+
+        It 'gives the exact number of missing members when every member was read' {
+            Use-Ad -Member @(Get-DefaultMember -Without 512, 517)
+
+            $null = Test-MtAnssiAdRodcDeniedGroupMember
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'is missing 2 default members\.' -and $Result -notmatch 'at least'
             }
         }
 

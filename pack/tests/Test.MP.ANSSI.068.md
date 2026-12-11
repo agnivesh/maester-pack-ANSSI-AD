@@ -53,7 +53,9 @@ The test does not pass on data it could not read:
   example when the identity cannot read it. Each such member could be one of the required members
   that seem missing. When there are at least as many of them as missing members, the test is
   skipped and names the missing members; when more members are missing, at least one is missing
-  for certain, and the test fails and gives their number.
+  for certain, and the test fails. It then says how many are missing at least (the members not
+  found less the members whose SID was not read), lists every member not found, which may include
+  some whose SID could not be read, and gives the number of those.
 
 #### Related links
 
