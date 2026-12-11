@@ -14,8 +14,10 @@ Maester does not collect display specifiers, so the pack reads them itself with 
 search: filter `(objectClass=displaySpecifier)` under `CN=DisplaySpecifiers` of the configuration
 partition (every language container), attributes `name`, `adminContextMenu` and
 `shellContextMenu`. A static entry has the form `<order>,<menu text>,<command>`. The test fails for
-each entry whose command starts with a network path (`\\server\share\...`, in quotes or not) on a
-share other than SYSVOL or NETLOGON. Entries on SYSVOL or NETLOGON are listed but do not fail. The
+each entry whose command holds a network path (`\\server\share\...` or `//server/share/...`)
+on a share other than SYSVOL or NETLOGON, wherever the path stands: alone, in quotes, or as the
+argument of an interpreter such as `wscript.exe`, `cmd /c` or `powershell -File`. Web addresses and
+the local device paths `\\?\` and `\\.\` are not network paths. Entries on SYSVOL or NETLOGON are listed but do not fail. The
 result shows the display specifier with its language code, the attribute, the program and its
 location.
 
