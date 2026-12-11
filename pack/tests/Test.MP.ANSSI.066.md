@@ -42,11 +42,14 @@ The test does not pass on data it could not read:
 - If the domain, its SID, the users, the computers, the groups or the domain controller entries
   were not read, or one of the collections is empty (a domain always holds them), the test is
   skipped.
-- If the pack cannot read the lists, the test is skipped with the error. An identity that cannot
-  read `msDS-RevealOnDemandGroup` sees an empty list: the test cannot tell it from a compliant
-  RODC. The result names the identity that read.
-- An RODC that the read did not return, or an entry that cannot be resolved to a SID (an object of
-  another domain of the forest), cannot be assessed. When the test finds nothing but such cases
+- If the pack cannot read the lists, the test is skipped with the error.
+- An RODC returned with an empty list is not assessed. Windows puts the Allowed RODC Password
+  Replication Group in the list when it installs an RODC, and an identity that cannot read
+  `msDS-RevealOnDemandGroup` also sees an empty list: the test cannot tell the two apart, so it
+  never counts an empty list as compliant. If an administrator emptied the list on purpose, the
+  test stays skipped for that RODC.
+- An RODC that the read did not return, an RODC with an empty list, or an entry that cannot be
+  resolved to a SID (an object of another domain of the forest), cannot be assessed. When the test finds nothing but such cases
   exist, it is skipped and gives their number. When it finds an entry anyway, it fails and gives
   their number in the result.
 

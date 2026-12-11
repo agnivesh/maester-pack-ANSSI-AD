@@ -6,8 +6,8 @@ function Write-MtAnssiAdRevealVerdict {
     .DESCRIPTION
     Fails when a read-only domain controller of Get-MtAnssiAdRodcRevealRisk was read and its
     reveal list holds an entry with a RID below 1000, with a table. Otherwise skips when an RODC
-    was not returned by the read or an entry could not be resolved, and passes when every RODC
-    was assessed.
+    was not returned by the read, returned an empty list, or has an entry that could not be
+    resolved, and passes when every RODC was assessed.
 
     .PARAMETER Controller
     The objects returned by Get-MtAnssiAdRodcRevealRisk.
@@ -33,10 +33,11 @@ function Write-MtAnssiAdRevealVerdict {
 
     $findings = @($Controller | Where-Object { $_.Risky.Count -gt 0 })
     $unassessed = @($Controller | Where-Object {
-            $findings -notcontains $_ -and (-not $_.Read -or $_.Unresolved -gt 0) })
+            $findings -notcontains $_ -and (-not $_.Read -or $_.Empty -or $_.Unresolved -gt 0) })
     $unread = @($Controller | Where-Object { -not $_.Read }).Count
     $unresolved = [int]($Controller | Measure-Object -Property Unresolved -Sum).Sum
-    $gapText = Format-MtAnssiAdRevealGap -Unread $unread -Unresolved $unresolved
+    $empty = @($Controller | Where-Object { $_.Empty }).Count
+    $gapText = Format-MtAnssiAdRevealGap -Unread $unread -Empty $empty -Unresolved $unresolved
     $unassessedText = "$($unassessed.Count) of $($Controller.Count) read-only domain " +
     "controllers could not be assessed. $gapText"
     Write-Verbose "RODCs: $($Controller.Count), with a privileged entry: $($findings.Count)"

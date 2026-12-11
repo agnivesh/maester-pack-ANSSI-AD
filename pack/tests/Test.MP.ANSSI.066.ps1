@@ -17,7 +17,8 @@
 
     The test is skipped when the domain, its SID, the users, computers, groups or domain
     controller entries were not read, when the read fails, or when it finds nothing but an RODC
-    was not returned by the read or an entry could not be resolved.
+    was not returned by the read, returned an empty list, or has an entry that could not be
+    resolved.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_reveal.
 
