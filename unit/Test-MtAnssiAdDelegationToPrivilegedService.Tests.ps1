@@ -1,0 +1,189 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.008.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdDelegationToPrivilegedService {
+        InModuleScope Maester { Test-MtAnssiAdDelegationToPrivilegedService }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+    $script:evidence = [PSCustomObject]@{
+        ResolvedServer       = 'dc1.contoso.com'
+        TlsMode              = 'Ldaps'
+        SkipCertificateCheck = $false
+        DefaultNamingContext = 'DC=contoso,DC=com'
+    }
+
+    function Get-ComputerFixture {
+        param([string] $Name = 'DC1', [int] $Uac = 532480, [int] $Group = 516)
+        [PSCustomObject]@{
+            DistinguishedName  = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            Name               = $Name
+            DnsHostName        = "$($Name.ToLowerInvariant()).contoso.com"
+            UserAccountControl = $Uac
+            PrimaryGroupId     = $Group
+        }
+    }
+
+    function Get-Row {
+        param(
+            [string] $Name = 'svc_app',
+            [string[]] $Target = @('cifs/dc1.contoso.com'),
+            [AllowNull()] [object] $Uac = '512'
+        )
+        $values = @{
+            sAMAccountName             = @($Name)
+            objectClass                = @('top', 'person', 'organizationalPerson', 'user')
+            'msDS-AllowedToDelegateTo' = $Target
+        }
+        if ($null -ne $Uac) { $values['userAccountControl'] = @([string]$Uac) }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,OU=Apps,DC=contoso,DC=com"
+            Attribute         = $values
+        }
+    }
+
+    function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Row',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param(
+            [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture),
+            [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com'))
+        )
+        $state = [PSCustomObject]@{
+            Computers         = $Computer
+            DomainControllers = @(
+                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+            ProtocolEvidence  = $script:evidence
+        }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
+    }
+
+    Context 'verdict' {
+        It 'passes when no account delegates to a domain controller or to krbtgt' {
+            Use-Ad
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+
+        It 'passes when no account has constrained delegation' {
+            Use-Ad -Row @()
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+
+        It 'fails for delegation to <Label>' -ForEach @(
+            @{ Label = 'a domain controller service'; Spn = 'ldap/dc1.contoso.com' }
+            @{ Label = 'the short name of a domain controller'; Spn = 'cifs/DC1' }
+            @{ Label = 'the krbtgt service'; Spn = 'krbtgt/CONTOSO.COM' }
+        ) {
+            Use-Ad -Row @(Get-Row -Target @($Spn))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+
+        It 'fails for delegation to a read-only domain controller' {
+            Use-Ad -Computer @((Get-ComputerFixture), (Get-ComputerFixture -Name 'RO1' `
+                        -Uac 83890176 -Group 521)) -Row @(Get-Row -Target @('cifs/ro1.contoso.com'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+
+        It 'fails for <Label> too' -ForEach @(
+            @{ Label = 'an account with protocol transition'; Uac = [string](512 + 0x1000000) }
+            @{ Label = 'a disabled account'; Uac = '514' }
+            @{ Label = 'an account whose flags were not read'; Uac = $null }
+        ) {
+            Use-Ad -Row @(Get-Row -Uac $Uac)
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+    }
+
+    Context 'result text' {
+        It 'names the identity when it passes' {
+            Use-Ad
+
+            Test-MtAnssiAdDelegationToPrivilegedService
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'No account has constrained delegation to a domain controller' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+
+        It 'lists the accounts with their state, protocol transition and targets, escaped' {
+            Use-Ad -Row @(
+                Get-Row -Name 'svc_*a' -Target @('cifs/app1', 'ldap/DC1', 'krbtgt/X') -Uac '514'
+                Get-Row -Name 'svc_b' -Uac ([string](512 + 0x1000000))
+            )
+
+            Test-MtAnssiAdDelegationToPrivilegedService
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '2 accounts have constrained delegation' -and
+                $Result -match 'svc\\_\\\*a \| User \| False \| False \| ldap/DC1, krbtgt/X \|' -and
+                $Result -match 'svc\\_b \| User \| True \| True \| cifs/dc1\.contoso\.com \|'
+            }
+        }
+    }
+
+    Context 'data requested' {
+        It 'reads only the accounts with constrained delegation' {
+            Use-Ad
+
+            Test-MtAnssiAdDelegationToPrivilegedService
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $Filter -eq '(msDS-AllowedToDelegateTo=*)' -and ($Attribute -join ',') -eq
+                'sAMAccountName,objectClass,userAccountControl,msDS-AllowedToDelegateTo'
+            }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when the computers were not returned' {
+            Use-Ad -Computer $null
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -BeNullOrEmpty
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+        }
+
+        It 'is skipped when no domain controller account is found' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'PC1' -Uac 4096 -Group 515)
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'No domain controller computer account'
+            }
+        }
+
+        It 'is skipped with the error when the read fails' {
+            Use-Ad
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Unwilling.' }
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Unwilling\.' -and $SkippedCustomReason -match 'CONTOSO'
+            }
+        }
+    }
+}

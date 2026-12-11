@@ -1,0 +1,66 @@
+﻿This test checks that no account has constrained Kerberos delegation to a domain controller or to the krbtgt service.
+
+Constrained delegation lets an account authenticate to the Kerberos services listed in its `msDS-AllowedToDelegateTo` attribute with the identity of a user who has authenticated to it. If a listed service is privileged, such as a service of a domain controller, an attacker who controls the account can reach that service as any user who connects to the account, including administrators, elevate privileges and compromise the forest.
+
+#### Remediation action
+
+For each account in the result, remove from its `msDS-AllowedToDelegateTo` attribute every service principal name (SPN) that names a domain controller or the krbtgt service. This can be done on the Delegation tab of the account in the Active Directory Users and Computers console, or with PowerShell:
+
+```powershell
+Set-ADObject -Identity '<distinguished name>' -Remove @{ 'msDS-AllowedToDelegateTo' = '<SPN>' }
+```
+
+#### How the test works
+
+The domain controllers come from the data Maester collects: a computer account is a domain
+controller when its `userAccountControl` has `SERVER_TRUST_ACCOUNT` or `PARTIAL_SECRETS_ACCOUNT`,
+when a domain controller entry of the configuration partition points to it, or when its primary
+group is Domain Controllers (516) or Read-only Domain Controllers (521).
+
+Maester does not collect `msDS-AllowedToDelegateTo`, so the pack reads the accounts that have it
+with one read-only LDAP search: filter `(msDS-AllowedToDelegateTo=*)` under the domain naming
+context, attributes `sAMAccountName`, `objectClass`, `userAccountControl` and
+`msDS-AllowedToDelegateTo`. The search uses the domain controller and the TLS mode of Maester's
+connection and binds with no credential, as the identity that runs Maester; the result names that
+identity. When Maester was given a credential, the pack cannot use it, and the result says so.
+
+An SPN has the form `service/host[:port][/name]`. A delegation target is privileged when its
+service is `krbtgt`, or when its host is the DNS name or the short name of a domain controller or
+read-only domain controller of the domain, compared without regard to case. An account is
+reported when at least one target is privileged; the result lists only the privileged targets.
+
+Every account is reported: user, computer or service account, enabled or disabled (a disabled
+account can be enabled again), with or without protocol transition (the
+`TRUSTED_TO_AUTH_FOR_DELEGATION` flag). ANSSI-AD-010 reports the accounts with protocol transition
+on their own. The result shows the enabled state and protocol transition, empty when
+`userAccountControl` was not read.
+
+What the test does not check:
+
+- Privileged services other than domain controllers and krbtgt, such as the servers of the
+  administration tier or the services of privileged accounts. ANSSI's checkpoint covers every
+  privileged service; the pack does not resolve privileged accounts yet.
+- SPNs that name a domain controller by something other than its host name, such as its IP
+  address, an alias, or the GUID of its directory service object.
+- Domain controllers of other domains of the forest.
+- Resource-based constrained delegation, which ANSSI-AD-009 checks, and unconstrained
+  delegation, which ANSSI-AD-011 checks.
+
+The test does not pass on data it could not read:
+
+- If the read of the computers or the domain controller entries fails or returns none, or no
+  domain controller account is found (a domain always has one), the test is skipped.
+- If the pack cannot read the delegations, the test is skipped with the error. An identity that
+  cannot read `msDS-AllowedToDelegateTo` sees no delegation: the test cannot tell this from a
+  compliant domain. The result names the identity that read.
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Constrained authentication delegation to privileged service](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_delegation_a2d2)
+- [Microsoft: Kerberos constrained delegation overview](https://learn.microsoft.com/windows-server/security/kerberos/kerberos-constrained-delegation-overview)
+- [Microsoft: ms-DS-Allowed-To-Delegate-To attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-allowedtodelegateto)
+- [Microsoft Defender for Identity: Unsecure Kerberos delegation](https://learn.microsoft.com/defender-for-identity/security-posture-assessments/accounts#unsecure-kerberos-delegation)
+
+<!--- Results --->
+
+%TestResult%
