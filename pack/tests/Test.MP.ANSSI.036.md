@@ -39,8 +39,12 @@ Inbound-only trusts are not reported: with an inbound trust, the other forest is
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
-The test passes when the domain has no trust relationship. If the read of the trusts fails, the
-domain controller returns nothing for them and the test is skipped.
+The trusts with other forests are stored only in the forest root domain, so the test assesses
+that domain alone. On any other domain of the forest it is skipped and names the forest root
+domain to run the pack against; it is also skipped when the domain controller did not return the
+name of the domain or of the forest. In the forest root domain, the test passes when the domain
+has no trust relationship. If the read of the trusts fails, the domain controller returns nothing
+for them and the test is skipped.
 
 A trust relationship whose `trustDirection` or `trustAttributes` was not returned cannot be
 assessed, and is never counted as compliant. When another trust is reported, the test fails and

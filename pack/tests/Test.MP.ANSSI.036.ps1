@@ -13,7 +13,8 @@
     - TREAT_AS_EXTERNAL (0x40) is set: the forest trust is filtered like an external trust.
 
     A trust relationship without a direction or attributes cannot be assessed: the test fails
-    when another trust is reported, and is skipped otherwise.
+    when another trust is reported, and is skipped otherwise. It is also skipped outside the
+    forest root domain, the only domain that holds the trusts with other forests.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_trusts_forest_sidhistory.
 
@@ -46,15 +47,14 @@
     Write-Verbose 'Starting Test-MtAnssiAdTrustForestSidHistory'
 
     $directionOutbound = 0x2
-    $forestTransitive = 0x8
-    $treatAsExternal = 0x40
-    $relaxedForestTrust = $forestTransitive -bor $treatAsExternal
+    $relaxedForestTrust = 0x48  # FOREST_TRANSITIVE (0x8) and TREAT_AS_EXTERNAL (0x40)
 
-    $adState = Get-MtADDomainState -Categories @('Trusts')
+    $adState = Get-MtADDomainState -Categories @('Trusts', 'Domain')
 
-    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Trusts'
-    if ($missing) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
+    $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Trusts', 'Domain'
+    if (-not $reason) { $reason = Get-MtAnssiAdForestRootReason -Domain $adState.Domain }
+    if ($reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
     }
 
