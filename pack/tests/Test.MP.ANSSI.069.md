@@ -9,8 +9,9 @@ For each account in the result, confirm that no RODC uses it any more (no comput
 #### How the test works
 
 The user accounts come from the data Maester collects. A user is an RODC krbtgt account when its
-`sAMAccountName` starts with `krbtgt_`, without regard to case. The built-in `krbtgt` account has no
-suffix and is not evaluated. These accounts are always disabled, and the test reports them whatever
+`sAMAccountName` is `krbtgt_` followed by digits only, without regard to case, as Windows names
+these accounts. The built-in `krbtgt` account has no suffix and is not evaluated, nor is any other
+name, such as `krbtgt_app`. These accounts are always disabled, and the test reports them whatever
 their enabled state.
 
 Maester does not collect `msDS-KrbTgtLink`, so the pack reads it with one read-only LDAP search:

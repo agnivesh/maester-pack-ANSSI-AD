@@ -6,9 +6,9 @@ function Get-MtAnssiAdRodcKrbtgt {
     .DESCRIPTION
     Each read-only domain controller (RODC) has its own krbtgt account, named krbtgt_ followed by
     a number, and its computer account points to it through msDS-KrbTgtLink. Returns one object
-    per user whose sAMAccountName starts with krbtgt_ (without regard to case), with IsOrphan
-    true when no link names its distinguished name. The built-in krbtgt account has no suffix
-    and is not returned.
+    per user whose sAMAccountName is krbtgt_ followed by digits only (without regard to case),
+    with IsOrphan true when no link names its distinguished name. The built-in krbtgt account
+    has no suffix and is not returned, nor is any other name such as krbtgt_app.
 
     .PARAMETER User
     The user accounts, as collected for the Users category.
@@ -41,7 +41,7 @@ function Get-MtAnssiAdRodcKrbtgt {
 
     $found = [System.Collections.Generic.List[object]]::new()
     foreach ($item in $User) {
-        if (([string]$item.SamAccountName) -notlike 'krbtgt_*') { continue }
+        if (([string]$item.SamAccountName) -notmatch '^krbtgt_[0-9]+$') { continue }
 
         $found.Add([PSCustomObject]@{
                 DistinguishedName = $item.DistinguishedName

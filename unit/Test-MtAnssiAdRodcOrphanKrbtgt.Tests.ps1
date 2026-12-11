@@ -101,6 +101,14 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
         }
 
+        It 'does not take <Name> for a krbtgt account of an RODC' -ForEach @(
+            @{ Name = 'krbtgt_app' }, @{ Name = 'krbtgt_' }, @{ Name = 'krbtgt_12a' }
+        ) {
+            Use-Ad -User @((Get-UserFixture), (Get-UserFixture -Name $Name))
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
+        }
+
         It 'fails for an enabled orphan too' {
             Use-Ad -User @(Get-UserFixture -Enabled $true) -Link @()
 
@@ -133,13 +141,13 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
 
         It 'lists only the orphans with their state and dates, escaped' {
             Use-Ad -User @(
-                (Get-UserFixture -Name 'krbtgt_1234'), (Get-UserFixture -Name 'krbtgt_5*6'))
+                (Get-UserFixture -Name 'krbtgt_1234'), (Get-UserFixture -Name 'krbtgt_56'))
 
             Test-MtAnssiAdRodcOrphanKrbtgt
 
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '1 of 2 krbtgt_ accounts are not linked' -and
-                $Result -match 'krbtgt\\_5\\\*6' -and $Result -notmatch '\| krbtgt\\_1234' -and
+                $Result -match 'krbtgt\\_56' -and $Result -notmatch '\| krbtgt\\_1234' -and
                 $Result -match '\| False \|' -and $Result -match '2020-01-02'
             }
         }
