@@ -28,15 +28,19 @@
         , $bytes.ToArray()
     }
 
-    # A DNS zone as the pack's search returns it; no setting leaves dNSProperty out.
+    # A DNS zone as the pack's search returns it; a setting of $null is left out.
     function Get-ZoneFixture {
         param([string] $Name, [AllowNull()] [object] $AllowUpdate = 2,
-            [string] $Base = $script:domainDns)
+            [string] $Base = $script:domainDns, [AllowNull()] [object] $Type = 1)
         $attribute = @{ name = @($Name) }
-        if ($null -ne $AllowUpdate) {
-            $attribute['dNSProperty'] = @(
-                , (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@([byte]$AllowUpdate))))
+        $property = @()
+        if ($null -ne $Type) {
+            $property += , (ConvertTo-PropertyValue -Id 1 -Data ([byte[]]([byte]$Type, 0, 0, 0)))
         }
+        if ($null -ne $AllowUpdate) {
+            $property += , (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@([byte]$AllowUpdate)))
+        }
+        if ($property.Count -gt 0) { $attribute['dNSProperty'] = $property }
         [PSCustomObject]@{
             DistinguishedName = "DC=$Name,CN=MicrosoftDNS,$Base"
             Attribute         = $attribute
@@ -93,7 +97,7 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Should -Invoke @detail -ParameterFilter {
                 $Severity -eq 'Critical' -and
-                $Result -match '^None of the 2 DNS zones stored in Active Directory accepts' -and
+                $Result -match '^None of the 2 primary DNS zones stored in Active Directory' -and
                 $Result -match 'were read by the pack as CONTOSO\\\\reader'
             }
         }
@@ -118,9 +122,24 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Should -Invoke @detail -ParameterFilter {
                 $Severity -eq $Expected -and
-                $Result -match '^1 of 2 DNS zones accept nonsecure dynamic updates' -and
+                $Result -match '^1 of 2 primary DNS zones accept nonsecure dynamic updates' -and
                 ($Result -replace '\\', '') -match "\| $Name \|"
             }
+        }
+
+        It 'does not judge a <Name> zone, whatever its update setting' -ForEach @(
+            @{ Name = 'stub'; Type = 3; Value = $null }
+            @{ Name = 'forwarder'; Type = 4; Value = 1 }
+            @{ Name = 'secondary'; Type = 2; Value = $null }
+        ) {
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'child.contoso.com'
+                Get-ZoneFixture -Name 'partner.example' -Type $Type -AllowUpdate $Value
+            )
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match '^None of the 1 primary' }
         }
 
         It 'reports the most severe level found' {
@@ -179,6 +198,20 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
                 $SkippedBecause -eq 'Custom' -and
                 $SkippedCustomReason -match 'could not be read were not assessed: 1\.' -and
                 $SkippedCustomReason -match 'CONTOSO\\\\reader'
+            }
+        }
+
+        It 'is skipped when the type of a zone could not be read' {
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'child.contoso.com'
+                Get-ZoneFixture -Name 'apps.contoso.com' -Type $null
+            )
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'type or dynamic update setting could not be read'
             }
         }
 

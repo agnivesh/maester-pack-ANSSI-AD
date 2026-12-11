@@ -62,6 +62,7 @@ Describe 'Get-MtAnssiAdDnsZoneFinding' {
         $result = Get-Zone -Zone @(Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate $Value)
 
         $result[0].AllowUpdate | Should -Be $Value
+        $result[0].Type | Should -Be 1
     }
 
     It 'returns a zone whose update setting was not read, with no setting' {

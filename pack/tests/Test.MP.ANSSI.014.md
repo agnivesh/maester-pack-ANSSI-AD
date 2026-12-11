@@ -31,8 +31,10 @@ for `(objectClass=dnsZone)`, attributes `name` and `dNSProperty`, under:
   the domain controller holds them (it lists them in the `namingContexts` of its RootDSE).
 
 For each zone the test decodes the `dNSProperty` values as Microsoft documents them (MS-DNSP
-2.3.2.1) and reads the dynamic update setting (property `DSPROPERTY_ZONE_ALLOW_UPDATE`): 0 none,
-1 nonsecure and secure, 2 secure only. It fails when a zone has 1. Zones whose name starts with two
+2.3.2.1) and reads the zone type (`DSPROPERTY_ZONE_TYPE`) and the dynamic update setting
+(`DSPROPERTY_ZONE_ALLOW_UPDATE`: 0 none, 1 nonsecure and secure, 2 secure only). Only primary zones
+are judged, since they are the ones that accept updates; stub zones, conditional forwarders and
+secondary zones stored in Active Directory are left out. The test fails when a primary zone has 1. Zones whose name starts with two
 dots, which the DNS server uses for deleted zones and trust anchors, are left out. The zone of the
 domain and the `_msdcs` zones are found by name.
 
@@ -54,8 +56,9 @@ The test does not pass on data it could not read:
 
 - If the domain, its DNS name or the RootDSE was not read, or a search fails, the test is skipped
   and gives the error or the reason.
-- A zone whose dynamic update setting is missing, holds no data (MS-DNSP gives no default for it)
-  or has another value cannot be assessed. A DNS partition that the domain controller does not hold
+- A zone whose type is missing, or a primary zone whose dynamic update setting is missing, holds no
+  data (MS-DNSP gives no default for it) or has another value, cannot be assessed. A type property
+  without data means a primary zone, the default MS-DNSP gives. A DNS partition that the domain controller does not hold
   cannot be read there. When no zone is found at all, the identity may lack read access, or DNS may
   not be stored in Active Directory. In each case the test is skipped and says what was not
   assessed, unless it finds a zone that accepts nonsecure updates: it then fails and says what was

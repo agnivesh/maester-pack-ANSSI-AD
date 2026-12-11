@@ -10,8 +10,8 @@
     }
 
     function Get-ZoneRow {
-        param([AllowNull()] [object] $AllowUpdate)
-        [PSCustomObject]@{ Name = 'z'; AllowUpdate = $AllowUpdate }
+        param([AllowNull()] [object] $AllowUpdate, [AllowNull()] [object] $Type = 1)
+        [PSCustomObject]@{ Name = 'z'; Type = $Type; AllowUpdate = $AllowUpdate }
     }
 }
 
@@ -20,12 +20,26 @@ Describe 'Get-MtAnssiAdDnsZoneGap' {
         Get-Gap -Zone @((Get-ZoneRow 0), (Get-ZoneRow 1), (Get-ZoneRow 2)) | Should -BeExactly ''
     }
 
-    It 'counts the zones whose update setting is <Name>' -ForEach @(
+    It 'counts the primary zones whose update setting is <Name>' -ForEach @(
         @{ Name = 'unread'; Value = $null }
         @{ Name = 'unknown'; Value = 7 }
     ) {
         Get-Gap -Zone @((Get-ZoneRow 2), (Get-ZoneRow $Value)) | Should -BeExactly (
-            'DNS zones whose dynamic update setting could not be read were not assessed: 1. ')
+            'DNS zones whose type or dynamic update setting could not be read were not ' +
+            'assessed: 1. ')
+    }
+
+    It 'counts the zones whose type was not read' {
+        Get-Gap -Zone @((Get-ZoneRow 2), (Get-ZoneRow 2 -Type $null)) |
+            Should -BeLike '*could not be read were not assessed: 1. '
+    }
+
+    It 'does not count a <Name> zone without an update setting, which is not judged' -ForEach @(
+        @{ Name = 'secondary'; Type = 2 }
+        @{ Name = 'stub'; Type = 3 }
+        @{ Name = 'forwarder'; Type = 4 }
+    ) {
+        Get-Gap -Zone @((Get-ZoneRow 2), (Get-ZoneRow $null -Type $Type)) | Should -BeExactly ''
     }
 
     It 'names the DNS partitions the domain controller does not hold, escaped' {

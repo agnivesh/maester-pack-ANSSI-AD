@@ -5,10 +5,10 @@
 
     .DESCRIPTION
     Reads the DNS zones stored in Active Directory (below CN=System of the domain naming context
-    and in the DomainDnsZones and ForestDnsZones partitions) and fails when a zone accepts
-    nonsecure dynamic updates, which let anyone on the network add or replace records without
-    authenticating. The zone of the domain and the _msdcs zones are level 1 (Critical); any other
-    zone is level 3 (Medium). The most severe level found is reported.
+    and in the DomainDnsZones and ForestDnsZones partitions) and fails when a primary zone
+    accepts nonsecure dynamic updates, which let anyone on the network add or replace records
+    without authenticating. The zone of the domain and the _msdcs zones are level 1 (Critical);
+    any other zone is level 3 (Medium). The most severe level found is reported.
 
     Maester does not collect the DNS zones, so the pack reads them itself, on the domain
     controller and with the TLS mode of Maester's connection, as the identity running Maester;
@@ -64,9 +64,10 @@
     }
 
     $zones = @(Get-MtAnssiAdDnsZoneFinding -Zone $read.Row -DnsRoot $scope.DnsRoot)
-    $findings = @($zones | Where-Object { $_.AllowUpdate -eq 1 })
+    $primary = @($zones | Where-Object { $_.Type -eq 1 })
+    $findings = @($primary | Where-Object { $_.AllowUpdate -eq 1 })
     $gap = Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted
-    Write-Verbose "DNS zones: $($zones.Count), accepting nonsecure updates: $($findings.Count)"
+    Write-Verbose "Primary DNS zones: $($primary.Count), nonsecure updates: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and $gap) {
         Add-MtTestResultDetail -SkippedCustomReason "$gap$($read.Note)" -SkippedBecause Custom
@@ -74,8 +75,8 @@
     }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade 1, 3) -Result (
-            "None of the $($zones.Count) DNS zones stored in Active Directory accepts nonsecure " +
-            "dynamic updates. $($read.Note)")
+            "None of the $($primary.Count) primary DNS zones stored in Active Directory accepts " +
+            "nonsecure dynamic updates. $($read.Note)")
         return $true
     }
 
@@ -85,7 +86,8 @@
             'Severity'           = { Get-MtAnssiAdSeverity -Grade $_.Level }
         })
     Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade @($findings.Level)) -Result (
-        "$($findings.Count) of $($zones.Count) DNS zones accept nonsecure dynamic updates. " +
+        "$($findings.Count) of $($primary.Count) primary DNS zones accept nonsecure dynamic " +
+        'updates. ' +
         "$gap$($read.Note)`n`n$table")
     return $false
 }
