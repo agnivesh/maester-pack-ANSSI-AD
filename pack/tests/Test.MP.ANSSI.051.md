@@ -1,0 +1,65 @@
+﻿This test checks that every member of a privileged group has its `adminCount` attribute set to 1.
+
+When an account becomes a member of a protected group, directly or through nested groups, the domain controller holding the PDC emulator role copies the security descriptor of the `AdminSDHolder` object onto it and sets its `adminCount` attribute to 1. Every privileged group of ANSSI is a protected group. A member whose `adminCount` is 0 or empty has been changed on purpose, which may aim at hiding it from the security tools that look for this attribute.
+
+#### Remediation action
+
+Find out why the `adminCount` of each account in the result was changed, then set it back to 1:
+
+```powershell
+Set-ADObject -Identity '<distinguished name>' -Replace @{ adminCount = 1 }
+```
+
+#### How the test works
+
+The test reads `adminCount` of every account that is a member of a privileged group through the
+`member` attribute (directly or through nested groups), user or computer, enabled or disabled, with
+one read-only LDAP search per 100 accounts, by distinguished name. It fails when the value is not
+1. Accounts that are privileged only through their primary group are not evaluated: the protection
+of AdminSDHolder follows the `member` attribute.
+
+An account returned without `adminCount` is not assessed: Active Directory leaves out an attribute
+the identity cannot read, so an unset value and an unreadable one look the same. ANSSI reports an
+unset value; the test is then skipped for that account, or gives the number of such accounts when
+it fails. An account the read does not return is not assessed either.
+
+The test does not check the `dSHeuristics` setting that can remove the operator groups from the
+protection (ANSSI-AD-016 checks dangerous `dSHeuristics` values), nor accounts that keep
+`adminCount` 1 after leaving the privileged groups.
+
+How the test finds the privileged accounts:
+
+- ANSSI's checklist names the privileged groups: Administrators (S-1-5-32-544), Domain Admins
+  (RID 512), Domain Controllers (516), Schema Admins (518), Enterprise Admins (519), Key Admins
+  (526), Enterprise Key Admins (527), Account Operators (S-1-5-32-548), Server Operators
+  (S-1-5-32-549), Print Operators (S-1-5-32-550) and Backup Operators (S-1-5-32-551). The test
+  finds them among the groups Maester collects by their SID, never by their name.
+- An account is privileged when it is a member of one of them: directly, through nested groups,
+  or through its primary group (`primaryGroupID`). The users, computers and groups come from
+  Maester. Maester does not collect the `member` attribute of the groups or the
+  `primaryGroupID` of the users, so the pack reads them with two read-only LDAP searches under
+  the domain naming context: `(objectClass=group)` with `member`, read in ranges to the end of
+  long lists, and `(&(objectCategory=person)(objectClass=user))` with `primaryGroupID`. The
+  searches use the domain controller and the TLS mode of Maester's connection and bind with no
+  credential, as the identity that runs Maester; the result names that identity. When Maester
+  was given a credential, the pack cannot use it, and the result says so. The pack reads them
+  once per run and reuses them in the other checks of the run.
+- The list is incomplete when a member of a privileged group cannot be followed: an object of
+  another domain or forest (a foreign security principal, or Enterprise Admins of the forest
+  root seen from a child domain), or a group whose members were not read; or when the primary
+  group of a user or computer was not read. The test then does not pass: it is skipped when it
+  finds nothing, and it gives the reason when it fails. Only the accounts of the domain that was
+  collected are evaluated.
+- The test is skipped when the domain, its SID, the users, the computers or the groups were not
+  read or are empty, when Administrators or Domain Admins is not among the groups, or when the
+  pack cannot read the members or the primary groups (the result gives the error).
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Privileged groups members having an adminCount attribute which is null or 0](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_privileged_members_no_admincount)
+- [Microsoft: Appendix C, protected accounts and groups in Active Directory](https://learn.microsoft.com/windows-server/identity/ad-ds/plan/security-best-practices/appendix-c--protected-accounts-and-groups-in-active-directory)
+- [Microsoft: Admin-Count attribute](https://learn.microsoft.com/windows/win32/adschema/a-admincount)
+
+<!--- Results --->
+
+%TestResult%
