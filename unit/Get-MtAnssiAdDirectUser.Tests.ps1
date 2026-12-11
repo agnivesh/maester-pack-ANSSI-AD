@@ -24,6 +24,9 @@
     }
 
     function Use-User {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Row',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param([AllowNull()] [object[]] $Row)
         Mock Search-MtAnssiAdLdapUser -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
     }

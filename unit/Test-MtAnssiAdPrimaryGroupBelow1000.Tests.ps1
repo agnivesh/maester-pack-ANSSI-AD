@@ -57,6 +57,9 @@ BeforeAll {
 
     # The computers come from Maester, the users from the pack's own search.
     function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'User',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $User = @(Get-UserRow))
         $state = [PSCustomObject]@{ Computers = $Computer; ProtocolEvidence = $script:evidence }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())

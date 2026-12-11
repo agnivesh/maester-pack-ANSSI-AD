@@ -35,7 +35,7 @@ BeforeAll {
         }
     }
 
-    function Use-Users {
+    function Use-User {
         param([object[]] $User)
         $state = [PSCustomObject]@{ Users = $User }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -68,7 +68,7 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
         }
 
         It 'does not pass when the enabled state of the Guest account is unknown' {
-            Use-Users -User @(
+            Use-User -User @(
                 Get-UserFixture -Name 'alice'
                 Get-UserFixture -Name 'Guest' -Rid '501' -Enabled $null
             )
@@ -82,7 +82,7 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
         }
 
         It 'fails and counts the unknown accounts when another Guest account is enabled' {
-            Use-Users -User @(
+            Use-User -User @(
                 Get-UserFixture -Name 'Guest' -Rid '501' -Enabled $true
                 Get-UserFixture -Name 'Guest2' -Rid '501' -Enabled $null
             )
@@ -147,7 +147,7 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
 
         It 'shows the last logon date of an enabled Guest account' {
             $lastLogon = [datetime]::new(2026, 3, 4, 10, 0, 0, [System.DateTimeKind]::Utc)
-            Use-Users -User @(
+            Use-User -User @(
                 Get-UserFixture -Name 'Guest' -Rid '501' -Enabled $true -LastLogon $lastLogon
             )
 
@@ -181,7 +181,7 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
         }
 
         It 'is skipped when the user list is empty, as a domain always has users' {
-            Use-Users -User @()
+            Use-User -User @()
 
             Test-MtAnssiAdUserGuestEnabled | Should -Be $null
 
@@ -191,7 +191,7 @@ Describe 'Test-MtAnssiAdUserGuestEnabled' {
         }
 
         It 'is skipped when the Users collection was not returned' {
-            Use-Users -User $null
+            Use-User -User $null
 
             Test-MtAnssiAdUserGuestEnabled | Should -Be $null
 
