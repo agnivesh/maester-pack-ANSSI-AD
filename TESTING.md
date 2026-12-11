@@ -33,7 +33,11 @@ a real domain.
 - More than 1000 user accounts, so the LDAP search needs more than one page (it asks for 1000
   entries per page). A lab tool such as BadBlood creates them, or a loop of `New-ADUser`.
 - A domain-joined Windows machine with PowerShell 7.4 or later, signed in with a domain account.
-- Optional: a Linux machine with PowerShell 7.4 or later, for run E.
+- Optional: a Linux machine with PowerShell 7.4 or later, for run E. It must trust the
+  certification authority that issued the domain controller's certificate: an enterprise CA gives
+  the domain controller a certificate, but Linux does not trust it until you add the CA
+  certificate to the system store (on Debian or Ubuntu: copy it as a `.crt` file to
+  `/usr/local/share/ca-certificates/` and run `sudo update-ca-certificates`).
 - Optional: a child domain, to see MP.ANSSI.036 skip outside the forest root domain.
 
 ## Setup
@@ -104,8 +108,10 @@ reads as the user of the default ticket. Without a ticket, 031 and 061 report th
 assessed, which is also a correct result.
 
 Run F: repeat run B on Windows, then run E on Linux, with `-ActiveDirectorySkipCertificateCheck`
-added, against a domain controller certificate the runner does not trust. If Maester itself does
-not connect, note its error: the run then says nothing about the pack.
+added, against a domain controller certificate the runner does not trust (on Linux, remove the CA
+certificate from the store for this run). Save the two halves as `run-F-Windows.json` and
+`run-F-Linux.json`. If Maester itself does not connect, note its error: the run then says nothing
+about the pack.
 
 ## What to look for
 
@@ -124,4 +130,5 @@ not connect, note its error: the run then says nothing about the pack.
 
 - The commit from the setup step, and the Maester version (`Get-Module Maester`).
 - The operating system of the domain controller, and the user count from the setup step.
-- The JSON file of each run, named after its letter, and the list of runs you could not do.
+- The JSON file of each run, named after its letter (run F has two), and the list of runs you
+  could not do.
