@@ -49,7 +49,7 @@ function Write-MtAnssiAdKrbtgtVerdict {
     $readNote = if ($ReadNote) { " $ReadNote" } else { '' }
 
     if ($orphans.Count -eq 0 -and $Unread -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $UnreadText
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "$UnreadText$readNote"
         return $null
     }
     if ($orphans.Count -eq 0) {
