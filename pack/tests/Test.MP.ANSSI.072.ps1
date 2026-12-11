@@ -9,9 +9,10 @@
     Directory, but they can confuse the tools used to review who belongs to which group.
 
     Maester does not collect the members of the groups, so the pack reads the name and the
-    member attribute of every group itself, in ranges to the end of long lists, on the domain
-    controller and with the TLS mode of Maester's connection, as the identity running Maester;
-    the result names that identity.
+    member and memberOf attributes of every group itself, in ranges to the end of long lists, on
+    the domain controller and with the TLS mode of Maester's connection, as the identity running
+    Maester; the result names that identity. A nesting hidden from that identity on both groups
+    cannot be seen.
 
     The test is skipped when the domain was not returned, or when the read fails or returns no
     group (every domain holds built-in groups).
@@ -57,7 +58,7 @@
     $context = Get-MtAnssiAdReadContext -State $adState
     try {
         $groups = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence `
-                -Filter '(objectClass=group)' -Attribute 'name', 'member')
+                -Filter '(objectClass=group)' -Attribute 'name', 'member', 'memberOf')
     } catch {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             Format-MtAnssiAdReadFailure -Subject 'The members of the groups' -ErrorRecord $_ `
@@ -77,7 +78,9 @@
 
     if ($loops.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            "Group nesting has no loop among the $($groups.Count) groups. $note")
+            "Group nesting has no loop among the $($groups.Count) groups. A nesting is seen when " +
+            'the identity can read it on either group, in member or in memberOf; one hidden on ' +
+            "both groups cannot be seen. $note")
         return $true
     }
 

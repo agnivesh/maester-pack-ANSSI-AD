@@ -4,15 +4,16 @@ function Get-MtAnssiAdGroupLoop {
     Finds the loops in group nesting among the groups the pack read.
 
     .DESCRIPTION
-    Builds the nesting graph from the member attribute of each group, keeping the members that
-    are groups of the input (distinguished names compared without regard to case), and returns
-    its cycles: sets of groups that are, through nesting, members of each other, and groups that
-    are members of themselves. Each loop is returned once, as its groups sorted by name; the
-    loops are sorted by the name of their first group. A group is named by its name attribute,
-    or by its distinguished name when the name was not read.
+    Builds the nesting graph from the member and memberOf attributes of each group
+    (Get-MtAnssiAdGroupEdge), keeping the groups of the input (distinguished names compared
+    without regard to case), and returns its cycles: sets of groups that are, through nesting,
+    members of each other, and groups that are members of themselves. Each loop is returned
+    once, as its groups sorted by name; the loops are sorted by the name of their first group. A
+    group is named by its name attribute, or by its distinguished name when the name was not
+    read.
 
     .PARAMETER Group
-    The groups, as rows of Search-MtAnssiAdLdap with the attributes name and member.
+    The groups, as rows of Search-MtAnssiAdLdap with the attributes name, member and memberOf.
 
     .EXAMPLE
     Get-MtAnssiAdGroupLoop -Group $rows
@@ -39,22 +40,10 @@ function Get-MtAnssiAdGroupLoop {
         }
     }
 
-    $forward = @{}
-    $reverse = @{}
-    foreach ($item in $Group) {
-        $parent = [string]$item.DistinguishedName
-        $forward[$parent] = @(Select-MtAnssiAdGroupMember -Member $item.Attribute['member'] `
-                -Group $byDn)
-        foreach ($child in $forward[$parent]) {
-            if (-not $reverse.ContainsKey($child)) {
-                $reverse[$child] = [System.Collections.Generic.List[string]]::new()
-            }
-            $reverse[$child].Add($parent)
-        }
-    }
-
-    $order = @(Get-MtAnssiAdDepthFirstOrder -Node @($forward.Keys) -Edge $forward)
-    $cycles = @(Get-MtAnssiAdStrongComponent -Order $order -Forward $forward -Reverse $reverse)
+    $edge = Get-MtAnssiAdGroupEdge -Group $Group -Lookup $byDn
+    $order = @(Get-MtAnssiAdDepthFirstOrder -Node @($edge.Forward.Keys) -Edge $edge.Forward)
+    $cycles = @(Get-MtAnssiAdStrongComponent -Order $order -Forward $edge.Forward `
+            -Reverse $edge.Reverse)
     $loops = foreach ($cycle in $cycles) {
         $members = @($cycle | ForEach-Object { $byDn[$_] } | Sort-Object -Property Name)
         [pscustomobject]@{ Group = $members; DistinguishedName = $members[0].DistinguishedName }

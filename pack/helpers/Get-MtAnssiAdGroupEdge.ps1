@@ -1,0 +1,60 @@
+function Get-MtAnssiAdGroupEdge {
+    <#
+    .SYNOPSIS
+    Builds the nesting edges between groups from both member and memberOf.
+
+    .DESCRIPTION
+    A nesting is stored twice: in the member attribute of the parent group and in the memberOf
+    back link of the member group. Active Directory hides a value the reading identity cannot
+    read without an error, so a hidden member attribute looks like an empty group. An edge from
+    parent to member is kept when either side shows it, so a nesting is lost only when it is
+    hidden on both groups. Only groups of the lookup are kept. Each edge appears once.
+
+    Returns Forward (a hashtable from each group to the groups it holds) and Reverse (from each
+    group to the groups that hold it), both keyed by every group of the lookup, with sets of
+    distinguished names compared without regard to case.
+
+    .PARAMETER Group
+    The groups, as rows of Search-MtAnssiAdLdap with the attributes member and memberOf.
+
+    .PARAMETER Lookup
+    A hashtable whose keys are the distinguished names of the groups.
+
+    .EXAMPLE
+    $edge = Get-MtAnssiAdGroupEdge -Group $rows -Lookup $byDn
+
+    Returns the Forward and Reverse edges of the nesting graph.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]] $Group,
+
+        [Parameter(Mandatory)]
+        [hashtable] $Lookup
+    )
+
+    $comparer = [System.StringComparer]::OrdinalIgnoreCase
+    $forward = @{}
+    $reverse = @{}
+    foreach ($dn in $Lookup.Keys) {
+        $forward[$dn] = [System.Collections.Generic.HashSet[string]]::new($comparer)
+        $reverse[$dn] = [System.Collections.Generic.HashSet[string]]::new($comparer)
+    }
+
+    foreach ($item in $Group) {
+        $node = [string]$item.DistinguishedName
+        $children = Select-MtAnssiAdGroupMember -Member $item.Attribute['member'] -Group $Lookup
+        foreach ($child in $children) {
+            if ($forward[$node].Add($child)) { $null = $reverse[$child].Add($node) }
+        }
+        $parents = Select-MtAnssiAdGroupMember -Member $item.Attribute['memberOf'] -Group $Lookup
+        foreach ($parent in $parents) {
+            if ($forward[$parent].Add($node)) { $null = $reverse[$node].Add($parent) }
+        }
+    }
+
+    return [pscustomobject]@{ Forward = $forward; Reverse = $reverse }
+}

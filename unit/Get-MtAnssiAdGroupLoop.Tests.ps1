@@ -1,16 +1,18 @@
 ﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
-    # A group as the pack's own search returns it, with the groups and users it holds.
+    # A group as the pack's own search returns it, with the groups and users it holds and,
+    # when given, the groups it is a member of.
     function Get-Group {
-        param([string] $Name, [string[]] $Member = @())
-        [PSCustomObject]@{
-            DistinguishedName = "CN=$Name,DC=x"
-            Attribute         = @{
-                name   = @($Name)
-                member = [string[]]@($Member | ForEach-Object { "CN=$_,DC=x" })
-            }
+        param([string] $Name, [string[]] $Member = @(), [string[]] $MemberOf)
+        $values = @{
+            name   = @($Name)
+            member = [string[]]@($Member | ForEach-Object { "CN=$_,DC=x" })
         }
+        if ($MemberOf) {
+            $values['memberOf'] = [string[]]@($MemberOf | ForEach-Object { "CN=$_,DC=x" })
+        }
+        [PSCustomObject]@{ DistinguishedName = "CN=$Name,DC=x"; Attribute = $values }
     }
 
     function Get-Loop {
@@ -86,6 +88,33 @@ Describe 'Get-MtAnssiAdGroupLoop' {
         $group.Attribute.Remove('name')
 
         Get-LoopName -Loop (Get-Loop -Group @($group)) | Should -Be @('CN=Self,DC=x')
+    }
+
+    It 'finds a loop through memberOf when the member attribute of a group was not read' {
+        $hidden = Get-Group -Name 'A'
+        $hidden.Attribute.Remove('member')
+        $loops = Get-Loop -Group @($hidden, (Get-Group -Name 'B' -Member 'A' -MemberOf 'A'))
+
+        Get-LoopName -Loop $loops | Should -Be @('A,B')
+    }
+
+    It 'lists a loop seen through both member and memberOf once' {
+        $loops = Get-Loop -Group @(
+            Get-Group -Name 'A' -Member 'B' -MemberOf 'B'
+            Get-Group -Name 'B' -Member 'A' -MemberOf 'A'
+            Get-Group -Name 'Self' -Member 'Self' -MemberOf 'Self'
+        )
+
+        Get-LoopName -Loop $loops | Should -Be @('A,B', 'Self')
+    }
+
+    It 'ignores memberOf values that are not groups of the input' {
+        $loops = Get-Loop -Group @(
+            Get-Group -Name 'A' -Member 'B' -MemberOf 'Outside'
+            Get-Group -Name 'B' -MemberOf 'A'
+        )
+
+        $loops.Count | Should -Be 0
     }
 
     It 'returns nothing for no group' {

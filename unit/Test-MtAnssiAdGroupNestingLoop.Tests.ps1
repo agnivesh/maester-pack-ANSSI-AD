@@ -83,6 +83,7 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
 
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'no loop among the 2 groups' -and
+                $Result -match 'hidden on both groups' -and
                 $Result -match 'read by the pack as CONTOSO\\\\scanner'
             }
         }
@@ -105,14 +106,15 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
     }
 
     Context 'data requested' {
-        It 'reads the name and members of every group with one search' {
+        It 'reads the name, members and memberships of every group with one search' {
             Use-Ad
 
             Test-MtAnssiAdGroupNestingLoop
 
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                $Filter -eq '(objectClass=group)' -and ($Attribute -join ',') -eq 'name,member'
+                $Filter -eq '(objectClass=group)' -and
+                ($Attribute -join ',') -eq 'name,member,memberOf'
             }
         }
     }

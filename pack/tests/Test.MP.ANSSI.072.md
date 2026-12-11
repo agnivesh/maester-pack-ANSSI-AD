@@ -9,14 +9,16 @@ For each loop in the result, find out which membership is intended and remove th
 #### How the test works
 
 Maester does not collect the members of the groups, so the pack reads them with one read-only
-LDAP search: filter `(objectClass=group)` under the domain naming context, attributes `name` and
-`member`. A long member list is read in ranges to its end. The search uses the domain controller
-and the TLS mode of Maester's connection and binds with no credential, as the identity that runs
-Maester; the result names that identity. When Maester was given a credential, the pack cannot use
-it, and the result says so.
+LDAP search: filter `(objectClass=group)` under the domain naming context, attributes `name`,
+`member` and `memberOf`. A long list is read in ranges to its end. The search uses the domain
+controller and the TLS mode of Maester's connection and binds with no credential, as the identity
+that runs Maester; the result names that identity. When Maester was given a credential, the pack
+cannot use it, and the result says so.
 
 The test builds the graph of the groups that hold other groups of the domain (distinguished names
-compared without regard to case) and looks for its strongly connected components: each set of
+compared without regard to case). A nesting is stored twice: in `member` of the group that holds
+and in `memberOf`, the back link, of the group that is held. The test keeps a nesting when either
+side shows it. It then looks for the strongly connected components of the graph: each set of
 groups that reach each other through nesting is one loop, and a group that holds itself is a loop
 of one. Each loop is listed once, with its groups and its size.
 
@@ -31,10 +33,18 @@ The test does not pass on data it could not read:
 - If the read returns no group, the test is skipped: a domain always holds built-in groups, so an
   empty answer points to missing read access.
 
+Limit: Active Directory treats a value the identity cannot read as absent and returns no error,
+so a group whose `member` attribute is hidden looks like an empty group. Because the test also
+reads `memberOf`, a nesting is lost only when it is hidden on both groups: in `member` of the
+group that holds and in `memberOf` of the group that is held. A loop hidden that way is not found;
+the passing result says so.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Loops in group memberships](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_group_loop)
 - [Microsoft: Member attribute](https://learn.microsoft.com/windows/win32/adschema/a-member)
+- [Microsoft: Is-Member-Of-DL (memberOf) attribute](https://learn.microsoft.com/windows/win32/adschema/a-memberof)
+- [Microsoft: Access checks on search (MS-ADTS 3.1.1.4.3)](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/8271b44d-a755-4872-a762-1ac57152099d)
 - [Microsoft: Searching using range retrieval](https://learn.microsoft.com/windows/win32/adsi/attribute-range-retrieval)
 
 <!--- Results --->
