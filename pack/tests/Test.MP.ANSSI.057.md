@@ -14,7 +14,7 @@ Set-ADUser -Identity <account> -KerberosEncryptionType AES128, AES256
 
 Then change the password of the account, so that its AES keys are generated if it predates AES support, and upgrade the software that cannot use AES.
 
-Since the November 2022 updates (KB5021131), a domain controller that finds no value assumes AES as well as RC4. ANSSI still recommends an explicit value.
+Since the November 2022 updates (KB5021131), a domain controller that finds no value assumes 0x27 by default: DES, RC4 and AES session keys. AES then protects the session key only; the service ticket of an account without a value can still be encrypted with RC4 and cracked offline. Microsoft recommends 0x3C, which allows AES-encrypted tickets and AES session keys. ANSSI still recommends an explicit value on each account.
 
 #### How the test works
 
