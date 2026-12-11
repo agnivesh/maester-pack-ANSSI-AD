@@ -26,7 +26,11 @@ identity. When Maester was given a credential, the pack cannot use it, and the r
 
 An SPN has the form `service/host[:port][/name]`. A delegation target is privileged when its
 service is `krbtgt`, when its host is the DNS name or the short name of a domain controller or
-read-only domain controller of the domain, or when the whole target is one of the SPNs of a domain
+read-only domain controller of the domain, or the host part of any SPN of a domain controller
+account (an alternate name added with `netdom computername /add` is registered only as `HOST/`
+SPNs, and the KDC maps `cifs/`, `ldap/`, `http/` and the other service classes of the
+`sPNMappings` attribute to `HOST/`, so a delegation to any service on that name reaches the domain
+controller), or when the whole target is one of the SPNs of a domain
 controller account, as Maester collects them. The last rule catches the targets that name a domain
 controller by the GUID of its directory service object, such as `ldap/<guid>._msdcs.<forest>` or the
 replication service `E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>`. All names are compared
@@ -44,8 +48,10 @@ What the test does not check:
 - Privileged services other than domain controllers and krbtgt, such as the servers of the
   administration tier or the services of privileged accounts. ANSSI's checkpoint covers every
   privileged service; the pack does not resolve privileged accounts yet.
-- SPNs that name a domain controller by something that is neither its host name nor one of the
-  SPNs of its account, such as its IP address or an alias not registered on the account.
+- SPNs that name a domain controller by something that is neither its host name nor a host of
+  the SPNs of its account, such as its IP address or a DNS alias not registered on the account.
+- The host parts of the SPNs of the krbtgt accounts. Their only SPN by default,
+  `kadmin/changepw`, names no server; the krbtgt service itself is matched by its class.
 - Domain controllers of other domains of the forest.
 - Resource-based constrained delegation, which ANSSI-AD-009 checks, and unconstrained
   delegation, which ANSSI-AD-011 checks.
@@ -61,6 +67,7 @@ The test does not pass on data it could not read:
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Constrained authentication delegation to privileged service](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_delegation_a2d2)
+- [Microsoft: sPNMappings attribute](https://learn.microsoft.com/windows/win32/adschema/a-spnmappings)
 - [Microsoft: Kerberos constrained delegation overview](https://learn.microsoft.com/windows-server/security/kerberos/kerberos-constrained-delegation-overview)
 - [Microsoft: ms-DS-Allowed-To-Delegate-To attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-allowedtodelegateto)
 - [Microsoft Defender for Identity: Unsecure Kerberos delegation](https://learn.microsoft.com/defender-for-identity/security-posture-assessments/accounts#unsecure-kerberos-delegation)
