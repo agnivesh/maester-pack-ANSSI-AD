@@ -4,11 +4,7 @@ BeforeAll {
     # A native test is not part of the module: define its function in the module scope so that
     # the mocks of the internal helpers apply, and call it through a proxy of the same name.
     $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.042.ps1"
-    InModuleScope Maester -Parameters @{ Path = $script:testFile; Name = 'Test-MtAnssiAdUserGuestEnabled' } {
-        param($Path, $Name)
-        $text = (Get-Content -LiteralPath $Path -Raw) -replace "function $Name", "function script:$Name"
-        Invoke-Expression $text
-    }
+    Import-AnssiPackFile -Path $script:testFile
 
     function Test-MtAnssiAdUserGuestEnabled {
         InModuleScope Maester { Test-MtAnssiAdUserGuestEnabled }

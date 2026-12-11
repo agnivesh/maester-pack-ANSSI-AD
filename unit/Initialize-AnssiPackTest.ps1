@@ -2,11 +2,15 @@
 # mock the exported commands. Set MAESTER_PSD1 to the Maester.psd1 to test against.
 if (-not $env:MAESTER_PSD1) { throw 'Set MAESTER_PSD1 to the path of Maester.psd1.' }
 Import-Module $env:MAESTER_PSD1 -Force
-$packHelpers = @(Get-ChildItem -LiteralPath "$PSScriptRoot/../pack/helpers" -Filter '*.ps1' | ForEach-Object FullName)
-InModuleScope Maester -Parameters @{ Files = $packHelpers } {
-    param($Files)
-    foreach ($file in $Files) {
-        $text = (Get-Content -LiteralPath $file -Raw) -replace '(?m)^(\ufeff?)function\s+', '$1function script:'
-        Invoke-Expression $text
-    }
+
+# Dot-sources a pack file into Maester's module scope: its functions see Maester's internal
+# commands, and the mocks of a test apply to them, as when the pack is installed.
+function Import-AnssiPackFile {
+    param([Parameter(Mandatory)] [string] $Path)
+    . (Get-Module -Name Maester) { param($File) . $File } $Path
+}
+
+$helperFolder = Join-Path -Path (Split-Path -Path $PSScriptRoot) -ChildPath 'pack/helpers'
+foreach ($helper in Get-ChildItem -LiteralPath $helperFolder -Filter '*.ps1') {
+    Import-AnssiPackFile -Path $helper.FullName
 }
