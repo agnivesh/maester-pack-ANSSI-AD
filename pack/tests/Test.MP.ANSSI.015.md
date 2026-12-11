@@ -1,0 +1,56 @@
+﻿This test checks that no privileged account has a password that never expires.
+
+An account with the "Password never expires" option (`DONT_EXPIRE_PASSWORD` in `userAccountControl`) is not subject to the password policy of the domain. If no other mechanism forces a periodic rotation, an attacker who takes over a privileged account keeps its rights in the domain for as long as the password stays the same.
+
+#### Remediation action
+
+ANSSI asks that the passwords of all members of privileged groups be changed at least every 3 years. For each account in the result, clear the "Password never expires" option on the Account tab of its properties, then change its password. A fine-grained password policy (PSO) can set the expiry of these accounts.
+
+If the flag was set because the password is hard to change, the account is probably a service account and should not be privileged: remove it from the privileged groups, delegate it the rights it needs, document how its password is changed, then clear the flag. Disable the accounts that are no longer used.
+
+#### How the test works
+
+The test fails when a privileged account has `DONT_EXPIRE_PASSWORD` (0x10000) in its
+`userAccountControl`, as Maester collects it. Users and computers are evaluated, enabled or
+disabled: ANSSI does not exclude disabled accounts, and a disabled account can be enabled again.
+An account whose `userAccountControl` was not read cannot be assessed.
+
+How the test finds the privileged accounts:
+
+- ANSSI's checklist names the privileged groups: Administrators (S-1-5-32-544), Domain Admins
+  (RID 512), Domain Controllers (516), Schema Admins (518), Enterprise Admins (519), Key Admins
+  (526), Enterprise Key Admins (527), Account Operators (S-1-5-32-548), Server Operators
+  (S-1-5-32-549), Print Operators (S-1-5-32-550) and Backup Operators (S-1-5-32-551). The test
+  finds them among the groups Maester collects by their SID, never by their name.
+- An account is privileged when it is a member of one of them: directly, through nested groups,
+  or through its primary group (`primaryGroupID`). The users, computers and groups come from
+  Maester. Maester does not collect the `member` attribute of the groups or the
+  `primaryGroupID` of the users, so the pack reads them with two read-only LDAP searches under
+  the domain naming context: `(objectClass=group)` with `member`, read in ranges to the end of
+  long lists, and `(&(objectCategory=person)(objectClass=user))` with `primaryGroupID`. The
+  searches use the domain controller and the TLS mode of Maester's connection and bind with no
+  credential, as the identity that runs Maester; the result names that identity. When Maester
+  was given a credential, the pack cannot use it, and the result says so. The pack reads them
+  once per run and reuses them in the other checks of the run.
+- The list is incomplete when a member of a privileged group cannot be followed: an object of
+  another domain or forest (a foreign security principal, or Enterprise Admins of the forest
+  root seen from a child domain), or a group whose members were not read; or when the primary
+  group of a user or computer was not read. The test then does not pass: it is skipped when it
+  finds nothing, and it gives the reason when it fails. Only the accounts of the domain that was
+  collected are evaluated.
+- The test is skipped when the domain, its SID, the users, the computers or the groups were not
+  read or are empty, when Administrators or Domain Admins is not among the groups, or when the
+  pack cannot read the members or the primary groups (the result gives the error).
+
+The test does not check the password policy that applies to the accounts (ANSSI-AD-050) or the
+age of their passwords (ANSSI-AD-021).
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Privileged accounts with never-expiring passwords](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_dont_expire_priv)
+- [Microsoft: Use the UserAccountControl flags to manipulate user account properties](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties)
+- [Microsoft: Appendix B, privileged accounts and groups in Active Directory](https://learn.microsoft.com/windows-server/identity/ad-ds/plan/security-best-practices/appendix-b--privileged-accounts-and-groups-in-active-directory)
+
+<!--- Results --->
+
+%TestResult%
