@@ -1,0 +1,84 @@
+﻿function Test-MtAnssiAdPrivilegedMemberCount {
+    <#
+    .SYNOPSIS
+    ANSSI-AD-032: The domain should not have too many privileged accounts.
+
+    .DESCRIPTION
+    Counts the privileged accounts of the domain, each once, and fails when there are more than
+    50, or more than 3 per domain of the forest when that is higher. The built-in Administrator
+    account (RID 500) and the domain controller accounts are not counted, as ANSSI says.
+
+    A privileged account is a member, direct, nested or through its primary group, of a
+    privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount). The pack reads the members of
+    the groups and the primary groups of the users itself, as the identity running Maester; the
+    result names that identity.
+
+    The test is skipped when the privileged accounts cannot be listed, or when it finds nothing
+    but the count is under the limit and the list may be incomplete.
+
+    Corresponds to the ANSSI Active Directory checkpoint vuln_privileged_members.
+
+    .EXAMPLE
+    Test-MtAnssiAdPrivilegedMemberCount
+
+    Returns $true when the count is within the limit, $false when it is over, and $null when
+    the test is skipped.
+
+    .LINK
+    https://maester.dev/docs/commands/Test-MtAnssiAdPrivilegedMemberCount
+    #>
+    [MaesterTest(
+        Id = 'MP.ANSSI.032',
+        Title = 'The domain should not have too many privileged accounts',
+        Product = 'ad',
+        Feature = 'groups',
+        Area = 'privileged-access',
+        ResourceType = 'User',
+        Severity = 'Critical',
+        UserImpact = 'Medium',
+        ImplementationCost = 'High',
+        Mitre = 'T1078.002',
+        Service = 'ActiveDirectory',
+        Author = 'agnivesh'
+    )]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    Write-Verbose 'Starting Test-MtAnssiAdPrivilegedMemberCount'
+
+    $adState = Get-MtADDomainState -Categories @(
+        'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers', 'Forest')
+    $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState
+    $reason = $privileged.Reason
+    if (-not $reason) {
+        $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'DomainControllers'
+    }
+    $domains = @($adState.Forest.Domains | Where-Object { $_ }).Count
+    if (-not $reason -and $domains -eq 0) {
+        $reason = 'The domains of the forest were not read (Forest not returned or empty), so ' +
+        'the limit cannot be set.'
+    }
+    if ($reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
+        return $null
+    }
+
+    $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
+            -DomainController $adState.DomainControllers)
+    $counted = @(Select-MtAnssiAdCountedPrivilegedAccount -Privileged $privileged `
+            -Controller $controllers)
+    $limit = [Math]::Max(50, 3 * $domains)
+    $summary = "The domain has $($counted.Count) privileged accounts. The limit is $limit (50, " +
+    "or 3 per domain of the $domains-domain forest when that is higher)."
+    $finding = @()
+    if ($counted.Count -gt $limit) { $finding = $counted }
+    $text = @{
+        Scope  = 'privileged accounts'
+        Unread = ''
+        Pass   = $summary
+        Fail   = "$summary That is too many to keep track of: review who really needs these rights."
+    }
+    return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding $finding `
+        -Unassessed 0 -Total $counted.Count -Text $text
+}

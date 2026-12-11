@@ -1,0 +1,68 @@
+﻿This test checks that the domain does not have too many privileged accounts.
+
+A large number of accounts in privileged groups cannot be kept track of: privileged users who no longer need their rights stay in the groups, unused accounts are not disabled, and nobody can tell who is accountable for what. ANSSI sets the threshold at 50 accounts, or 3 times the number of domains in the forest.
+
+#### Remediation action
+
+Reduce the privileged accounts to those that are really needed, with an administration model that separates the roles. Inventory the administrative tasks and give each one to a dedicated account through a delegation of rights (for example creating and deleting user accounts, or resetting passwords), rather than through a privileged group. ANSSI's rules for the groups:
+
+- the operator groups must be empty;
+- the replication groups must be empty;
+- the forest-level groups (Enterprise Admins, Schema Admins) must be empty, and filled only for the operations that need them;
+- the domain-level administrator groups must not hold any service account.
+
+#### How the test works
+
+The test counts the privileged accounts of the domain, each once even when several privileged
+groups reach it, users and computers, enabled or disabled. As ANSSI says, the built-in
+Administrator account (RID 500) and the domain controller accounts are not counted. A computer
+account is a domain controller when its `userAccountControl` has `SERVER_TRUST_ACCOUNT` or
+`PARTIAL_SECRETS_ACCOUNT`, when a domain controller entry of the configuration partition points to
+it, or when its primary group is Domain Controllers (516) or Read-only Domain Controllers (521).
+
+The limit is 50, or 3 per domain of the forest when that is higher; the number of domains comes from
+the forest data Maester collects. The test fails when the count is over the limit, and lists the
+accounts. It counts only the privileged accounts of the domain that was collected, while ANSSI counts
+those of the whole forest: in a forest of several domains, run it in each domain and add the counts.
+
+When the list of privileged accounts may be incomplete, a count under the limit may be too low: the
+test is then skipped. A count over the limit fails anyway.
+
+How the test finds the privileged accounts:
+
+- ANSSI's checklist names the privileged groups: Administrators (S-1-5-32-544), Domain Admins
+  (RID 512), Domain Controllers (516), Schema Admins (518), Enterprise Admins (519), Key Admins
+  (526), Enterprise Key Admins (527), Account Operators (S-1-5-32-548), Server Operators
+  (S-1-5-32-549), Print Operators (S-1-5-32-550) and Backup Operators (S-1-5-32-551). The test
+  finds them among the groups Maester collects by their SID, never by their name.
+- An account is privileged when it is a member of one of them: directly, through nested groups,
+  or through its primary group (`primaryGroupID`). The users, computers and groups come from
+  Maester. Maester does not collect the `member` attribute of the groups or the
+  `primaryGroupID` of the users, so the pack reads them with two read-only LDAP searches under
+  the domain naming context: `(objectClass=group)` with `member`, read in ranges to the end of
+  long lists, and `(&(objectCategory=person)(objectClass=user))` with `primaryGroupID`. The
+  searches use the domain controller and the TLS mode of Maester's connection and bind with no
+  credential, as the identity that runs Maester; the result names that identity. When Maester
+  was given a credential, the pack cannot use it, and the result says so. The pack reads them
+  once per run and reuses them in the other checks of the run.
+- The list is incomplete when a member of a privileged group cannot be followed: an object of
+  another domain or forest (a foreign security principal, or Enterprise Admins of the forest
+  root seen from a child domain), or a group whose members were not read; or when the primary
+  group of a user or computer was not read. The test then does not pass: it is skipped when it
+  finds nothing, and it gives the reason when it fails. Only the accounts of the domain that was
+  collected are evaluated.
+- The test is skipped when the domain, its SID, the users, the computers or the groups were not
+  read or are empty, when Administrators or Domain Admins is not among the groups, or when the
+  pack cannot read the members or the primary groups (the result gives the error).
+
+- The test is also skipped when the domain controller entries or the domains of the forest were not
+  read.
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Large privileged group member count](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_privileged_members)
+- [Microsoft: Implementing least-privilege administrative models](https://learn.microsoft.com/windows-server/identity/ad-ds/plan/security-best-practices/implementing-least-privilege-administrative-models)
+
+<!--- Results --->
+
+%TestResult%
