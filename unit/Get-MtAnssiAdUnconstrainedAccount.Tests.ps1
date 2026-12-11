@@ -71,6 +71,7 @@ Describe 'Get-MtAnssiAdUnconstrainedAccount' {
             $result[0].Type | Should -Be 'User'
             $result[0].Name | Should -Be 'svc1'
             $result[0].Assessed | Should -Be $true
+            $result[0].Enabled | Should -Be $true
             $result[1].Type | Should -Be 'Computer'
             $result[1].Name | Should -Be 'SRV1$'
             $result[1].OperatingSystem | Should -Be 'Windows Server 2022 Standard'
@@ -91,18 +92,22 @@ Describe 'Get-MtAnssiAdUnconstrainedAccount' {
             $result.Count | Should -Be 0
         }
 
-        It 'ignores disabled users and computers' {
+        It 'returns disabled users and computers that are trusted for delegation' {
             $result = Find-Account -User @(Get-UserFixture -Enabled $false) `
                 -Computer @(Get-ComputerFixture -Enabled $false)
 
-            $result.Count | Should -Be 0
+            $result.Count | Should -Be 2
+            @($result.Assessed) | Should -Be @($true, $true)
+            @($result.Enabled) | Should -Be @($false, $false)
         }
 
-        It 'ignores disabled accounts whose delegation state is unknown' {
-            $result = Find-Account -User @(Get-UserFixture -Enabled $false -Trusted $null) `
-                -Computer @(Get-ComputerFixture -Enabled $false -Trusted $null)
+        It 'returns an account trusted for delegation whose enabled state was not read' {
+            $result = Find-Account -User @(Get-UserFixture -Enabled $null) `
+                -Computer @(Get-ComputerFixture -Enabled $null)
 
-            $result.Count | Should -Be 0
+            $result.Count | Should -Be 2
+            @($result.Assessed) | Should -Be @($true, $true)
+            @($result | Where-Object { $null -eq $_.Enabled }).Count | Should -Be 2
         }
 
         It 'skips null entries' {
@@ -114,11 +119,13 @@ Describe 'Get-MtAnssiAdUnconstrainedAccount' {
 
     Context 'accounts that cannot be assessed' {
         It 'returns a <Kind> whose <Label> as not assessed' -ForEach @(
-            @{ Kind = 'user'; Label = 'enabled is null'; Enabled = $null; Trusted = $true }
             @{ Kind = 'user'; Label = 'delegation is null'; Enabled = $true; Trusted = $null }
             @{ Kind = 'user'; Label = 'states are null'; Enabled = $null; Trusted = $null }
-            @{ Kind = 'computer'; Label = 'enabled is null'; Enabled = $null; Trusted = $true }
+            @{ Kind = 'user'; Label = 'disabled delegation is null'; Enabled = $false
+                Trusted = $null }
             @{ Kind = 'computer'; Label = 'delegation is null'; Enabled = $true; Trusted = $null }
+            @{ Kind = 'computer'; Label = 'disabled delegation is null'; Enabled = $false
+                Trusted = $null }
         ) {
             $result = if ($Kind -eq 'user') {
                 Find-Account -User @(Get-UserFixture -Enabled $Enabled -Trusted $Trusted)

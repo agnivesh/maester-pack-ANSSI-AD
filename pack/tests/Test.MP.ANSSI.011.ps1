@@ -4,14 +4,15 @@
     ANSSI-AD-011: Only domain controllers should be trusted for unconstrained delegation.
 
     .DESCRIPTION
-    Fails when an enabled user or computer account that is not a writable domain controller has
-    the TRUSTED_FOR_DELEGATION flag in userAccountControl. An account trusted for unconstrained
-    delegation can act as any user that authenticates to it. By default, only writable domain
-    controllers have it; a read-only domain controller does not.
+    Fails when a user or computer account, enabled or disabled, that is not a writable domain
+    controller has the TRUSTED_FOR_DELEGATION flag in userAccountControl. An account trusted for
+    unconstrained delegation can act as any user that authenticates to it. By default, only
+    writable domain controllers have it; a read-only domain controller does not. The result shows
+    whether each account is enabled.
 
     The test is skipped when the users, computers or domain controller entries were not read or
     are empty. It is also skipped, with their number, when no account is found but some accounts
-    have an enabled state or a delegation flag that was not read.
+    have a delegation flag that was not read.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_delegation_t4d.
 
@@ -59,7 +60,7 @@
     $unassessed = $candidates.Count - $accounts.Count
     $total = @($adState.Users).Count + @($adState.Computers).Count
     $unassessedText = "$unassessed of $total user and computer accounts could not be assessed: " +
-    'their enabled state or their delegation flag was not read.'
+    'their delegation flag was not read.'
 
     if ($accounts.Count -eq 0 -and $unassessed -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unassessedText
@@ -67,8 +68,7 @@
     }
     if ($accounts.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            'No enabled account other than a domain controller is trusted for unconstrained ' +
-            'delegation.')
+            'No account other than a domain controller is trusted for unconstrained delegation.')
         return $true
     }
 
@@ -77,12 +77,13 @@
         -Column ([ordered]@{
             'Type'             = { $_.Type }
             'Account'          = { $_.Name }
+            'Enabled'          = { $_.Enabled ?? 'Unknown' }
             'Operating system' = { $_.OperatingSystem }
             'Last logon'       = { Format-MtAnssiAdDate $_.LastLogonDate }
         })
 
     $note = if ($unassessed -gt 0) { " $unassessedText" } else { '' }
-    $result = "$($accounts.Count) enabled accounts that are not domain controllers are trusted " +
+    $result = "$($accounts.Count) accounts that are not domain controllers are trusted " +
         'for unconstrained delegation. Such an account can act as any user that authenticates ' +
         "to it, which lets it elevate privileges and compromise the forest.$note`n`n$table"
 
