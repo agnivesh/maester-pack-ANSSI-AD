@@ -15,6 +15,9 @@
         Exactly     = $true
     }
     $script:transition = [string](512 + 0x1000000)
+    $script:guidSpn = 'ldap/7a1f3c2e-0b4d-4e5f-9a8b-1c2d3e4f5a6b._msdcs.contoso.com'
+    $script:drsSpn = 'E3514235-4B06-11D1-AB04-00C04FC2DCD2/' +
+    '7a1f3c2e-0b4d-4e5f-9a8b-1c2d3e4f5a6b/contoso.com'
     $script:evidence = [PSCustomObject]@{
         ResolvedServer       = 'dc1.contoso.com'
         TlsMode              = 'Ldaps'
@@ -30,6 +33,8 @@
             DnsHostName        = "$($Name.ToLowerInvariant()).contoso.com"
             UserAccountControl = $Uac
             PrimaryGroupId     = $Group
+            ServicePrincipalName = [string[]]@(
+                "ldap/$($Name.ToLowerInvariant()).contoso.com", $script:guidSpn, $script:drsSpn)
         }
     }
 
@@ -113,6 +118,16 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
                 $Result -match '1 of 2 accounts with constrained delegation to a domain ' +
                 'controller or to krbtgt could not be assessed'
             }
+        }
+    }
+
+    Context 'domain controller named by the GUID of its directory service object' {
+        It 'fails for a target that is a service principal name of a domain controller: <Kind>' `
+            -ForEach @(@{ Kind = 'ldap' }, @{ Kind = 'replication' }) {
+            $spn = if ($Kind -eq 'ldap') { $script:guidSpn } else { $script:drsSpn }
+            Use-Ad -Row @(Get-Row -Target @($spn))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
         }
     }
 

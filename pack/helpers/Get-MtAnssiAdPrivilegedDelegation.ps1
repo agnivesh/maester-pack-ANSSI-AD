@@ -8,7 +8,8 @@ function Get-MtAnssiAdPrivilegedDelegation {
     services named in its msDS-AllowedToDelegateTo attribute. Returns one object for each account
     of the rows that names a privileged service there: a service on a domain controller (the host
     part of the service principal name is the DNS name or the short name of a domain controller,
-    compared without regard to case), or the krbtgt service. Disabled accounts are returned too.
+    or the whole name is a service principal name of a domain controller account, compared
+    without regard to case), or the krbtgt service. Disabled accounts are returned too.
 
     Each result has Name, DistinguishedName, Type (Computer when objectClass holds computer,
     otherwise User), Enabled and ProtocolTransition (TRUSTED_TO_AUTH_FOR_DELEGATION, 0x1000000)
@@ -36,15 +37,11 @@ function Get-MtAnssiAdPrivilegedDelegation {
         [object[]] $Controller
     )
 
-    $controllerHost = @{}
-    foreach ($item in $Controller) {
-        foreach ($name in @($item.Computer.DnsHostName, $item.Computer.Name)) {
-            if ($name) { $controllerHost[[string]$name] = $true }
-        }
-    }
+    $names = Get-MtAnssiAdControllerName -Controller $Controller
 
     foreach ($item in $Row) {
-        $targets = @(Select-MtAnssiAdPrivilegedSpn -ControllerHost $controllerHost `
+        $targets = @(Select-MtAnssiAdPrivilegedSpn -ControllerHost $names.Host `
+                -ControllerSpn $names.Spn `
                 -ServicePrincipalName $item.Attribute['msDS-AllowedToDelegateTo'])
         if ($targets.Count -eq 0) { continue }
 
