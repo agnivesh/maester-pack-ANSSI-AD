@@ -5,8 +5,12 @@ function Get-MtAnssiAdControllerName {
 
     .DESCRIPTION
     Returns Host, a hashtable whose keys are the DNS names and short names of the domain
-    controllers, and Spn, a hashtable whose keys are the service principal names of their
-    computer accounts. Hashtable keys ignore case, as the directory does. Empty values are left
+    controllers and the host part of every service principal name of their computer accounts,
+    and Spn, a hashtable whose keys are those service principal names. The host parts catch the
+    alternate names of a domain controller (netdom computername /add registers them as HOST/
+    names only): the KDC maps cifs/, ldap/, http/ and the other service classes of
+    sPNMappings to HOST/, so a delegation to any service on such a name reaches the domain
+    controller. Hashtable keys ignore case, as the directory does. Empty values are left
     out.
 
     .PARAMETER Controller
@@ -31,7 +35,10 @@ function Get-MtAnssiAdControllerName {
             if ($name) { $hostName[[string]$name] = $true }
         }
         foreach ($name in $item.Computer.ServicePrincipalName) {
-            if ($name) { $spn[[string]$name] = $true }
+            if (-not $name) { continue }
+            $spn[[string]$name] = $true
+            $spnHost = Get-MtAnssiAdSpnHost -ServicePrincipalName $name
+            if ($spnHost) { $hostName[$spnHost] = $true }
         }
     }
     return [pscustomobject]@{ Host = $hostName; Spn = $spn }

@@ -33,7 +33,8 @@
             UserAccountControl = $Uac
             PrimaryGroupId     = $Group
             ServicePrincipalName = [string[]]@(
-                "ldap/$($Name.ToLowerInvariant()).contoso.com", $script:guidSpn, $script:drsSpn)
+                "ldap/$($Name.ToLowerInvariant()).contoso.com", $script:guidSpn, $script:drsSpn,
+                'HOST/alt.contoso.com', 'HOST/ALT')
         }
     }
 
@@ -129,6 +130,27 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             Use-Ad -Row @(Get-Row -Target @($spn))
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+    }
+
+    Context 'domain controller named by an alternate name of its account' {
+        It 'fails for <Spn>, a service on a host named by a SPN of a domain controller' `
+            -ForEach @(
+            @{ Spn = 'cifs/alt.contoso.com' }
+            @{ Spn = 'ldap/alt.contoso.com' }
+            @{ Spn = 'cifs/ALT' }
+            @{ Spn = 'http/Alt.Contoso.Com:8080' }
+            @{ Spn = 'cifs/alt.contoso.com.' }
+        ) {
+            Use-Ad -Row @(Get-Row -Target @($Spn))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+
+        It 'passes for a service on an unrelated host' {
+            Use-Ad -Row @(Get-Row -Target @('cifs/alt2.contoso.com', 'cifs/ALTX'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
         }
     }
 

@@ -42,7 +42,7 @@ function Select-MtAnssiAdPrivilegedSpn {
 
     foreach ($spn in $ServicePrincipalName) {
         $parts = ([string]$spn) -split '/'
-        $hostName = ($parts[1] -split ':')[0]
+        $hostName = Get-MtAnssiAdSpnHost -ServicePrincipalName $spn
         $isController = $ControllerHost.ContainsKey($hostName) -or
         $ControllerSpn.ContainsKey([string]$spn)
         if ($parts[0] -eq 'krbtgt' -or $isController) {
