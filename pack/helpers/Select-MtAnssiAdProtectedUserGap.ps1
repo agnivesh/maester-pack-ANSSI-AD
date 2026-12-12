@@ -11,10 +11,11 @@ function Select-MtAnssiAdProtectedUserGap {
     result, or '').
 
     The accounts are counted as Unassessed instead of reported when they may be members after
-    all: a member of the group could not be followed, the type of a nested group was not read, or
+    all: a member of the group could not be followed, the group or one nested in it has members
+    that only memberOf shows, the type of a nested group was not read, or
     the group was not found while groups were returned without their SID. Without such a sign an
     absent group makes every account a finding. A group returned without members does too, and
-    Doubt says that it may be unreadable.
+    Doubt says that it may be unreadable; Doubt also names the nested groups without members.
 
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount.
@@ -59,13 +60,15 @@ function Select-MtAnssiAdProtectedUserGap {
     }
 
     $outside = @($Account | Where-Object { -not $member.Contains([string]$_.DistinguishedName) })
-    if (@($reach.Unresolved).Count -gt 0) {
+    $hidden = Format-MtAnssiAdHiddenMemberGap -Privileged $Privileged -Group $reach.Group
+    if (@($reach.Unresolved).Count -gt 0 -or $hidden) {
         return [pscustomobject]@{ Finding = @(); Unassessed = $outside.Count; Doubt = '' }
     }
-    $doubt = ''
+    $doubt = ' ' + (Format-MtAnssiAdEmptyNestedNote -Privileged $Privileged -Root $groupDn `
+            -Group $reach.Group)
     if ($Privileged.NoMember.Contains($groupDn)) {
         $doubt = ' Protected Users returned no member: it is empty, or the identity cannot read ' +
         'its members.'
     }
-    return [pscustomobject]@{ Finding = $outside; Unassessed = 0; Doubt = $doubt }
+    return [pscustomobject]@{ Finding = $outside; Unassessed = 0; Doubt = $doubt.TrimEnd() }
 }

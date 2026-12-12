@@ -119,6 +119,46 @@ Describe 'Test-MtAnssiAdPrivilegedProtectedUserMembership' {
         }
     }
 
+    Context 'members of Protected Users found only by memberOf' {
+        BeforeEach {
+            $script:two = @(
+                Get-FixtureObject -Name 'alice' -Rid '1100'
+                Get-FixtureObject -Name 'bob' -Rid '1101'
+            )
+        }
+
+        It 'passes when memberOf shows every privileged user in the group' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = $null
+            } -MemberOf @{ alice = @('Protected Users') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $true
+        }
+
+        It 'is skipped for a user outside when <Group> hides a member' -ForEach @(
+            @{ Group = 'Protected Users' }, @{ Group = 'Tier0' }
+        ) {
+            Use-PrivilegedAd -User $script:two -Group $groups -Member @{
+                'Domain Admins' = @('alice', 'bob'); 'Protected Users' = @('Tier0')
+            } -MemberOf @{ alice = @($Group) }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 2 privileged user accounts could not be assessed'
+            }
+        }
+
+        It 'fails and names a nested group without members' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('Tier0'); Tier0 = $null }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 nested groups returned no member .* taken as empty \(Tier0\)'
+            }
+        }
+    }
+
     Context 'data that could not be read' {
         It 'is skipped when Protected Users may be a group returned without its SID' {
             $noSid = Get-FixtureObject -Name 'Mystery' -Rid '1502' -Extra @{ Sid = $null }

@@ -59,7 +59,8 @@
     $split = Select-MtAnssiAdProtectedUserGap -Privileged $privileged -Account $accounts
     $text = @{
         Scope  = 'privileged user accounts'
-        Unread = 'a member of Protected Users could not be followed, the type of a group nested ' +
+        Unread = 'a member of Protected Users could not be followed, the group hides members ' +
+        '(memberOf shows one it does not list), the type of a group nested ' +
         'in it was not read, or it may be one of the groups returned without their SID'
         Pass   = "All $($accounts.Count) privileged user accounts are members of Protected Users."
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) privileged user accounts are " +
