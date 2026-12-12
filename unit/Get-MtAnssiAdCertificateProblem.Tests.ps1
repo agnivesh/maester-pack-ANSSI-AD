@@ -294,6 +294,24 @@ Describe 'Get-MtAnssiAdCertificateProblem' {
         $result.Problem[1] | Should -BeLike 'The certificate cannot be parsed: *RSASSA-PSS*'
     }
 
+    It 'judges the signature when the key cannot be decoded: <Name>' -ForEach @(
+        @{ Name = 'MD5'; Signature = '1.2.840.113549.1.1.4'
+            Expected = 'Signature md5RSA, not SHA-2 or SHA-3 | *ReadSequence*' }
+        @{ Name = 'RSASSA-PSS that cannot be read'; Signature = '1.2.840.113549.1.1.10'
+            Expected = '*ReadSequence* | The certificate cannot be parsed: *RSASSA-PSS*' }
+    ) {
+        $keyInfo = Get-Der -Tag 0x30 -Part @((Get-Der -Tag 0x30 -Part @(
+                    (Get-Oid -Dotted '1.2.840.113549.1.1.1'), @(5, 0))),
+            (Get-Der -Tag 0x03 -Part @(, @(0, 4, 1, 9))))
+
+        $result = Get-Assessment -Certificate (Get-CertFixture -KeyInfo $keyInfo `
+            -Signature $Signature)
+
+        $result.Level | Should -Be 2
+        @($result.Problem).Count | Should -Be 2
+        $result.Problem -join ' | ' | Should -BeLike $Expected
+    }
+
     # Certificates made by .NET at run time prove that the parsing works on this platform with
     # the bytes of a real certificate, not only with the hand-built ones above.
     It 'judges a certificate made by .NET: <Name>' -ForEach @(

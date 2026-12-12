@@ -6,7 +6,8 @@ function Get-MtAnssiAdCertificateProblem {
     .DESCRIPTION
     Level 1: a DSA key, an RSA key under 1024 bits or with the ROCA fingerprint. Level 2: a
     certificate that cannot be parsed, with the error on one line of at most 200 characters.
-    When a step fails after others found weaknesses, those are kept and the error is added.
+    The key and the signature are judged apart: when one cannot be read, the weaknesses of the
+    other are kept and the error is added after them.
     Level 3: an RSA key under 2048 bits, a public exponent under 65537, a signature hash other
     than SHA-2 or SHA-3. Elliptic curve keys are not judged beyond their signature. Returns
     Subject, NotAfter (UTC), Key, Problem (the problem texts), and Level (the most severe level,
@@ -32,19 +33,18 @@ function Get-MtAnssiAdCertificateProblem {
     $notAfter = $null
     $keyName = ''
     $problem = [System.Collections.Generic.List[object]]::new()
+    $failure = [System.Collections.Generic.List[string]]::new()
     $x509 = $null
     try {
         $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Certificate)
         $subject = $x509.Subject
         $notAfter = $x509.NotAfter.ToUniversalTime()
-        $keyOid = $x509.PublicKey.Oid.Value
         $keyName = $x509.PublicKey.Oid.FriendlyName
-        if ($keyOid -eq '1.2.840.10040.4.1') {
-            $problem.Add([PSCustomObject]@{ Text = 'DSA key'; Level = 1 })
-        }
-        if ($keyOid -in @('1.2.840.113549.1.1.1', '1.2.840.113549.1.1.10')) {
+        try {
             $problem.AddRange([object[]]@(
-                    Get-MtAnssiAdRsaKeyProblem -Key $x509.PublicKey.EncodedKeyValue.RawData))
+                    Get-MtAnssiAdPublicKeyProblem -PublicKey $x509.PublicKey))
+        } catch {
+            $failure.Add($_.Exception.Message)
         }
         $algorithm = $x509.SignatureAlgorithm
         if (Get-MtAnssiAdSignatureWeakness -Certificate $Certificate -Algorithm $algorithm.Value) {
@@ -54,12 +54,15 @@ function Get-MtAnssiAdCertificateProblem {
                     Text = "Signature $hashName, not SHA-2 or SHA-3"; Level = 3 })
         }
     } catch {
-        $message = ConvertTo-MtAnssiAdOneLine -Text $_.Exception.Message -MaxLength 200
-        Write-Verbose "The certificate cannot be parsed: $message"
-        $text = "The certificate cannot be parsed: $message"
-        $problem.Add([PSCustomObject]@{ Text = $text; Level = 2 })
+        $failure.Add($_.Exception.Message)
     } finally {
         if ($null -ne $x509) { $x509.Dispose() }
+    }
+    foreach ($message in $failure) {
+        $text = 'The certificate cannot be parsed: ' +
+        (ConvertTo-MtAnssiAdOneLine -Text $message -MaxLength 200)
+        Write-Verbose $text
+        $problem.Add([PSCustomObject]@{ Text = $text; Level = 2 })
     }
 
     $level = $null
