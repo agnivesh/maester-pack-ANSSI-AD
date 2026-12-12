@@ -11,7 +11,8 @@
     reported too.
 
     Computer accounts, including managed and group managed service accounts, are not evaluated,
-    and neither are the krbtgt accounts of the key distribution center.
+    and neither are the krbtgt accounts of the key distribution center: krbtgt, and krbtgt_
+    followed by a number when msDS-SecondaryKrbTgtNumber has a value.
 
     Maester does not collect msDS-SupportedEncryptionTypes, so the pack reads these accounts
     itself, on the domain controller and with the TLS mode of Maester's connection, as the
@@ -64,7 +65,8 @@
         $rows = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence `
                 -Filter '(&(objectClass=user)(!(objectClass=computer))(servicePrincipalName=*))' `
                 -Attribute 'sAMAccountName', 'servicePrincipalName',
-                'msDS-SupportedEncryptionTypes', 'userAccountControl')
+                'msDS-SupportedEncryptionTypes', 'userAccountControl',
+                'msDS-SecondaryKrbTgtNumber')
     } catch {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             Format-MtAnssiAdReadFailure -Subject 'User accounts with a service principal name' `

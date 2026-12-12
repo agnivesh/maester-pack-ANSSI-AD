@@ -28,11 +28,13 @@
             [string] $Name = 'svc_sql',
             [object] $Types = '24',
             [object] $Uac = '512',
-            [string[]] $Spn = @('MSSQLSvc/sql1.contoso.com:1433')
+            [string[]] $Spn = @('MSSQLSvc/sql1.contoso.com:1433'),
+            [string] $KrbtgtNumber
         )
         $values = @{ sAMAccountName = @($Name); servicePrincipalName = $Spn }
         if ($null -ne $Types) { $values['msDS-SupportedEncryptionTypes'] = @([string]$Types) }
         if ($null -ne $Uac) { $values['userAccountControl'] = @([string]$Uac) }
+        if ($KrbtgtNumber) { $values['msDS-SecondaryKrbTgtNumber'] = @($KrbtgtNumber) }
         [PSCustomObject]@{
             DistinguishedName = "CN=$Name,CN=Users,DC=contoso,DC=com"
             Attribute         = $values
@@ -118,17 +120,25 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
         It 'does not judge the krbtgt accounts of the domain and of the RODCs' {
             Use-Ad -Row @(
                 Get-Krbtgt
-                Get-Row -Name 'KRBTGT_123' -Types $null -Spn @('kadmin/changepw')
+                Get-Row -Name 'KRBTGT_123' -Types $null -Spn @('kadmin/changepw') `
+                    -KrbtgtNumber '123'
             )
 
             Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
+        }
+
+        It 'judges krbtgt_<number> when it has no msDS-SecondaryKrbTgtNumber' {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Name 'krbtgt_2024' -Types $null))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'krbtgt\\_2024' }
         }
 
         It 'judges <Name>, which is not a krbtgt account of the KDC' -ForEach @(
             @{ Name = 'krbtgt_web' }, @{ Name = 'krbtgt_' }, @{ Name = 'krbtgt_12a' }
             @{ Name = 'krbtgtsvc' }, @{ Name = 'krbtgt_1.2' }, @{ Name = "krbtgt_12`n" }
         ) {
-            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Name $Name -Types $null))
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Name $Name -Types $null -KrbtgtNumber '12'))
 
             Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
@@ -187,7 +197,7 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
     }
 
     Context 'data requested' {
-        It 'reads only the users with a service principal name, with four attributes' {
+        It 'reads only the users with a service principal name, with five attributes' {
             Use-Ad
 
             Test-MtAnssiAdServiceAccountEncryptionType
@@ -197,7 +207,8 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
                 $Filter -eq
                 '(&(objectClass=user)(!(objectClass=computer))(servicePrincipalName=*))' -and
                 ($Attribute -join ',') -eq ('sAMAccountName,servicePrincipalName,' +
-                    'msDS-SupportedEncryptionTypes,userAccountControl')
+                    'msDS-SupportedEncryptionTypes,userAccountControl,' +
+                    'msDS-SecondaryKrbTgtNumber')
             }
         }
     }

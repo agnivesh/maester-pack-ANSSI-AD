@@ -21,10 +21,11 @@ Since the November 2022 updates (KB5021131), a domain controller that finds no v
 Maester does not collect `msDS-SupportedEncryptionTypes`, so the pack reads the user accounts
 that have a service principal name with one read-only LDAP search: filter
 `(&(objectClass=user)(!(objectClass=computer))(servicePrincipalName=*))` under the domain naming
-context, attributes `sAMAccountName`, `servicePrincipalName`, `msDS-SupportedEncryptionTypes` and
-`userAccountControl`. The search uses the domain controller and the TLS mode of Maester's
-connection and binds with no credential, as the identity that runs Maester; the result names that
-identity. When Maester was given a credential, the pack cannot use it, and the result says so.
+context, attributes `sAMAccountName`, `servicePrincipalName`, `msDS-SupportedEncryptionTypes`,
+`userAccountControl` and `msDS-SecondaryKrbTgtNumber`. The search uses the domain controller and the
+TLS mode of Maester's connection and binds with no credential, as the identity that runs Maester;
+the result names that identity. When Maester was given a credential, the pack cannot use it, and the
+result says so.
 
 An account is reported when neither AES128 (0x8) nor AES256 (0x10) is set, including when the
 attribute is not set or is 0. Disabled accounts are reported too, since a service account can be
@@ -37,10 +38,12 @@ Not evaluated:
 
 - computer accounts, including managed service accounts and group managed service accounts, which
   are computer objects;
-- the `krbtgt` account of the domain and the accounts of read-only domain controllers, named
-  `krbtgt_` followed by a number, which belong to the key distribution center rather than to a
-  service. Any other account whose name starts with `krbtgt_` is evaluated. The `krbtgt` account
-  has the service principal name `kadmin/changepw`.
+- the `krbtgt` account of the domain and the krbtgt accounts of read-only domain controllers, which
+  belong to the key distribution center rather than to a service. An account is that of a read-only
+  domain controller when its name is `krbtgt_` followed by a number and its
+  `msDS-SecondaryKrbTgtNumber`, which only the system can write, has a value. Any other account
+  whose name starts with `krbtgt_` is evaluated. The `krbtgt` account has the service principal
+  name `kadmin/changepw`.
 
 The test does not check the encryption types the domain controllers actually use, the
 `DefaultDomainSupportedEncTypes` registry value, or whether the AES keys of the account exist.
@@ -53,6 +56,9 @@ The test does not pass on data it could not read:
   service principal name, so an empty answer points to missing read access.
 - An identity that cannot read `msDS-SupportedEncryptionTypes` sees it as not set: the accounts are
   reported, the test does not pass.
+- An identity that cannot read `msDS-SecondaryKrbTgtNumber` sees the krbtgt account of a read-only
+  domain controller as an ordinary account: if it has a service principal name and does not declare
+  AES, it is reported.
 - A value that is not a number cannot be assessed. When the test finds nothing but such accounts
   exist, it is skipped and gives their number. When it finds an account anyway, it fails and gives
   their number in the result.
@@ -61,6 +67,7 @@ The test does not pass on data it could not read:
 
 - [ANSSI Active Directory checkpoints: Service accounts supported encryption algorithms](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_kerberos_properties_encryption)
 - [Microsoft: krbtgt_##### accounts of read-only domain controllers](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/kdc-service-on-rodc-cant-start-error-1450)
+- [Microsoft: ms-DS-Secondary-KrbTgt-Number attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-secondarykrbtgtnumber)
 - [Microsoft: KB5021131, how to manage the Kerberos protocol changes related to CVE-2022-37966](https://support.microsoft.com/topic/kb5021131-how-to-manage-the-kerberos-protocol-changes-related-to-cve-2022-37966-fd837ac3-cdec-4e76-a6ec-86e67501407d)
 - [Microsoft: Detect and remediate RC4 usage in Kerberos](https://learn.microsoft.com/windows-server/security/kerberos/detect-remediate-rc4-kerberos)
 - [Microsoft Defender for Identity: Weak cipher usage](https://learn.microsoft.com/defender-for-identity/security-posture-assessments/accounts)

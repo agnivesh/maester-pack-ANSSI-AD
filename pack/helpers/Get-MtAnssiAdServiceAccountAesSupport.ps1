@@ -12,13 +12,15 @@ function Get-MtAnssiAdServiceAccountAesSupport {
     (0x10) is set, $false when neither is set or the attribute is not set, $null when the value
     is not a number.
 
-    The krbtgt account of the domain and those of the read-only domain controllers (krbtgt_
-    followed by a number, as Windows names them) are left out: they are the accounts of the key
-    distribution center, not service accounts. Any other name that starts with krbtgt_ is judged.
+    The krbtgt account of the domain and those of the read-only domain controllers are left out:
+    they are the accounts of the key distribution center, not service accounts. An account is
+    that of a read-only domain controller when its name is krbtgt_ followed by a number and
+    msDS-SecondaryKrbTgtNumber, which only the system can write, has a value. Any other account
+    whose name starts with krbtgt_ is judged, also when that attribute could not be read.
 
     .PARAMETER Row
     The rows returned by Search-MtAnssiAdLdap with sAMAccountName, servicePrincipalName,
-    msDS-SupportedEncryptionTypes and userAccountControl.
+    msDS-SupportedEncryptionTypes, userAccountControl and msDS-SecondaryKrbTgtNumber.
 
     .EXAMPLE
     Get-MtAnssiAdServiceAccountAesSupport -Row $rows
@@ -35,7 +37,9 @@ function Get-MtAnssiAdServiceAccountAesSupport {
 
     foreach ($item in $Row) {
         $name = [string]@($item.Attribute['sAMAccountName'])[0]
-        if ($name -eq 'krbtgt' -or $name -match '^krbtgt_[0-9]+\z') { continue }
+        $number = @($item.Attribute['msDS-SecondaryKrbTgtNumber'])[0]
+        $isRodcKrbtgt = $number -and $name -match '^krbtgt_[0-9]+\z'
+        if ($name -eq 'krbtgt' -or $isRodcKrbtgt) { continue }
 
         $types = @($item.Attribute['msDS-SupportedEncryptionTypes'])[0]
         $value = 0
