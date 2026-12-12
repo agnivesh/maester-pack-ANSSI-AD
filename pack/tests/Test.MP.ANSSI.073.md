@@ -37,10 +37,12 @@ alone would make it a false finding.
 The test does not check the authentication policies the silo applies (what they restrict), nor
 whether the domain functional level allows silos.
 
-An account cannot be assessed when, unless no silo that lists it is enforced, the read does not
-return it, returns it without `msDS-AssignedAuthNPolicySilo` while it returned that attribute for
-no other account, or returns the silo assigned to it without `msDS-AuthNPolicySiloEnforced`; or,
-for an account in no silo, when a silo is returned without `msDS-AuthNPolicySiloMembers`. The test
+An account cannot be assessed when the read does not return it, returns it without
+`msDS-AssignedAuthNPolicySilo` while it returned that attribute for no other account, or returns
+the silo assigned to it without `msDS-AuthNPolicySiloEnforced` or `msDS-AuthNPolicySiloMembers`;
+or, for an account in no silo, when a silo is returned without `msDS-AuthNPolicySiloMembers`. When
+no silo that lists the account is enforced, its assignment matters only if another silo, not known
+to be unenforced, was returned without its members: that silo could be the enforced one. The test
 is skipped when the configuration naming context is unknown or a read fails, for example in a
 forest whose schema has no silos.
 

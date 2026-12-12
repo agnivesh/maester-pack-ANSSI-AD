@@ -113,6 +113,30 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             Should -Invoke @script:detail -ParameterFilter { $Result -match 'Silo not enforced' }
         }
 
+        It '<Verdict> when a silo that is <State> was returned without its members' -ForEach @(
+            @{ Verdict = 'is skipped'; State = 'TRUE'; Expected = $null }
+            @{ Verdict = 'is skipped'; State = $null; Expected = $null }
+            @{ Verdict = 'fails'; State = 'FALSE'; Expected = $false }
+        ) {
+            Use-Silo -Assigned @{ alice = (Get-SiloDn 'T1') } -Silo @(
+                (Get-Silo -Enforced 'FALSE'), (Get-Silo 'T1' -Enforced $State -Member $null))
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $Expected
+        }
+
+        It 'is skipped when the account is assigned to a silo returned without its members' {
+            Use-Silo -Assigned @{ alice = (Get-SiloDn 'T1') } -Silo @(
+                (Get-Silo), (Get-Silo 'T1' -Member $null))
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -BeNullOrEmpty
+        }
+
+        It 'fails when the account is assigned to a listed silo that is not enforced' {
+            Use-Silo -Silo @((Get-Silo -Enforced 'FALSE'), (Get-Silo 'T1' -Member $null))
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $false
+        }
+
         It 'fails for an unset assignment when the read returned one for another account' {
             Use-Silo -Admin 'alice', 'bob' -Silo @(Get-Silo -Member 'alice', 'bob') `
                 -Assigned @{ alice = (Get-SiloDn); bob = $null }

@@ -13,6 +13,10 @@ function Get-MtAnssiAdSiloAssignmentGap {
     .PARAMETER Listing
     The silos that list the account.
 
+    .PARAMETER Unread
+    The silos returned without their members that may be enforced: an account assigned to one of
+    them cannot be judged.
+
     .PARAMETER Row
     The row the pack read for the account with msDS-AssignedAuthNPolicySilo, or $null.
 
@@ -20,7 +24,8 @@ function Get-MtAnssiAdSiloAssignmentGap {
     Whether the same read returned msDS-AssignedAuthNPolicySilo for another account.
 
     .EXAMPLE
-    Get-MtAnssiAdSiloAssignmentGap -Listing $listing -Row $row -AssignmentReadable $true
+    Get-MtAnssiAdSiloAssignmentGap -Listing $listing -Unread @() -Row $row `
+        -AssignmentReadable $true
 
     Returns '', the gap, or $null.
     #>
@@ -28,6 +33,7 @@ function Get-MtAnssiAdSiloAssignmentGap {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)] [object[]] $Listing,
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $Unread,
         [AllowNull()] [object] $Row,
         [bool] $AssignmentReadable
     )
@@ -36,6 +42,9 @@ function Get-MtAnssiAdSiloAssignmentGap {
     $assigned = [string]@($Row.Attribute['msDS-AssignedAuthNPolicySilo'])[0]
     if (-not $assigned) {
         if ($AssignmentReadable) { return 'Not assigned to a silo' }
+        return $null
+    }
+    if (@($Unread | Where-Object { $_.DistinguishedName -eq $assigned }).Count -gt 0) {
         return $null
     }
     $silo = @($Listing | Where-Object { $_.DistinguishedName -eq $assigned })
