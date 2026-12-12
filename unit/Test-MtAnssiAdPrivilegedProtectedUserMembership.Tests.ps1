@@ -56,8 +56,31 @@ Describe 'Test-MtAnssiAdPrivilegedProtectedUserMembership' {
 
             Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'The domain has no Protected Users group'
+                $Result -match 'No Protected Users group was found' -and
+                $Result -notmatch 'domain has no Protected Users'
             }
+        }
+
+        It '<Verdict> for a member only through a <Label> group' -ForEach @(
+            @{ Verdict = 'fails'; Label = 'distribution'; Scope = 'Global'; Expected = $false }
+            @{ Verdict = 'is skipped'; Label = 'unread'; Scope = 'Unknown'; Expected = $null }
+        ) {
+            # Maester gives Distribution and Unknown when it could not read groupType.
+            $mail = Get-FixtureObject -Name 'Mail' -Rid '1501' -Extra @{
+                GroupCategory = 'Distribution'; GroupScope = $Scope }
+            Use-PrivilegedAd -Group ($groups + $mail) -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('Mail'); Mail = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $Expected
+        }
+
+        It 'finds an account privileged through a distribution group' {
+            $mail = Get-FixtureObject -Name 'Mail' -Rid '1501' -Extra @{
+                GroupCategory = 'Distribution' }
+            Use-PrivilegedAd -Group ($groups + $mail) -Member @{
+                'Domain Admins' = @('Mail'); Mail = @('alice') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
         }
 
         It 'does not evaluate privileged computer accounts' {
@@ -97,6 +120,26 @@ Describe 'Test-MtAnssiAdPrivilegedProtectedUserMembership' {
     }
 
     Context 'data that could not be read' {
+        It 'is skipped when Protected Users may be a group returned without its SID' {
+            $noSid = Get-FixtureObject -Name 'Mystery' -Rid '1502' -Extra @{ Sid = $null }
+            Use-PrivilegedAd -Group (@(Get-FixtureGroup) + $noSid)
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 privileged user accounts could not be assessed'
+            }
+        }
+
+        It 'fails with the doubt when Protected Users shows no member' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = $null }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'Protected Users returned no member: it is empty, or the identity'
+            }
+        }
+
         It 'is skipped when a member of Protected Users could not be followed' {
             Use-PrivilegedAd -Group $groups -Member @{
                 'Domain Admins' = @('alice')

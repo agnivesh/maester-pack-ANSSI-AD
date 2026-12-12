@@ -36,6 +36,8 @@ function Get-FixtureObject {
         LastLogonDate        = [datetime]::UtcNow.AddDays(-1)
         ServicePrincipalName = [string[]]@()
         AdminCount           = 1
+        GroupCategory        = 'Security'
+        GroupScope           = 'Global'
     }
     foreach ($key in $Extra.Keys) { $object[$key] = $Extra[$key] }
     [PSCustomObject]$object

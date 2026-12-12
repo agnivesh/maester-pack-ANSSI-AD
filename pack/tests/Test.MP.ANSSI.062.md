@@ -9,13 +9,18 @@ Add the privileged user accounts in the result to Protected Users, directly or t
 #### How the test works
 
 The test fails when a privileged user account, enabled or disabled, is not a member of Protected
-Users: directly, through nested groups or through its primary group. The group is found by its
-SID (domain SID followed by 525). When the domain has no such group, every privileged user account
-is reported. Computer accounts are not evaluated: Protected Users is meant for user accounts.
+Users: directly, through nested groups or through its primary group. Only nested security groups
+count: a distribution group does not enter the access token, so its members do not get the
+protection. The group is found by its SID (domain SID followed by 525). When no such group is found,
+every privileged user account is reported. Computer accounts are not evaluated: Protected Users is
+meant for user accounts.
 
-When a member of Protected Users cannot be followed (an object of another domain, or a group whose
-members were not read), a privileged user account that the test does not find in the group may be
-a member through it: such accounts are counted as not assessed instead of reported.
+A privileged user account that the test does not find in the group may still be a member when a
+member of Protected Users cannot be followed (an object of another domain, or a group whose members
+were not read), when the type of a nested group was not read, or when no Protected Users group was
+found but a group was returned without its SID. Such accounts are counted as not assessed instead of
+reported. When Protected Users itself shows no member, the accounts are reported and the result says
+that the group is empty or that the identity cannot read its members.
 
 How the test finds the privileged accounts:
 
