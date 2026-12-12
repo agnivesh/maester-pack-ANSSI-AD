@@ -11,7 +11,7 @@ function Get-MtAnssiAdSiloGap {
     whatever its assignment, or the gap of Get-MtAnssiAdSiloAssignmentGap. A silo returned without
     its members, unless it is known not to be enforced, could be the enforced silo of the account:
     the assignment then decides. Returns $null when the gap cannot be judged: the account is in no
-    silo but a silo was returned without its members, the account row or its assigned silo is
+    silo but such a silo was returned without its members, the account row or its assigned silo is
     unknown, or the members or the enforcement of its silo were not returned.
 
     .PARAMETER Account
@@ -41,12 +41,12 @@ function Get-MtAnssiAdSiloGap {
     )
 
     $dn = [string]$Account.DistinguishedName
+    $unread = @($Silo | Where-Object { $null -eq $_.Member -and $_.Enforced -ne 'FALSE' })
     $listing = @($Silo | Where-Object { $null -ne $_.Member -and $_.Member.Contains($dn) })
     if ($listing.Count -eq 0) {
-        if (@($Silo | Where-Object { $null -eq $_.Member }).Count -gt 0) { return $null }
+        if ($unread.Count -gt 0) { return $null }
         return 'Not a member of an authentication silo'
     }
-    $unread = @($Silo | Where-Object { $null -eq $_.Member -and $_.Enforced -ne 'FALSE' })
     $notOff = @($listing | Where-Object { $_.Enforced -ne 'FALSE' })
     if ($notOff.Count -eq 0 -and $unread.Count -eq 0) { return 'Silo not enforced' }
     return Get-MtAnssiAdSiloAssignmentGap -Listing $listing -Unread $unread -Row $Row `

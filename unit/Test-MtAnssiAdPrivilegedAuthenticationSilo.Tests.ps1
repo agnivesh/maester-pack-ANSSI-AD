@@ -124,6 +124,18 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $Expected
         }
 
+        It '<Verdict> for an account in no silo when one that is <State> has no member list' `
+            -ForEach @(
+            @{ Verdict = 'is skipped'; State = 'TRUE'; Expected = $null }
+            @{ Verdict = 'is skipped'; State = $null; Expected = $null }
+            @{ Verdict = 'fails'; State = 'FALSE'; Expected = $false }
+        ) {
+            Use-Silo -Silo @(
+                (Get-Silo -Member 'bob'), (Get-Silo 'T1' -Enforced $State -Member $null))
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $Expected
+        }
+
         It 'is skipped when the account is assigned to a silo returned without its members' {
             Use-Silo -Assigned @{ alice = (Get-SiloDn 'T1') } -Silo @(
                 (Get-Silo), (Get-Silo 'T1' -Member $null))
