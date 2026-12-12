@@ -43,8 +43,9 @@ prepared for RODCs holds it, so its absence points to missing read access).
 Limit: the group has no member by default (Microsoft, Active Directory security groups), so a group
 that shows no member passes. An identity that cannot read group membership sees it empty, and the
 result names that identity. When only the `member` attribute of the group is hidden, members held
-in the domain are still found by the second search, but a member of another domain of the forest
-is missed. Run Maester as an identity that can read group membership.
+in the domain are still found by the second search, and the test fails and says that the group does
+not list every member. A member of another domain of the forest is then missed: when it is the only
+one, the test passes. Run Maester as an identity that can read group membership.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 

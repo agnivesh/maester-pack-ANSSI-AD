@@ -39,6 +39,7 @@ Describe 'Read-MtAnssiAdGroupMember' {
         $result.Reason | Should -BeNullOrEmpty
         $result.Group.DistinguishedName | Should -BeExactly 'CN=G,DC=contoso,DC=com'
         @($result.Unread).Count | Should -Be 0
+        $result.IsIncomplete | Should -BeExactly $false
         $result.Note | Should -BeLike ('The group and its members were read by the pack as ' +
             'CONTOSO\\reader from dc1.contoso.com over Ldaps*')
         Should -Invoke Get-MtAnssiAdGroupMember -ModuleName Maester -Times 1 -Exactly `
@@ -59,8 +60,26 @@ Describe 'Read-MtAnssiAdGroupMember' {
         $result = Read-Group
 
         @($result.Unread.DistinguishedName) | Should -Be @('CN=A', 'CN=B')
+        $result.IsIncomplete | Should -BeExactly $true
         $result.Note | Should -BeLike ('Members held in the domain whose SID could not be read ' +
             'were not assessed: 2 (*). The group and its members were read*')
+    }
+
+    It 'marks a group that does not list every member as incomplete, and says so' {
+        Mock Get-MtAnssiAdGroupMember -ModuleName Maester -MockWith {
+            [PSCustomObject]@{
+                DistinguishedName = 'CN=G,DC=contoso,DC=com'; HiddenCount = 2
+                Member            = @([PSCustomObject]@{
+                        DistinguishedName = 'CN=A'; Sid = 'S-1-5-7'; IsInDomain = $true })
+            }
+        }
+
+        $result = Read-Group
+
+        $result.IsIncomplete | Should -BeExactly $true
+        $result.Note | Should -BeLike ('The group does not list every member to the identity, so ' +
+            'others may be missing. Members found only by their memberOf attribute: 2. The group ' +
+            'and its members were read by the pack as CONTOSO\\reader*')
     }
 
     # An identity that cannot read the Membership property set sees every group as empty.

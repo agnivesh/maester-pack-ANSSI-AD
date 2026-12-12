@@ -52,9 +52,11 @@ The test does not pass on data it could not read:
   Users, depending on the permissions mode chosen when the domain was created (Microsoft, Active
   Directory security groups). A group that shows no member at all is therefore not assessed: the
   test is skipped and names the identity, which may lack read access to group membership.
-- Limit: when the `member` attribute of the group is hidden and the second search finds only some
-  of the members, the others are missed and the test can pass. Run Maester as an identity that
-  can read group membership.
+- When the second search finds a member that the `member` attribute of the group did not list, the
+  identity does not see the whole list, and other members may be missing. When the test finds no
+  Anonymous Logon member, it is skipped and gives the number of those members. When it finds one
+  anyway, it fails and gives their number in the result. Run Maester as an identity that can read
+  group membership.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 

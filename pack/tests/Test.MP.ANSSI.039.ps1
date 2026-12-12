@@ -14,8 +14,8 @@
     in localized installations, and each member by the SID the directory holds for it.
 
     Other members are reported by ANSSI-AD-056. The test is skipped when the group cannot be
-    read or is not found, and when a member of the domain could not be read with its SID and
-    no Anonymous Logon member was found.
+    read or is not found, and when no Anonymous Logon member was found but a member of the domain
+    was read without its SID, or the group does not list every member to the identity.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_compatible_2000_anonymous.
 
@@ -62,7 +62,7 @@
     $note = $read.Note
     Write-Verbose "Members: $(@($group.Member).Count), Anonymous Logon: $($anonymous.Count)"
 
-    if ($anonymous.Count -eq 0 -and $read.Unread.Count -gt 0) {
+    if ($anonymous.Count -eq 0 -and $read.IsIncomplete) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "No member of $groupName is Anonymous Logon (S-1-5-7) among those read. $note")
         return $null

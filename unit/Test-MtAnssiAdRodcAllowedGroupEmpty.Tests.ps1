@@ -102,6 +102,10 @@ Describe 'Test-MtAnssiAdRodcAllowedGroupEmpty' {
             Use-Ad -HiddenMember
 
             Test-MtAnssiAdRodcAllowedGroupEmpty | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'found only by their memberOf attribute: 1\.'
+            }
         }
 
         It 'fails for a member whose SID could not be read' {

@@ -21,12 +21,14 @@ function Get-MtAnssiAdGroupMember {
     in the domain when only the member attribute of the group is hidden; a deny on the Membership
     property set, which holds both attributes, hides both, and the group then looks empty.
 
-    Returns $null when no group has the SID. Otherwise returns DistinguishedName and Member: one
-    object per member with DistinguishedName, Sid and IsInDomain. Sid is $null when the
-    second search did not return the member: a member of another domain of the forest, or an
-    object the identity cannot read. IsInDomain tells whether the member's DN is in the domain
-    naming context (its DC= components, read by Get-MtAnssiAdDnDomain, name the same domain).
-    Throws when a search fails, so a caller never works on part of the members.
+    Returns $null when no group has the SID. Otherwise returns DistinguishedName, HiddenCount (the
+    number of members that only the second search found: above 0, the group does not list every
+    member to the identity, and others may be missing) and Member: one object per member with
+    DistinguishedName, Sid and IsInDomain. Sid is $null when the second search did not return the
+    member: a member of another domain of the forest, or an object the identity cannot read.
+    IsInDomain tells whether the member's DN is in the domain naming context (its DC= components,
+    read by Get-MtAnssiAdDnDomain, name the same domain). Throws when a search fails, so a caller
+    never works on part of the members.
 
     .PARAMETER Evidence
     The ProtocolEvidence property of the state returned by Get-MtADDomainState.
@@ -76,11 +78,8 @@ function Get-MtAnssiAdGroupMember {
             $memberDn.Add($row.DistinguishedName)
         }
     }
-    if ($memberDn.Count -gt $listedCount) {
-        $hidden = $memberDn.Count - $listedCount
-        Write-Verbose ("Group $Sid lists $listedCount members; memberOf found $hidden more: " +
-            'its member attribute is hidden, at least in part.')
-    }
+    $hiddenCount = $memberDn.Count - $listedCount
+    Write-Verbose "Group $Sid lists $listedCount members; memberOf found $hiddenCount more."
 
     $domain = Get-MtAnssiAdDnDomain -DistinguishedName ([string]$Evidence.DefaultNamingContext)
     $member = foreach ($dn in $memberDn) {
@@ -94,6 +93,7 @@ function Get-MtAnssiAdGroupMember {
     Write-Verbose "Group $Sid has $($memberDn.Count) members, $withSid read with a SID."
     return [pscustomobject]@{
         DistinguishedName = $group.DistinguishedName
+        HiddenCount       = $hiddenCount
         Member            = @($member)
     }
 }

@@ -25,10 +25,13 @@
     $script:fsp = 'CN={0},CN=ForeignSecurityPrincipals,DC=contoso,DC=com'
 
     # A member: its DN and the SID the memberOf search returns, or no SID when that search does
-    # not return it.
+    # not return it. An unlisted one is missing from the member attribute of the group.
     function Get-MemberFixture {
-        param([string] $Sid, [string] $Dn = ($script:fsp -f $Sid), [switch] $Unread)
-        [PSCustomObject]@{ Dn = $Dn; Sid = $Sid; Unread = [bool]$Unread }
+        param([string] $Sid, [string] $Dn = ($script:fsp -f $Sid), [switch] $Unread,
+            [switch] $Unlisted)
+        [PSCustomObject]@{
+            Dn = $Dn; Sid = $Sid; Unread = [bool]$Unread; Unlisted = [bool]$Unlisted
+        }
     }
 
     function Get-SidByte {
@@ -72,7 +75,8 @@
 
         $group = @([PSCustomObject]@{
                 DistinguishedName = $script:groupDn
-                Attribute         = @{ member = @($Member | ForEach-Object Dn) }
+                Attribute         = @{ member = @($Member |
+                            Where-Object { -not $_.Unlisted } | ForEach-Object Dn) }
             })
         if ($NoGroup) { $group = @() }
         $rows = @(foreach ($item in $Member | Where-Object { -not $_.Unread }) {
@@ -234,6 +238,27 @@ Describe 'Test-MtAnssiAdRodcDeniedGroupMember' {
                 $SkippedCustomReason -match 'Domain Admins' -and
                 $SkippedCustomReason -match 'could not be read were not assessed: 1 '
             }
+        }
+
+        It 'is skipped when default members are missing from a list known to be incomplete' {
+            Use-Ad -Member (@(Get-DefaultMember -Without 512, 517, 502) +
+                @(Get-MemberFixture 'S-1-5-21-1-2-3-502' -Dn 'CN=K,DC=contoso,DC=com' -Unlisted))
+
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'not found among the members read: Domain Admins' -and
+                $SkippedCustomReason -match 'found only by their memberOf attribute: 1\.' -and
+                $SkippedCustomReason -match 'CONTOSO\\\\reader'
+            }
+        }
+
+        It 'passes on an incomplete list that holds every default member' {
+            Use-Ad -Member (@(Get-DefaultMember -Without 502) +
+                @(Get-MemberFixture 'S-1-5-21-1-2-3-502' -Dn 'CN=K,DC=contoso,DC=com' -Unlisted))
+
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $true
         }
 
         It 'is skipped when the root of the forest was not read' {

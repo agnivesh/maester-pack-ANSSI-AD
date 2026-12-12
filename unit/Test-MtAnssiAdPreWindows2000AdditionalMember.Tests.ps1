@@ -23,10 +23,13 @@
     $script:fsp = 'CN={0},CN=ForeignSecurityPrincipals,DC=contoso,DC=com'
 
     # A member: its DN and the SID the memberOf search returns, or no SID when that search does
-    # not return it.
+    # not return it. An unlisted one is missing from the member attribute of the group.
     function Get-MemberFixture {
-        param([string] $Sid, [string] $Dn = ($script:fsp -f $Sid), [switch] $Unread)
-        [PSCustomObject]@{ Dn = $Dn; Sid = $Sid; Unread = [bool]$Unread }
+        param([string] $Sid, [string] $Dn = ($script:fsp -f $Sid), [switch] $Unread,
+            [switch] $Unlisted)
+        [PSCustomObject]@{
+            Dn = $Dn; Sid = $Sid; Unread = [bool]$Unread; Unlisted = [bool]$Unlisted
+        }
     }
 
     function Get-SidByte {
@@ -50,7 +53,8 @@
 
         $group = @([PSCustomObject]@{
                 DistinguishedName = $script:groupDn
-                Attribute         = @{ member = @($Member | ForEach-Object Dn) }
+                Attribute         = @{ member = @($Member |
+                            Where-Object { -not $_.Unlisted } | ForEach-Object Dn) }
             })
         if ($NoGroup) { $group = @() }
         $rows = @(foreach ($item in $Member | Where-Object { -not $_.Unread }) {
@@ -117,6 +121,31 @@ Describe 'Test-MtAnssiAdPreWindows2000AdditionalMember' {
                 (Get-MemberFixture -Dn 'CN=Bob,CN=Users,DC=child,DC=contoso,DC=com' -Unread))
 
             Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $false
+        }
+    }
+
+    Context 'group that does not list every member' {
+        It 'is skipped, naming the identity, when no additional member is found' {
+            Use-Ad -Member @(Get-MemberFixture 'S-1-5-11' -Unlisted)
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'found only by their memberOf attribute: 1\.' -and
+                $SkippedCustomReason -match 'CONTOSO\\\\reader'
+            }
+        }
+
+        It 'fails on an additional member and says the list is incomplete' {
+            Use-Ad -Member @((Get-MemberFixture 'S-1-5-11'),
+                (Get-MemberFixture 'S-1-1-0' -Unlisted))
+
+            Test-MtAnssiAdPreWindows2000AdditionalMember | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'found only by their memberOf attribute: 1\.'
+            }
         }
     }
 

@@ -16,8 +16,9 @@
     Authenticated Users and is reported. Anonymous Logon is reported here too, and by the more
     severe ANSSI-AD-039. A group that shows no member is skipped: it is never empty by default.
 
-    The test is skipped when the group cannot be read or is not found, and when a member of the
-    domain could not be read with its SID and no additional member was found.
+    The test is skipped when the group cannot be read or is not found, and when no additional
+    member was found but a member of the domain was read without its SID, or the group does not
+    list every member to the identity.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_compatible_2000_not_default.
 
@@ -69,7 +70,7 @@
         })
     Write-Verbose "Members: $(@($read.Group.Member).Count), additional: $($extra.Count)"
 
-    if ($extra.Count -eq 0 -and $read.Unread.Count -gt 0) {
+    if ($extra.Count -eq 0 -and $read.IsIncomplete) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "No additional member was found among the members read. $($read.Note)")
         return $null

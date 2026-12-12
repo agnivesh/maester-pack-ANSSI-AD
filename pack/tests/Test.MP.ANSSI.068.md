@@ -66,8 +66,13 @@ The test does not pass on data it could not read:
 - Windows never leaves the group empty (Microsoft, Active Directory security groups, lists its
   default members), so a group that shows no member at all is not assessed: the test is skipped
   and names the identity, which may lack read access to group membership.
+- When the second search finds a member that the `member` attribute of the group did not list, the
+  identity does not see the whole list, and a required member that seems missing may be hidden.
+  The test is then skipped and names the required members that were not found. It passes when all
+  of them were found.
 - A required member hidden from the identity in both the group's `member` attribute and its own
-  `memberOf` attribute is reported missing: the test fails, it never passes on it.
+  `memberOf` attribute, when nothing else shows that the list is incomplete, is reported missing:
+  the test fails, it never passes on it.
 
 #### Related links
 

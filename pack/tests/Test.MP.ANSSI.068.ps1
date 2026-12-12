@@ -18,8 +18,8 @@
     forest root domain; in another domain they are not checked, and the result says so.
 
     The test is skipped when the domain, its SID or the forest root was not read, when the group
-    cannot be read or is not found, and when the default members that seem missing could be
-    among the members of the domain whose SID could not be read.
+    cannot be read or is not found, and when the default members that seem missing could be among
+    the members that could not be read (no SID, or not listed by the group to the identity).
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_denied_group.
 
@@ -76,10 +76,10 @@
         return $true
     }
     $names = Get-MtSafeMarkdown (@($missing.Name) -join ', ')
-    if ($missing.Count -le $read.Unread.Count) {
+    if ($missing.Count -le $read.Unread.Count -or $read.Group.HiddenCount -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "These default members were not found among the members read: $names. They may be " +
-            "among the members whose SID could not be read. $note")
+            "among the members that could not be read. $note")
         return $null
     }
 

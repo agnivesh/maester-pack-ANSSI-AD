@@ -5,12 +5,13 @@ function Read-MtAnssiAdGroupMember {
 
     .DESCRIPTION
     Wraps Get-MtAnssiAdGroupMember for the tests that judge the members of a built-in group.
-    Returns Group (the group and its members, or $null), Unread, Note and Reason.
+    Returns Group (the group and its members, or $null), Unread, IsIncomplete, Note and Reason.
 
     Unread holds the members held in the domain whose SID was not read (the identity may lack
-    read access to them): a test cannot judge them. Note is a markdown-safe sentence for the
-    result: how and as whom the group was read (Format-MtAnssiAdReadNote), after the number of
-    unread members when there are any.
+    read access to them). IsIncomplete is $true when there are any, or when the group does not list
+    every member to the identity (its HiddenCount): a test that finds nothing wrong cannot pass
+    then. Note is a markdown-safe text for the result: what is missing
+    (Format-MtAnssiAdMemberGap), and how and as whom the group was read.
 
     Reason is a markdown-safe sentence to skip the test with when Group is $null:
 
@@ -60,7 +61,8 @@ function Read-MtAnssiAdGroupMember {
         [switch] $NeverEmpty
     )
 
-    $result = [pscustomobject]@{ Group = $null; Unread = @(); Note = $null; Reason = $null }
+    $result = [pscustomobject]@{
+        Group = $null; Unread = @(); IsIncomplete = $false; Note = $null; Reason = $null }
     $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name 'ProtocolEvidence'
     if ($result.Reason) { return $result }
 
@@ -88,11 +90,10 @@ function Read-MtAnssiAdGroupMember {
 
     $result.Unread = @($result.Group.Member |
             Where-Object { $null -eq $_.Sid -and $_.IsInDomain })
-    $result.Note = Format-MtAnssiAdReadNote -Subject 'The group and its members' -Context $context
-    if ($result.Unread.Count -gt 0) {
-        $result.Note = 'Members held in the domain whose SID could not be read were not ' +
-        "assessed: $($result.Unread.Count) (the identity may lack read access to them). " +
-        $result.Note
-    }
+    $gap = Format-MtAnssiAdMemberGap -HiddenCount $result.Group.HiddenCount `
+        -UnreadCount $result.Unread.Count
+    $result.IsIncomplete = $gap -ne ''
+    $result.Note = $gap + (Format-MtAnssiAdReadNote -Context $context `
+            -Subject 'The group and its members')
     return $result
 }

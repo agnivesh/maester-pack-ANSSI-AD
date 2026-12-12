@@ -69,6 +69,7 @@ Describe 'Get-MtAnssiAdGroupMember' {
         $result.Member[1].Sid | Should -BeExactly 'S-1-5-21-1-2-3-1105'
         $result.Member[1].DistinguishedName | Should -BeExactly $script:userDn
         @($result.Member.IsInDomain) | Should -Be @($true, $true)
+        $result.HiddenCount | Should -Be 0
         Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
             $Filter -eq ('(&(objectClass=group)(objectSid=\01\02\00\00\00\00\00\05\20\00\00\00' +
                 '\2a\02\00\00))') -and $Attribute -contains 'member' -and
@@ -180,6 +181,7 @@ Describe 'Get-MtAnssiAdGroupMember' {
         @($result.Member.DistinguishedName) |
             Should -Be @($script:otherDomainDn, $script:fspDn, $script:userDn)
         @($result.Member.Sid) | Should -Be @($null, 'S-1-5-11', 'S-1-5-21-1-2-3-1105')
+        $result.HiddenCount | Should -Be 1
     }
 
     It 'throws when the memberOf search fails for a group returned without members' {
