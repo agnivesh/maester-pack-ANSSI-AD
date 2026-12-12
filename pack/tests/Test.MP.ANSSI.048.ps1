@@ -7,9 +7,10 @@
     Fails when an enabled group managed service account (gMSA) or standalone managed service
     account (MSA) has a password older than 90 days, or no password date. Windows rotates these
     passwords every 30 days by default, so an old password means the rotation has stopped.
-    Disabled accounts and delegated managed service accounts (dMSA) are not evaluated. Computers
-    without an object class and accounts without an enabled state cannot be assessed: the test
-    is skipped unless another account is reported.
+    Disabled accounts and delegated managed service accounts (dMSA) are not evaluated. gMSAs are
+    found by their object class or in the ServiceAccounts category; an MSA only by its object
+    class. A computer that cannot be classified, or an account without an enabled state, cannot
+    be assessed: the test is skipped unless another account is reported.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_password_change_msa_no_change_90.
 
@@ -44,30 +45,29 @@
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
 
-    $adState = Get-MtADDomainState -Categories @('Computers')
+    $adState = Get-MtADDomainState -Categories @('Computers', 'ServiceAccounts')
 
-    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers'
-    if ($missing) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
+    $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'ServiceAccounts'
+    if (-not $reason) { $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'Computers' }
+    if ($reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
     }
 
     $computers = @($adState.Computers)
-    $unclassified = @(Get-MtAnssiAdIncompleteObject -InputObject $computers -Property 'ObjectClass')
-    if ($unclassified.Count -eq $computers.Count) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'No computer with an object class was collected, so the managed service accounts ' +
-            'cannot be found. The Maester collector must return objectClass for computers.')
-        return $null
-    }
-
-    $accounts = @(Get-MtAnssiAdManagedServiceAccount -Computer $computers)
+    $accounts = @(Get-MtAnssiAdManagedServiceAccount -Computer $computers `
+            -ServiceAccount @($adState.ServiceAccounts))
+    $classified = @($accounts.DistinguishedName | Where-Object { $_ })
+    $unclassified = @(Get-MtAnssiAdIncompleteObject -InputObject $computers `
+            -Property 'ObjectClass' |
+            Where-Object { -not $_.DistinguishedName -or $_.DistinguishedName -notin $classified })
     $found = Get-MtAnssiAdStaleComputer -Computer $accounts `
         -Attribute PasswordLastSet -Cutoff $now.AddDays(-$maxAgeDays) -NullIsStale
     $unread = $unclassified +
         @(Get-MtAnssiAdIncompleteObject -InputObject $accounts -Property 'Enabled')
     $unreadNote = "$($unread.Count) of $($computers.Count) computer accounts could not be " +
-        'assessed: the domain controller did not return their objectClass or userAccountControl.'
+        'assessed: without their objectClass the test cannot tell whether they are standalone ' +
+        'managed service accounts, or their userAccountControl was not returned.'
     if ($found.Stale.Count -eq 0) {
         if ($unread.Count -gt 0) {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote

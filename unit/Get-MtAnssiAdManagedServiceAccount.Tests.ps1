@@ -1,4 +1,4 @@
-BeforeAll {
+﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     $script:base = @('top', 'person', 'organizationalPerson', 'user', 'computer')
@@ -16,10 +16,31 @@ BeforeAll {
     }
 
     function Get-Account {
-        param([AllowNull()] [object[]] $Computer)
-        InModuleScope Maester -Parameters @{ Computer = $Computer } {
-            param($Computer)
-            Get-MtAnssiAdManagedServiceAccount -Computer $Computer
+        param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $ServiceAccount = @())
+        $parameters = @{ Computer = $Computer; ServiceAccount = $ServiceAccount }
+        InModuleScope Maester -Parameters $parameters {
+            param($Computer, $ServiceAccount)
+            Get-MtAnssiAdManagedServiceAccount -Computer $Computer -ServiceAccount $ServiceAccount
+        }
+    }
+
+    function New-ServiceAccount {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
+        param([AllowNull()] [string] $Dn)
+        [PSCustomObject]@{ DistinguishedName = $Dn }
+    }
+
+    # A computer as Maester's collector returns it today: without its object classes.
+    function Get-UnclassifiedFixture {
+        param([string] $Name, [AllowNull()] [string] $Dn = "CN=$Name,DC=contoso,DC=com")
+        [PSCustomObject]@{
+            DistinguishedName = $Dn
+            Name              = $Name
+            Enabled           = $true
+            PasswordLastSet   = [datetime]'2026-01-02'
+            LastLogonDate     = $null
         }
     }
 }
@@ -93,6 +114,43 @@ Describe 'Get-MtAnssiAdManagedServiceAccount' {
         $result[0].Enabled | Should -Be $true
         $result[0].PasswordLastSet | Should -Be ([datetime]'2026-01-02')
         $result[0].LastLogonDate | Should -Be ([datetime]'2026-01-03')
+    }
+
+    Context 'gMSAs listed in the ServiceAccounts category' {
+        It 'returns a listed computer as gMSA when its object classes were not returned' {
+            $result = @(Get-Account -Computer @(
+                    (Get-UnclassifiedFixture -Name 'g1$')
+                    (Get-UnclassifiedFixture -Name 'PC1$')
+                ) -ServiceAccount @(New-ServiceAccount -Dn 'CN=g1$,DC=contoso,DC=com'))
+
+            $result.Count | Should -Be 1
+            $result[0].Name | Should -Be 'g1$'
+            $result[0].Type | Should -BeExactly 'gMSA'
+            $result[0].PasswordLastSet | Should -Be ([datetime]'2026-01-02')
+        }
+
+        It 'matches the distinguished name without regard to case' {
+            $result = @(Get-Account -Computer @(Get-UnclassifiedFixture -Name 'g1$') `
+                    -ServiceAccount @(New-ServiceAccount -Dn 'cn=G1$,dc=CONTOSO,dc=com'))
+
+            $result.Count | Should -Be 1
+        }
+
+        It 'does not match a computer whose distinguished name was not returned' {
+            $result = @(Get-Account -Computer @(Get-UnclassifiedFixture -Name 'pc$' -Dn '') `
+                    -ServiceAccount @((New-ServiceAccount -Dn ''), $null))
+
+            $result.Count | Should -Be 0
+        }
+
+        It 'returns a gMSA once when it is both listed and has its object classes' {
+            $gmsa = Get-ComputerFixture -Name 'g1$' -Extra 'msDS-GroupManagedServiceAccount'
+            $result = @(Get-Account -Computer @($gmsa) `
+                    -ServiceAccount @(New-ServiceAccount -Dn $gmsa.DistinguishedName))
+
+            $result.Count | Should -Be 1
+            $result[0].Type | Should -BeExactly 'gMSA'
+        }
     }
 
     It 'returns gMSAs and MSAs together in input order' {
