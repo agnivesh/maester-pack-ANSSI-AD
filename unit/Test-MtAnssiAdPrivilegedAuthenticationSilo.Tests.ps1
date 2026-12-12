@@ -75,7 +75,7 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
         }
 
         It 'fails with <Reason>' -ForEach @(
-            @{ Case = 'NoSilo'; Reason = 'Not a member of an authentication silo' }
+            @{ Case = 'NoSilo'; Reason = 'Not in an enforced authentication silo' }
             @{ Case = 'NotEnforced'; Reason = 'Silo not enforced' }
             @{ Case = 'OtherSilo'; Reason = 'Assigned to another silo' }
         ) {

@@ -21,8 +21,9 @@ Configuration,CN=Services` of the configuration partition, attributes `name`,
 `msDS-AssignedAuthNPolicySilo` of every privileged account, user or computer, enabled or disabled,
 by distinguished name. For each account the result gives the gap:
 
-- "Not a member of an authentication silo": no silo lists the account (also when the forest has no
-  silo);
+- "Not in an enforced authentication silo": no silo lists the account, also when the forest has no
+  silo. The account may still be in a silo that is not enforced and was returned without its
+  members, which is a gap too;
 - "Silo not enforced": none of the silos that list the account is enforced, or the one it is
   assigned to is not;
 - "Not assigned to a silo": a silo lists the account, but the account has no assigned silo;
