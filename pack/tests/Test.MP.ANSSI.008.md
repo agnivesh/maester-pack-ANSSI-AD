@@ -33,17 +33,18 @@ An SPN has the form `service/host[:port][/name]`. A delegation target is privile
 service is `krbtgt`, when its host is the DNS name or the short name of a domain controller or
 read-only domain controller of the domain, or the host part of any SPN of a domain controller
 account (an alternate name added with `netdom computername /add` is registered only as `HOST/`
-SPNs, and the KDC maps `cifs/`, `ldap/`, `http/` and the other service classes of the
-`sPNMappings` attribute to `HOST/`, so a delegation to any service on that name reaches the domain
-controller), or when the whole target is one of the SPNs of a domain
-controller account, as Maester collects them. The last rule catches the targets that name a domain
-controller by the GUID of its directory service object, such as `ldap/<guid>._msdcs.<forest>` or the
-replication service `E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>`. A target is
-privileged too when it is one of the SPNs of a privileged account, or when its host is the host of a
-`HOST/` SPN of one: a computer registers `HOST/` SPNs for its own names, and every service on them
-then counts. Another service on the server where a privileged service account runs is not reported:
-that server need not be privileged. All names are compared without regard to case. An account is
-reported when at least one target is privileged; the result lists only the privileged targets.
+SPNs, and the KDC maps `cifs/`, `ldap/`, `http/` and the other service classes of the `sPNMappings`
+attribute to `HOST/`, so a delegation to any service on that name reaches the domain controller),
+or when the whole target is one of the SPNs of a domain controller account, as Maester collects
+them. The last rule catches the targets that name a domain controller by the GUID of its directory
+service object, such as `ldap/<guid>._msdcs.<forest>` or the replication service
+`E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>`. A target is privileged too when it is one
+of the SPNs of a privileged account, when its host is the host of a `HOST/` SPN of one, or when its
+host is the DNS name or the short name of a privileged computer account: every service on these
+names then counts. Another service on the server where a privileged service account runs is not
+reported: that server need not be privileged. All names are compared without regard to case. An
+account is reported when at least one target is privileged; the result lists only the privileged
+targets.
 
 Every account is reported: user, computer or service account, enabled or disabled (a disabled
 account can be enabled again), with or without protocol transition (the

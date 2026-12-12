@@ -194,6 +194,25 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
         }
 
+        It 'fails for <Spn>, a name of a privileged computer without HOST/ names' -ForEach @(
+            @{ Spn = 'cifs/srv1.contoso.com' }, @{ Spn = 'cifs/SRV1' }
+        ) {
+            $server = Get-ComputerFixture -Name 'SRV1' -Uac 4096 -Group 515
+            $server.ServicePrincipalName = [string[]]@()
+            Use-Ad -Computer @((Get-ComputerFixture), $server) -Row @(
+                Get-Row -Target @($Spn)) -Member @{
+                'Domain Admins' = @('alice', $server.DistinguishedName) }
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+
+        It 'states the limit when Schema Admins was taken as empty' {
+            Use-Ad -Member @{ 'Domain Admins' = @('alice'); 'Schema Admins' = $null }
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'taken as empty' }
+        }
+
         It 'passes for another service on the server where a privileged user runs one' {
             $user = Get-FixtureObject -Name 'alice' -Rid '1100' -Extra @{
                 ServicePrincipalName = [string[]]@('MSSQLSvc/sql1.contoso.com:1433') }
