@@ -1,18 +1,23 @@
 ﻿function Test-MtAnssiAdDcResourceDelegation {
     <#
     .SYNOPSIS
-    ANSSI-AD-009: No domain controller should allow resource-based constrained delegation.
+    ANSSI-AD-009: No privileged account should allow resource-based constrained delegation.
 
     .DESCRIPTION
-    Fails when the computer account of a domain controller or read-only domain controller, or a
-    krbtgt account, has the msDS-AllowedToActOnBehalfOfOtherIdentity attribute, whatever it
-    holds: the accounts it allows can obtain tickets to it on behalf of any user. The pack does
-    not parse the descriptor, so the allowed accounts are not listed.
+    Fails when a domain controller, a krbtgt account or another privileged account has the
+    msDS-AllowedToActOnBehalfOfOtherIdentity attribute, whatever it holds: the accounts it allows
+    can obtain tickets to it on behalf of any user. The pack does not parse the descriptor, so the
+    allowed accounts are not listed.
+
+    A privileged account is a member, direct, nested or through its primary group, of a
+    privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount).
 
     Maester does not collect the attribute, so the pack reads it, as the identity running
     Maester, named in the result. The test is skipped when the computers or domain controller
-    entries are missing or empty, no domain controller is found, the read fails, or it finds
-    nothing but the account name of an object with the attribute was not read.
+    entries are missing or empty, no domain controller is found, or the read fails; and when it
+    finds nothing but another object has the attribute and the list of privileged accounts is
+    missing or may be incomplete, or the account name of an object with the attribute was not
+    read.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_delegation_sourcedeleg.
 
@@ -26,7 +31,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.009',
-        Title = 'No domain controller should allow resource-based constrained delegation',
+        Title = 'No privileged account should allow resource-based constrained delegation',
         Product = 'ad',
         Feature = 'domain-controllers',
         Area = 'privileged-access',
@@ -44,37 +49,13 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDcResourceDelegation'
 
-    $attribute = 'msDS-AllowedToActOnBehalfOfOtherIdentity'
-    $categories = @('Computers', 'DomainControllers')
-    $adState = Get-MtADDomainState -Categories $categories
-    $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
-    $controllers = @()
-    if (-not $reason) {
-        $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
-                -DomainController $adState.DomainControllers)
-        if ($controllers.Count -eq 0) {
-            $reason = 'No domain controller computer account was found in the collected data.'
-        }
-    }
-    if ($reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
+    $adState = Get-MtADDomainState -Categories @(
+        'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
+    $read = Read-MtAnssiAdResourceDelegation -State $adState
+    if ($read.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
 
-    $context = Get-MtAnssiAdReadContext -State $adState
-    try {
-        $rows = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence `
-                -Filter "($attribute=*)" -Attribute 'sAMAccountName' -BinaryAttribute $attribute)
-    } catch {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            Format-MtAnssiAdReadFailure -Subject 'The resource-based delegations' `
-                -ErrorRecord $_ -SafeIdentity $context.SafeIdentity)
-        return $null
-    }
-
-    $targets = @(Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers)
-    $note = Format-MtAnssiAdReadNote -Context $context `
-        -Subject "The $($rows.Count) objects with $attribute"
-    return Write-MtAnssiAdResourceDelegationVerdict -Target $targets `
-        -ControllerCount $controllers.Count -RowCount $rows.Count -ReadNote $note
+    return Write-MtAnssiAdResourceDelegationVerdict -Read $read
 }

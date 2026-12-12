@@ -1,5 +1,6 @@
 ﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    . "$PSScriptRoot/Initialize-AnssiPrivilegedFixture.ps1"
 
     $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.009.ps1"
     Import-AnssiPackFile -Path $script:testFile
@@ -52,25 +53,20 @@
             [AllowNull()] [object[]] $Computer = @(
                 (Get-ComputerFixture), (Get-ComputerFixture -Name 'RO1' -Uac 83890176 -Group 521)),
             [AllowNull()] [object[]] $Row = @(
-                Get-Row -Name 'APP1$' -Dn 'CN=APP1,OU=Servers,DC=contoso,DC=com')
+                Get-Row -Name 'APP1$' -Dn 'CN=APP1,OU=Servers,DC=contoso,DC=com'),
+            [object[]] $User = @(Get-FixtureObject -Name 'alice' -Rid '1100'),
+            [hashtable] $Member = @{ 'Domain Admins' = @('alice') }
         )
-        $state = [PSCustomObject]@{
-            Computers         = $Computer
+        Use-PrivilegedAd -User $User -Computer $Computer -Member $Member -Extra @{
             DomainControllers = @(
                 [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
-            ProtocolEvidence  = $script:evidence
         }
-        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
     }
 }
 
 Describe 'Test-MtAnssiAdDcResourceDelegation' {
-    BeforeEach {
-        Mock Add-MtTestResultDetail -ModuleName Maester { }
-        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
-        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
-    }
+    BeforeEach { Initialize-PrivilegedTest }
 
     Context 'verdict' {
         It 'passes when only other servers have the attribute' {
@@ -148,6 +144,45 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Use-Ad -Row @(Get-Row -Dn 'cn=dc1,ou=domain controllers,dc=contoso,dc=com')
 
             Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+        }
+    }
+
+    Context 'privileged accounts' {
+        It 'fails for a privileged user and names the group' {
+            Use-Ad -Row @(Get-Row -Name 'alice' -Dn 'cn=ALICE,cn=Users,dc=contoso,dc=com')
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| alice \| User privileged through Domain Admins \| 8 \|'
+            }
+        }
+
+        It 'fails for a privileged computer that is not a domain controller' {
+            $server = Get-ComputerFixture -Name 'SRV1' -Uac 4096 -Group 515
+            Use-Ad -Computer @((Get-ComputerFixture), $server) `
+                -Row @(Get-Row -Name 'SRV1$' -Dn $server.DistinguishedName) `
+                -Member @{ 'Domain Admins' = @('alice', $server.DistinguishedName) }
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+        }
+
+        It '<Verdict> when the list of privileged accounts is incomplete and <Label>' -ForEach @(
+            @{ Verdict = 'is skipped'; Label = 'another account allows it'; Kind = 'Other' }
+            @{ Verdict = 'passes'; Label = 'no account allows it'; Kind = 'None' }
+            @{ Verdict = 'fails'; Label = 'a domain controller allows it'; Kind = 'Dc' }
+        ) {
+            $parameters = @{ Member = @{
+                    'Domain Admins' = @('alice'); Administrators = @('CN=EA,DC=root,DC=com') } }
+            if ($Kind -eq 'None') { $parameters.Row = @() }
+            if ($Kind -eq 'Dc') { $parameters.Row = @(Get-Row) }
+            $expected = @{ Other = $null; None = $true; Dc = $false }[$Kind]
+            $note = $Kind -ne 'None'
+            Use-Ad @parameters
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $expected
+            Should -Invoke @script:detail -ParameterFilter {
+                ("$Result$SkippedCustomReason" -match 'may be incomplete') -eq $note
+            }
         }
     }
 
