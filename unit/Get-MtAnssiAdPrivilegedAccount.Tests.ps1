@@ -290,6 +290,17 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             (Format-Note $privileged) -match 'CN=ghost' | Should -Be (-not $Complete)
         }
 
+        It 'counts once a user only the pack sees whose primary group was not read' {
+            Use-Ad -PrimaryGroup @{ alice = 513; ghost = $null }
+
+            $privileged = Get-Privileged
+
+            $privileged.Complete | Should -BeFalse
+            $privileged.UnknownPrimaryGroup | Should -Be 1
+            $privileged.Unresolved.Count | Should -Be 0
+            Format-Note $privileged | Should -Match '1 users or computers have a primary group'
+        }
+
         It 'is not complete when the SID of a group was not read' {
             $group = Get-Object -Name 'Mystery' -Rid '1300'
             $group.Sid = $null

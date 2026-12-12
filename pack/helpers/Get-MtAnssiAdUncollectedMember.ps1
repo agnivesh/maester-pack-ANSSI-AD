@@ -8,7 +8,8 @@ function Get-MtAnssiAdUncollectedMember {
     was given, so it can see a user that Maester could not read. Such a user, when its primary
     group is one of the groups walked, is privileged but has no data to judge. Returns one object
     for each, with DistinguishedName and Group, to add to the unresolved members, which makes the
-    list of privileged accounts incomplete. A user missing from the other side, collected by
+    list of privileged accounts incomplete. A user whose primary group was not read is counted by
+    Measure-MtAnssiAdUnknownPrimaryUser. A user missing from the other side, collected by
     Maester but not read by the pack, counts as a user whose primary group was not read.
 
     .PARAMETER Result
