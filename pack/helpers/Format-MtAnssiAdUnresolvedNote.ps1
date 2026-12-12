@@ -7,8 +7,8 @@ function Format-MtAnssiAdUnresolvedNote {
     Returns an empty string when the list is complete. Otherwise names the number of members of
     the privileged groups that could not be followed (objects of another domain or forest,
     foreign security principals, groups whose members were not read), up to three of them,
-    escaped for markdown, and the number of users and computers whose primary group was not
-    read. The accounts behind them were not assessed.
+    escaped for markdown, the number of users and computers whose primary group was not read, and
+    what the collected data lacks (Gap). The accounts behind them were not assessed.
 
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount.
@@ -39,6 +39,7 @@ function Format-MtAnssiAdUnresolvedNote {
         $parts.Add("$($Privileged.UnknownPrimaryGroup) users or computers have a primary group " +
             'that was not read')
     }
+    foreach ($gap in $Privileged.Gap) { $parts.Add($gap) }
     return 'The list of privileged accounts may be incomplete: ' + ($parts -join ', and ') +
     '. The accounts behind them were not assessed.'
 }

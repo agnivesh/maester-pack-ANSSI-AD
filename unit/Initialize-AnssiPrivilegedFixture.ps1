@@ -41,14 +41,19 @@ function Get-FixtureObject {
     [PSCustomObject]$object
 }
 
+# The privileged groups that every forest root domain holds, and those named in Also.
 function Get-FixtureGroup {
     param([string[]] $Also = @())
-    $known = [ordered]@{
-        'Administrators' = 'S-1-5-32-544'; 'Domain Admins' = '512'
-        'Domain Controllers' = '516'; 'Protected Users' = '525'
+    $always = [ordered]@{
+        'Administrators' = 'S-1-5-32-544'; 'Account Operators' = 'S-1-5-32-548'
+        'Server Operators' = 'S-1-5-32-549'; 'Print Operators' = 'S-1-5-32-550'
+        'Backup Operators' = 'S-1-5-32-551'; 'Domain Admins' = '512'
+        'Domain Controllers' = '516'; 'Schema Admins' = '518'; 'Enterprise Admins' = '519'
     }
-    foreach ($name in @('Administrators', 'Domain Admins') + $Also) {
-        Get-FixtureObject -Name $name -Rid $known[$name]
+    $other = @{ 'Protected Users' = '525' }
+    foreach ($name in $always.Keys) { Get-FixtureObject -Name $name -Rid $always[$name] }
+    foreach ($name in $Also | Where-Object { -not $always.Contains($_) }) {
+        Get-FixtureObject -Name $name -Rid $other[$name]
     }
 }
 
@@ -87,6 +92,7 @@ function Use-PrivilegedAd {
     $state = [ordered]@{
         Domain           = [PSCustomObject]@{
             DomainSID = [PSCustomObject]@{ Value = $script:domainSid }; DnsRoot = 'contoso.com'
+            Forest = 'contoso.com'
         }
         Users            = $User
         Computers        = $Computer

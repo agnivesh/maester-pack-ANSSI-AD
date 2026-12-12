@@ -6,17 +6,20 @@ function Complete-MtAnssiAdPrivilegedAccount {
 
     .DESCRIPTION
     Looks the privileged groups up by SID. Administrators and Domain Admins exist in every
-    domain: when one of them is missing the result gets a Reason and no account. The other
-    groups may be absent (Schema Admins and Enterprise Admins exist only in the forest root
-    domain, Key Admins only from Windows Server 2016). Then resolves the closure and sets
-    Account, Unresolved, UnknownPrimaryGroup and Complete. Administrators or Domain Admins
-    returned without members also count as unresolved (Get-MtAnssiAdUnreadCoreGroup).
+    domain: when one of them is missing the result gets a Reason and no account. Then resolves
+    the closure and sets Account, Unresolved, UnknownPrimaryGroup, Gap (what the collected data
+    lacks, from Get-MtAnssiAdPrivilegedListGap, such as a missing operator group) and Complete.
+    Administrators or Domain Admins returned without members also count as unresolved (Get-
+    MtAnssiAdUnreadCoreGroup).
 
     .PARAMETER Result
     The result object of Get-MtAnssiAdPrivilegedAccount, with Index, MemberMap and DomainSid.
 
+    .PARAMETER Domain
+    The domain, as collected for the Domain category.
+
     .EXAMPLE
-    Complete-MtAnssiAdPrivilegedAccount -Result $result
+    Complete-MtAnssiAdPrivilegedAccount -Result $result -Domain $adState.Domain
 
     Returns the same object, filled.
     #>
@@ -24,7 +27,10 @@ function Complete-MtAnssiAdPrivilegedAccount {
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)]
-        [object] $Result
+        [object] $Result,
+
+        [Parameter(Mandatory)]
+        [object] $Domain
     )
 
     foreach ($sid in 'S-1-5-32-544', "$($Result.DomainSid)-512") {
@@ -45,7 +51,9 @@ function Complete-MtAnssiAdPrivilegedAccount {
     $Result.Account = @($closure.Account)
     $Result.Unresolved = @($closure.Unresolved) + @(Get-MtAnssiAdUnreadCoreGroup -Result $Result)
     $Result.UnknownPrimaryGroup = $closure.UnknownPrimaryGroup
-    $Result.Complete = $Result.Unresolved.Count -eq 0 -and $Result.UnknownPrimaryGroup -eq 0
+    $Result.Gap = @(Get-MtAnssiAdPrivilegedListGap -Result $Result -Domain $Domain)
+    $Result.Complete = $Result.Unresolved.Count -eq 0 -and $Result.UnknownPrimaryGroup -eq 0 -and
+    $Result.Gap.Count -eq 0
     Write-Verbose "Privileged accounts: $($Result.Account.Count), complete: $($Result.Complete)"
     return $Result
 }

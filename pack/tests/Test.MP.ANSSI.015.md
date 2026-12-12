@@ -35,13 +35,17 @@ How the test finds the privileged accounts:
 - The list is incomplete when a member of a privileged group cannot be followed: an object of
   another domain or forest (a foreign security principal, or Enterprise Admins of the forest
   root seen from a child domain), or a group whose members were not read; or when the primary
-  group of a user or computer was not read. Active Directory leaves out an attribute the
-  identity cannot read, so a group returned without `member` is empty or unreadable. Most
-  privileged groups are empty by default and are taken as empty; Administrators and Domain
-  Admins are not, so either of them returned without `member` makes the list incomplete. An
-  identity that cannot read the members of another privileged group sees it as empty. The test then does not pass: it is skipped when it
-  finds nothing, and it gives the reason when it fails. Only the accounts of the domain that was
-  collected are evaluated.
+  group of a user or computer was not read. It is incomplete too when a privileged group that the
+  domain always holds is missing (the operator groups and Domain Controllers; in the forest root
+  domain also Schema Admins and Enterprise Admins), when a group was returned without its SID, or
+  when no user account is privileged, since the built-in Administrator is one by default. The test
+  then does not pass: it is skipped when it finds nothing, and it gives the reason when it fails.
+- Active Directory leaves out an attribute the identity cannot read, so a group returned without
+  `member` is empty or unreadable. Most privileged groups are empty by default and are taken as
+  empty; Administrators and Domain Admins are not, so either of them returned without `member`
+  makes the list incomplete. An identity that cannot read the members of another privileged group
+  sees it as empty.
+- Only the accounts of the domain that was collected are evaluated.
 - The test is skipped when the domain, its SID, the users, the computers or the groups were not
   read or are empty, when Administrators or Domain Admins is not among the groups, or when the
   pack cannot read the members or the primary groups (the result gives the error).

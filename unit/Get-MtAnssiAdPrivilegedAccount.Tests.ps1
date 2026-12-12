@@ -31,6 +31,13 @@
         @(
             Get-Object -Name 'Administrators' -Rid 'S-1-5-32-544'
             Get-Object -Name 'Domain Admins' -Rid '512'
+            Get-Object -Name 'Account Operators' -Rid 'S-1-5-32-548'
+            Get-Object -Name 'Server Operators' -Rid 'S-1-5-32-549'
+            Get-Object -Name 'Print Operators' -Rid 'S-1-5-32-550'
+            Get-Object -Name 'Backup Operators' -Rid 'S-1-5-32-551'
+            Get-Object -Name 'Domain Controllers' -Rid '516'
+            Get-Object -Name 'Schema Admins' -Rid '518'
+            Get-Object -Name 'Enterprise Admins' -Rid '519'
         )
     }
 
@@ -45,7 +52,8 @@
             [AllowNull()] [object[]] $Group = @(Get-BaseGroup),
             [hashtable] $Member = @{ 'Domain Admins' = @('alice') },
             [hashtable] $PrimaryGroup = @{ alice = 513 },
-            [AllowNull()] [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid }
+            [AllowNull()] [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid },
+            [AllowNull()] [string] $Forest = 'contoso.com'
         )
         # A group named in Member with the value $null is returned without its member attribute.
         $rows = foreach ($item in $Group) {
@@ -63,7 +71,8 @@
             }
         }
         $script:state = [PSCustomObject]@{
-            Domain           = [PSCustomObject]@{ DomainSID = $DomainSid }
+            Domain           = [PSCustomObject]@{
+                DomainSID = $DomainSid; DnsRoot = 'contoso.com'; Forest = $Forest }
             Users            = $User
             Computers        = $Computer
             Groups           = $Group
@@ -211,11 +220,54 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
         }
 
         It 'is complete when an operator group is returned without its members' {
-            $groups = @(Get-BaseGroup) + @(Get-Object -Name 'Account Operators' -Rid 'S-1-5-32-548')
-            $member = @{ 'Domain Admins' = @('alice'); 'Account Operators' = $null }
-            Use-Ad -Group $groups -Member $member
+            Use-Ad -Member @{ 'Domain Admins' = @('alice'); 'Account Operators' = $null }
 
             (Get-Privileged).Complete | Should -BeTrue
+        }
+
+        It 'is not complete when <Sid>, which the domain always holds, is missing' -ForEach @(
+            @{ Sid = 'S-1-5-32-548' }, @{ Sid = 'S-1-5-32-549' }, @{ Sid = 'S-1-5-32-550' }
+            @{ Sid = 'S-1-5-32-551' }, @{ Sid = 'S-1-5-21-1-2-3-516' }
+            @{ Sid = 'S-1-5-21-1-2-3-518' }, @{ Sid = 'S-1-5-21-1-2-3-519' }
+        ) {
+            Use-Ad -Group @(Get-BaseGroup | Where-Object { $_.Sid.Value -ne $Sid })
+
+            $privileged = Get-Privileged
+
+            Get-Name $privileged | Should -Be @('alice')
+            $privileged.Complete | Should -BeFalse
+            Format-Note $privileged | Should -Match ([regex]::Escape($Sid))
+        }
+
+        It 'is <Expected> without Schema and Enterprise Admins when the forest is <Forest>' `
+            -ForEach @(
+            @{ Forest = 'root.com'; Expected = 'complete'; Complete = $true }
+            @{ Forest = ''; Expected = 'not complete'; Complete = $false }
+        ) {
+            Use-Ad -Forest $Forest -Group @(
+                Get-BaseGroup | Where-Object { $_.Sid.Value -notmatch '-51[89]$' })
+
+            (Get-Privileged).Complete | Should -Be $Complete
+        }
+
+        It 'is not complete when the SID of a group was not read' {
+            $group = Get-Object -Name 'Mystery' -Rid '1300'
+            $group.Sid = $null
+            Use-Ad -Group (@(Get-BaseGroup) + $group)
+
+            $privileged = Get-Privileged
+
+            $privileged.Complete | Should -BeFalse
+            Format-Note $privileged | Should -Match '1 groups were returned without their SID'
+        }
+
+        It 'is not complete when no privileged user account is found' {
+            Use-Ad -Member @{}
+
+            $privileged = Get-Privileged
+
+            $privileged.Complete | Should -BeFalse
+            Format-Note $privileged | Should -Match 'no privileged user account was found'
         }
 
         It 'escapes the names in the note' {

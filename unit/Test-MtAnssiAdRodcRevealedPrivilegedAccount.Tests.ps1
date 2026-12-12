@@ -102,7 +102,7 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
             Test-MtAnssiAdRodcRevealedPrivilegedAccount
 
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'None of the 1 privileged accounts is revealed on the 1' -and
+                $Result -match 'None of the 2 privileged accounts is revealed on the 1' -and
                 $Result -match 'read by the pack as CONTOSO\\\\scanner'
             }
         }
