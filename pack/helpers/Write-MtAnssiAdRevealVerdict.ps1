@@ -5,9 +5,10 @@ function Write-MtAnssiAdRevealVerdict {
 
     .DESCRIPTION
     Fails when a read-only domain controller of Get-MtAnssiAdRodcRevealRisk was read and its
-    reveal list holds an entry with a RID below 1000, with a table. Otherwise skips when an RODC
-    was not returned by the read, returned an empty list, or has an entry that could not be
-    resolved, and passes when every RODC was assessed.
+    reveal list holds an entry with a RID below 1000, with a table, and gives the number of
+    RODCs that could not be fully assessed, an RODC with a finding included. Otherwise skips when
+    an RODC was not returned by the read, returned an empty list, or has an entry that could not
+    be resolved, and passes when every RODC was assessed.
 
     .PARAMETER Controller
     The objects returned by Get-MtAnssiAdRodcRevealRisk.
@@ -33,13 +34,13 @@ function Write-MtAnssiAdRevealVerdict {
 
     $findings = @($Controller | Where-Object { $_.Risky.Count -gt 0 })
     $unassessed = @($Controller | Where-Object {
-            $findings -notcontains $_ -and (-not $_.Read -or $_.Empty -or $_.Unresolved -gt 0) })
+            -not $_.Read -or $_.Empty -or $_.Unresolved -gt 0 })
     $unread = @($Controller | Where-Object { -not $_.Read }).Count
     $unresolved = [int]($Controller | Measure-Object -Property Unresolved -Sum).Sum
     $empty = @($Controller | Where-Object { $_.Empty }).Count
     $gapText = Format-MtAnssiAdRevealGap -Unread $unread -Empty $empty -Unresolved $unresolved
     $unassessedText = "$($unassessed.Count) of $($Controller.Count) read-only domain " +
-    "controllers could not be assessed. $gapText"
+    "controllers could not be fully assessed. $gapText"
     Write-Verbose "RODCs: $($Controller.Count), with a privileged entry: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and $unassessed.Count -gt 0) {
@@ -61,7 +62,7 @@ function Write-MtAnssiAdRevealVerdict {
             'Read-only domain controller' = { $_.Name }
             'Privileged entries'          = { $_.Risky -join ', ' }
         })
-    $note = if ($gapText) { " $gapText" } else { '' }
+    $note = if ($unassessed.Count -gt 0) { " $unassessedText" } else { '' }
     Add-MtTestResultDetail -Result (
         "$($findings.Count) of $($Controller.Count) read-only domain controllers may cache the " +
         "password of a built-in, usually privileged, account or group.$note $ReadNote`n`n$table")

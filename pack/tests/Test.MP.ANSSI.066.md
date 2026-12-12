@@ -50,9 +50,10 @@ The test does not pass on data it could not read:
   test stays skipped for that RODC.
 - An RODC that the read did not return, an RODC with an empty list, or an entry that cannot be
   resolved to a SID through the collected users, computers and groups (for example an object of
-  another domain of the forest, or one whose SID Maester did not return), cannot be assessed.
-  When the test finds nothing but such cases exist, it is skipped and gives their number. When it
-  finds an entry anyway, it fails and gives their number in the result.
+  another domain of the forest, or one whose SID Maester did not return), cannot be fully
+  assessed. When the test finds nothing but such cases exist, it is skipped and gives their
+  number. When it finds an entry anyway, it fails and gives their number in the result, an RODC
+  with a finding included: an entry not judged could be privileged too.
 
 #### Related links
 
