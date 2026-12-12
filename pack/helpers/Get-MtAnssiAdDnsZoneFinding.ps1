@@ -6,14 +6,15 @@ function Get-MtAnssiAdDnsZoneFinding {
     .DESCRIPTION
     Returns one row per zone with Name, DistinguishedName, Type and AllowUpdate (from
     Get-MtAnssiAdDnsZoneSetting: Type 1 is a primary zone; AllowUpdate 0 none, 1 nonsecure and
-    secure, 2 secure only; $null when not read) and Level. ANSSI checks the zone of the domain
+    secure, 2 secure only; $null when not read), Partition (the custom partition that holds the
+    zone, $null for the standard places) and Level. ANSSI checks the zone of the domain
     and the _msdcs zones at level 1 and every other zone at level 3. Zones whose name starts
     with two dots (deleted zones kept by the DNS server, trust anchors) are left out. Rows are
     sorted by level, then name.
 
     .PARAMETER Zone
-    The dnsZone objects, as Search-MtAnssiAdLdap returns them: DistinguishedName and an Attribute
-    table with name and dNSProperty (bytes).
+    The dnsZone objects, as Read-MtAnssiAdDnsZone returns them in Row: DistinguishedName, an
+    Attribute table with name and dNSProperty (bytes), and Partition.
 
     .PARAMETER DnsRoot
     The DNS name of the domain.
@@ -21,7 +22,7 @@ function Get-MtAnssiAdDnsZoneFinding {
     .EXAMPLE
     Get-MtAnssiAdDnsZoneFinding -Zone $zones -DnsRoot 'contoso.com'
 
-    Returns rows with Name, DistinguishedName, Type, AllowUpdate and Level.
+    Returns rows with Name, DistinguishedName, Type, AllowUpdate, Partition and Level.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -46,6 +47,7 @@ function Get-MtAnssiAdDnsZoneFinding {
             DistinguishedName = $item.DistinguishedName
             Type              = $setting.Type
             AllowUpdate       = $setting.AllowUpdate
+            Partition         = $item.Partition
             Level             = $level
         }
     }

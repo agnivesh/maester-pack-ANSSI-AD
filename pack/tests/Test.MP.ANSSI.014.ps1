@@ -83,7 +83,8 @@
         return $true
     }
 
-    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $findings -Column ([ordered]@{
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $findings `
+        -DomainText { $_.Partition } -Column ([ordered]@{
             'Zone'               = { $_.Name }
             'Distinguished name' = { $_.DistinguishedName }
             'Severity'           = { Get-MtAnssiAdSeverity -Grade $_.Level }

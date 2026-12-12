@@ -187,6 +187,24 @@ Describe 'ConvertTo-MtAnssiAdMarkdownTable Domain column' {
             "| Domain | Name |`n| --- | --- |`n| child.corp | CN=a,DC=child,DC=corp |`n")
     }
 
+    It 'shows the text of DomainText, escaped, and the domain of the DN where it is empty' {
+        Mock Get-MtAnssiAdScannedDomain -ModuleName Maester -MockWith { 'scanned.test' }
+
+        $table = InModuleScope Maester {
+            $items = @(
+                [PSCustomObject]@{ Name = 'a'; DistinguishedName = 'CN=a,DC=c_1,DC=test'
+                    Partition = 'DC=c_1,DC=test' }
+                [PSCustomObject]@{ Name = 'b'; DistinguishedName = 'CN=b,DC=corp,DC=test' }
+            )
+            ConvertTo-MtAnssiAdMarkdownTable -InputObject $items -DomainText { $_.Partition } `
+                -Column ([ordered]@{ 'Name' = { $_.Name } })
+        }
+
+        $table | Should -BeLike '*| DC=c\_1,DC=test | a |*'
+        $table | Should -BeLike '*| corp.test | b |*'
+        Should -Invoke Get-MtAnssiAdScannedDomain -ModuleName Maester -Times 0 -Exactly
+    }
+
     It 'looks up the scanned domain once for several rows without a DN' {
         InModuleScope Maester {
             Mock Get-MtAnssiAdScannedDomain { 'scan.example' }

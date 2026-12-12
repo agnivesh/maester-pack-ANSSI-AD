@@ -218,7 +218,23 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $false
 
-            Should -Invoke @detail -ParameterFilter { $Result -match 'apps\.contoso\.com' }
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match
+                '\| DC=CustomDns,DC=contoso,DC=com \| apps\.contoso\.com \|'
+            }
+        }
+
+        It 'shows the domain for a zone of <Base>' -ForEach @(
+            @{ Base = 'DC=DomainDnsZones,DC=child,DC=contoso,DC=com'; Domain = 'child.contoso.com' }
+            @{ Base = 'DC=ForestDnsZones,DC=contoso,DC=com'; Domain = 'contoso.com' }
+        ) {
+            Use-Ad -Zone @(Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate 1 -Base $Base)
+
+            $null = Test-MtAnssiAdDnsZoneInsecureUpdate
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match "\| $Domain \| apps\.contoso\.com \|"
+            }
         }
 
         It 'fails on zones of other partitions when a custom one cannot be read: <Name>' -ForEach @(

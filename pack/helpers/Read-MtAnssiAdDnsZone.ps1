@@ -9,7 +9,8 @@ function Read-MtAnssiAdDnsZone {
     partition is then read on its own, so that a failure there does not discard the zones found
     elsewhere.
 
-    Returns Row (the dnsZone objects, with name and dNSProperty), Failure (a markdown-safe text
+    Returns Row (the dnsZone objects, with name and dNSProperty, and Partition, the name of the
+    custom partition that holds the zone, for those read from one), Failure (a markdown-safe text
     that names each custom partition that could not be read, with the error; empty when there is
     none), Note (how many zones were read, and as whom) and Reason (a sentence to skip the test
     with when the standard places were not read, $null otherwise).
@@ -49,8 +50,10 @@ function Read-MtAnssiAdDnsZone {
     $zone.AddRange([object[]]@($standard.Row))
     foreach ($base in $Scope.CustomBase) {
         try {
-            $zone.AddRange([object[]]@(Search-MtAnssiAdLdap -Evidence $State.ProtocolEvidence `
-                        -SearchBase $base @search))
+            $row = @(Search-MtAnssiAdLdap -Evidence $State.ProtocolEvidence -SearchBase $base `
+                    @search)
+            $row | Add-Member -NotePropertyName 'Partition' -NotePropertyValue $base -Force
+            $zone.AddRange([object[]]$row)
         } catch {
             $failure = Format-MtAnssiAdReadFailure -ErrorRecord $_ `
                 -Subject "The DNS zones of the partition $(Get-MtSafeMarkdown $base)" `

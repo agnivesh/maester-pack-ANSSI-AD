@@ -89,7 +89,9 @@ The test does not pass on data it could not read:
 In the last five cases the test is skipped and says what was not assessed, unless it finds a zone
 that accepts nonsecure updates: it then fails and says what was not assessed in the result.
 
-Each row of the result table starts with the domain that holds the object, read from its distinguished name.
+Each row of the result table starts with the domain that holds the zone, read from its
+distinguished name. A custom partition belongs to no domain: the row of a zone held in one starts
+with the distinguished name of the partition.
 
 #### Related links
 
