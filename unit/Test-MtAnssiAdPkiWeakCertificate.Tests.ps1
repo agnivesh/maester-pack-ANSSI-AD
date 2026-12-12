@@ -32,7 +32,7 @@
     # The objects the search returns: one per entry of CertificateCount, with that many values.
     function Use-Ad {
         param([int[]] $CertificateCount = @(2, 1), [object[]] $Certificate, [int] $Unread = 0,
-            [string[]] $UnreadClass = @('top', 'certificationAuthority'))
+            [string[]] $UnreadClass = @('top', 'certificationAuthority'), [int] $NoCertificate = 0)
         $state = [PSCustomObject]@{
             RootDSE          = [PSCustomObject]@{
                 ConfigurationNamingContext = 'CN=Configuration,DC=contoso,DC=com'
@@ -57,6 +57,13 @@
             $objects += [PSCustomObject]@{
                 DistinguishedName = "CN=hidden$n,CN=Services,CN=Configuration,DC=contoso,DC=com"
                 Attribute         = $hidden
+            }
+        }
+        # An enrollment service without a certificate.
+        for ($n = 1; $n -le $NoCertificate; $n++) {
+            $objects += [PSCustomObject]@{
+                DistinguishedName = "CN=ca$n,CN=Services,CN=Configuration,DC=contoso,DC=com"
+                Attribute         = @{ objectClass = @('top', 'pKIEnrollmentService') }
             }
         }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $objects }.GetNewClosure())
@@ -171,13 +178,42 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             $null -eq (Test-MtAnssiAdPkiWeakCertificate) | Should -Be $true
         }
 
-        It 'passes when only enrollment services have none' {
-            Use-Ad -Unread 2 -UnreadClass @('top', 'pKIEnrollmentService')
+        It 'passes when only enrollment services have none, and gives their number' {
+            Use-Ad -NoCertificate 2
             Use-Finding
 
             Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
 
-            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'not assessed' }
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'not assessed' -and
+                $Result -match ('Enrollment services returned without a cACertificate value, ' +
+                    'which is optional on them: 2\. .*CONTOSO')
+            }
+        }
+
+        It 'gives the number of enrollment services without one when it <Verb>' -ForEach @(
+            @{ Verb = 'fails'; Level = 1; Expected = $false }
+            @{ Verb = 'is skipped'; Level = 0; Expected = $null }
+        ) {
+            Use-Ad -NoCertificate 3 -Unread 1
+            Use-Finding -Finding @(if ($Level) {
+                    Get-FindingFixture -Subject 'CN=ca' -Level $Level -NotAfter $null })
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'value were not assessed: 1 ' -and
+                "$Result$SkippedCustomReason" -match 'which is optional on them: 3\. '
+            }
+        }
+
+        It 'does not mention enrollment services when all have a certificate' {
+            Use-Ad
+            Use-Finding
+
+            $null = Test-MtAnssiAdPkiWeakCertificate
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'Enrollment services' }
         }
 
         It 'judges only the objects whose cACertificate was returned' {

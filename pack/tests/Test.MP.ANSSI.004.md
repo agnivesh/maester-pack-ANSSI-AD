@@ -62,7 +62,7 @@ Some things are not checked:
 - whether a certificate is revoked;
 - an enrollment service returned without `cACertificate`. The attribute is optional on
   `pKIEnrollmentService`, so its absence does not tell an unset value from one the identity cannot
-  read. Such an object does not prevent a verdict, and the result does not count it.
+  read. Such an object does not prevent a verdict; the result gives their number.
 
 If the search fails, or the RootDSE does not name the configuration partition, the test is skipped
 and gives the error or the reason. `cACertificate` is mandatory on `certificationAuthority` (root

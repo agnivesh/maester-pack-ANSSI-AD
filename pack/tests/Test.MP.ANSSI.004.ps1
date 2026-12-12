@@ -59,20 +59,18 @@
     }
 
     $held = @($read.Row | Where-Object { $_.Attribute.ContainsKey('cACertificate') })
-    $unread = @($read.Row | Where-Object {
-            -not $_.Attribute.ContainsKey('cACertificate') -and
-            $_.Attribute['objectClass'] -notcontains 'pKIEnrollmentService'
+    $bare = @($read.Row | Where-Object { -not $_.Attribute.ContainsKey('cACertificate') })
+    $service = @($bare | Where-Object {
+            $_.Attribute['objectClass'] -contains 'pKIEnrollmentService'
         }).Count
+    $unread = $bare.Count - $service
     $count = @($held | ForEach-Object { $_.Attribute['cACertificate'] } |
             Where-Object { Test-MtAnssiAdCertificateValue -Value $_ }).Count
     $findings = @(Get-MtAnssiAdCertificateFinding -Object $held)
     Write-Verbose "Certificates: $count, weak: $($findings.Count), objects unread: $unread"
 
-    $note = $read.Note
-    if ($unread -gt 0) {
-        $note = 'Objects that hold CA certificates returned without their cACertificate value ' +
-        "were not assessed: $unread (the identity may lack read access to it). $note"
-    }
+    $note = (Format-MtAnssiAdCertificateGap -UnreadCount $unread -ServiceCount $service) +
+    $read.Note
     if ($findings.Count -eq 0 -and $unread -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "None of the $count certificates read has a weak key or signature. $note")
@@ -81,7 +79,7 @@
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade 1, 2, 3) -Result (
             "None of the $count certificates stored in Active Directory has a weak key or " +
-            "signature. $($read.Note)")
+            "signature. $note")
         return $true
     }
 
