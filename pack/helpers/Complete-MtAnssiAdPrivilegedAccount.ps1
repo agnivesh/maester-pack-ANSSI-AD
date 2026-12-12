@@ -54,8 +54,8 @@ function Complete-MtAnssiAdPrivilegedAccount {
     $Result.Account = @($closure.Account)
     $Result.Group = @($closure.Group)
     $Result.Unresolved = @($closure.Unresolved) +
-    @(Get-MtAnssiAdUnreadCoreGroup -Result $Result) +
-    @(Get-MtAnssiAdUncollectedMember -Result $Result)
+    @(Get-MtAnssiAdUnreadCoreGroup -Result $Result)
+    $Result.Unresolved += @(Get-MtAnssiAdUncollectedMember -Result $Result)
     $Result.UnknownPrimaryGroup = $closure.UnknownPrimaryGroup +
     (Measure-MtAnssiAdUnknownPrimaryUser -Result $Result)
     $Result.EmptyNote = (Get-MtAnssiAdEmptyForestGroupNote -Result $Result) +

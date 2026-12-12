@@ -301,6 +301,19 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             Format-Note $privileged | Should -Match '1 users or computers have a primary group'
         }
 
+        It 'reports once a user only the pack sees, member of a group, primary group <Label>' `
+            -ForEach @(
+            @{ Label = 'not read'; Id = $null }, @{ Label = 'privileged'; Id = 512 }
+        ) {
+            Use-Ad -PrimaryGroup @{ alice = 513; ghost = $Id } -Member @{
+                'Domain Admins' = @('alice'); Administrators = @('ghost') }
+
+            $privileged = Get-Privileged
+
+            $privileged.Unresolved.Count | Should -Be 1
+            $privileged.UnknownPrimaryGroup | Should -Be 0
+        }
+
         It 'is not complete when the SID of a group was not read' {
             $group = Get-Object -Name 'Mystery' -Rid '1300'
             $group.Sid = $null
