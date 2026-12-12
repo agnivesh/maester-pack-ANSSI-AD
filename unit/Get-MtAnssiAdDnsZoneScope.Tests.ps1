@@ -7,7 +7,7 @@
     $script:custom = 'DC=CustomDns,DC=contoso,DC=com'
 
     function Get-CrossRef {
-        param([string] $Name, [int] $Flag, [string] $Enabled = 'TRUE')
+        param([string] $Name, [AllowNull()] [object] $Flag, [string] $Enabled = 'TRUE')
         [PSCustomObject]@{
             DistinguishedName = "CN=$($Name.Length),CN=Partitions,$script:config"
             Attribute         = @{
@@ -124,6 +124,44 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
                 Get-CrossRef -Name $script:custom -Flag 5 -Enabled 'FALSE'))
 
         @($scope.Unhosted).Count | Should -Be 0
+        $scope.Note | Should -BeExactly ''
+    }
+
+    It 'searches a partition of unknown type that the controller holds' {
+        $scope = Get-Scope -NamingContext @($script:domainDns, $script:forestDns,
+            $script:custom) -CrossRef ($script:defaultCrossRef + @(
+                Get-CrossRef -Name $script:custom -Flag $null))
+
+        $scope.SearchBase | Should -Contain $script:custom
+        $scope.Note | Should -BeExactly ''
+    }
+
+    It 'names a partition of unknown type that the controller does not hold in the note only' {
+        $scope = Get-Scope -CrossRef ($script:defaultCrossRef + @(
+                Get-CrossRef -Name 'DC=Custom,DC=contoso,DC=com' -Flag 5
+                Get-CrossRef -Name 'DC=fabri_kam,DC=com' -Flag $null))
+
+        $scope.SearchBase.Count | Should -Be 3
+        @($scope.Unhosted).Count | Should -Be 0
+        @($scope.UnreadCrossRef).Count | Should -Be 0
+        $scope.Note | Should -BeExactly ('These custom application partitions, which the domain ' +
+            'controller read does not hold, were not checked for DNS zones: ' +
+            'DC=Custom,DC=contoso,DC=com. These partitions, whose type was not returned ' +
+            '(crossRef without systemFlags) and which the domain controller read does not hold, ' +
+            'were not checked for DNS zones: DC=fabri\_kam,DC=com. ')
+    }
+
+    It 'does not search or name a known naming context whose type was not returned' {
+        $crossRef = @(foreach ($item in $script:defaultCrossRef) {
+                Get-CrossRef -Name $item.Attribute['nCName'][0] -Flag $null
+            })
+
+        $scope = Get-Scope -CrossRef $crossRef -NamingContext @('DC=child,DC=contoso,DC=com',
+            'DC=contoso,DC=com', $script:config, "CN=Schema,$script:config",
+            $script:domainDns, $script:forestDns)
+
+        $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
+            $script:domainDns, $script:forestDns)
         $scope.Note | Should -BeExactly ''
     }
 

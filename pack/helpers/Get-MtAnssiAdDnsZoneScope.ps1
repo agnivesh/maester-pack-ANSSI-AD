@@ -11,16 +11,17 @@ function Get-MtAnssiAdDnsZoneScope {
     of its RootDSE. The custom partitions are the other application partitions of the forest
     (Get-MtAnssiAdApplicationPartition, from the crossRefs of CN=Partitions), except the
     DomainDnsZones partitions of other domains, whose zones belong to those domains. The
-    directory does not mark which custom partitions hold DNS zones.
+    directory does not mark which custom partitions hold DNS zones. A partition whose type was
+    not returned is handled like a custom one.
 
     Returns:
 
     - SearchBase: CN=System of the domain and each of these partitions the controller holds;
     - Unhosted: the standard DNS partitions (DomainDnsZones, ForestDnsZones) it does not hold,
       whose zones were not assessed;
-    - UnreadCrossRef: the crossRefs that could not be read;
-    - Note: a markdown-safe sentence that names the custom partitions it does not hold, empty
-      when there is none. They may hold no DNS zone, so they do not prevent a verdict;
+    - UnreadCrossRef: the crossRefs returned without their nCName;
+    - Note: the custom partitions it does not hold (Format-MtAnssiAdUncheckedPartition). They may
+      hold no DNS zone, so they do not prevent a verdict;
     - DnsRoot: the DNS name of the domain;
     - Reason: a sentence to skip the test with when the domain or the RootDSE was not returned,
       the DNS name of the domain was not read, or the crossRefs could not be read
@@ -67,10 +68,11 @@ function Get-MtAnssiAdDnsZoneScope {
     }
 
     $application = Get-MtAnssiAdApplicationPartition -CrossRef $read.Row -Exclude @(
-        [string]$rootDse.ConfigurationNamingContext, [string]$rootDse.SchemaNamingContext)
+        [string]$rootDse.ConfigurationNamingContext, [string]$rootDse.SchemaNamingContext,
+        [string]$rootDse.DefaultNamingContext, [string]$rootDse.RootDomainNamingContext)
     $standard = @("DC=DomainDnsZones,$($rootDse.DefaultNamingContext)",
         "DC=ForestDnsZones,$($rootDse.RootDomainNamingContext)")
-    $custom = @($application.Name | Where-Object {
+    $custom = @($application.Name + $application.Untyped | Where-Object {
             $_ -notlike 'DC=DomainDnsZones,*' -and $standard -notcontains $_
         })
     $hosted = @($rootDse.NamingContexts | Where-Object { ($standard + $custom) -contains $_ })
@@ -78,10 +80,8 @@ function Get-MtAnssiAdDnsZoneScope {
     $scope.Unhosted = @($standard | Where-Object { $hosted -notcontains $_ })
     $scope.UnreadCrossRef = $application.Unread
     $unchecked = @($custom | Where-Object { $hosted -notcontains $_ })
-    if ($unchecked.Count -gt 0) {
-        $scope.Note = 'These custom application partitions, which the domain controller read ' +
-        'does not hold, were not checked for DNS zones: ' +
-        "$(Get-MtSafeMarkdown ($unchecked -join ', ')). "
-    }
+    $scope.Note = Format-MtAnssiAdUncheckedPartition `
+        -Custom @($unchecked | Where-Object { $application.Untyped -notcontains $_ }) `
+        -Untyped @($unchecked | Where-Object { $application.Untyped -contains $_ })
     return $scope
 }

@@ -9,19 +9,21 @@ function Get-MtAnssiAdApplicationPartition {
     application partition, or for the configuration or schema partition, which are left out by
     their nCName. A crossRef whose Enabled attribute is FALSE is left out too: it is not in use.
 
-    Returns Name, the nCName of each application partition, and Unread, the distinguished names
-    of the crossRefs returned without their nCName or a numeric systemFlags (the identity may
-    lack read access), which cannot be told apart.
+    Returns the nCNames in Name, those of the application partitions, and Untyped, those of the
+    crossRefs returned without a numeric systemFlags, whose type is unknown: it can be unset on a
+    crossRef that an administrator added for a partition outside the forest (Microsoft,
+    "Referrals"). Unread holds the distinguished names of the crossRefs returned without their
+    nCName, a mandatory attribute that the identity then cannot read.
 
     .PARAMETER CrossRef
     The crossRef objects as Search-MtAnssiAdLdap returns them, with nCName, systemFlags
     and Enabled.
 
     .PARAMETER Exclude
-    The configuration and schema naming contexts.
+    The naming contexts to leave out: configuration, schema, the domain and the forest root.
 
     .EXAMPLE
-    Get-MtAnssiAdApplicationPartition -CrossRef $rows -Exclude $configNc, $schemaNc
+    Get-MtAnssiAdApplicationPartition -CrossRef $rows -Exclude $knownNc
 
     Returns, for example, DC=ForestDnsZones,DC=contoso,DC=com in Name.
     #>
@@ -38,16 +40,21 @@ function Get-MtAnssiAdApplicationPartition {
     )
 
     $partition = [System.Collections.Generic.List[string]]::new()
+    $untyped = [System.Collections.Generic.List[string]]::new()
     $unread = [System.Collections.Generic.List[string]]::new()
     foreach ($row in $CrossRef) {
         if ([string]@($row.Attribute['Enabled'])[0] -eq 'FALSE') { continue }
         $name = [string]@($row.Attribute['nCName'])[0]
         $flag = [string]@($row.Attribute['systemFlags'])[0]
-        if (-not $name -or $flag -notmatch '^-?\d+$') {
-            $unread.Add([string]$row.DistinguishedName)
-            continue
+        if (-not $name) { $unread.Add([string]$row.DistinguishedName) }
+        if (-not $name -or $Exclude -contains $name) { continue }
+        if ($flag -notmatch '^-?\d+$') {
+            $untyped.Add($name)
+        } elseif (([long]$flag -band 3) -eq 1) {
+            $partition.Add($name)
         }
-        if (([long]$flag -band 3) -eq 1 -and $Exclude -notcontains $name) { $partition.Add($name) }
     }
-    return [pscustomobject]@{ Name = $partition.ToArray(); Unread = $unread.ToArray() }
+    return [pscustomobject]@{
+        Name = $partition.ToArray(); Untyped = $untyped.ToArray(); Unread = $unread.ToArray()
+    }
 }

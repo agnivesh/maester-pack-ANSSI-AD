@@ -49,8 +49,8 @@ function Get-MtAnssiAdDnsZoneGap {
         "were not assessed: $(Get-MtSafeMarkdown ($Unhosted -join ', ')). "
     }
     if ($UnreadCrossRef.Count -gt 0) {
-        $gap += 'These crossRef objects were returned without their nCName or systemFlags, so a ' +
-        'partition that holds DNS zones may have been missed: ' +
+        $gap += 'These crossRef objects were returned without their nCName, so a partition ' +
+        'that holds DNS zones may have been missed: ' +
         "$(Get-MtSafeMarkdown ($UnreadCrossRef -join ', ')). "
     }
     $unread = @($Zone | Where-Object {

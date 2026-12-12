@@ -56,14 +56,25 @@ Describe 'Get-MtAnssiAdApplicationPartition' {
         $result.Unread.Count | Should -Be 0
     }
 
-    It 'lists a crossRef as unread, by its own DN, when its <Name> was not returned' -ForEach @(
-        @{ Name = 'nCName'; NcName = $null; Flag = 5 }
-        @{ Name = 'systemFlags'; NcName = 'DC=App,DC=contoso,DC=com'; Flag = $null }
-        @{ Name = 'systemFlags as a number'; NcName = 'DC=App,DC=contoso,DC=com'; Flag = 'x' }
+    It 'lists a partition as untyped when its systemFlags is <Name>' -ForEach @(
+        @{ Name = 'missing'; Flag = $null }
+        @{ Name = 'not a number'; Flag = 'x' }
     ) {
-        $result = Get-Partition -CrossRef @(Get-CrossRef -Name $NcName -Flag $Flag -Cn 'Hidden')
+        $result = Get-Partition -CrossRef @(
+            Get-CrossRef -Name 'DC=fabrikam,DC=com' -Flag $Flag
+            Get-CrossRef -Name $script:schema.ToUpperInvariant() -Flag $Flag
+        )
+
+        $result.Untyped | Should -Be @('DC=fabrikam,DC=com')
+        $result.Name.Count | Should -Be 0
+        $result.Unread.Count | Should -Be 0
+    }
+
+    It 'lists a crossRef as unread, by its own DN, when its nCName was not returned' {
+        $result = Get-Partition -CrossRef @(Get-CrossRef -Name $null -Flag 5 -Cn 'Hidden')
 
         $result.Name.Count | Should -Be 0
+        $result.Untyped.Count | Should -Be 0
         $result.Unread | Should -Be @("CN=Hidden,CN=Partitions,$script:config")
     }
 
