@@ -9,6 +9,9 @@
     }
 
     function New-SidHolder {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
         param([object] $SidHistory = @())
         [PSCustomObject]@{ SamAccountName = 'a'; SidHistory = $SidHistory }
     }

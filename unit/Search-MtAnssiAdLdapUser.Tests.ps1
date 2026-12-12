@@ -10,6 +10,9 @@
 
     # A stand-in for one SearchResultEntry: attribute names, and values read with GetValues.
     function New-FakeEntry {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
         param([string] $Dn, [hashtable] $Value)
         $attributes = @{}
         foreach ($name in $Value.Keys) {
@@ -28,6 +31,9 @@
     # One page of a paged search: its entries and the paging control with the cookie of the next
     # page. The control has no public constructor, so the test calls the one the runtime uses.
     function New-FakePage {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
         param([object[]] $Entry = @(), [byte[]] $Cookie = @())
         $type = [System.DirectoryServices.Protocols.PageResultResponseControl]
         $flags = [System.Reflection.BindingFlags]'NonPublic, Instance'
