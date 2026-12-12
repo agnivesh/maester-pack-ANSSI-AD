@@ -12,7 +12,7 @@ function Get-MtAnssiAdDirectoryIndex {
     Returns ByDn and BySid (hashtables whose keys ignore case), ByPrimaryGroup (from the SID of a
     group of the domain to the entries whose primary group it is) and UnknownPrimaryGroup (the
     user and computer entries whose primary group was not read: any of them could be a member
-    of a privileged group through it).
+    of a privileged group through it) and NoSidGroup (the group entries whose SID was not read).
 
     .PARAMETER User
     The user accounts, as collected for the Users category.
@@ -59,6 +59,7 @@ function Get-MtAnssiAdDirectoryIndex {
         BySid               = @{}
         ByPrimaryGroup      = @{}
         UnknownPrimaryGroup = [System.Collections.Generic.List[object]]::new()
+        NoSidGroup          = [System.Collections.Generic.List[object]]::new()
     }
     foreach ($set in @(@('User', $User), @('Computer', $Computer), @('Group', $Group))) {
         foreach ($item in $set[1]) {

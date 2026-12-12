@@ -46,10 +46,7 @@ function Get-MtAnssiAdPrivilegedListGap {
             "($($absent -join ', '))")
     }
 
-    $noSid = 0
-    foreach ($entry in $Result.Index.ByDn.Values) {
-        if ($entry.Kind -eq 'Group' -and -not $entry.Sid) { $noSid++ }
-    }
+    $noSid = $Result.Index.NoSidGroup.Count
     if ($noSid -gt 0) {
         $gaps.Add("$noSid groups were returned without their SID and may be privileged")
     }

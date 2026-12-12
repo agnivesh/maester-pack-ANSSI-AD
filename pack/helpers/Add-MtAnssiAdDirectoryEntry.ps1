@@ -5,7 +5,8 @@ function Add-MtAnssiAdDirectoryEntry {
 
     .DESCRIPTION
     Files the entry under its distinguished name and its SID, and for a user or computer under
-    the SID of its primary group, or in UnknownPrimaryGroup when the primary group was not read.
+    the SID of its primary group, or in UnknownPrimaryGroup when the primary group was not read. A
+    group without a SID is also filed in NoSidGroup.
 
     .PARAMETER Index
     The index of Get-MtAnssiAdDirectoryIndex.
@@ -36,7 +37,10 @@ function Add-MtAnssiAdDirectoryEntry {
 
     $Index.ByDn[[string]$Entry.Item.DistinguishedName] = $Entry
     if ($Entry.Sid) { $Index.BySid[$Entry.Sid] = $Entry }
-    if ($Entry.Kind -eq 'Group') { return }
+    if ($Entry.Kind -eq 'Group') {
+        if (-not $Entry.Sid) { $Index.NoSidGroup.Add($Entry) }
+        return
+    }
 
     $groupId = 0
     if (-not [int]::TryParse([string]$Entry.PrimaryGroupId, [ref]$groupId)) {

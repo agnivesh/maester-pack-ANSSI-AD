@@ -106,7 +106,7 @@ Describe 'Test-MtAnssiAdPrivilegedStalePassword' {
 
             Test-MtAnssiAdPrivilegedStalePassword | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'the built-in Administrator \(RID 500\) was not returned'
+                $SkippedCustomReason -match 'built-in Administrator \(RID 500\) was not returned'
             }
         }
 
