@@ -6,8 +6,8 @@
     .DESCRIPTION
     Fails when a privileged account, enabled or disabled, user or computer, is listed in the
     msDS-RevealedList attribute of a read-only domain controller (RODC): its secrets are cached
-    there, and whoever takes over the RODC can take over the account. A domain without an RODC
-    passes.
+    there, and whoever takes over the RODC can take over the account. A domain in which neither
+    Maester nor the pack's own search finds an RODC passes.
 
     A privileged account is a member, direct, nested or through its primary group, of a
     privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount). The pack reads the members of
@@ -50,14 +50,15 @@
 
     $adState = Get-MtADDomainState -Categories @(
         'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
-    $read = Get-MtAnssiAdRodcList -State $adState
+    $read = Read-MtAnssiAdRodcList -State $adState -Attribute 'msDS-RevealedList'
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
     $rodcs = @($read.Rodc)
     if ($rodcs.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'The domain has no read-only domain controller.'
+        Add-MtTestResultDetail -Result (
+            "The domain has no read-only domain controller. $($read.ReadNote)")
         return $true
     }
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState
@@ -67,18 +68,8 @@
     }
 
     $accounts = @($privileged.Account)
-    $context = Get-MtAnssiAdReadContext -State $adState
-    try {
-        $rows = @(Search-MtAnssiAdRodc -Evidence $adState.ProtocolEvidence `
-                -Attribute 'msDS-RevealedList')
-    } catch {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            Format-MtAnssiAdReadFailure -ErrorRecord $_ -SafeIdentity $context.SafeIdentity `
-                -Subject 'The revealed accounts of the RODCs')
-        return $null
-    }
-
-    $split = Select-MtAnssiAdRodcRevealedAccount -Controller $rodcs -Row $rows -Account $accounts
+    $split = Select-MtAnssiAdRodcRevealedAccount -Controller $rodcs -Row $read.Row `
+        -Account $accounts
     $text = @{
         Scope  = 'read-only domain controllers'
         Unread = 'the read did not return them with msDS-RevealedList, which normally names ' +

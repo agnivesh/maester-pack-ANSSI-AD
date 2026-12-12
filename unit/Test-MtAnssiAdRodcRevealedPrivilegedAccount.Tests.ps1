@@ -89,14 +89,55 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
                 -ParameterFilter { ($Attribute -join ',') -eq 'msDS-RevealedList' }
         }
 
-        It 'passes without reading when the domain has no RODC' {
-            Use-Revealed -Rodc @()
+        It 'passes when neither Maester nor the pack finds an RODC, and names the identity' {
+            Use-Revealed -Rodc @() -Revealed @{}
 
             Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $true
-            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { $Filter -like '*67108864*' }
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'no read-only domain controller'
+                $Result -match 'no read-only domain controller' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+
+        It '<Verdict> for an RODC that only the pack found, <Label>' -ForEach @(
+            @{ Verdict = 'fails'; Label = 'alone'; Known = $false; List = @('RO2', 'alice')
+                Expected = $false }
+            @{ Verdict = 'passes'; Label = 'alone'; Known = $false; List = @('RO2')
+                Expected = $true }
+            @{ Verdict = 'is skipped'; Label = 'without its list'; Known = $false; List = $null
+                Expected = $null }
+            @{ Verdict = 'fails'; Label = 'beside one Maester returned'; Known = $true
+                List = @('RO2', 'alice'); Expected = $false }
+            @{ Verdict = 'is skipped'; Label = 'beside one, without its list'; Known = $true
+                List = $null; Expected = $null }
+        ) {
+            $revealed = @{ RO2 = $List }
+            $rodc = @()
+            if ($Known) { $rodc = @(Get-Rodc); $revealed['RO1'] = @('RO1') }
+            $total = 1 + [int]$Known
+            Use-Revealed -Rodc $rodc -Revealed $revealed
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match @{
+                    fails        = '\| CN=RO2,OU=Domain Controllers,DC=contoso,DC=com \|'
+                    passes       = "on the $total read-only domain controllers"
+                    'is skipped' = "1 of $total read-only domain controllers could not"
+                }[$Verdict]
+            }
+        }
+
+        It 'is skipped when the search for RODCs fails although Maester returned none' {
+            Use-Revealed -Rodc @()
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -like '*67108864*'
+            } -MockWith { throw 'Denied.' }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Denied\.'
             }
         }
 
