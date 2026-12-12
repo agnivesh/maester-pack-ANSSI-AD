@@ -11,8 +11,10 @@ If Kerberos delegation is really required, use constrained delegation, or resour
 #### How the test works
 
 The test reads the user and computer accounts and looks for the `TRUSTED_FOR_DELEGATION` flag
-(0x80000) of the `userAccountControl` attribute. It ignores the disabled accounts, which cannot
-authenticate.
+(0x80000) of the `userAccountControl` attribute. It reports disabled accounts too: ANSSI's
+checkpoint does not exclude them, and a disabled account keeps the flag when it is enabled again.
+The result table shows whether each account is enabled, or `Unknown` when its enabled state was not
+read; that state does not change the verdict.
 
 It ignores only the writable domain controllers: unconstrained delegation is their default, with a
 typical `userAccountControl` of 0x82000. A computer is one when its `userAccountControl` has the
@@ -27,7 +29,7 @@ server reference. These accounts are reported:
   writable entry, or the Domain Controllers primary group or a writable entry without the flag.
   ANSSI-AD-006 reports the inconsistency itself.
 
-The test fails when at least one other enabled account has the flag. Constrained delegation, the `TRUSTED_TO_AUTHENTICATE_FOR_DELEGATION` flag and resource-based constrained delegation are not unconstrained delegation and are not reported.
+The test fails when at least one other account has the flag. Constrained delegation, the `TRUSTED_TO_AUTHENTICATE_FOR_DELEGATION` flag and resource-based constrained delegation are not unconstrained delegation and are not reported.
 
 Only the accounts of the domain that was collected are evaluated. Each row of the result table
 starts with the domain that holds the object, read from its distinguished name. A row without one
@@ -37,10 +39,10 @@ The test does not pass on data it could not read:
 
 - If the read of the users, computers or domain controller entries fails, or returns none (a domain
   always holds all three, so an empty answer points to missing read access), the test is skipped.
-- An account whose enabled state or delegation flag was not read (the collector leaves both empty
-  when it cannot read `userAccountControl`) cannot be assessed. When the test finds no account but
-  such accounts exist, it is skipped and gives their number. When it finds an account anyway, it
-  fails and gives their number in the result.
+- An account whose delegation flag was not read (the collector leaves it empty when it cannot read
+  `userAccountControl`) cannot be assessed. When the test finds no account but such accounts exist,
+  it is skipped and gives their number. When it finds an account anyway, it fails and gives their
+  number in the result.
 
 #### Related links
 

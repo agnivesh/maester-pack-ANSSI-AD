@@ -1,16 +1,17 @@
 function Get-MtAnssiAdStaleComputer {
     <#
     .SYNOPSIS
-    Finds the enabled computer accounts with an old date attribute.
+    Finds the computer accounts with an old date attribute, by default only the enabled ones.
 
     .DESCRIPTION
-    Goes through the computer accounts once and skips the disabled ones. An enabled computer is
-    stale when the chosen date attribute is before Cutoff. A computer without a value is stale only
-    when NullIsStale is set.
+    Goes through the computer accounts once and, unless IncludeDisabled is set, skips the disabled
+    ones. A checked computer is stale when the chosen date attribute is before Cutoff. A computer
+    without a value is stale only when NullIsStale is set.
 
-    A computer that cannot be assessed is counted in UnknownCount and is never stale: its Enabled
-    state is $null, because the directory did not return it, or it is enabled, has no value and
-    NullIsStale is not set. The caller must not pass a test while UnknownCount is not 0.
+    A computer that cannot be assessed is counted in UnknownCount and is never stale: without
+    IncludeDisabled, its Enabled state is $null, because the directory did not return it; or it is
+    checked, has no value and NullIsStale is not set. The caller must not pass a test while
+    UnknownCount is not 0.
 
     .PARAMETER Computer
     The computer accounts, as collected for the Computers category.
@@ -23,6 +24,9 @@ function Get-MtAnssiAdStaleComputer {
 
     .PARAMETER NullIsStale
     Treat a computer without a value as stale.
+
+    .PARAMETER IncludeDisabled
+    Check every computer, whatever its Enabled state, disabled or not returned.
 
     .EXAMPLE
     Get-MtAnssiAdStaleComputer -Computer $servers -Attribute PasswordLastSet -Cutoff $date
@@ -45,7 +49,9 @@ function Get-MtAnssiAdStaleComputer {
         [Parameter(Mandatory)]
         [datetime] $Cutoff,
 
-        [switch] $NullIsStale
+        [switch] $NullIsStale,
+
+        [switch] $IncludeDisabled
     )
 
     $enabledCount = 0
@@ -53,12 +59,12 @@ function Get-MtAnssiAdStaleComputer {
     $stale = [System.Collections.Generic.List[object]]::new()
 
     foreach ($item in $Computer) {
-        if ($null -eq $item.Enabled) {
-            $unknownCount++
+        if ($item.Enabled -eq $true) {
+            $enabledCount++
+        } elseif (-not $IncludeDisabled) {
+            if ($null -eq $item.Enabled) { $unknownCount++ }
             continue
         }
-        if ($item.Enabled -ne $true) { continue }
-        $enabledCount++
 
         $date = $item.$Attribute
         if ($null -ne $date) {
