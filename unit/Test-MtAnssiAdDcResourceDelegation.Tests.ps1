@@ -212,6 +212,16 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
         }
 
+        It 'is skipped, not thrown, when Maester returns no state' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdDcResourceDelegation | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Computers, DomainControllers not returned'
+            }
+        }
+
         It 'is skipped when no domain controller account is found' {
             Use-Ad -Computer @(Get-ComputerFixture -Name 'PC1' -Uac 4096 -Group 515)
 

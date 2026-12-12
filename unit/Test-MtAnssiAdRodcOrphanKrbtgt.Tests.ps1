@@ -189,6 +189,16 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             }
         }
 
+        It 'is skipped, not thrown, when Maester returns no state' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Users not returned'
+            }
+        }
+
         It 'is skipped with the error when the links cannot be read' {
             Use-Ad
             Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'No access.' }
