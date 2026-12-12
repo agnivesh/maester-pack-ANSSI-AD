@@ -72,6 +72,7 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
         $scope.Reason | Should -BeNullOrEmpty
         $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
             $script:domainDns, $script:forestDns)
+        @($scope.CustomBase).Count | Should -Be 0
         @($scope.Unhosted).Count | Should -Be 0
         $scope.Note | Should -BeExactly ''
         $scope.DnsRoot | Should -BeExactly 'child.contoso.com'
@@ -102,7 +103,9 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
             $script:custom) -CrossRef ($script:defaultCrossRef + @(
                 Get-CrossRef -Name $script:custom -Flag 5))
 
-        $scope.SearchBase | Should -Contain $script:custom
+        $scope.CustomBase | Should -Be @($script:custom)
+        $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
+            $script:domainDns, $script:forestDns)
         @($scope.Unhosted).Count | Should -Be 0
         $scope.Note | Should -BeExactly ''
     }
@@ -132,7 +135,9 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
             $script:custom) -CrossRef ($script:defaultCrossRef + @(
                 Get-CrossRef -Name $script:custom -Flag $null))
 
-        $scope.SearchBase | Should -Contain $script:custom
+        $scope.CustomBase | Should -Be @($script:custom)
+        $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
+            $script:domainDns, $script:forestDns)
         $scope.Note | Should -BeExactly ''
     }
 
@@ -162,6 +167,7 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
 
         $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
             $script:domainDns, $script:forestDns)
+        @($scope.CustomBase).Count | Should -Be 0
         $scope.Note | Should -BeExactly ''
     }
 

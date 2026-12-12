@@ -70,8 +70,11 @@ Some things are not checked:
 
 The test does not pass on data it could not read:
 
-- If the domain, its DNS name or the RootDSE was not read, a search fails, or no `crossRef` is
-  visible (every forest holds them), the test is skipped and gives the error or the reason.
+- If the domain, its DNS name or the RootDSE was not read, no `crossRef` is visible (every forest
+  holds them), or the search of `CN=System`, DomainDnsZones, ForestDnsZones or `CN=Partitions`
+  fails, the test is skipped and gives the error or the reason.
+- Each custom partition that the domain controller holds is searched on its own. When that search
+  fails, the zones of the partition are not assessed, and the error is given.
 - The DomainDnsZones partition of the domain or the ForestDnsZones partition of the forest cannot
   be read on a domain controller that does not hold it. Run the test against a domain controller
   that is a DNS server for both.
@@ -83,7 +86,7 @@ The test does not pass on data it could not read:
 - When no zone is found at all, the identity may lack read access, or DNS may not be stored in
   Active Directory.
 
-In the last four cases the test is skipped and says what was not assessed, unless it finds a zone
+In the last five cases the test is skipped and says what was not assessed, unless it finds a zone
 that accepts nonsecure updates: it then fails and says what was not assessed in the result.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.

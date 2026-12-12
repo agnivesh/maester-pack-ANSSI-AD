@@ -14,10 +14,11 @@
     controller and with the TLS mode of Maester's connection, as the identity running Maester;
     the result names that identity.
 
-    The test is skipped when a read fails, when no zone is visible, when the domain controller
-    lacks a standard DNS partition, or when a crossRef or a zone setting could not be read, unless
-    a zone that accepts nonsecure updates is found anyway. Custom application partitions that the
-    domain controller lacks are named in the result as not checked.
+    The test is skipped when a read fails (a custom partition is read apart from the rest), when no
+    zone is visible, when the domain controller lacks a standard DNS partition, or when a crossRef
+    or a zone setting could not be read, unless a zone that accepts nonsecure updates is found
+    anyway. Custom application partitions that the domain controller lacks are named in the result
+    as not checked.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_dnszone_bad_prop.
 
@@ -54,9 +55,7 @@
     $scope = Get-MtAnssiAdDnsZoneScope -State $adState
     $read = $null
     if (-not $scope.Reason) {
-        $read = Read-MtAnssiAdObject -State $adState -Subject 'DNS zones' `
-            -SearchBase $scope.SearchBase -Filter '(objectClass=dnsZone)' -Attribute 'name' `
-            -BinaryAttribute 'dNSProperty'
+        $read = Read-MtAnssiAdDnsZone -State $adState -Scope $scope
     }
     $reason = $scope.Reason ?? $read.Reason
     if ($reason) {
@@ -69,6 +68,7 @@
     $findings = @($primary | Where-Object { $_.AllowUpdate -eq 1 })
     $gap = Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted `
         -UnreadCrossRef $scope.UnreadCrossRef
+    $gap += $read.Failure
     $note = "$($scope.Note)$($read.Note)"
     Write-Verbose "Primary DNS zones: $($primary.Count), nonsecure updates: $($findings.Count)"
 

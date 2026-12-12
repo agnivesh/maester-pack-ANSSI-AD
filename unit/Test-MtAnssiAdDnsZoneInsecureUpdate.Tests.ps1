@@ -221,6 +221,58 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Should -Invoke @detail -ParameterFilter { $Result -match 'apps\.contoso\.com' }
         }
 
+        It 'fails on zones of other partitions when a custom one cannot be read: <Name>' -ForEach @(
+            @{ Name = 'standard one'; Base = 'DC=DomainDnsZones,DC=child,DC=contoso,DC=com' }
+            @{ Name = 'another custom one'; Base = 'DC=CustomDns,DC=contoso,DC=com' }
+        ) {
+            $broken = 'DC=Broken,DC=contoso,DC=com'
+            $all = @($script:domainDns, $script:forestDns, $broken, $script:custom)
+            Use-Ad -Zone @(Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate 1 -Base $Base) `
+                -NamingContext $all -Application $all
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $SearchBase -eq 'DC=Broken,DC=contoso,DC=com'
+            } -MockWith { throw 'LDAP search failed' }
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 of 1 primary DNS zones accept' -and
+                $Result -match ('The DNS zones of the partition DC=Broken,DC=contoso,DC=com were ' +
+                    'not assessed: .*LDAP search failed\. The DNS zones \(1\) were read') -and
+                $Result -match 'apps\.contoso\.com'
+            }
+        }
+
+        It 'is skipped with the error when a custom partition cannot be read and none is found' {
+            $all = @($script:domainDns, $script:forestDns, $script:custom)
+            Use-Ad -NamingContext $all -Application $all
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $SearchBase -eq $script:custom
+            } -MockWith { throw 'LDAP search failed' }
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'partition DC=CustomDns,DC=contoso,DC=com were not' -and
+                $SkippedCustomReason -match 'LDAP search failed'
+            }
+        }
+
+        It 'counts the zones of the custom partitions among those read' {
+            $all = @($script:domainDns, $script:forestDns, $script:custom)
+            Use-Ad -NamingContext $all -Application $all -Zone @(
+                Get-ZoneFixture -Name 'child.contoso.com'
+                Get-ZoneFixture -Name 'apps.contoso.com' -Base $script:custom)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^None of the 2 primary' -and
+                $Result -match 'The DNS zones \(2\) were read by the pack as CONTOSO'
+            }
+        }
+
         It 'passes and names a custom partition held only by other controllers' {
             Use-Ad -Application @($script:domainDns, $script:forestDns, $script:custom)
 

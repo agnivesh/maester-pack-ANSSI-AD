@@ -16,7 +16,8 @@ function Get-MtAnssiAdDnsZoneScope {
 
     Returns:
 
-    - SearchBase: CN=System of the domain and each of these partitions the controller holds;
+    - SearchBase: CN=System of the domain and the standard DNS partitions the controller holds;
+    - CustomBase: the custom partitions it holds;
     - Unhosted: the standard DNS partitions (DomainDnsZones, ForestDnsZones) it does not hold,
       whose zones were not assessed;
     - UnreadCrossRef: the crossRefs returned without their nCName;
@@ -44,8 +45,8 @@ function Get-MtAnssiAdDnsZoneScope {
     )
 
     $scope = [pscustomobject]@{
-        SearchBase = @(); Unhosted = @(); UnreadCrossRef = @(); Note = ''; DnsRoot = $null
-        Reason = $null
+        SearchBase = @(); CustomBase = @(); Unhosted = @(); UnreadCrossRef = @(); Note = ''
+        DnsRoot = $null; Reason = $null
     }
     $scope.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name 'Domain', 'RootDSE'
     if ($scope.Reason) { return $scope }
@@ -75,11 +76,12 @@ function Get-MtAnssiAdDnsZoneScope {
     $custom = @($application.Name + $application.Untyped | Where-Object {
             $_ -notlike 'DC=DomainDnsZones,*' -and $standard -notcontains $_
         })
-    $hosted = @($rootDse.NamingContexts | Where-Object { ($standard + $custom) -contains $_ })
+    $hosted = @($rootDse.NamingContexts | Where-Object { $standard -contains $_ })
     $scope.SearchBase = @("CN=System,$($rootDse.DefaultNamingContext)") + $hosted
     $scope.Unhosted = @($standard | Where-Object { $hosted -notcontains $_ })
+    $scope.CustomBase = @($rootDse.NamingContexts | Where-Object { $custom -contains $_ })
     $scope.UnreadCrossRef = $application.Unread
-    $unchecked = @($custom | Where-Object { $hosted -notcontains $_ })
+    $unchecked = @($custom | Where-Object { $scope.CustomBase -notcontains $_ })
     $scope.Note = Format-MtAnssiAdUncheckedPartition `
         -Custom @($unchecked | Where-Object { $application.Untyped -notcontains $_ }) `
         -Untyped @($unchecked | Where-Object { $application.Untyped -contains $_ })
