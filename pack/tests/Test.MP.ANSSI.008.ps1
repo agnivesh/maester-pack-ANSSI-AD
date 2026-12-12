@@ -1,17 +1,20 @@
 ﻿function Test-MtAnssiAdDelegationToPrivilegedService {
     <#
     .SYNOPSIS
-    ANSSI-AD-008: No account should have constrained delegation to a domain controller.
+    ANSSI-AD-008: No account should have constrained delegation to a privileged service.
 
     .DESCRIPTION
-    Fails when a user or computer account has constrained delegation to a domain controller
-    service or to the krbtgt service, in its msDS-AllowedToDelegateTo attribute. Such an account
-    can obtain tickets to a domain controller on behalf of other users, which leads to the
-    compromise of the domain. Disabled accounts and accounts that also have protocol transition
-    are reported too; ANSSI-AD-010 reports the latter on their own.
+    Fails when a user or computer account has constrained delegation to a privileged service, in
+    its msDS-AllowedToDelegateTo attribute. Such an account can obtain tickets to that service on
+    behalf of other users, which leads to the compromise of the domain. Disabled accounts
+    and accounts that also have protocol transition are reported too; ANSSI-AD-010 reports the
+    latter on their own.
 
-    A service is privileged here when it runs on a domain controller of the domain or is the
-    krbtgt service; other privileged servers are not recognized.
+    A service is privileged here when it runs on a domain controller of the domain, is the krbtgt
+    service, or belongs to a privileged account: a member, direct, nested or through its primary
+    group, of a privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount). The test is skipped
+    when it finds nothing but an account delegates to another service and the list of privileged
+    accounts is missing or may be incomplete.
 
     The domain controllers come from Maester. Maester does not collect msDS-AllowedToDelegateTo,
     so the pack reads the accounts that have it itself, on the domain controller and with the TLS
@@ -35,7 +38,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.008',
-        Title = 'No account should have constrained delegation to a domain controller',
+        Title = 'No account should have constrained delegation to a privileged service',
         Product = 'ad',
         Feature = 'account-security',
         Area = 'privileged-access',
@@ -53,8 +56,10 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDelegationToPrivilegedService'
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
-    $read = Get-MtAnssiAdDcDelegation -State $adState
+    $adState = Get-MtADDomainState -Categories @(
+        'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
+    $read = Get-MtAnssiAdDcDelegation -State $adState `
+        -Privileged (Get-MtAnssiAdPrivilegedAccount -State $adState)
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
@@ -62,14 +67,15 @@
 
     $findings = @($read.Account)
     Write-Verbose "Accounts with constrained delegation to a privileged service: $($findings.Count)"
-    if ($findings.Count -eq 0 -and $read.UnreadText) {
+    if ($findings.Count -eq 0 -and ($read.TargetGap -or $read.UnreadText)) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$($read.UnreadText) $($read.ReadNote)")
+            "$($read.UnreadText) $($read.ReadNote)".TrimStart())
         return $null
     }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            'No account has constrained delegation to a domain controller or to krbtgt. ' +
+            'No account has constrained delegation to a domain controller, to krbtgt or to a ' +
+            'service of a privileged account. ' +
             $read.ReadNote)
         return $true
     }
@@ -77,8 +83,9 @@
     $table = Format-MtAnssiAdDelegationTable -Account $findings
     $note = if ($read.UnreadText) { " $($read.UnreadText)" } else { '' }
     Add-MtTestResultDetail -Result (
-        "$($findings.Count) accounts have constrained delegation to a domain controller or to " +
-        'krbtgt. They can obtain tickets to a domain controller on behalf of other users and ' +
+        "$($findings.Count) accounts have constrained delegation to a domain controller, to " +
+        'krbtgt or to a service of a privileged account. They can obtain tickets to that ' +
+        'service on behalf of other users and ' +
         "take over the domain.$note $($read.ReadNote)`n`n$table")
     return $false
 }

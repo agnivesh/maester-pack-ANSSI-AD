@@ -1,0 +1,48 @@
+function Add-MtAnssiAdPrivilegedTarget {
+    <#
+    .SYNOPSIS
+    Extends the delegations of Get-MtAnssiAdDcDelegation to the services of every privileged
+    account.
+
+    .DESCRIPTION
+    Returns the result unchanged without Privileged. Otherwise sets Account to the accounts that
+    delegate to a domain controller, to krbtgt or to a service of a privileged account, and adds
+    TargetGap: why other targets may be privileged too (Format-MtAnssiAdPrivilegedTargetGap),
+    empty when the list of privileged accounts is complete or no account has a delegation. The
+    gap is also put before ReadNote. A check that finds nothing must not pass with a TargetGap.
+
+    .PARAMETER Result
+    The result object of Get-MtAnssiAdDcDelegation.
+
+    .PARAMETER Row
+    The rows of the accounts with msDS-AllowedToDelegateTo.
+
+    .PARAMETER Controller
+    The domain controllers, as returned by Get-MtAnssiAdDomainController.
+
+    .PARAMETER Privileged
+    The result of Get-MtAnssiAdPrivilegedAccount, or $null.
+
+    .EXAMPLE
+    Add-MtAnssiAdPrivilegedTarget -Result $result -Row $rows -Controller $controllers `
+        -Privileged $privileged
+
+    Returns the result, extended.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [object] $Result,
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $Row,
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $Controller,
+        [AllowNull()] [object] $Privileged
+    )
+
+    if ($null -eq $Privileged) { return $Result }
+    $Result.Account = @(Get-MtAnssiAdPrivilegedDelegation -Row $Row -Controller $Controller `
+            -PrivilegedAccount $Privileged.Account)
+    $gap = Format-MtAnssiAdPrivilegedTargetGap -Privileged $Privileged `
+        -DelegationCount @($Row).Count
+    if ($gap) { $Result.ReadNote = "$gap $($Result.ReadNote)" }
+    return $Result | Add-Member -NotePropertyName TargetGap -NotePropertyValue $gap -PassThru
+}

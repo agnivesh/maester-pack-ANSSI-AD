@@ -22,6 +22,11 @@ function Get-MtAnssiAdDcDelegation {
     .PARAMETER ProtocolTransitionOnly
     Leaves the accounts known to have no protocol transition out of UnreadText.
 
+    .PARAMETER Privileged
+    The result of Get-MtAnssiAdPrivilegedAccount, to find the delegations to a service of any
+    privileged account too (Add-MtAnssiAdPrivilegedTarget). Without it only those to a domain
+    controller or to krbtgt are found.
+
     .EXAMPLE
     $read = Get-MtAnssiAdDcDelegation -State $adState
 
@@ -34,7 +39,10 @@ function Get-MtAnssiAdDcDelegation {
         [AllowNull()]
         [object] $State,
 
-        [switch] $ProtocolTransitionOnly
+        [switch] $ProtocolTransitionOnly,
+
+        [AllowNull()]
+        [object] $Privileged
     )
 
     $result = [pscustomobject]@{ Reason = $null; Account = @(); UnreadText = ''; ReadNote = '' }
@@ -68,5 +76,6 @@ function Get-MtAnssiAdDcDelegation {
         -ProtocolTransitionOnly:$ProtocolTransitionOnly
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject "The $($rows.Count) accounts with constrained delegation"
-    return $result
+    return Add-MtAnssiAdPrivilegedTarget -Result $result -Row $rows -Controller $controllers `
+        -Privileged $Privileged
 }

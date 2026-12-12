@@ -1,10 +1,10 @@
-﻿This test checks that no account has constrained Kerberos delegation to a domain controller or to the krbtgt service.
+﻿This test checks that no account has constrained Kerberos delegation to a privileged service: a domain controller, the krbtgt service or a service of a privileged account.
 
 Constrained delegation lets an account authenticate to the Kerberos services listed in its `msDS-AllowedToDelegateTo` attribute with the identity of a user who has authenticated to it. If a listed service is privileged, such as a service of a domain controller, an attacker who controls the account can reach that service as any user who connects to the account, including administrators, elevate privileges and compromise the forest.
 
 #### Remediation action
 
-For each account in the result, remove from its `msDS-AllowedToDelegateTo` attribute every service principal name (SPN) that names a domain controller or the krbtgt service. This can be done on the Delegation tab of the account in the Active Directory Users and Computers console, or with PowerShell:
+For each account in the result, remove from its `msDS-AllowedToDelegateTo` attribute every service principal name (SPN) shown as a privileged target. This can be done on the Delegation tab of the account in the Active Directory Users and Computers console, or with PowerShell:
 
 ```powershell
 Set-ADObject -Identity '<distinguished name>' -Remove @{ 'msDS-AllowedToDelegateTo' = '<SPN>' }
@@ -16,6 +16,11 @@ The domain controllers come from the data Maester collects: a computer account i
 controller when its `userAccountControl` has `SERVER_TRUST_ACCOUNT` or `PARTIAL_SECRETS_ACCOUNT`,
 when a domain controller entry of the configuration partition points to it, or when its primary
 group is Domain Controllers (516) or Read-only Domain Controllers (521).
+
+The other privileged accounts are the members, direct, nested or through their primary group, of
+the privileged groups ANSSI's checklist names: ANSSI asks that no delegation be authorized to a
+privileged resource, "including domain controllers". The test finds these accounts as ANSSI-AD-015
+does, with the pack's own read of the members of the groups and the primary groups of the users.
 
 Maester does not collect `msDS-AllowedToDelegateTo`, so the pack reads the accounts that have it
 with one read-only LDAP search: filter `(msDS-AllowedToDelegateTo=*)` under the domain naming
@@ -33,8 +38,11 @@ SPNs, and the KDC maps `cifs/`, `ldap/`, `http/` and the other service classes o
 controller), or when the whole target is one of the SPNs of a domain
 controller account, as Maester collects them. The last rule catches the targets that name a domain
 controller by the GUID of its directory service object, such as `ldap/<guid>._msdcs.<forest>` or the
-replication service `E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>`. All names are compared
-without regard to case. An account is
+replication service `E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>`. A target is
+privileged too when it is one of the SPNs of a privileged account, or when its host is the host of a
+`HOST/` SPN of one: a computer registers `HOST/` SPNs for its own names, and every service on them
+then counts. Another service on the server where a privileged service account runs is not reported:
+that server need not be privileged. All names are compared without regard to case. An account is
 reported when at least one target is privileged; the result lists only the privileged targets.
 
 Every account is reported: user, computer or service account, enabled or disabled (a disabled
@@ -45,9 +53,10 @@ on their own. The result shows the enabled state and protocol transition, empty 
 
 What the test does not check:
 
-- Privileged services other than domain controllers and krbtgt, such as the servers of the
-  administration tier or the services of privileged accounts. ANSSI's checkpoint covers every
-  privileged service; the pack does not resolve privileged accounts yet.
+- Servers that are sensitive for another reason than their account being in a privileged group,
+  such as certification authorities or administration servers.
+- Privileged accounts whose SPNs Maester did not return: it gives an empty list both when an
+  account has none and when they could not be read.
 - SPNs that name a domain controller by something that is neither its host name nor a host of
   the SPNs of its account, such as its IP address or a DNS alias not registered on the account.
 - The host parts of the SPNs of the krbtgt accounts. Their only SPN by default,
@@ -58,6 +67,11 @@ What the test does not check:
 
 The test does not pass on data it could not read:
 
+- If the privileged accounts could not be listed, or the list may be incomplete (see
+  ANSSI-AD-015), a service the test does not recognize may be privileged. When the test finds
+  nothing but an account delegates to another service, it is skipped with the reason. When it
+  finds one anyway, it fails and gives the reason in the result. When no account has constrained
+  delegation, the list is not needed and the test passes.
 - If the read of the computers or the domain controller entries fails or returns none, or no
   domain controller account is found (a domain always has one), the test is skipped.
 - If the pack cannot read the delegations, the test is skipped with the error. An identity that
