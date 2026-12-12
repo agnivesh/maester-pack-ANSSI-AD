@@ -121,6 +121,32 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
     }
 
     Context 'data that could not be read' {
+        It 'is skipped when <Name> is <Label>, since an RODC could be hidden' -ForEach @(
+            @{ Name = 'Computers'; Label = 'not returned'; Value = $null }
+            @{ Name = 'Computers'; Label = 'empty'; Value = @() }
+            @{ Name = 'DomainControllers'; Label = 'not returned'; Value = $null }
+            @{ Name = 'DomainControllers'; Label = 'empty'; Value = @() }
+        ) {
+            Use-Revealed -Rodc @()
+            $script:fixtureState.$Name = $Value
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match $Name
+            }
+        }
+
+        It 'is skipped when no domain controller account is found' {
+            Use-Revealed -Rodc @()
+            $script:fixtureState.Computers = @(Get-FixtureObject -Name 'PC1' -Rid '1200' -Extra @{
+                    PrimaryGroupId = 515; UserAccountControl = 4096 })
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'No domain controller computer account'
+            }
+        }
+
         It 'is skipped when an RODC is returned without revealed accounts' {
             Use-Revealed -Revealed @{ RO1 = $null }
 

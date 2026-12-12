@@ -50,8 +50,13 @@
 
     $adState = Get-MtADDomainState -Categories @(
         'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
-    $rodcs = @(Get-MtAnssiAdRodcList -State $adState)
-    if ($null -ne $adState -and $rodcs.Count -eq 0 -and $null -ne $adState.DomainControllers) {
+    $read = Get-MtAnssiAdRodcList -State $adState
+    if ($read.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
+        return $null
+    }
+    $rodcs = @($read.Rodc)
+    if ($rodcs.Count -eq 0) {
         Add-MtTestResultDetail -Result 'The domain has no read-only domain controller.'
         return $true
     }

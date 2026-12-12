@@ -11,7 +11,9 @@ Make sure the never-reveal list of each RODC holds the privileged groups (ANSSI-
 The RODCs come from the data Maester collects: a computer account is an RODC when its
 `userAccountControl` has `PARTIAL_SECRETS_ACCOUNT`, when a read-only domain controller entry of the
 configuration partition points to it, or when its primary group is Read-only Domain Controllers
-(521). A domain without an RODC passes without any read.
+(521). A domain without an RODC passes without any read. The test is skipped when the computers or
+the domain controller entries were not read or are empty, or when no domain controller account is
+found: an RODC could then be hidden.
 
 Maester does not collect `msDS-RevealedUsers`, so the pack reads it with one read-only LDAP search
 limited to the computer accounts with `PARTIAL_SECRETS_ACCOUNT` or the primary group 521, read in
