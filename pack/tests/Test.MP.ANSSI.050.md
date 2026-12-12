@@ -73,8 +73,10 @@ How the test finds the privileged accounts:
   incomplete. Schema Admins and Enterprise Admins may be empty, as ANSSI asks: when Administrators
   and Domain Admins show members, they are taken as empty and the result names them. The other
   privileged groups are empty by default and are taken as empty. Nested groups without members are
-  taken as empty too, and the result names up to ten of them. A restriction that hides the members
-  of one of these groups in both reads would go unnoticed.
+  taken as empty too, and the result names up to ten of them. A nested group that returns no member
+  but is the primary group of some accounts, as Domain Users normally is, is named apart: only
+  these accounts were found. A restriction that hides the members of one of these groups in both
+  reads would go unnoticed.
 - Only the accounts of the domain that was collected are evaluated. An account whose properties are
   all hidden from the identity and that is privileged only through its primary group cannot be seen.
 - The test is skipped when the domain, its SID, the users, the computers or the groups were not

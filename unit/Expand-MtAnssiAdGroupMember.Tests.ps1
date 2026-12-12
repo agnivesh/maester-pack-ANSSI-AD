@@ -141,7 +141,7 @@ Describe 'Expand-MtAnssiAdGroupMember' {
             (Get-Privileged).ReadNote | Should -Match '12 nested groups .*g11, .*g20 and 2 more\)'
         }
 
-        It 'does not name a nested group whose accounts have it as primary group' {
+        It 'names a nested group found only as primary group, and does not call it empty' {
             $users = Get-FixtureObject -Name 'Domain Users' -Rid '513'
             Use-PrivilegedAd -User $script:users -Group (@(Get-FixtureGroup) + $users) -Member @{
                 'Domain Admins' = @('alice'); Administrators = @('Domain Users')
@@ -150,7 +150,22 @@ Describe 'Expand-MtAnssiAdGroupMember' {
             $privileged = Get-Privileged
 
             Get-Name $privileged | Should -Contain 'bob'
+            $privileged.Complete | Should -BeTrue
+            $privileged.ReadNote | Should -Match ('1 nested groups returned no member; only ' +
+                'accounts that have them as primary group were found \(Domain Users\)')
             $privileged.ReadNote | Should -Not -Match 'taken as empty'
+        }
+
+        It 'names an empty nested group and one found only as primary group apart' {
+            $nested = @(Get-FixtureObject -Name 'Domain Users' -Rid '513') + @(Get-Nested 'Tier0')
+            Use-PrivilegedAd -Group (@(Get-FixtureGroup) + $nested) -Member @{
+                'Domain Admins' = @('alice'); Administrators = @('Domain Users', 'Tier0')
+                'Domain Users' = $null; Tier0 = $null }
+
+            $note = (Get-Privileged).ReadNote
+
+            $note | Should -Match '1 nested groups returned no member and .* empty \(Tier0\)'
+            $note | Should -Match 'as primary group were found \(Domain Users\)'
         }
 
         It 'does not name an empty operator group' {
