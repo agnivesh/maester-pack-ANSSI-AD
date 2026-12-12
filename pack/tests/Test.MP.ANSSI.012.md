@@ -27,7 +27,9 @@ controller. The same share name on any other server is an ordinary file share an
 A share name may hold spaces, so it is read up to the next `\` or `/`, in quotes or not: Microsoft
 says the command takes no parameters and may hold spaces, so `\\dc1\SYSVOL tools\run.cmd` is one
 path on the share `SYSVOL tools`, and `"\\dc1\SYSVOL backup\x.vbs"` is on `SYSVOL backup`. Both
-fail, and so does a share name followed by a space and more text.
+fail, and so does a share name followed by a space and more text. A single quote is a valid
+character of a server or share name, so it does not end one: `'\\dc1\SYSVOL\x.ps1'` is on SYSVOL,
+but `'\\dc1\SYSVOL'`, in single quotes and without a file, is read as another share and fails.
 Only the exact names SYSVOL and NETLOGON count. Entries on SYSVOL or NETLOGON are listed but do
 not fail. The
 result shows the display specifier with its language code, the attribute, the program and its
@@ -49,8 +51,9 @@ Some things are not checked:
 - who can actually write to the shares.
 
 The test does not pass on data it could not read: if the domain or the domain controllers were not
-read (every domain has some), or the search fails, or finds no display specifier (every forest holds them, so an empty answer points to missing read access), the test is
-skipped and gives the error or the reason.
+read (every domain has some), or the search fails, or finds no display specifier (every forest
+holds them, so an empty answer points to missing read access), the test is skipped and gives the
+error or the reason.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 

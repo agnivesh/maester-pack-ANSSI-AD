@@ -20,6 +20,11 @@ function Get-MtAnssiAdUncLocation {
     \\dc1\SYSVOL x (a space after the share name) on 'SYSVOL x'. Only the exact names SYSVOL and
     NETLOGON are trusted.
 
+    An apostrophe is part of a name, not a quotation mark: a NetBIOS computer name may hold one
+    (Microsoft, "Naming conventions in Active Directory"), and a share name too. So '\\dc1\SYSVOL'
+    in single quotes, with nothing after the share, is on the share "SYSVOL'", not on SYSVOL;
+    '\\dc1\SYSVOL\x.ps1' in single quotes is on SYSVOL.
+
     Returns 'SYSVOL' when every path is on the SYSVOL or NETLOGON share of a trusted server (a
     trailing dot of the server name aside), 'File server' when one path is on any other share or
     server, and $null when the command holds no network path.
@@ -48,7 +53,7 @@ function Get-MtAnssiAdUncLocation {
     )
 
     $text = $Command -replace '(?i)\\\\[?.]\\UNC\\', '\\'
-    $pattern = '(?<!\w)(?<!https?:)(?:\\\\|//)([^\\/\s"''<>|:]+)[\\/]([^\\/"<>|\x00-\x1F]+)'
+    $pattern = '(?<!\w)(?<!https?:)(?:\\\\|//)([^\\/\s"<>|:]+)[\\/]([^\\/"<>|\x00-\x1F]+)'
     $location = $null
     foreach ($match in [regex]::Matches($text, $pattern, 'IgnoreCase')) {
         $server = $match.Groups[1].Value.TrimEnd('.')
