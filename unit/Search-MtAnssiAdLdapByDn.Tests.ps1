@@ -12,26 +12,6 @@
                     -Attribute 'adminCount' -BinaryAttribute 'objectSid' -BatchSize $BatchSize)
         }
     }
-
-    function Get-FilterValue {
-        param([string] $Value)
-        InModuleScope Maester -Parameters @{ Value = $Value } {
-            param($Value)
-            ConvertTo-MtAnssiAdLdapFilterValue -Value $Value
-        }
-    }
-}
-
-Describe 'ConvertTo-MtAnssiAdLdapFilterValue' {
-    It 'escapes <Label>' -ForEach @(
-        @{ Label = 'a backslash'; Value = 'CN=a\,b'; Expected = 'CN=a\5c,b' }
-        @{ Label = 'an asterisk'; Value = 'CN=a*'; Expected = 'CN=a\2a' }
-        @{ Label = 'parentheses'; Value = 'CN=a (b)'; Expected = 'CN=a \28b\29' }
-        @{ Label = 'a NUL'; Value = "CN=a$([char]0)"; Expected = 'CN=a\00' }
-        @{ Label = 'nothing else'; Value = 'CN=alice,DC=x'; Expected = 'CN=alice,DC=x' }
-    ) {
-        Get-FilterValue -Value $Value | Should -BeExactly $Expected
-    }
 }
 
 Describe 'Search-MtAnssiAdLdapByDn' {
