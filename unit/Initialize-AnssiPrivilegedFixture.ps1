@@ -62,7 +62,8 @@ function Get-FixtureGroup {
 # Mocks Get-MtADDomainState and the pack's reads of members and primary groups.
 # Member maps a group name to member names or distinguished names; PrimaryGroup maps a user
 # name to its primaryGroupID. MemberOf maps a member name to the names of the groups its memberOf
-# attribute gives, whether or not those groups list it. Extra adds properties (other categories) to the state.
+# attribute gives, whether or not those groups list it. Extra adds properties (other
+# categories) to the state.
 function Use-PrivilegedAd {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSReviewUnusedParameter', '',
