@@ -13,7 +13,8 @@ Check that the built-in Administrator account still works and that the procedure
 The test fails when the date of the last password change (`pwdLastSet`, as Maester collects
 it) of a privileged account is more than 3 years old. Users and computers are evaluated, enabled
 or disabled. The built-in Administrator account (RID 500) is evaluated too, even when it is not a
-member of a privileged group; it then shows "Built-in Administrator (RID 500)". An account
+member of a privileged group; it then shows "Built-in Administrator (RID 500)". Every
+domain has that account: when Maester did not return it, the test does not pass. An account
 without a date cannot be assessed: Maester gives none when it cannot read `pwdLastSet` or when
 `pwdLastSet` is 0 (the password must be changed at next logon).
 

@@ -28,7 +28,7 @@ Describe 'Test-MtAnssiAdPrivilegedStalePassword' {
 
     Context 'verdict' {
         It 'passes when every privileged password changed in the last 3 years' {
-            Use-PrivilegedAd -User @(Get-User -Days 1090)
+            Use-PrivilegedAd -User @((Get-User -Days 1090), (Get-User -Name 'Admin1' -Rid '500'))
 
             Test-MtAnssiAdPrivilegedStalePassword | Should -Be $true
         }
@@ -58,7 +58,8 @@ Describe 'Test-MtAnssiAdPrivilegedStalePassword' {
         }
 
         It 'passes for an old password on an account that is not privileged' {
-            Use-PrivilegedAd -User @((Get-User), (Get-User -Name 'bob' -Rid '1101' -Days 3000))
+            Use-PrivilegedAd -User @((Get-User), (Get-User -Name 'Admin1' -Rid '500'),
+                (Get-User -Name 'bob' -Rid '1101' -Days 3000))
 
             Test-MtAnssiAdPrivilegedStalePassword | Should -Be $true
         }
@@ -92,16 +93,25 @@ Describe 'Test-MtAnssiAdPrivilegedStalePassword' {
 
     Context 'data that could not be read' {
         It 'is skipped when the password date of a privileged account was not read' {
-            Use-PrivilegedAd -User @(Get-User -Days $null)
+            Use-PrivilegedAd -User @((Get-User -Days $null), (Get-User -Name 'Admin1' -Rid '500'))
 
             Test-MtAnssiAdPrivilegedStalePassword | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match '1 of 1 privileged accounts could not be assessed'
+                $SkippedCustomReason -match '1 of 2 privileged accounts could not be assessed'
+            }
+        }
+
+        It 'is skipped when the built-in Administrator was not returned' {
+            Use-PrivilegedAd -User @(Get-User)
+
+            Test-MtAnssiAdPrivilegedStalePassword | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'the built-in Administrator \(RID 500\) was not returned'
             }
         }
 
         It 'is skipped when the list of privileged accounts is incomplete' {
-            Use-PrivilegedAd -User @(Get-User) -Member @{
+            Use-PrivilegedAd -User @((Get-User), (Get-User -Name 'Admin1' -Rid '500')) -Member @{
                 'Domain Admins' = @('alice'); Administrators = @('CN=EA,CN=Users,DC=root,DC=com')
             }
 
