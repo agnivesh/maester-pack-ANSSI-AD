@@ -8,12 +8,12 @@ function Read-MtAnssiAdRodcList {
     collection alone shows every read-only domain controller (RODC). Runs
     Get-MtAnssiAdDomainController on the Computers and DomainControllers of the state and keeps
     the ReadOnly ones, then runs Search-MtAnssiAdRodc, as the identity running Maester, and adds
-    the accounts that Maester did not return as an RODC, named by their distinguished name.
+    the RODCs that Maester did not return (Select-MtAnssiAdUncollectedRodc).
 
     Returns Reason, the sentence to skip with when one of the two collections is missing or empty,
     no domain controller account is found (a domain always has one), or the search fails; Rodc,
-    each with DistinguishedName and Computer; Row, the rows of the search; and ReadNote, how the
-    pack read them.
+    each with DistinguishedName and Computer; Row, the rows of the search; and ReadNote, how many
+    accounts the search returned and as whom the pack read them.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState.
@@ -54,7 +54,7 @@ function Read-MtAnssiAdRodcList {
     $context = Get-MtAnssiAdReadContext -State $State
     try {
         $result.Row = @(Search-MtAnssiAdRodc -Evidence $State.ProtocolEvidence `
-                -Attribute $Attribute)
+                -Attribute 'sAMAccountName', 'userAccountControl', 'primaryGroupID', $Attribute)
     } catch {
         $result.Reason = Format-MtAnssiAdReadFailure -ErrorRecord $_ `
             -Subject 'The read-only domain controllers' -SafeIdentity $context.SafeIdentity
@@ -62,14 +62,10 @@ function Read-MtAnssiAdRodcList {
     }
 
     $known = @($controllers | Where-Object { $_.Type -eq 'ReadOnly' })
-    $added = foreach ($row in $result.Row) {
-        $dn = [string]$row.DistinguishedName
-        if ($dn -notin $known.DistinguishedName) {
-            [pscustomobject]@{ DistinguishedName = $dn; Computer = [pscustomobject]@{ Name = $dn } }
-        }
-    }
-    $result.Rodc = $known + @($added)
+    $added = @(Select-MtAnssiAdUncollectedRodc -Row $result.Row -Known $known.DistinguishedName)
+    $result.Rodc = $known + $added
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
-        -Subject "The read-only domain controllers ($($result.Rodc.Count))"
+        -Subject ("The $($result.Row.Count) accounts that the search for read-only domain " +
+            'controllers returned')
     return $result
 }

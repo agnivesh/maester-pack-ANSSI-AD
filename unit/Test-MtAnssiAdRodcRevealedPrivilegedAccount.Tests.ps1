@@ -35,6 +35,7 @@
             [hashtable] $Revealed = @{ RO1 = @('RO1', 'krbtgt_1234') },
             [object[]] $Rodc = @(Get-Rodc),
             [string[]] $Earlier = @(),
+            [hashtable] $RowValue = @{ userAccountControl = '83890176'; primaryGroupID = '521' },
             [hashtable] $Member = @{ 'Domain Admins' = @('alice') }
         )
         $computers = @(
@@ -46,7 +47,8 @@
         Use-PrivilegedAd -Computer $computers -Member $Member `
             -Extra @{ DomainControllers = $script:entries }
         $rows = foreach ($name in $Revealed.Keys) {
-            $attribute = @{}
+            $attribute = @{ sAMAccountName = @("$name`$") }
+            foreach ($key in $RowValue.Keys) { $attribute[$key] = @($RowValue[$key]) }
             if ($null -ne $Revealed[$name]) {
                 $attribute['msDS-RevealedUsers'] = @($Revealed[$name] + $Earlier |
                         ForEach-Object { "B:8:0A000000:$(Get-FixtureDn $_)" })
@@ -86,7 +88,9 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
 
             Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $true
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
-                -ParameterFilter { ($Attribute -join ',') -eq 'msDS-RevealedList' }
+                -ParameterFilter {
+                $Attribute -contains 'msDS-RevealedList' -and
+                $Attribute -notcontains 'msDS-RevealedUsers' }
         }
 
         It 'passes when neither Maester nor the pack finds an RODC, and names the identity' {
@@ -97,6 +101,7 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
                 -ParameterFilter { $Filter -like '*67108864*' }
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'no read-only domain controller' -and
+                $Result -match 'The 0 accounts that the search for read-only' -and
                 $Result -match 'read by the pack as CONTOSO\\\\scanner'
             }
         }
@@ -122,10 +127,31 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
             Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $Expected
             Should -Invoke @script:detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match @{
-                    fails        = '\| CN=RO2,OU=Domain Controllers,DC=contoso,DC=com \|'
+                    fails        = '\| RO2\$ \|'
                     passes       = "on the $total read-only domain controllers"
                     'is skipped' = "1 of $total read-only domain controllers could not"
                 }[$Verdict]
+            }
+        }
+
+        It '<Verdict> for a writable DC with primary group 521 whose flags are <Label>' -ForEach @(
+            @{ Verdict = 'passes'; Label = 'read'; Flag = '532480'; Expected = $true }
+            @{ Verdict = 'is skipped'; Label = 'not read'; Flag = $null; Expected = $null }
+        ) {
+            $value = @{ primaryGroupID = '521' }
+            if ($Flag) { $value['userAccountControl'] = $Flag }
+            Use-Revealed -Rodc @() -Revealed @{ DC1 = $null } -RowValue $value
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $Expected
+        }
+
+        It 'names an RODC without an account name by its distinguished name' {
+            Use-Revealed -Rodc @() -Revealed @{ RO2 = @('RO2', 'alice') } `
+                -RowValue @{ sAMAccountName = $null }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| CN=RO2,OU=Domain Controllers,DC=contoso,DC=com \|'
             }
         }
 
