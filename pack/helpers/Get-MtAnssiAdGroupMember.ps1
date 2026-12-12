@@ -60,12 +60,6 @@ function Get-MtAnssiAdGroupMember {
         return $null
     }
 
-    $memberDn = [System.Collections.Generic.List[string]]::new()
-    foreach ($dn in @($group.Attribute['member'] | Where-Object { $_ })) { $memberDn.Add($dn) }
-    $listedCount = $memberDn.Count
-    $listed = @{}
-    foreach ($dn in $memberDn) { $listed[$dn] = $true }
-
     $dnFilter = ConvertTo-MtAnssiAdLdapFilterValue -Value $group.DistinguishedName
     $rows = Search-MtAnssiAdLdap -Evidence $Evidence -Filter "(memberOf=$dnFilter)" `
         -Attribute @() -BinaryAttribute 'objectSid'
@@ -73,16 +67,13 @@ function Get-MtAnssiAdGroupMember {
     foreach ($row in $rows) {
         $bytes = @($row.Attribute['objectSid'])[0]
         $sidByDn[$row.DistinguishedName] = ConvertFrom-MtAnssiAdSidByte -Byte $bytes
-        if (-not $listed.ContainsKey($row.DistinguishedName)) {
-            $listed[$row.DistinguishedName] = $true
-            $memberDn.Add($row.DistinguishedName)
-        }
     }
-    $hiddenCount = $memberDn.Count - $listedCount
-    Write-Verbose "Group $Sid lists $listedCount members; memberOf found $hiddenCount more."
+    $union = Merge-MtAnssiAdGroupMember -Listed $group.Attribute['member'] `
+        -Found @($rows | ForEach-Object { $_.DistinguishedName })
+    Write-Verbose "Group ${Sid}: memberOf found $($union.HiddenCount) members it does not list."
 
     $domain = Get-MtAnssiAdDnDomain -DistinguishedName ([string]$Evidence.DefaultNamingContext)
-    $member = foreach ($dn in $memberDn) {
+    $member = foreach ($dn in $union.Member) {
         [pscustomobject]@{
             DistinguishedName = [string]$dn
             Sid               = $sidByDn[[string]$dn]
@@ -90,10 +81,10 @@ function Get-MtAnssiAdGroupMember {
         }
     }
     $withSid = @($member | Where-Object { $null -ne $_.Sid }).Count
-    Write-Verbose "Group $Sid has $($memberDn.Count) members, $withSid read with a SID."
+    Write-Verbose "Group $Sid has $($union.Member.Count) members, $withSid read with a SID."
     return [pscustomobject]@{
         DistinguishedName = $group.DistinguishedName
-        HiddenCount       = $hiddenCount
+        HiddenCount       = $union.HiddenCount
         Member            = @($member)
     }
 }

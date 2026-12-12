@@ -1,8 +1,8 @@
 function Get-MtAnssiAdDcResourceDelegation {
     <#
     .SYNOPSIS
-    Finds the domain controllers and krbtgt accounts on which resource-based constrained
-    delegation is configured.
+    Finds the domain controllers, krbtgt accounts and other privileged accounts on which
+    resource-based constrained delegation is configured.
 
     .DESCRIPTION
     Resource-based constrained delegation is configured on the target account, in its
@@ -21,6 +21,10 @@ function Get-MtAnssiAdDcResourceDelegation {
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.
 
+    .PARAMETER PrivilegedAccount
+    The privileged accounts, as returned by Get-MtAnssiAdPrivilegedAccount. A row with the
+    distinguished name of one is returned too; its Type names the privileged groups.
+
     .EXAMPLE
     Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers
 
@@ -34,16 +38,14 @@ function Get-MtAnssiAdDcResourceDelegation {
         [object[]] $Row,
 
         [AllowNull()] [AllowEmptyCollection()]
-        [object[]] $Controller
+        [object[]] $Controller,
+
+        [AllowNull()] [AllowEmptyCollection()]
+        [object[]] $PrivilegedAccount
     )
 
-    # A hashtable compares its string keys without regard to case, as the directory does.
-    $typeByDn = @{}
-    foreach ($item in $Controller) {
-        $typeByDn[[string]$item.DistinguishedName] = if ($item.Type -eq 'ReadOnly') {
-            'Read-only domain controller'
-        } else { 'Writable domain controller' }
-    }
+    $typeByDn = Get-MtAnssiAdDelegationTargetType -Controller $Controller `
+        -PrivilegedAccount $PrivilegedAccount
 
     foreach ($item in $Row) {
         $name = [string]@($item.Attribute['sAMAccountName'])[0]

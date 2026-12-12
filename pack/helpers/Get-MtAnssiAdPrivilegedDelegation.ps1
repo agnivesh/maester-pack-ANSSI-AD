@@ -1,7 +1,8 @@
 function Get-MtAnssiAdPrivilegedDelegation {
     <#
     .SYNOPSIS
-    Finds the accounts allowed to delegate to a domain controller or to the krbtgt service.
+    Finds the accounts allowed to delegate to a domain controller, to the krbtgt service or to a
+    service of a privileged account.
 
     .DESCRIPTION
     Constrained delegation lets an account request service tickets on behalf of a user to the
@@ -9,7 +10,8 @@ function Get-MtAnssiAdPrivilegedDelegation {
     of the rows that names a privileged service there: a service on a domain controller (the host
     part of the service principal name is the DNS name or the short name of a domain controller,
     or the whole name is a service principal name of a domain controller account, compared
-    without regard to case), or the krbtgt service. Disabled accounts are returned too.
+    without regard to case), the krbtgt service, or a service of one of the privileged accounts
+    given (Get-MtAnssiAdPrivilegedAccountName). Disabled accounts are returned too.
 
     Each result has Name, DistinguishedName, Type (Computer when objectClass holds computer,
     otherwise User), Enabled and ProtocolTransition (TRUSTED_TO_AUTH_FOR_DELEGATION, 0x1000000)
@@ -21,6 +23,9 @@ function Get-MtAnssiAdPrivilegedDelegation {
 
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.
+
+    .PARAMETER PrivilegedAccount
+    The privileged accounts, as returned by Get-MtAnssiAdPrivilegedAccount; none by default.
 
     .EXAMPLE
     Get-MtAnssiAdPrivilegedDelegation -Row $rows -Controller $controllers
@@ -34,10 +39,16 @@ function Get-MtAnssiAdPrivilegedDelegation {
         [object[]] $Row,
 
         [AllowNull()] [AllowEmptyCollection()]
-        [object[]] $Controller
+        [object[]] $Controller,
+
+        [AllowNull()] [AllowEmptyCollection()]
+        [object[]] $PrivilegedAccount
     )
 
     $names = Get-MtAnssiAdControllerName -Controller $Controller
+    $other = Get-MtAnssiAdPrivilegedAccountName -Account $PrivilegedAccount
+    foreach ($key in $other.Host.Keys) { $names.Host[$key] = $true }
+    foreach ($key in $other.Spn.Keys) { $names.Spn[$key] = $true }
 
     foreach ($item in $Row) {
         $targets = @(Select-MtAnssiAdPrivilegedSpn -ControllerHost $names.Host `

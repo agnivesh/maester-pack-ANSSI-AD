@@ -1,5 +1,6 @@
 ﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    . "$PSScriptRoot/Initialize-AnssiPrivilegedFixture.ps1"
 
     $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.008.ps1"
     Import-AnssiPackFile -Path $script:testFile
@@ -62,25 +63,20 @@
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param(
             [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture),
-            [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com'))
+            [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com')),
+            [object[]] $User = @(Get-FixtureObject -Name 'alice' -Rid '1100'),
+            [hashtable] $Member = @{ 'Domain Admins' = @('alice') }
         )
-        $state = [PSCustomObject]@{
-            Computers         = $Computer
+        Use-PrivilegedAd -User $User -Computer $Computer -Member $Member -Extra @{
             DomainControllers = @(
                 [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
-            ProtocolEvidence  = $script:evidence
         }
-        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
     }
 }
 
 Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
-    BeforeEach {
-        Mock Add-MtTestResultDetail -ModuleName Maester { }
-        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
-        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
-    }
+    BeforeEach { Initialize-PrivilegedTest }
 
     Context 'verdict' {
         It 'passes when no account delegates to a domain controller or to krbtgt' {
@@ -172,6 +168,125 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             Use-Ad -Row @(Get-Row -Target @('cifs/alt2.contoso.com', 'cifs/ALTX'))
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+    }
+
+    Context 'service of a privileged account' {
+        It 'fails for a service principal name of a privileged user, whatever its case' {
+            $user = Get-FixtureObject -Name 'alice' -Rid '1100' -Extra @{
+                ServicePrincipalName = [string[]]@('MSSQLSvc/sql1.contoso.com:1433') }
+            Use-Ad -User @($user) -Row @(
+                Get-Row -Target @('mssqlsvc/SQL1.contoso.com:1433', 'cifs/app1'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| mssqlsvc/SQL1\.contoso\.com\\:1433 \|'
+            }
+        }
+
+        It 'fails for any service on a name in a HOST/ name of a privileged computer' {
+            $server = Get-ComputerFixture -Name 'SRV1' -Uac 4096 -Group 515
+            $server.ServicePrincipalName = [string[]]@('HOST/srv1.contoso.com', 'HOST/SRV1')
+            Use-Ad -Computer @((Get-ComputerFixture), $server) -Row @(
+                Get-Row -Target @('cifs/srv1.contoso.com')) -Member @{
+                'Domain Admins' = @('alice', $server.DistinguishedName) }
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+
+        It 'fails for <Spn>, a name of a privileged computer without HOST/ names' -ForEach @(
+            @{ Spn = 'cifs/srv1.contoso.com' }, @{ Spn = 'cifs/SRV1' }
+        ) {
+            $server = Get-ComputerFixture -Name 'SRV1' -Uac 4096 -Group 515
+            $server.ServicePrincipalName = [string[]]@()
+            Use-Ad -Computer @((Get-ComputerFixture), $server) -Row @(
+                Get-Row -Target @($Spn)) -Member @{
+                'Domain Admins' = @('alice', $server.DistinguishedName) }
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+
+        It 'states the limit when Schema Admins was taken as empty' {
+            Use-Ad -Member @{ 'Domain Admins' = @('alice'); 'Schema Admins' = $null }
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'taken as empty' }
+        }
+
+        It 'passes for another service on the server where a privileged user runs one' {
+            $user = Get-FixtureObject -Name 'alice' -Rid '1100' -Extra @{
+                ServicePrincipalName = [string[]]@('MSSQLSvc/sql1.contoso.com:1433') }
+            Use-Ad -User @($user) -Row @(Get-Row -Target @('cifs/sql1.contoso.com'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+
+        It 'passes for a service principal name of a user that is not privileged' {
+            $user = Get-FixtureObject -Name 'bob' -Rid '1101' -Extra @{
+                ServicePrincipalName = [string[]]@('http/web1') }
+            Use-Ad -User @((Get-FixtureObject -Name 'alice' -Rid '1100'), $user) `
+                -Row @(Get-Row -Target @('http/web1'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+    }
+
+    Context 'list of privileged accounts incomplete or missing' {
+        BeforeEach {
+            $script:incomplete = @{
+                'Domain Admins' = @('alice'); Administrators = @('CN=EA,CN=Users,DC=root,DC=com')
+            }
+        }
+
+        It 'is skipped when an account delegates to a service that may be privileged' {
+            Use-Ad -Member $script:incomplete
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'privileged accounts may be incomplete' -and
+                $SkippedCustomReason -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+
+        It 'passes when no account has constrained delegation' {
+            Use-Ad -Member $script:incomplete -Row @()
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+
+        It 'fails with the note for delegation to a domain controller' {
+            Use-Ad -Member $script:incomplete -Row @(Get-Row)
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'privileged accounts may be incomplete'
+            }
+        }
+
+        It '<Verdict> with both reasons when targets were not returned either' -ForEach @(
+            @{ Verdict = 'is skipped'; Target = 'cifs/app1'; Expected = $null }
+            @{ Verdict = 'fails'; Target = 'cifs/dc1.contoso.com'; Expected = $false }
+        ) {
+            Use-Ad -Member $script:incomplete -Row @(
+                (Get-Row -Target @($Target)), (Get-Row -Name 'svc_x' -Target $null))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match '1 of 2 accounts returned by the search' -and
+                "$Result$SkippedCustomReason" -match 'privileged accounts may be incomplete'
+            }
+        }
+
+        It '<Verdict> with the reason when the users were not returned: <Target>' -ForEach @(
+            @{ Verdict = 'is skipped'; Target = 'cifs/app1'; Expected = $null }
+            @{ Verdict = 'fails'; Target = 'cifs/dc1.contoso.com'; Expected = $false }
+        ) {
+            Use-Ad -User $null -Row @(Get-Row -Target @($Target))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'Users not returned'
+            }
         }
     }
 

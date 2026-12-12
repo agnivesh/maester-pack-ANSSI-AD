@@ -1,0 +1,76 @@
+function Read-MtAnssiAdResourceDelegation {
+    <#
+    .SYNOPSIS
+    Reads the resource-based constrained delegations of the domain and keeps those on a
+    privileged account.
+
+    .DESCRIPTION
+    Finds the domain controllers among the collected computers and the privileged accounts with
+    Get-MtAnssiAdPrivilegedAccount, then reads with the pack's own search every object that has
+    msDS-AllowedToActOnBehalfOfOtherIdentity, as the identity running Maester. Returns Reason,
+    Account, TargetGap, ReadNote, ControllerCount and RowCount (the number of objects with the
+    attribute). Reason is the sentence to skip with when the computers or the domain controller
+    entries are missing or empty, no domain controller is found, or the read fails. Account holds
+    the objects of Get-MtAnssiAdDcResourceDelegation. TargetGap says why other objects may be
+    privileged too (Format-MtAnssiAdPrivilegedTargetGap); it is also put before ReadNote, which
+    says how the pack read them.
+
+    .PARAMETER State
+    The state returned by Get-MtADDomainState with the Domain, Users, Computers, Groups and
+    DomainControllers categories.
+
+    .EXAMPLE
+    $read = Read-MtAnssiAdResourceDelegation -State $adState
+
+    Returns the privileged accounts that allow the delegation, or the reason to skip.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowNull()]
+        [object] $State
+    )
+
+    $result = [pscustomobject]@{
+        Reason = $null; Account = @(); TargetGap = ''; ReadNote = ''
+        ControllerCount = 0; RowCount = 0
+    }
+    $categories = @('Computers', 'DomainControllers')
+    $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name $categories
+    if (-not $result.Reason) {
+        $result.Reason = Get-MtAnssiAdEmptyDataReason -State $State -Name $categories
+    }
+    if ($result.Reason) { return $result }
+
+    $controllers = @(Get-MtAnssiAdDomainController -Computer $State.Computers `
+            -DomainController $State.DomainControllers)
+    $result.ControllerCount = $controllers.Count
+    if ($controllers.Count -eq 0) {
+        $result.Reason = 'No domain controller computer account was found in the collected data.'
+        return $result
+    }
+
+    $attribute = 'msDS-AllowedToActOnBehalfOfOtherIdentity'
+    $context = Get-MtAnssiAdReadContext -State $State
+    try {
+        $rows = @(Search-MtAnssiAdLdap -Evidence $State.ProtocolEvidence `
+                -Filter "($attribute=*)" -Attribute 'sAMAccountName' -BinaryAttribute $attribute)
+    } catch {
+        $result.Reason = Format-MtAnssiAdReadFailure -Subject 'The resource-based delegations' `
+            -ErrorRecord $_ -SafeIdentity $context.SafeIdentity
+        return $result
+    }
+
+    $result.RowCount = $rows.Count
+    $privileged = Get-MtAnssiAdPrivilegedAccount -State $State
+    $result.Account = @(Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers `
+            -PrivilegedAccount $privileged.Account)
+    $result.TargetGap = Format-MtAnssiAdPrivilegedTargetGap -Privileged $privileged `
+        -DelegationCount $rows.Count
+    $note = Format-MtAnssiAdReadNote -Context $context `
+        -Subject "The $($rows.Count) objects with $attribute"
+    $result.ReadNote = "$($result.TargetGap) $note".Trim()
+    if ($rows.Count -gt 0) { $result.ReadNote = "$($privileged.EmptyNote)$($result.ReadNote)" }
+    return $result
+}
