@@ -44,6 +44,14 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = "\\dc1\SYSVOL'x\a.vbs" }
         @{ Command = '\\dc1\SYSVOL;x\a.vbs' }
         @{ Command = '\\dc1\SYSVOL tools\run.cmd' }
+        @{ Command = '"\\dc1\SYSVOL /x"' }
+        @{ Command = '"file://dc1/SYSVOL /x"' }
+        @{ Command = 'cmd /c "\\dc1\NETLOGON && run.cmd"' }
+        @{ Command = '\\dc1\SYSVOL & tools\run.cmd' }
+        @{ Command = ' file://dc1/SYSVOL & tools/run.vbs' }
+        @{ Command = 'wscript.exe \\dc1\SYSVOL&tools\run.vbs' }
+        @{ Command = 'cmd.exe /c pushd \\dc1\NETLOGON && \\fs1\tools\run.cmd' }
+        @{ Command = 'cmd.exe /c pushd \\evil\NETLOGON && run.cmd' }
         @{ Command = "\\o'brien\tools\run.cmd" }
         @{ Command = "powershell -Command & '\\fs1\tools\run.ps1'" }
         @{ Command = "explorer.exe '\\dc1\NETLOGON'" }
@@ -64,6 +72,16 @@ Describe 'Get-MtAnssiAdUncLocation' {
         @{ Command = '\\.\UNC\contoso.com\SYSVOL\a.cmd' }
         @{ Command = 'wscript.exe "\\dc1\SYSVOL\contoso.com\scripts\run me.vbs" /b' }
         @{ Command = 'explorer.exe "\\dc1\NETLOGON"' }
+        @{ Command = 'cmd.exe /c pushd \\dc1\NETLOGON && run.cmd' }
+        @{ Command = 'cmd.exe /c "pushd \\dc1\NETLOGON && run.cmd"' }
+        @{ Command = 'cmd.exe /c pushd \\dc1\NETLOGON & run.cmd' }
+        @{ Command = 'cmd.exe /c dir \\dc1\SYSVOL | more' }
+        @{ Command = 'cmd.exe /c dir \\dc1\SYSVOL > C:\list.txt' }
+        @{ Command = 'powershell -Command cd \\dc1\NETLOGON ; .\run.ps1' }
+        @{ Command = 'explorer.exe \\dc1\NETLOGON , x' }
+        @{ Command = 'robocopy.exe \\dc1\NETLOGON "C:\My scripts"' }
+        @{ Command = '\\dc1\NETLOGON /x' }
+        @{ Command = '\\dc1\NETLOGON ' }
         @{ Command = "powershell -Command & '\\dc1\NETLOGON\run.ps1'" }
         @{ Command = 'wscript.exe \\dc1\SYSVOL\reset.vbs /q' }
     ) {

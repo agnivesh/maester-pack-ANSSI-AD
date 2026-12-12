@@ -20,6 +20,12 @@ function Get-MtAnssiAdUncLocation {
     \\dc1\SYSVOL x (a space after the share name) on 'SYSVOL x'. Only the exact names SYSVOL and
     NETLOGON are trusted.
 
+    Outside quotes, the name also ends at white space before the end of the command, before a
+    character that a share name cannot hold (" / [ ] : | < > + = ; , * ?, MS-FSCC 2.1.6), or
+    before &, which separates commands for cmd.exe: pushd \\dc1\NETLOGON && run.cmd and
+    \\dc1\NETLOGON /x are on NETLOGON. A share name can hold &, so when the path starts the
+    command, and no interpreter reads it, & does not end it.
+
     An apostrophe is part of a name, not a quotation mark: a NetBIOS computer name may hold one
     (Microsoft, "Naming conventions in Active Directory"), and a share name too. So '\\dc1\SYSVOL'
     in single quotes, with nothing after the share, is on the share "SYSVOL'", not on SYSVOL;
@@ -58,7 +64,14 @@ function Get-MtAnssiAdUncLocation {
     foreach ($match in [regex]::Matches($text, $pattern, 'IgnoreCase')) {
         $server = $match.Groups[1].Value.TrimEnd('.')
         if ($server -in '?', '') { continue }
-        $isSysvol = $match.Groups[2].Value -in 'SYSVOL', 'NETLOGON'
+        $before = $text.Substring(0, $match.Index)
+        $end = '(?=[\\/"<>|\x00-\x1F]|$)'
+        if ($before -notmatch '"[^\s"]*$') {
+            $next = '"/\[\]:|<>+=;,*?'
+            if ($before.TrimStart() -match '\s') { $next += '&' }
+            $end = "(?=[\\/`"<>|\x00-\x1F]|\s*$|\s+[$next])"
+        }
+        $isSysvol = $text.Substring($match.Groups[2].Index) -match "^(SYSVOL|NETLOGON)$end"
         if (-not $isSysvol -or $server -notin $TrustedServer) { return 'File server' }
         $location = 'SYSVOL'
     }

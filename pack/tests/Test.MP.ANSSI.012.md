@@ -27,7 +27,11 @@ controller. The same share name on any other server is an ordinary file share an
 A share name may hold spaces, so it is read up to the next `\` or `/`, in quotes or not: Microsoft
 says the command takes no parameters and may hold spaces, so `\\dc1\SYSVOL tools\run.cmd` is one
 path on the share `SYSVOL tools`, and `"\\dc1\SYSVOL backup\x.vbs"` is on `SYSVOL backup`. Both
-fail, and so does a share name followed by a space and more text. A single quote is a valid
+fail, and so does a share name followed by a space and more text. Outside double quotes, the share
+name also ends at a space that comes before the end of the command, a character that a share name
+cannot hold (`" / [ ] : | < > + = ; , * ?`, MS-FSCC 2.1.6) or `&`: `pushd \\dc1\NETLOGON && run.cmd`
+and `\\dc1\NETLOGON /x` are on NETLOGON. A share name can hold `&`, so in a command that starts with
+the path, such as `\\dc1\SYSVOL & tools\run.cmd`, it is part of the name. A single quote is a valid
 character of a server or share name, so it does not end one: `'\\dc1\SYSVOL\x.ps1'` is on SYSVOL,
 but `'\\dc1\SYSVOL'`, in single quotes and without a file, is read as another share and fails.
 Only the exact names SYSVOL and NETLOGON count. Entries on SYSVOL or NETLOGON are listed but do
@@ -61,6 +65,7 @@ Each row of the result table starts with the domain that holds the object, read 
 
 - [ANSSI Active Directory checkpoints: Dangerous Display Specifiers](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_display_specifier)
 - [Microsoft Learn: Display specifiers](https://learn.microsoft.com/windows/win32/ad/display-specifiers)
+- [Microsoft Learn: MS-FSCC, Share name](https://learn.microsoft.com/openspecs/windows_protocols/ms-fscc/dc9978d7-6299-4c5a-a22d-a039cdc716ea)
 - [Microsoft Learn: Registering a static context menu item](https://learn.microsoft.com/windows/win32/ad/registering-a-static-context-menu-item)
 
 <!--- Results --->
