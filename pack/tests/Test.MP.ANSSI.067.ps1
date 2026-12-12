@@ -15,7 +15,9 @@
     in localized installations.
 
     The test is skipped when the domain or its SID was not read, and when the group cannot be
-    read or is not found.
+    read or is not found. A group that shows no member, its default state, passes when the
+    built-in Users group lists its members to the same identity, which shows that it can read
+    group membership; otherwise the test is skipped.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_allowed_group.
 
@@ -60,7 +62,7 @@
     }
 
     $read = Read-MtAnssiAdGroupMember -State $adState -Sid "$domainSid-571" `
-        -Name 'the Allowed RODC Password Replication Group (RID 571)'
+        -Name 'the Allowed RODC Password Replication Group (RID 571)' -VerifyEmpty
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null

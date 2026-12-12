@@ -76,6 +76,35 @@
             $Filter -like '(memberOf=*'
         } -MockWith ({ $rows }.GetNewClosure())
     }
+
+    # The built-in Users group, read only when the group of the test shows no member.
+    function Use-UsersGroup {
+        param(
+            [ValidateSet('readable', 'empty', 'hidden', 'not found', 'failing')]
+            [string] $Case = 'readable'
+        )
+        $member = $script:fsp -f 'S-1-5-11'
+        $attribute = if ($Case -eq 'readable') { @{ member = @($member) } } else { @{} }
+        $group = @([PSCustomObject]@{
+                DistinguishedName = 'CN=Users,CN=Builtin,DC=contoso,DC=com'; Attribute = $attribute
+            })
+        if ($Case -eq 'not found') { $group = @() }
+        $answer = { $group }.GetNewClosure()
+        if ($Case -eq 'failing') { $answer = { throw 'Users cannot be read.' } }
+        $found = @()
+        if ($Case -in 'readable', 'hidden') {
+            $found = @([PSCustomObject]@{
+                    DistinguishedName = $member
+                    Attribute         = @{ objectSid = @(, (Get-SidByte 'S-1-5-11')) }
+                })
+        }
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '*\21\02\00\00))'
+        } -MockWith $answer
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '(memberOf=CN=Users,CN=Builtin,*'
+        } -MockWith ({ $found }.GetNewClosure())
+    }
 }
 
 Describe 'Test-MtAnssiAdRodcAllowedGroupEmpty' {
@@ -86,10 +115,44 @@ Describe 'Test-MtAnssiAdRodcAllowedGroupEmpty' {
     }
 
     Context 'verdict' {
-        It 'passes when the group is empty' {
+        It 'passes with the limit of the check when the group is empty and Users lists a member' {
             Use-Ad -Member @()
+            Use-UsersGroup
 
             Test-MtAnssiAdRodcAllowedGroupEmpty | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'accepted as empty because the built-in Users group' -and
+                $Result -match 'restriction on this group alone would not be noticed'
+            }
+        }
+
+        It 'is skipped when the group is empty and Users, read to verify it, is <Case>' -ForEach @(
+            @{ Case = 'empty'; Why = 'shows none either' }
+            @{ Case = 'hidden'; Why = 'member attribute of that group is hidden' }
+            @{ Case = 'not found'; Why = 'was not found' }
+            @{ Case = 'failing'; Why = 'Users cannot be read' }
+        ) {
+            Use-Ad -Member @()
+            Use-UsersGroup -Case $Case
+
+            Test-MtAnssiAdRodcAllowedGroupEmpty | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'as CONTOSO\\\\reader, found no member of' -and
+                $SkippedCustomReason -match 'S-1-5-32-545' -and $SkippedCustomReason -match $Why
+            }
+        }
+
+        It 'does not read Users when the group shows a member' {
+            Use-Ad
+            Use-UsersGroup -Case 'failing'
+
+            Test-MtAnssiAdRodcAllowedGroupEmpty | Should -Be $false
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+                -ParameterFilter { $Filter -like '*\21\02\00\00))' }
         }
 
         It 'fails when the group has a member' {
@@ -135,6 +198,7 @@ Describe 'Test-MtAnssiAdRodcAllowedGroupEmpty' {
 
         It 'reads the SID of the domain from the bytes Maester keeps when it cannot decode them' {
             Use-Ad -Member @() -DomainSid (Get-SidByte $script:domainSid)
+            Use-UsersGroup
 
             Test-MtAnssiAdRodcAllowedGroupEmpty | Should -Be $true
         }
@@ -143,6 +207,7 @@ Describe 'Test-MtAnssiAdRodcAllowedGroupEmpty' {
     Context 'result text' {
         It 'says the group is empty and names the identity that read it' {
             Use-Ad -Member @()
+            Use-UsersGroup
 
             $null = Test-MtAnssiAdRodcAllowedGroupEmpty
 

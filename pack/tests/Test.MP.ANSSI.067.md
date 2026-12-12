@@ -36,16 +36,29 @@ bind with no credential, as the identity that runs Maester. The result names tha
 Maester was given a credential, the pack cannot use it: it reads as the identity that runs Maester,
 whose read access can differ, and the result says so.
 
-The test does not pass on data it could not read: it is skipped and gives the reason when the
-domain or its SID was not read, when a search fails, or when the group is not found (every domain
-prepared for RODCs holds it, so its absence points to missing read access).
+The test does not pass on data it could not read:
 
-Limit: the group has no member by default (Microsoft, Active Directory security groups), so a group
-that shows no member passes. An identity that cannot read group membership sees it empty, and the
-result names that identity. When only the `member` attribute of the group is hidden, members held
-in the domain are still found by the second search, and the test fails and says that the group does
-not list every member. A member of another domain of the forest is then missed: when it is the only
-one, the test passes. Run Maester as an identity that can read group membership.
+- If the domain or its SID was not read, a search fails, or the group is not found (every domain
+  prepared for RODCs holds it, so its absence points to missing read access), the test is skipped
+  and gives the reason.
+- The group has no member by default (Microsoft, Active Directory security groups), so a group that
+  shows no member is expected, but it can also be hidden from the identity. Only then, the test
+  reads the members of the built-in Users group (S-1-5-32-545) in the same way, as the same
+  identity. Users has members by default, is in CN=Builtin and is not protected by AdminSDHolder
+  (same page), so the ordinary permissions apply to it. When its `member` attribute lists its
+  members, the identity can read group membership: the group is accepted as empty, the test passes,
+  and the result says so. When Users shows no member, is not found or cannot be read, the test is
+  skipped and names the identity. It is skipped too when the second search finds a member of Users
+  that its `member` attribute does not list: that attribute is then hidden from the identity, at
+  least in part.
+- Limit: a read restriction on the Allowed RODC Password Replication Group alone, and not on Users,
+  is not noticed: the group is then taken for empty and the test passes. This group is in CN=Users
+  by default, a different container from CN=Builtin, where the Users group used for the check is,
+  so a restriction inherited from CN=Users is not noticed either.
+- When only the `member` attribute of the group is hidden, members held in the domain are still
+  found by the second search: the test fails and says that the group does not list every member. A
+  member of another domain of the forest is then missed: when it is the only one, the group shows
+  no member. Run Maester as an identity that can read group membership.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 
