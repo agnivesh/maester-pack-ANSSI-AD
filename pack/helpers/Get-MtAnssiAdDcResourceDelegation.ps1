@@ -11,7 +11,8 @@ function Get-MtAnssiAdDcResourceDelegation {
     is that of a domain controller (compared without regard to case), or whose sAMAccountName is
     krbtgt or krbtgt_ followed by a number (the krbtgt account of a read-only domain controller,
     as Windows names it), whatever the descriptor allows. The descriptor is not parsed:
-    each result gives its size in bytes.
+    each result gives its size in bytes. A row that is no domain controller and whose
+    sAMAccountName was not read could be a krbtgt account: it is returned with Type $null.
 
     .PARAMETER Row
     The rows returned by Search-MtAnssiAdLdap with sAMAccountName and, as bytes,
@@ -23,7 +24,8 @@ function Get-MtAnssiAdDcResourceDelegation {
     .EXAMPLE
     Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers
 
-    Returns Name, DistinguishedName, Type and Size for each privileged target.
+    Returns Name, DistinguishedName, Type and Size for each privileged target, and for each
+    object that could not be assessed.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -46,10 +48,10 @@ function Get-MtAnssiAdDcResourceDelegation {
     foreach ($item in $Row) {
         $name = [string]@($item.Attribute['sAMAccountName'])[0]
         $type = $typeByDn[[string]$item.DistinguishedName]
-        if (-not $type -and ($name -eq 'krbtgt' -or $name -match '^krbtgt_[0-9]+\z')) {
+        if (-not $type -and $name -match '^krbtgt(_[0-9]+)?\z') {
             $type = 'krbtgt account'
         }
-        if (-not $type) { continue }
+        if (-not $type -and $name) { continue }
 
         [pscustomobject]@{
             Name              = $name

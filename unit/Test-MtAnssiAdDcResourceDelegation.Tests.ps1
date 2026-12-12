@@ -33,18 +33,15 @@
     }
 
     # An object with the attribute, as the pack's own search returns it: the descriptor as bytes.
+    # An empty name leaves sAMAccountName out.
     function Get-Row {
         param(
-            [string] $Name = 'DC1$',
+            [AllowEmptyString()] [string] $Name = 'DC1$',
             [string] $Dn = 'CN=DC1,OU=Domain Controllers,DC=contoso,DC=com'
         )
-        [PSCustomObject]@{
-            DistinguishedName = $Dn
-            Attribute         = @{
-                sAMAccountName     = @($Name)
-                $script:attribute  = @(, [byte[]](1, 0, 4, 128, 20, 0, 0, 0))
-            }
-        }
+        $values = @{ $script:attribute = @(, [byte[]](1, 0, 4, 128, 20, 0, 0, 0)) }
+        if ($Name) { $values['sAMAccountName'] = @($Name) }
+        [PSCustomObject]@{ DistinguishedName = $Dn; Attribute = $values }
     }
 
     function Use-Ad {
@@ -113,6 +110,38 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Use-Ad -Row @(Get-Row -Name $Name -Dn "CN=$Name,CN=Users,DC=contoso,DC=com")
 
             Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+        }
+
+        It 'is skipped when the name of an object that is no domain controller was not read' {
+            Use-Ad -Row @(
+                Get-Row -Name '' -Dn 'CN=krbtgt,CN=Users,DC=contoso,DC=com'
+                Get-Row -Name 'APP1$' -Dn 'CN=APP1,OU=Servers,DC=contoso,DC=com'
+            )
+
+            Test-MtAnssiAdDcResourceDelegation | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 2 objects with msDS-AllowedToAct\w+ could ' +
+                'not be assessed' -and $SkippedCustomReason -match 'CONTOSO'
+            }
+        }
+
+        It 'fails and counts an object whose name was not read beside a finding' {
+            Use-Ad -Row @((Get-Row), (Get-Row -Name '' -Dn 'CN=x,CN=Users,DC=contoso,DC=com'))
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 privileged accounts allow' -and
+                $Result -match '1 of 2 objects with msDS-AllowedToAct\w+ could not be assessed'
+            }
+        }
+
+        It 'reports a domain controller whose account name was not read' {
+            Use-Ad -Row @(Get-Row -Name '')
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -notmatch 'could not be assessed'
+            }
         }
 
         It 'joins a domain controller without regard to case' {

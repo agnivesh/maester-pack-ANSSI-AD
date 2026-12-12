@@ -11,7 +11,8 @@
 
     Maester does not collect the attribute, so the pack reads it, as the identity running
     Maester, named in the result. The test is skipped when the computers or domain controller
-    entries are missing or empty, no domain controller is found, or the read fails.
+    entries are missing or empty, no domain controller is found, the read fails, or it finds
+    nothing but the account name of an object with the attribute was not read.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_delegation_sourcedeleg.
 
@@ -71,30 +72,9 @@
         return $null
     }
 
-    $findings = @(Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers)
+    $targets = @(Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers)
     $note = Format-MtAnssiAdReadNote -Context $context `
         -Subject "The $($rows.Count) objects with $attribute"
-    Write-Verbose "Privileged accounts with resource-based delegation: $($findings.Count)"
-    if ($findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
-            "None of the $($controllers.Count) domain controllers, nor a krbtgt account, allows " +
-            "resource-based constrained delegation. $note")
-        return $true
-    }
-
-    $table = ConvertTo-MtAnssiAdMarkdownTable `
-        -InputObject @($findings | Sort-Object -Property Type, Name) `
-        -Column ([ordered]@{
-            'Account'                 = { $_.Name }
-            'Type'                    = { $_.Type }
-            'Descriptor size (bytes)' = { $_.Size }
-        })
-    Add-MtTestResultDetail -Result (
-        "$($findings.Count) privileged accounts allow resource-based constrained delegation. " +
-        'The accounts their descriptor allows can obtain tickets to them on behalf of any user ' +
-        'and take over the domain. The test does not list the accounts the descriptor allows: ' +
-        "read them with the PrincipalsAllowedToDelegateToAccount property of Get-ADComputer or " +
-        "Get-ADUser. $note" +
-        "`n`n$table")
-    return $false
+    return Write-MtAnssiAdResourceDelegationVerdict -Target $targets `
+        -ControllerCount $controllers.Count -RowCount $rows.Count -ReadNote $note
 }

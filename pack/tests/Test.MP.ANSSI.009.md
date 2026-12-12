@@ -51,6 +51,10 @@ The test does not pass on data it could not read:
 - If the pack cannot read the attribute, the test is skipped with the error. An identity that
   cannot read `msDS-AllowedToActOnBehalfOfOtherIdentity` sees no object with it: the test cannot
   tell this from a compliant domain. The result names the identity that read.
+- An object with the attribute that is no domain controller and whose `sAMAccountName` was not read
+  could be a krbtgt account, so it cannot be assessed. When the test finds nothing but such objects
+  exist, it is skipped and gives their number. When it finds an account anyway, it fails and gives
+  their number in the result.
 
 #### Related links
 
