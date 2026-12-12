@@ -61,7 +61,8 @@ function Get-FixtureGroup {
 
 # Mocks Get-MtADDomainState and the pack's reads of members and primary groups.
 # Member maps a group name to member names or distinguished names; PrimaryGroup maps a user
-# name to its primaryGroupID. Extra adds properties (other categories) to the state.
+# name to its primaryGroupID. MemberOf maps a member name to the names of the groups its memberOf
+# attribute gives, whether or not those groups list it. Extra adds properties (other categories) to the state.
 function Use-PrivilegedAd {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSReviewUnusedParameter', '',
@@ -73,6 +74,7 @@ function Use-PrivilegedAd {
         [object[]] $Group = @(Get-FixtureGroup),
         [hashtable] $Member = @{ 'Domain Admins' = @('alice') },
         [hashtable] $PrimaryGroup = @{},
+        [hashtable] $MemberOf = @{},
         [System.Collections.IDictionary] $Extra = @{}
     )
     # A group named in Member with the value $null is returned without its member attribute.
@@ -108,6 +110,13 @@ function Use-PrivilegedAd {
     Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
         $Filter -eq '(objectClass=group)'
     } -MockWith ({ $rows }.GetNewClosure())
+    $memberRows = foreach ($name in $MemberOf.Keys) {
+        $attribute = @{ memberOf = @($MemberOf[$name] | ForEach-Object { Get-FixtureDn $_ }) }
+        [PSCustomObject]@{ DistinguishedName = Get-FixtureDn $name; Attribute = $attribute }
+    }
+    Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+        $Filter -like '(|(memberOf=*'
+    } -MockWith ({ $memberRows }.GetNewClosure())
     Mock Search-MtAnssiAdLdapUser -ModuleName Maester -MockWith ({ $userRows }.GetNewClosure())
 }
 

@@ -28,13 +28,18 @@ How the test finds the privileged accounts:
 - An account is privileged when it is a member of one of them: directly, through nested groups,
   or through its primary group (`primaryGroupID`). The users, computers and groups come from
   Maester. Maester does not collect the `member` attribute of the groups or the
-  `primaryGroupID` of the users, so the pack reads them with two read-only LDAP searches under
+  `primaryGroupID` of the users, so the pack reads them with read-only LDAP searches under
   the domain naming context: `(objectClass=group)` with `member`, read in ranges to the end of
   long lists, and `(&(objectCategory=person)(objectClass=user))` with `primaryGroupID`. The
   searches use the domain controller and the TLS mode of Maester's connection and bind with no
   credential, as the identity that runs Maester; the result names that identity. When Maester
   was given a credential, the pack cannot use it, and the result says so. The pack reads them
   once per run and reuses them in the other checks of the run.
+- For these groups and every group nested in them, the pack also searches `(memberOf=<group>)`,
+  with up to 100 groups in one search per nesting level, and takes the members of both reads:
+  `memberOf` is read on each member, so it finds members in the domain when only the `member`
+  attribute of the group is hidden. When it finds one that the group does not list, others may be
+  hidden, and the list is incomplete.
 - The list is incomplete when a member of a privileged group cannot be followed: an object of
   another domain or forest (a foreign security principal, or Enterprise Admins of the forest
   root seen from a child domain), or a group whose members were not read; or when the primary
@@ -43,14 +48,16 @@ How the test finds the privileged accounts:
   domain also Schema Admins and Enterprise Admins), when a group was returned without its SID, or
   when no user account is privileged, since the built-in Administrator is one by default. The test
   then does not pass: it is skipped when it finds nothing, and it gives the reason when it fails.
-- Active Directory leaves out an attribute the identity cannot read, so a group returned without
-  `member` is empty or unreadable. Administrators and Domain Admins are not empty by default, so
-  either of them returned without `member` makes the list incomplete. Schema Admins and Enterprise
-  Admins may be empty, as ANSSI asks: when Administrators and Domain Admins show members, they are
-  taken as empty and the result names them. The other privileged groups are empty by default and
-  are taken as empty. A restriction on reading the members of one of these groups alone would go
-  unnoticed.
-- Only the accounts of the domain that was collected are evaluated.
+- Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
+  for which `memberOf` shows no member either, is empty or unreadable. Administrators and Domain
+  Admins are not empty by default, so either of them returned without `member` makes the list
+  incomplete. Schema Admins and Enterprise Admins may be empty, as ANSSI asks: when Administrators
+  and Domain Admins show members, they are taken as empty and the result names them. The other
+  privileged groups are empty by default and are taken as empty. Nested groups without members are
+  taken as empty too, and the result names up to ten of them. A restriction that hides the members
+  of one of these groups in both reads would go unnoticed.
+- Only the accounts of the domain that was collected are evaluated. An account whose properties are
+  all hidden from the identity and that is privileged only through its primary group cannot be seen.
 - The test is skipped when the domain, its SID, the users, the computers or the groups were not
   read or are empty, when Administrators or Domain Admins is not among the groups, or when the
   pack cannot read the members or the primary groups (the result gives the error).

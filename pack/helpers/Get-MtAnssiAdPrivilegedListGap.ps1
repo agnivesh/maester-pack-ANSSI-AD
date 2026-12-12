@@ -12,12 +12,15 @@ function Get-MtAnssiAdPrivilegedListGap {
       Admins may be absent: they come with Windows Server 2016;
     - a group has no SID, so it cannot be told from a privileged one;
     - no user account is privileged, although the built-in Administrator, which cannot be
-      deleted, is a member of Administrators by default.
+      deleted, is a member of Administrators by default;
+    - memberOf found a member that a group walked does not list
+      (Format-MtAnssiAdHiddenMemberGap).
 
     Administrators and Domain Admins are checked by Complete-MtAnssiAdPrivilegedAccount.
 
     .PARAMETER Result
-    The result object of Get-MtAnssiAdPrivilegedAccount, with Index, DomainSid and Account.
+    The result object of Get-MtAnssiAdPrivilegedAccount, with Index, DomainSid,
+    Account, Group and HiddenCount.
 
     .PARAMETER Domain
     The domain, as collected for the Domain category (DnsRoot, Forest).
@@ -55,5 +58,7 @@ function Get-MtAnssiAdPrivilegedListGap {
         $gaps.Add('no privileged user account was found, although the built-in Administrator is ' +
             'one by default')
     }
+    $hidden = Format-MtAnssiAdHiddenMemberGap -Privileged $Result -Group $Result.Group
+    if ($hidden) { $gaps.Add($hidden) }
     return [string[]]$gaps.ToArray()
 }
