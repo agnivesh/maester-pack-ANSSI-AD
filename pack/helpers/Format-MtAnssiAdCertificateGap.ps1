@@ -1,21 +1,21 @@
 function Format-MtAnssiAdCertificateGap {
     <#
     .SYNOPSIS
-    Says how many objects that can hold CA certificates were returned without one, or nothing.
+    Says how many objects that hold CA certificates were returned without their cACertificate
+    value.
 
     .DESCRIPTION
-    Returns a text for the result, empty when every object had its cACertificate value.
+    Returns a text for the result, empty when no object is given. Enrollment services
+    (pKIEnrollmentService) are counted apart: one can also be left over from a certification
+    authority that no longer exists, and is then removed. An object whose class was not returned
+    is counted with the others.
 
-    .PARAMETER UnreadCount
-    The number of objects on which cACertificate is mandatory (certificationAuthority): the
-    identity cannot read the value, so they were not assessed.
-
-    .PARAMETER ServiceCount
-    The number of enrollment services (pKIEnrollmentService), on which it is optional: an unset
-    value cannot be told from one the identity cannot read.
+    .PARAMETER Object
+    The objects returned without cACertificate, as Search-MtAnssiAdLdap returns them, with
+    objectClass.
 
     .EXAMPLE
-    Format-MtAnssiAdCertificateGap -UnreadCount 0 -ServiceCount 0
+    Format-MtAnssiAdCertificateGap -Object @()
 
     Returns ''.
     #>
@@ -23,20 +23,23 @@ function Format-MtAnssiAdCertificateGap {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)]
-        [int] $UnreadCount,
-
-        [Parameter(Mandatory)]
-        [int] $ServiceCount
+        [AllowEmptyCollection()]
+        [object[]] $Object
     )
 
+    $service = @($Object | Where-Object {
+            $_.Attribute['objectClass'] -contains 'pKIEnrollmentService'
+        }).Count
+    $other = $Object.Count - $service
     $gap = ''
-    if ($UnreadCount -gt 0) {
+    if ($other -gt 0) {
         $gap += 'Objects that hold CA certificates returned without their cACertificate value ' +
-        "were not assessed: $UnreadCount (the identity may lack read access to it). "
+        "were not assessed: $other (the identity may lack read access to it). "
     }
-    if ($ServiceCount -gt 0) {
-        $gap += 'Enrollment services returned without a cACertificate value, which is optional ' +
-        "on them: $ServiceCount. "
+    if ($service -gt 0) {
+        $gap += 'Enrollment services returned without their cACertificate value were not ' +
+        "assessed: $service (the identity may lack read access to it, or the object may be left " +
+        'over from a certification authority that no longer exists). '
     }
     return $gap
 }

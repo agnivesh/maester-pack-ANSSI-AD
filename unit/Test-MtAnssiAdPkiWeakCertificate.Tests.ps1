@@ -178,16 +178,17 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             $null -eq (Test-MtAnssiAdPkiWeakCertificate) | Should -Be $true
         }
 
-        It 'passes when only enrollment services have none, and gives their number' {
+        It 'is skipped when only enrollment services have none, and gives their number' {
             Use-Ad -NoCertificate 2
             Use-Finding
 
-            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+            $null -eq (Test-MtAnssiAdPkiWeakCertificate) | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -notmatch 'not assessed' -and
-                $Result -match ('Enrollment services returned without a cACertificate value, ' +
-                    'which is optional on them: 2\. .*CONTOSO')
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -cnotmatch 'Objects that hold' -and
+                $SkippedCustomReason -match ('Enrollment services returned without their ' +
+                    'cACertificate value were not assessed: 2 .*CONTOSO')
             }
         }
 
@@ -202,8 +203,9 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             Test-MtAnssiAdPkiWeakCertificate | Should -Be $Expected
 
             Should -Invoke @detail -ParameterFilter {
-                "$Result$SkippedCustomReason" -match 'value were not assessed: 1 ' -and
-                "$Result$SkippedCustomReason" -match 'which is optional on them: 3\. '
+                $text = "$Result$SkippedCustomReason"
+                $text -match 'Objects that hold CA certificates .* were not assessed: 1 ' -and
+                $text -match 'Enrollment services returned .* were not assessed: 3 '
             }
         }
 

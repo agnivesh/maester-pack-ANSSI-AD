@@ -13,8 +13,8 @@
     are judged too; the most severe level is reported. The pack reads them itself, as the
     identity running Maester, and parses them with .NET.
 
-    The test is skipped when the read fails, or when a certificationAuthority object is returned
-    without its cACertificate value (unreadable) and no weak certificate is found. A forest without
+    The test is skipped when the read fails, or when an object of either class is returned without
+    its cACertificate value (not assessed) and no weak certificate is found. A forest without
     certificates passes, and so does a store holding only the one-byte placeholder.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_certificates_vuln.
@@ -60,18 +60,13 @@
 
     $held = @($read.Row | Where-Object { $_.Attribute.ContainsKey('cACertificate') })
     $bare = @($read.Row | Where-Object { -not $_.Attribute.ContainsKey('cACertificate') })
-    $service = @($bare | Where-Object {
-            $_.Attribute['objectClass'] -contains 'pKIEnrollmentService'
-        }).Count
-    $unread = $bare.Count - $service
     $count = @($held | ForEach-Object { $_.Attribute['cACertificate'] } |
             Where-Object { Test-MtAnssiAdCertificateValue -Value $_ }).Count
     $findings = @(Get-MtAnssiAdCertificateFinding -Object $held)
-    Write-Verbose "Certificates: $count, weak: $($findings.Count), objects unread: $unread"
+    Write-Verbose "Certificates: $count, weak: $($findings.Count), not assessed: $($bare.Count)"
 
-    $note = (Format-MtAnssiAdCertificateGap -UnreadCount $unread -ServiceCount $service) +
-    $read.Note
-    if ($findings.Count -eq 0 -and $unread -gt 0) {
+    $note = "$(Format-MtAnssiAdCertificateGap -Object $bare)$($read.Note)"
+    if ($findings.Count -eq 0 -and $bare.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "None of the $count certificates read has a weak key or signature. $note")
         return $null

@@ -59,18 +59,27 @@ Some things are not checked:
   recovery agent certificates;
 - the certificates installed on the CA servers themselves, and certificates spread through Group
   Policy;
-- whether a certificate is revoked;
-- an enrollment service returned without `cACertificate`. The attribute is optional on
-  `pKIEnrollmentService`, so its absence does not tell an unset value from one the identity cannot
-  read. Such an object does not prevent a verdict; the result gives their number.
+- whether a certificate is revoked.
 
 If the search fails, or the RootDSE does not name the configuration partition, the test is skipped
-and gives the error or the reason. `cACertificate` is mandatory on `certificationAuthority` (root
-CAs, AIA objects, the NTAuth store), so such an object returned without it is one whose value the
-identity cannot read: it is not assessed. When no weak certificate is found and such objects exist,
-the test is skipped and gives their number; when a weak certificate is found anyway, the test fails
-and gives their number. A forest without any certificate in these containers (no certification
-authority was ever published) passes, and the result says how many certificates were read.
+and gives the error or the reason.
+
+An object of either class returned without `cACertificate` is not assessed. When no weak
+certificate is found and such objects exist, the test is skipped; when a weak certificate is found
+anyway, the test fails. In both cases the result gives their number, with the enrollment services
+counted apart:
+
+- `certificationAuthority` (root CAs, AIA objects, the NTAuth store): the attribute is mandatory,
+  so the identity cannot read the value. Run Maester as an identity that can read it.
+- `pKIEnrollmentService`: the attribute is optional in the schema, but Microsoft describes the
+  class as the certificate server that can process certificate requests and issue certificates, and
+  its default security descriptor lets Authenticated Users read it. A missing value is therefore
+  more likely hidden than unset. Run Maester as an identity that can read it, or, when the
+  certification authority no longer exists, remove the leftover object (see the decommissioning
+  article below).
+
+A forest without any certificate in these containers (no certification authority was ever
+published) passes, and the result says how many certificates were read.
 
 Each row of the result table starts with the domain that holds the object, read from its
 distinguished name.
@@ -80,6 +89,7 @@ distinguished name.
 - [ANSSI Active Directory checkpoints: Weak or vulnerable certificates](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_certificates_vuln)
 - [Microsoft Learn: Monitor AD CS publication health with Enterprise PKI](https://learn.microsoft.com/windows-server/identity/ad-cs/monitor-ad-cs-health-enterprise-pki)
 - [Microsoft Learn: Decommission an enterprise CA and remove its objects](https://learn.microsoft.com/troubleshoot/windows-server/certificates-and-public-key-infrastructure-pki/decommission-enterprise-certification-authority-and-remove-objects)
+- [Microsoft Learn: PKI-Enrollment-Service class](https://learn.microsoft.com/windows/win32/adschema/c-pkienrollmentservice)
 - [ROCA detection tools and research (crocs-muni/roca)](https://github.com/crocs-muni/roca)
 
 <!--- Results --->
