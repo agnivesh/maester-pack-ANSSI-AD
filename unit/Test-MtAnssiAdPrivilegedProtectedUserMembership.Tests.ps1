@@ -148,6 +148,29 @@ Describe 'Test-MtAnssiAdPrivilegedProtectedUserMembership' {
             }
         }
 
+        It '<Verdict> when a nested <Label> group hides a member' -ForEach @(
+            @{ Verdict = 'fails'; Label = 'distribution'; Scope = 'Global'; Expected = $false }
+            @{ Verdict = 'is skipped'; Label = 'unread'; Scope = 'Unknown'; Expected = $null }
+        ) {
+            $mail = Get-FixtureObject -Name 'Mail' -Rid '1501' -Extra @{
+                GroupCategory = 'Distribution'; GroupScope = $Scope }
+            Use-PrivilegedAd -User $script:two -Group ($groups + $mail) -Member @{
+                'Domain Admins' = @('alice', 'bob'); 'Protected Users' = @('Mail')
+            } -MemberOf @{ alice = @('Mail') }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $Expected
+        }
+
+        It 'does not name an empty nested distribution group' {
+            $mail = Get-FixtureObject -Name 'Mail' -Rid '1501' -Extra @{
+                GroupCategory = 'Distribution' }
+            Use-PrivilegedAd -Group ($groups + $mail) -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('Mail'); Mail = $null }
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter { $Result -notmatch 'taken as empty' }
+        }
+
         It 'fails and names a nested group without members' {
             Use-PrivilegedAd -Group $groups -Member @{
                 'Domain Admins' = @('alice'); 'Protected Users' = @('Tier0'); Tier0 = $null }

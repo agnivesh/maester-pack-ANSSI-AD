@@ -17,11 +17,11 @@ meant for user accounts.
 
 A privileged user account that the test does not find in the group may still be a member when a
 member of Protected Users cannot be followed (an object of another domain, or a group whose members
-were not read), when `memberOf` shows a member that the group or one nested in it does not list,
-when the type of a nested group was not read, or when no Protected Users group was found but a
-group was returned without its SID. Such accounts are counted as not assessed instead of reported.
-When Protected Users itself shows no member, the accounts are reported and the result says that the
-group is empty or that the identity cannot read its members.
+were not read), when `memberOf` shows a member that the group or a security group nested in it does
+not list, when the type of a nested group was not read, or when no Protected Users group was found
+but a group was returned without its SID. Such accounts are counted as not assessed instead of
+reported. When Protected Users itself shows no member, the accounts are reported and the result
+says that the group is empty or that the identity cannot read its members.
 
 How the test finds the privileged accounts:
 
