@@ -9,8 +9,8 @@ function Complete-MtAnssiAdPrivilegedAccount {
     domain: when one of them is missing the result gets a Reason and no account. Then resolves
     the closure and sets Account, Unresolved, UnknownPrimaryGroup, Gap (what the collected data
     lacks, from Get-MtAnssiAdPrivilegedListGap, such as a missing operator group) and Complete.
-    Administrators or Domain Admins returned without members also count as unresolved (Get-
-    MtAnssiAdUnreadCoreGroup).
+    Administrators or Domain Admins returned without members also count as unresolved
+    (Get-MtAnssiAdUnreadCoreGroup).
 
     .PARAMETER Result
     The result object of Get-MtAnssiAdPrivilegedAccount, with Index, MemberMap and DomainSid.
