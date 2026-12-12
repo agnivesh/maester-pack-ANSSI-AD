@@ -303,6 +303,52 @@ Describe 'Search-MtAnssiAdLdap' {
             @($rows[0].Attribute['member']) | Should -Be @('m0', 'm1', 'm2', 'm3', 'm4')
         }
 
+        It 'keeps the values of a range asked by name when an empty one comes <Order>' -ForEach @(
+            @{ Order = 'first'; EmptyFirst = $true }
+            @{ Order = 'last'; EmptyFirst = $false }
+        ) {
+            $script:emptyFirst = $EmptyFirst
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                if ($Number -gt 1) { return New-RangeResponse -Range '4-*' -Member 'm4' }
+                $value = [ordered]@{}
+                if ($script:emptyFirst) { $value['member;range=2-*'] = [string[]]@() }
+                $value['member;range=2-3'] = [string[]]@('m2', 'm3')
+                if (-not $script:emptyFirst) { $value['member;range=2-*'] = [string[]]@() }
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=g,DC=x' -Value $value)
+            }
+            $byRange = $group.Clone()
+            $byRange['Attribute'] = @('member;range=2-*')
+
+            $rows = Search-Ldap -Parameter $byRange
+
+            @($rows[0].Attribute['member']) | Should -Be @('m2', 'm3', 'm4')
+        }
+
+        It 'gives no key for an attribute returned only as an empty range' {
+            Use-FakeConnection -Respond {
+                $value = @{ 'member;range=2-*' = [string[]]@() }
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=g,DC=x' -Value $value)
+            }
+
+            $rows = Search-Ldap -Parameter $group
+
+            $rows[0].Attribute.ContainsKey('member') | Should -BeFalse
+        }
+
+        It 'keeps an empty plain attribute as an empty value list' {
+            Use-FakeConnection -Respond {
+                $value = @{ 'member' = [string[]]@() }
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=g,DC=x' -Value $value)
+            }
+
+            $rows = Search-Ldap -Parameter $group
+
+            $rows[0].Attribute.ContainsKey('member') | Should -BeTrue
+            @($rows[0].Attribute['member']).Count | Should -Be 0
+        }
+
         It 'throws when a continuation returns ranges without any value' {
             Use-FakeConnection -Respond {
                 param($Request, $Number)

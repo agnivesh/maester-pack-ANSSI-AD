@@ -13,7 +13,8 @@ function ConvertFrom-MtAnssiAdLdapEntry {
     When a value list is too long, the directory returns the attribute twice: once under its
     plain name with no values, and once with a range option and the values ([MS-ADTS]
     3.1.1.3.1.3.3), in no set order. The ranged one always wins, so the result does not depend
-    on the order of the two.
+    on the order of the two. A range asked by name can come with an empty range next to the
+    populated one; a range without values is ignored, and gives no key when it is the only one.
 
     .PARAMETER Entry
     A System.DirectoryServices.Protocols.SearchResultEntry.
@@ -49,6 +50,7 @@ function ConvertFrom-MtAnssiAdLdapEntry {
         if (-not $isRanged -and $values.ContainsKey($name)) { continue }
         $type = if ($BinaryAttribute -contains $name) { [byte[]] } else { [string] }
         $read = @($Entry.Attributes[[string]$attributeName].GetValues($type))
+        if ($isRanged -and $read.Count -eq 0) { continue }
         if ([string]$attributeName -match ';range=\d+-(\d+)$') {
             $next = [int]$Matches[1] + 1
             $read += @(Get-MtAnssiAdLdapRangedValue -Connection $Connection `
