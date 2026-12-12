@@ -10,7 +10,8 @@ function Get-MtAnssiAdUnreadCoreGroup {
     built-in Administrator account or Domain Admins unless an administrator removed them, so a
     missing member list there more likely means the identity cannot read it. Returns one object
     per such group, with DistinguishedName and Group (its name), to add to the unresolved
-    members, which makes the list of privileged accounts incomplete.
+    members, which makes the list of privileged accounts incomplete. Schema Admins and Enterprise
+    Admins are left out: ANSSI asks that they be empty (Get-MtAnssiAdEmptyForestGroupNote).
 
     .PARAMETER Result
     The result object of Get-MtAnssiAdPrivilegedAccount, with Index, NoMember and DomainSid.

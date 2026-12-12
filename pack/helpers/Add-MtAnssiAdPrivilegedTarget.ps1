@@ -9,7 +9,8 @@ function Add-MtAnssiAdPrivilegedTarget {
     delegate to a domain controller, to krbtgt or to a service of a privileged account, and adds
     TargetGap: why other targets may be privileged too (Format-MtAnssiAdPrivilegedTargetGap),
     empty when the list of privileged accounts is complete or no account has a delegation. The
-    gap is also put before ReadNote. A check that finds nothing must not pass with a TargetGap.
+    gap, and EmptyNote of Privileged when an account has a delegation, are also put before
+    ReadNote. A check that finds nothing must not pass with a TargetGap.
 
     .PARAMETER Result
     The result object of Get-MtAnssiAdDcDelegation.
@@ -44,5 +45,6 @@ function Add-MtAnssiAdPrivilegedTarget {
     $gap = Format-MtAnssiAdPrivilegedTargetGap -Privileged $Privileged `
         -DelegationCount @($Row).Count
     if ($gap) { $Result.ReadNote = "$gap $($Result.ReadNote)" }
+    if (@($Row).Count -gt 0) { $Result.ReadNote = "$($Privileged.EmptyNote)$($Result.ReadNote)" }
     return $Result | Add-Member -NotePropertyName TargetGap -NotePropertyValue $gap -PassThru
 }

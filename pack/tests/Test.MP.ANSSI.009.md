@@ -34,8 +34,8 @@ it, and the result says so.
 An object is reported when it is the computer account of a domain controller or read-only domain
 controller of the domain or another privileged account (distinguished names compared without regard
 to case), or a krbtgt account (`sAMAccountName` `krbtgt`, or `krbtgt_` followed by a number for a
-read-only domain controller). The attribute is reported whatever it holds, even a descriptor that allows no
-account: ANSSI asks that the attribute be deleted.
+read-only domain controller). The attribute is reported whatever it holds, even a descriptor that
+allows no account: ANSSI asks that the attribute be deleted.
 
 What the test does not check:
 

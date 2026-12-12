@@ -44,10 +44,12 @@ How the test finds the privileged accounts:
   when no user account is privileged, since the built-in Administrator is one by default. The test
   then does not pass: it is skipped when it finds nothing, and it gives the reason when it fails.
 - Active Directory leaves out an attribute the identity cannot read, so a group returned without
-  `member` is empty or unreadable. Most privileged groups are empty by default and are taken as
-  empty; Administrators and Domain Admins are not, so either of them returned without `member`
-  makes the list incomplete. An identity that cannot read the members of another privileged group
-  sees it as empty.
+  `member` is empty or unreadable. Administrators and Domain Admins are not empty by default, so
+  either of them returned without `member` makes the list incomplete. Schema Admins and Enterprise
+  Admins may be empty, as ANSSI asks: when Administrators and Domain Admins show members, they are
+  taken as empty and the result names them. The other privileged groups are empty by default and
+  are taken as empty. A restriction on reading the members of one of these groups alone would go
+  unnoticed.
 - Only the accounts of the domain that was collected are evaluated.
 - The test is skipped when the domain, its SID, the users, the computers or the groups were not
   read or are empty, when Administrators or Domain Admins is not among the groups, or when the

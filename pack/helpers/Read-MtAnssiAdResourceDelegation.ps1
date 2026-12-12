@@ -71,5 +71,6 @@ function Read-MtAnssiAdResourceDelegation {
     $note = Format-MtAnssiAdReadNote -Context $context `
         -Subject "The $($rows.Count) objects with $attribute"
     $result.ReadNote = "$($result.TargetGap) $note".Trim()
+    if ($rows.Count -gt 0) { $result.ReadNote = "$($privileged.EmptyNote)$($result.ReadNote)" }
     return $result
 }

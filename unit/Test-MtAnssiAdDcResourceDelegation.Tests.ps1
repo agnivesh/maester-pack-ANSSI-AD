@@ -157,6 +157,13 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             }
         }
 
+        It 'states the limit when Schema Admins was taken as empty' {
+            Use-Ad -Member @{ 'Domain Admins' = @('alice'); 'Schema Admins' = $null }
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'taken as empty' }
+        }
+
         It 'fails for a privileged computer that is not a domain controller' {
             $server = Get-ComputerFixture -Name 'SRV1' -Uac 4096 -Group 515
             Use-Ad -Computer @((Get-ComputerFixture), $server) `

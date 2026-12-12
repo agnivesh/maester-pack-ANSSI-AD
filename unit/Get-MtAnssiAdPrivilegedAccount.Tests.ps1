@@ -225,6 +225,34 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             (Get-Privileged).Complete | Should -BeTrue
         }
 
+        It 'takes <Name> without members as empty, and states the limit' -ForEach @(
+            @{ Name = 'Schema Admins' }, @{ Name = 'Enterprise Admins' }
+        ) {
+            Use-Ad -Member @{ 'Domain Admins' = @('alice'); $Name = $null }
+
+            $privileged = Get-Privileged
+
+            $privileged.Complete | Should -BeTrue
+            $privileged.ReadNote | Should -Match "$Name returned no member and was taken as empty"
+            $privileged.ReadNote | Should -Match 'would go unnoticed'
+        }
+
+        It 'says nothing about empty forest groups when they show members' {
+            Use-Ad
+
+            (Get-Privileged).ReadNote | Should -Not -Match 'taken as empty'
+        }
+
+        It 'does not take Schema Admins as empty when Domain Admins shows no member' {
+            Use-Ad -Member @{
+                Administrators = @('alice'); 'Domain Admins' = $null; 'Schema Admins' = $null }
+
+            $privileged = Get-Privileged
+
+            $privileged.Complete | Should -BeFalse
+            $privileged.ReadNote | Should -Not -Match 'taken as empty'
+        }
+
         It 'is not complete when <Sid>, which the domain always holds, is missing' -ForEach @(
             @{ Sid = 'S-1-5-32-548' }, @{ Sid = 'S-1-5-32-549' }, @{ Sid = 'S-1-5-32-550' }
             @{ Sid = 'S-1-5-32-551' }, @{ Sid = 'S-1-5-21-1-2-3-516' }

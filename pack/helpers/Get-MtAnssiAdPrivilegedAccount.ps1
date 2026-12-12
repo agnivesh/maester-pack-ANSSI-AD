@@ -10,8 +10,9 @@ function Get-MtAnssiAdPrivilegedAccount {
     primary groups of the users from the pack's own read (Read-MtAnssiAdGroupMemberMap), as the
     identity running Maester.
 
-    Returns Reason, Account, Unresolved, UnknownPrimaryGroup, Gap, Complete, ReadNote, Index,
-    MemberMap, NoMember and DomainSid. Reason is the sentence to skip with when the domain, its
+    Returns Reason, Account, Unresolved, UnknownPrimaryGroup, Gap, Complete, ReadNote,
+    EmptyNote (Get-MtAnssiAdEmptyForestGroupNote, part of ReadNote too), Index, MemberMap,
+    NoMember and DomainSid. Reason is the sentence to skip with when the domain, its
     SID, the users, computers or groups are missing or empty, when Administrators or Domain
     Admins is not among the groups, or when the read fails; Account is then empty. Complete is
     false when a member could not be followed, a primary group was not read, or the collected
@@ -40,7 +41,7 @@ function Get-MtAnssiAdPrivilegedAccount {
         Reason = $null; Account = @(); Unresolved = @(); UnknownPrimaryGroup = 0
         Gap = @()
         Complete = $false; ReadNote = ''; Index = $null; MemberMap = @{}; DomainSid = ''
-        NoMember = $null
+        NoMember = $null; EmptyNote = ''
     }
     $result.Reason = Get-MtAnssiAdRodcStateReason -State $State `
         -Name 'Users', 'Computers', 'Groups'

@@ -10,7 +10,8 @@ function Complete-MtAnssiAdPrivilegedAccount {
     the closure and sets Account, Unresolved, UnknownPrimaryGroup, Gap (what the collected data
     lacks, from Get-MtAnssiAdPrivilegedListGap, such as a missing operator group) and Complete.
     Administrators or Domain Admins returned without members also count as unresolved
-    (Get-MtAnssiAdUnreadCoreGroup).
+    (Get-MtAnssiAdUnreadCoreGroup). Schema Admins or Enterprise Admins returned without members
+    is taken as empty, and EmptyNote, put before ReadNote, says so.
 
     .PARAMETER Result
     The result object of Get-MtAnssiAdPrivilegedAccount, with Index, MemberMap and DomainSid.
@@ -51,6 +52,8 @@ function Complete-MtAnssiAdPrivilegedAccount {
     $Result.Account = @($closure.Account)
     $Result.Unresolved = @($closure.Unresolved) + @(Get-MtAnssiAdUnreadCoreGroup -Result $Result)
     $Result.UnknownPrimaryGroup = $closure.UnknownPrimaryGroup
+    $Result.EmptyNote = Get-MtAnssiAdEmptyForestGroupNote -Result $Result
+    $Result.ReadNote = "$($Result.EmptyNote)$($Result.ReadNote)"
     $Result.Gap = @(Get-MtAnssiAdPrivilegedListGap -Result $Result -Domain $Domain)
     $Result.Complete = $Result.Unresolved.Count -eq 0 -and $Result.UnknownPrimaryGroup -eq 0 -and
     $Result.Gap.Count -eq 0
