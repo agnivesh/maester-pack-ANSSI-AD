@@ -1,6 +1,6 @@
 ﻿This test checks that every member of a privileged group has its `adminCount` attribute set to 1.
 
-When an account becomes a member of a protected group, directly or through nested groups, the domain controller holding the PDC emulator role copies the security descriptor of the `AdminSDHolder` object onto it and sets its `adminCount` attribute to 1. Every privileged group of ANSSI is a protected group. A member whose `adminCount` is 0 or empty has been changed on purpose, which may aim at hiding it from the security tools that look for this attribute.
+When an account becomes a member of a protected group, directly or through nested groups, the domain controller holding the PDC emulator role copies the security descriptor of the `AdminSDHolder` object onto it and sets its `adminCount` attribute to 1. Every privileged group of ANSSI is a protected group. ANSSI reads an `adminCount` that is 0 or empty as the result of an intentional change, which may aim at hiding the account from the security tools that look for this attribute.
 
 #### Remediation action
 
@@ -25,6 +25,12 @@ then read the attribute. The result says how many accounts were judged this way;
 one account alone would make it a false finding. When the read returned `adminCount` for no
 account, the accounts without it are not assessed, and the result names up to ten of them. An
 account the read does not return is not assessed either.
+
+An unset value is not always a change made by someone. The SDProp process sets `adminCount` on the
+PDC emulator every 60 minutes by default, so an account added to a privileged group since its last
+run has none yet: run the test again later. `dSHeuristics` can also exclude an operator group from
+the protection: its members then get no `adminCount`. ANSSI reports an unset value in every case,
+and so does the test; the result names these causes.
 
 The test does not check the `dSHeuristics` setting that can remove the operator groups from the
 protection (ANSSI-AD-016 checks dangerous `dSHeuristics` values), nor accounts that keep

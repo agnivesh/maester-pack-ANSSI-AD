@@ -87,7 +87,9 @@ Describe 'Test-MtAnssiAdPrivilegedAdminCount' {
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '\| bob \| User \| True \| not set \|' -and
                 $Result -notmatch '\| alice \|' -and
-                $Result -match '1 of them were returned without adminCount'
+                $Result -match '1 of them were returned without adminCount' -and
+                $Result -match 'SDProp.*60 minutes.*dSHeuristics' -and
+                $Result -notmatch 'changed it'
             }
         }
 
@@ -120,6 +122,7 @@ Describe 'Test-MtAnssiAdPrivilegedAdminCount' {
 
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '1 of 1 members of privileged groups have an' -and
+                $Result -match 'Someone may have changed it' -and $Result -notmatch 'SDProp' -and
                 $Result -match '\| alice \| User \| True \| 0 \|'
             }
         }
