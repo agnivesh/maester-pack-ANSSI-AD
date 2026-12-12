@@ -72,17 +72,22 @@
     }
 
     $split = Select-MtAnssiAdAdminCountGap -Account $accounts -Row $rows
+    $inferred = ''
+    if ($split.Inferred -gt 0) {
+        $inferred = " $($split.Inferred) of them were returned without adminCount, taken as " +
+        'unset because the same read returned it for other accounts.'
+    }
     $text = @{
         Scope  = 'members of privileged groups'
-        Unread = 'the read returned them without adminCount, which cannot be told from an ' +
-        'adminCount the identity may not read'
+        Unread = 'the read did not return them, or returned them without adminCount while it ' +
+        'returned it for no other account, so it may be unreadable ' +
+        "($(Format-MtAnssiAdAccountList -Account $split.Unassessed))"
         Pass   = "All $($accounts.Count) members of privileged groups have adminCount 1."
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) members of " +
         'privileged groups have an adminCount that is not 1. Someone changed it, possibly to ' +
-        'hide the account from tools that look for adminCount.'
+        "hide the account from tools that look for adminCount.$inferred"
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding @($split.Finding) `
-        -Unassessed $split.Unassessed -Total $accounts.Count -Text $text -Column ([ordered]@{
-            'adminCount' = { $_.AdminCount }
-        })
+        -Unassessed @($split.Unassessed).Count -Total $accounts.Count -Text $text `
+        -Column ([ordered]@{ 'adminCount' = { $_.AdminCount } })
 }

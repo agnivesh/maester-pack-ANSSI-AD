@@ -18,10 +18,13 @@ one read-only LDAP search per 100 accounts, by distinguished name. It fails when
 1. Accounts that are privileged only through their primary group are not evaluated: the protection
 of AdminSDHolder follows the `member` attribute.
 
-An account returned without `adminCount` is not assessed: Active Directory leaves out an attribute
-the identity cannot read, so an unset value and an unreadable one look the same. ANSSI reports an
-unset value; the test is then skipped for that account, or gives the number of such accounts when
-it fails. An account the read does not return is not assessed either.
+Active Directory leaves out an attribute the identity cannot read, so an unset value and an
+unreadable one look the same. An account returned without `adminCount` is reported as "not set"
+when the same read returned `adminCount` for another member of a privileged group: the identity can
+then read the attribute. The result says how many accounts were judged this way; a restriction on
+one account alone would make it a false finding. When the read returned `adminCount` for no
+account, the accounts without it are not assessed, and the result names up to ten of them. An
+account the read does not return is not assessed either.
 
 The test does not check the `dSHeuristics` setting that can remove the operator groups from the
 protection (ANSSI-AD-016 checks dangerous `dSHeuristics` values), nor accounts that keep

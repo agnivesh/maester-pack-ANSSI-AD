@@ -77,6 +77,20 @@ Describe 'Test-MtAnssiAdPrivilegedAdminCount' {
             Test-MtAnssiAdPrivilegedAdminCount | Should -Be $false
         }
 
+        It 'fails for an absent adminCount when the read returned one for another account' {
+            Use-PrivilegedAd -User @((Get-FixtureObject -Name 'alice' -Rid '1100'),
+                (Get-FixtureObject -Name 'bob' -Rid '1101')) `
+                -Member @{ 'Domain Admins' = @('alice', 'bob') }
+            Use-AdminCount @{ alice = 1; bob = $null }
+
+            Test-MtAnssiAdPrivilegedAdminCount | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| bob \| User \| True \| not set \|' -and
+                $Result -notmatch '\| alice \|' -and
+                $Result -match '1 of them were returned without adminCount'
+            }
+        }
+
         It 'does not evaluate an account that is privileged only through its primary group' {
             Use-PrivilegedAd -Member @{} -PrimaryGroup @{ alice = 512 }
             Use-AdminCount @{ alice = 0 }
@@ -131,7 +145,8 @@ Describe 'Test-MtAnssiAdPrivilegedAdminCount' {
 
             Test-MtAnssiAdPrivilegedAdminCount | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'without adminCount'
+                $SkippedCustomReason -match 'without adminCount' -and
+                $SkippedCustomReason -match 'alice'
             }
         }
 
@@ -142,6 +157,30 @@ Describe 'Test-MtAnssiAdPrivilegedAdminCount' {
             Test-MtAnssiAdPrivilegedAdminCount | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match '1 of 1 members of privileged groups could'
+            }
+        }
+
+        It 'is skipped and names an account that only the read of others returned' {
+            Use-PrivilegedAd -User @((Get-FixtureObject -Name 'alice' -Rid '1100'),
+                (Get-FixtureObject -Name 'bob' -Rid '1101')) `
+                -Member @{ 'Domain Admins' = @('alice', 'bob') }
+            Use-AdminCount @{ alice = 1 }
+
+            Test-MtAnssiAdPrivilegedAdminCount | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 2 members.*\(bob\)'
+            }
+        }
+
+        It 'names ten of the accounts and counts the others' {
+            $names = @(1..12 | ForEach-Object { "adm$_" })
+            Use-PrivilegedAd -Member @{ 'Domain Admins' = $names } -User @(
+                $names | ForEach-Object { Get-FixtureObject -Name $_ -Rid "20$($_.Substring(3))" })
+            Use-AdminCount @{}
+
+            Test-MtAnssiAdPrivilegedAdminCount | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'adm1, adm10, .* and 2 more\)'
             }
         }
 
