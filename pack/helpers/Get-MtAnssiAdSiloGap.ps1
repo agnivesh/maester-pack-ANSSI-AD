@@ -7,10 +7,11 @@ function Get-MtAnssiAdSiloGap {
     ANSSI asks that every privileged account be a member of an enforced authentication policy
     silo and assigned to it (msDS-AssignedAuthNPolicySilo). Returns '' when a silo lists the
     account, is enforced and is the one assigned to it; otherwise the gap as text: 'Not a member
-    of an authentication silo', 'Silo not enforced' or 'Assigned to another silo'. Returns $null
-    when the gap cannot be judged: the account row or its assigned silo was not returned, a silo
-    that lists it was returned without its enforcement, or the account is in no silo but a silo
-    was returned without its members.
+    of an authentication silo', 'Silo not enforced' when no silo that lists it is enforced,
+    whatever its assignment, or the gap of Get-MtAnssiAdSiloAssignmentGap. Returns $null when the
+    gap cannot be judged: the account is in no silo but a silo was returned without its members,
+    the account row or its assigned silo is unknown, or the enforcement of its silo was not
+    returned.
 
     .PARAMETER Account
     The privileged account.
@@ -21,8 +22,11 @@ function Get-MtAnssiAdSiloGap {
     .PARAMETER Row
     The row the pack read for the account with msDS-AssignedAuthNPolicySilo, or $null.
 
+    .PARAMETER AssignmentReadable
+    Whether the same read returned msDS-AssignedAuthNPolicySilo for another account.
+
     .EXAMPLE
-    Get-MtAnssiAdSiloGap -Account $account -Silo $silos -Row $row
+    Get-MtAnssiAdSiloGap -Account $account -Silo $silos -Row $row -AssignmentReadable $true
 
     Returns '', the gap, or $null.
     #>
@@ -31,7 +35,8 @@ function Get-MtAnssiAdSiloGap {
     param(
         [Parameter(Mandatory)] [object] $Account,
         [AllowNull()] [AllowEmptyCollection()] [object[]] $Silo,
-        [AllowNull()] [object] $Row
+        [AllowNull()] [object] $Row,
+        [bool] $AssignmentReadable
     )
 
     $dn = [string]$Account.DistinguishedName
@@ -40,11 +45,8 @@ function Get-MtAnssiAdSiloGap {
         if (@($Silo | Where-Object { $null -eq $_.Member }).Count -gt 0) { return $null }
         return 'Not a member of an authentication silo'
     }
-    if ($null -eq $Row) { return $null }
-    $assigned = [string]@($Row.Attribute['msDS-AssignedAuthNPolicySilo'])[0]
-    if (-not $assigned) { return $null }
-    $silo = @($listing | Where-Object { $_.DistinguishedName -eq $assigned })
-    if ($silo.Count -eq 0) { return 'Assigned to another silo' }
-    $gapByState = @{ 'TRUE' = ''; 'FALSE' = 'Silo not enforced' }
-    return $gapByState[[string]$silo[0].Enforced]
+    $notOff = @($listing | Where-Object { $_.Enforced -ne 'FALSE' })
+    if ($notOff.Count -eq 0) { return 'Silo not enforced' }
+    return Get-MtAnssiAdSiloAssignmentGap -Listing $listing -Row $Row `
+        -AssignmentReadable $AssignmentReadable
 }

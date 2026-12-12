@@ -15,26 +15,34 @@ Set-ADAuthenticationPolicySilo -Identity 'Tier0' -Enforce $true
 #### How the test works
 
 The pack reads the silos of the forest with one read-only LDAP search: filter
-`(objectClass=msDS-AuthNPolicySilo)` under `CN=AuthN Silos,CN=AuthN Policy Configuration,CN=Services`
-of the configuration partition, attributes `name`, `msDS-AuthNPolicySiloEnforced` and
-`msDS-AuthNPolicySiloMembers`. It reads `msDS-AssignedAuthNPolicySilo` of every privileged account,
-user or computer, enabled or disabled, by distinguished name. For each account the result gives the
-gap:
+`(objectClass=msDS-AuthNPolicySilo)` under `CN=AuthN Silos,CN=AuthN Policy
+Configuration,CN=Services` of the configuration partition, attributes `name`,
+`msDS-AuthNPolicySiloEnforced` and `msDS-AuthNPolicySiloMembers`. It reads
+`msDS-AssignedAuthNPolicySilo` of every privileged account, user or computer, enabled or disabled,
+by distinguished name. For each account the result gives the gap:
 
 - "Not a member of an authentication silo": no silo lists the account (also when the forest has no
   silo);
-- "Assigned to another silo": a silo lists the account, but the account is assigned to another one;
-- "Silo not enforced": the account is in the silo it is assigned to, and that silo is not enforced.
+- "Silo not enforced": none of the silos that list the account is enforced, or the one it is
+  assigned to is not;
+- "Not assigned to a silo": a silo lists the account, but the account has no assigned silo;
+- "Assigned to another silo": a silo lists the account, but the account is assigned to another one.
+
+Active Directory leaves out an attribute the identity cannot read, so an unset value looks like an
+unreadable one. An account returned without `msDS-AssignedAuthNPolicySilo` is reported as not
+assigned when the same read returned the attribute for another privileged account: the identity can
+then read it. The result says how many accounts were judged this way; a restriction on one account
+alone would make it a false finding.
 
 The test does not check the authentication policies the silo applies (what they restrict), nor
 whether the domain functional level allows silos.
 
-An account cannot be assessed when the read does not return it, when it is returned without
-`msDS-AssignedAuthNPolicySilo`, when the silo that lists it is returned without
-`msDS-AuthNPolicySiloEnforced`, or, for an account in no silo, when a silo is returned without
-`msDS-AuthNPolicySiloMembers`: Active Directory leaves out an attribute the identity cannot read,
-so an unset value cannot be told from an unreadable one. The test is skipped when the configuration
-naming context is unknown or a read fails, for example in a forest whose schema has no silos.
+An account cannot be assessed when, unless no silo that lists it is enforced, the read does not
+return it, returns it without `msDS-AssignedAuthNPolicySilo` while it returned that attribute for
+no other account, or returns the silo assigned to it without `msDS-AuthNPolicySiloEnforced`; or,
+for an account in no silo, when a silo is returned without `msDS-AuthNPolicySiloMembers`. The test
+is skipped when the configuration naming context is unknown or a read fails, for example in a
+forest whose schema has no silos.
 
 How the test finds the privileged accounts:
 

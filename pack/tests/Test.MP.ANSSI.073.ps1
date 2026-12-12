@@ -5,9 +5,9 @@
 
     .DESCRIPTION
     Fails when a privileged account, enabled or disabled, user or computer, is not a member of
-    an authentication policy silo, is assigned to another silo than the one that lists it, or
-    is in a silo that is not enforced. ANSSI asks that every privileged account be a member of
-    a properly configured silo and assigned to it (msDS-AssignedAuthNPolicySilo).
+    an authentication policy silo, is assigned to no silo or to another one than the one that
+    lists it, or is in a silo that is not enforced. ANSSI asks that every privileged account be a
+    member of a properly configured silo and assigned to it (msDS-AssignedAuthNPolicySilo).
 
     A privileged account is a member, direct, nested or through its primary group, of a
     privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount). The pack reads the members of
@@ -64,6 +64,12 @@
     }
 
     $split = Select-MtAnssiAdSiloGap -Account $accounts -Silo $read.Silo -Row $read.Row
+    $inferred = ''
+    if ($split.Inferred -gt 0) {
+        $inferred = " $($split.Inferred) of them were returned without " +
+        'msDS-AssignedAuthNPolicySilo, taken as unset because the same read returned it for ' +
+        'other accounts.'
+    }
     $text = @{
         Scope  = 'privileged accounts'
         Unread = 'their assigned silo, or the enforcement or members of a silo, was not returned'
@@ -71,7 +77,7 @@
         'authentication policy silo that lists them.'
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) privileged accounts are not " +
         'in an enforced authentication policy silo they are assigned to. The forest has ' +
-        "$(@($read.Silo).Count) silos."
+        "$(@($read.Silo).Count) silos.$inferred"
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding @($split.Finding) `
         -Unassessed $split.Unassessed -Total $accounts.Count -Text $text -Column ([ordered]@{

@@ -42,9 +42,11 @@
             Justification = 'The mocks use the parameters through GetNewClosure.')]
         param(
             [object[]] $Silo = @(Get-Silo),
-            [hashtable] $Assigned = @{ alice = (Get-SiloDn) }
+            [hashtable] $Assigned = @{ alice = (Get-SiloDn) },
+            [string[]] $Admin = @('alice')
         )
-        Use-PrivilegedAd -Extra @{
+        $users = @($Admin | ForEach-Object { Get-FixtureObject -Name $_ -Rid "11$($_.Length)" })
+        Use-PrivilegedAd -User $users -Member @{ 'Domain Admins' = $Admin } -Extra @{
             RootDSE = [PSCustomObject]@{ ConfigurationNamingContext = $script:config } }
         $rows = foreach ($name in $Assigned.Keys) {
             $attribute = @{}
@@ -91,6 +93,36 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             Use-Silo -Silo @()
 
             Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $false
+        }
+    }
+
+    Context 'silo that lists the account' {
+        It 'fails with Silo not enforced when none is enforced and the account is <Label>' `
+            -ForEach @(
+            @{ Label = 'returned without an assignment'; Kind = 'Absent' }
+            @{ Label = 'not returned'; Kind = 'NoRow' }
+            @{ Label = 'assigned elsewhere'; Kind = 'Other' }
+        ) {
+            $assigned = @{
+                Absent = @{ alice = $null }; NoRow = @{}; Other = @{ alice = (Get-SiloDn 'X') }
+            }[$Kind]
+            Use-Silo -Silo @((Get-Silo -Enforced 'FALSE'), (Get-Silo 'T1' -Enforced 'FALSE')) `
+                -Assigned $assigned
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'Silo not enforced' }
+        }
+
+        It 'fails for an unset assignment when the read returned one for another account' {
+            Use-Silo -Admin 'alice', 'bob' -Silo @(Get-Silo -Member 'alice', 'bob') `
+                -Assigned @{ alice = (Get-SiloDn); bob = $null }
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| bob \| User \| True \| Not assigned to a silo \|' -and
+                $Result -notmatch '\| alice \|' -and
+                $Result -match '1 of them were returned without msDS-AssignedAuthNPolicySilo'
+            }
         }
     }
 
