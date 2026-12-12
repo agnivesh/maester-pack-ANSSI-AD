@@ -31,7 +31,8 @@
 
     # The objects the search returns: one per entry of CertificateCount, with that many values.
     function Use-Ad {
-        param([int[]] $CertificateCount = @(2, 1), [object[]] $Certificate, [int] $Unread = 0)
+        param([int[]] $CertificateCount = @(2, 1), [object[]] $Certificate, [int] $Unread = 0,
+            [string[]] $UnreadClass = @('top', 'certificationAuthority'))
         $state = [PSCustomObject]@{
             RootDSE          = [PSCustomObject]@{
                 ConfigurationNamingContext = 'CN=Configuration,DC=contoso,DC=com'
@@ -50,10 +51,12 @@
                 }
             })
         # An object returned without its cACertificate value, as when the reader cannot read it.
+        $hidden = @{}
+        if ($UnreadClass) { $hidden['objectClass'] = $UnreadClass }
         for ($n = 1; $n -le $Unread; $n++) {
             $objects += [PSCustomObject]@{
                 DistinguishedName = "CN=hidden$n,CN=Services,CN=Configuration,DC=contoso,DC=com"
-                Attribute         = @{}
+                Attribute         = $hidden
             }
         }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $objects }.GetNewClosure())
@@ -129,8 +132,8 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
         }
     }
 
-    # cACertificate is mandatory on certificationAuthority and set on every enrollment service
-    # (MS-WCCE 3.2.2.2); AD returns a value the reader cannot read as absent (MS-ADTS 3.1.1.4.3).
+    # cACertificate is mandatory on certificationAuthority and optional on pKIEnrollmentService;
+    # AD returns a value the reader cannot read as absent (MS-ADTS 3.1.1.4.3).
     Context 'objects returned without cACertificate' {
         It 'is skipped with their number when no certificate read is weak' {
             Use-Ad -Unread 2
@@ -159,6 +162,22 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
                 $Result -match ('Objects that hold CA certificates returned without their ' +
                     'cACertificate value were not assessed: 1 ')
             }
+        }
+
+        It 'is skipped when the class of such an object was not returned either' {
+            Use-Ad -Unread 1 -UnreadClass @()
+            Use-Finding
+
+            $null -eq (Test-MtAnssiAdPkiWeakCertificate) | Should -Be $true
+        }
+
+        It 'passes when only enrollment services have none' {
+            Use-Ad -Unread 2 -UnreadClass @('top', 'pKIEnrollmentService')
+            Use-Finding
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'not assessed' }
         }
 
         It 'judges only the objects whose cACertificate was returned' {
@@ -257,6 +276,7 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
                 $SearchBase -eq 'CN=Services,CN=Configuration,DC=contoso,DC=com' -and
                 $Filter -eq ('(|(objectClass=certificationAuthority)' +
                     '(objectClass=pKIEnrollmentService))') -and
+                $Attribute -contains 'objectClass' -and
                 $BinaryAttribute -contains 'cACertificate'
             }
             Should -Invoke Get-MtAnssiAdCertificateFinding -ModuleName Maester -Times 1 -Exactly `

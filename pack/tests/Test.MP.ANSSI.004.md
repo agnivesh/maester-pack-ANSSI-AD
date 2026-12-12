@@ -30,8 +30,8 @@ the Services container of the configuration partition (the root CAs, AIA objects
 and the enrollment services), attribute `cACertificate` read as bytes. The objects are found by
 class, not by `(cACertificate=*)`: Active Directory treats a value the identity cannot read as
 absent, in the filter too (MS-ADTS 3.1.1.4.3), so such a store would not be returned at all. Each
-certificate is checked, expired ones included, with
-the .NET certificate and DER classes, which work on every platform:
+certificate is checked, expired ones included, with the .NET certificate and DER classes, which
+work on every platform:
 
 - the key type: a DSA key is level 1;
 - for an RSA key, the key length, the public exponent and the ROCA fingerprint (the published test
@@ -42,10 +42,11 @@ the .NET certificate and DER classes, which work on every platform:
 A value that is not a certificate in DER, or whose RSA key is not valid DER, is reported as a
 certificate that cannot be parsed, with the parse error. The key and the signature are judged apart:
 when one cannot be read (for example RSASSA-PSS parameters on a certificate with a DSA key), the
-weaknesses of the other are kept and the error is added, so the most severe level stays. A value of one byte or none is not judged
-and not counted: `cACertificate` is mandatory on the NTAuth store and the AIA and root CA objects,
-so a store whose last certificate was removed keeps a one-byte placeholder. A certificate found in several places is listed once per place.
-Elliptic curve keys are only judged by their signature.
+weaknesses of the other are kept and the error is added, so the most severe level stays. A value of
+one byte or none is not judged and not counted: `cACertificate` is mandatory on the NTAuth store and
+the AIA and root CA objects, so a store whose last certificate was removed keeps a one-byte
+placeholder. A certificate found in several places is listed once per place. Elliptic curve keys are
+only judged by their signature.
 
 The search uses the same domain controller and the same TLS mode as Maester's connection, and binds
 with no credential, as the identity that runs Maester. The result names that identity. When Maester
@@ -58,18 +59,21 @@ Some things are not checked:
   recovery agent certificates;
 - the certificates installed on the CA servers themselves, and certificates spread through Group
   Policy;
-- whether a certificate is revoked.
+- whether a certificate is revoked;
+- an enrollment service returned without `cACertificate`. The attribute is optional on
+  `pKIEnrollmentService`, so its absence does not tell an unset value from one the identity cannot
+  read. Such an object does not prevent a verdict, and the result does not count it.
 
 If the search fails, or the RootDSE does not name the configuration partition, the test is skipped
-and gives the error or the reason. `cACertificate` is mandatory on `certificationAuthority`, and an
-enterprise CA writes its certificate to its enrollment service object (MS-WCCE 3.2.2.2), so an
-object returned without it is one whose value the identity cannot read: it is not assessed. When no
-weak certificate is found and such objects exist, the test is skipped and gives their number; when
-a weak certificate is found anyway, the test fails and gives their number. A forest without any
-certificate in these containers (no certification authority was ever published) passes, and the
-result says how many certificates were read.
+and gives the error or the reason. `cACertificate` is mandatory on `certificationAuthority` (root
+CAs, AIA objects, the NTAuth store), so such an object returned without it is one whose value the
+identity cannot read: it is not assessed. When no weak certificate is found and such objects exist,
+the test is skipped and gives their number; when a weak certificate is found anyway, the test fails
+and gives their number. A forest without any certificate in these containers (no certification
+authority was ever published) passes, and the result says how many certificates were read.
 
-Each row of the result table starts with the domain that holds the object, read from its distinguished name.
+Each row of the result table starts with the domain that holds the object, read from its
+distinguished name.
 
 #### Related links
 
