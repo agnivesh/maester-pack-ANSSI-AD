@@ -12,13 +12,15 @@ function Get-MtAnssiAdDcDelegation {
     sentence to skip with when the computers or the domain controller entries are missing or
     empty, no domain controller is found, or the read fails; otherwise Account holds the objects
     of Get-MtAnssiAdPrivilegedDelegation, UnreadText counts the accounts the search returned
-    without msDS-AllowedToDelegateTo values (empty when there are none) and ReadNote says how the
-    pack read them. The filter matches only accounts with a value the identity can read, so such
-    a row is unread data: it is never taken for an account without delegation.
+    without msDS-AllowedToDelegateTo values (Format-MtAnssiAdUnreadDelegation; empty when there
+    are none) and ReadNote says how the pack read them.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Computers and DomainControllers
     categories.
+
+    .PARAMETER ProtocolTransitionOnly
+    Leaves the accounts known to have no protocol transition out of UnreadText.
 
     .EXAMPLE
     $read = Get-MtAnssiAdDcDelegation -State $adState
@@ -30,7 +32,9 @@ function Get-MtAnssiAdDcDelegation {
     param(
         [Parameter(Mandatory)]
         [AllowNull()]
-        [object] $State
+        [object] $State,
+
+        [switch] $ProtocolTransitionOnly
     )
 
     $result = [pscustomobject]@{ Reason = $null; Account = @(); UnreadText = ''; ReadNote = '' }
@@ -60,16 +64,8 @@ function Get-MtAnssiAdDcDelegation {
     }
 
     $result.Account = @(Get-MtAnssiAdPrivilegedDelegation -Row $rows -Controller $controllers)
-    $unread = 0
-    foreach ($row in $rows) {
-        $targets = @($row.Attribute['msDS-AllowedToDelegateTo'] | Where-Object { $_ })
-        if ($targets.Count -eq 0) { $unread++ }
-    }
-    if ($unread -gt 0) {
-        $result.UnreadText = "$unread of $($rows.Count) accounts returned by the search " +
-        'for constrained delegation could not be assessed: their msDS-AllowedToDelegateTo values ' +
-        'were not returned.'
-    }
+    $result.UnreadText = Format-MtAnssiAdUnreadDelegation -Row $rows `
+        -ProtocolTransitionOnly:$ProtocolTransitionOnly
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject "The $($rows.Count) accounts with constrained delegation"
     return $result

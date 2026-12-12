@@ -132,6 +132,25 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
             }
         }
 
+        It 'passes beside an account without targets that has no protocol transition' {
+            Use-Ad -Row @(Get-Row -Target $null -Uac '512')
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+        }
+
+        It 'is skipped for an account without targets whose flags are <Uac>, so not read' `
+            -ForEach @(@{ Uac = $null }, @{ Uac = '0' }, @{ Uac = '-1' }) {
+            Use-Ad -Row @(
+                Get-Row -Target $null -Uac $Uac
+                Get-Row -Name 'svc_x' -Target $null -Uac '512'
+            )
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 2 accounts returned by the search'
+            }
+        }
+
         It 'fails beside an account whose flags were not read' {
             Use-Ad -Row @((Get-Row), (Get-Row -Name 'svc_x' -Uac $null))
 

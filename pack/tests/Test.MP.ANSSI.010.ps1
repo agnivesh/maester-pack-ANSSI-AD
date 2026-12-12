@@ -18,7 +18,8 @@
     The test is skipped when the computers or domain controller entries were not read or are
     empty, when no domain controller is found, when the read fails, or when it finds nothing but
     the flags of an account that delegates to a privileged service were not read, or the read
-    returned an account without its msDS-AllowedToDelegateTo values.
+    returned an account without its msDS-AllowedToDelegateTo values, unless its flags show that
+    it has no protocol transition.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_delegation_t2a4d.
 
@@ -52,7 +53,7 @@
     Write-Verbose 'Starting Test-MtAnssiAdDelegationProtocolTransition'
 
     $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
-    $read = Get-MtAnssiAdDcDelegation -State $adState
+    $read = Get-MtAnssiAdDcDelegation -State $adState -ProtocolTransitionOnly
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null

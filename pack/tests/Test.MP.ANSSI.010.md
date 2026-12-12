@@ -61,8 +61,10 @@ The test does not pass on data it could not read:
   is not returned and the test cannot tell this from a compliant domain. The result names the
   identity that read.
 - An account that the search returns without `msDS-AllowedToDelegateTo` values cannot be
-  assessed. When the test finds nothing but such accounts exist, it is skipped and gives their
-  number. When it finds one anyway, it fails and gives their number in the result.
+  assessed, unless its `userAccountControl` was read and lacks `TRUSTED_TO_AUTH_FOR_DELEGATION`:
+  it then has no protocol transition, whatever its targets are. When the test finds nothing but
+  such accounts exist, it is skipped and gives their number. When it finds one anyway, it fails
+  and gives their number in the result.
 - An account that delegates to a privileged service but whose `userAccountControl` was not read
   cannot be assessed. When the test finds nothing but such accounts exist, it is skipped and gives
   their number. When it finds one anyway, it fails and gives their number in the result.
