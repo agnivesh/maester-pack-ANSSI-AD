@@ -76,6 +76,7 @@
     $text = @{
         Scope  = 'privileged accounts'
         Unread = ''
+        Skip   = "$summary The list of accounts may be incomplete, so the count may be too low."
         Pass   = $summary
         Fail   = "$summary That is too many to keep track of: review who really needs these rights."
     }

@@ -20,13 +20,15 @@ account is a domain controller when its `userAccountControl` has `SERVER_TRUST_A
 `PARTIAL_SECRETS_ACCOUNT`, when a domain controller entry of the configuration partition points to
 it, or when its primary group is Domain Controllers (516) or Read-only Domain Controllers (521).
 
-The limit is 50, or 3 per domain of the forest when that is higher; the number of domains comes from
-the forest data Maester collects. The test fails when the count is over the limit, and lists the
-accounts. It counts only the privileged accounts of the domain that was collected, while ANSSI counts
-those of the whole forest: in a forest of several domains, run it in each domain and add the counts.
+The limit is 50, or 3 per domain of the forest when that is higher; the number of domains comes
+from the forest data Maester collects. The test fails when the count is over the limit, and lists
+the accounts. It counts only the privileged accounts of the domain that was collected, while ANSSI
+counts those of the whole forest: in a forest of several domains, run it in each domain and add the
+counts.
 
 When the list of privileged accounts may be incomplete, a count under the limit may be too low: the
-test is then skipped. A count over the limit fails anyway.
+test is then skipped, and the reason gives the count and the limit, so that the counts of several
+domains can still be added. A count over the limit fails anyway.
 
 How the test finds the privileged accounts:
 

@@ -24,7 +24,8 @@ function Write-MtAnssiAdPrivilegedVerdict {
 
     .PARAMETER Text
     A hashtable with Scope (such as 'privileged accounts'), Unread (why an account could not be
-    assessed), Pass and Fail (the sentences of the verdict).
+    assessed), Pass and Fail (the sentences of the verdict) and, optional, Skip (a sentence to
+    start the reason with when the test is skipped).
 
     .PARAMETER Column
     The columns of the check, as for ConvertTo-MtAnssiAdMarkdownTable.
@@ -56,7 +57,8 @@ function Write-MtAnssiAdPrivilegedVerdict {
     $tail = $gaps -join ' '
 
     if ($Finding.Count -eq 0 -and $gaps.Count -gt 1) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $tail
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "$($Text.Skip) $tail".Trim())
         return $null
     }
     if ($Finding.Count -eq 0) {

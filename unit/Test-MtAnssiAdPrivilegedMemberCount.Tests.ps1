@@ -111,6 +111,10 @@ Describe 'Test-MtAnssiAdPrivilegedMemberCount' {
             Use-Count -Count 3 -ExtraMember $other
 
             Test-MtAnssiAdPrivilegedMemberCount | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'has 3 privileged accounts. The limit is 50' -and
+                $SkippedCustomReason -match 'may be too low'
+            }
         }
 
         It 'fails when the list is incomplete and the count is already over the limit' {
