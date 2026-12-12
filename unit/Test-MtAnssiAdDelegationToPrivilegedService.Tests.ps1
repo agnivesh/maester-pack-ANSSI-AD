@@ -263,6 +263,20 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             }
         }
 
+        It '<Verdict> with both reasons when targets were not returned either' -ForEach @(
+            @{ Verdict = 'is skipped'; Target = 'cifs/app1'; Expected = $null }
+            @{ Verdict = 'fails'; Target = 'cifs/dc1.contoso.com'; Expected = $false }
+        ) {
+            Use-Ad -Member $script:incomplete -Row @(
+                (Get-Row -Target @($Target)), (Get-Row -Name 'svc_x' -Target $null))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match '1 of 2 accounts returned by the search' -and
+                "$Result$SkippedCustomReason" -match 'privileged accounts may be incomplete'
+            }
+        }
+
         It '<Verdict> with the reason when the users were not returned: <Target>' -ForEach @(
             @{ Verdict = 'is skipped'; Target = 'cifs/app1'; Expected = $null }
             @{ Verdict = 'fails'; Target = 'cifs/dc1.contoso.com'; Expected = $false }

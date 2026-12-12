@@ -193,6 +193,26 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
         }
     }
 
+    Context 'name not read and list of privileged accounts incomplete' {
+        It '<Verdict> with both reasons' -ForEach @(
+            @{ Verdict = 'is skipped'; Finding = $false; Expected = $null }
+            @{ Verdict = 'fails'; Finding = $true; Expected = $false }
+        ) {
+            $unnamed = Get-Row -Dn 'CN=X,OU=Servers,DC=contoso,DC=com'
+            $unnamed.Attribute.Remove('sAMAccountName')
+            $rows = @($unnamed)
+            if ($Finding) { $rows += Get-Row }
+            Use-Ad -Row $rows -Member @{
+                'Domain Admins' = @('alice'); Administrators = @('CN=EA,DC=root,DC=com') }
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match '1 of . objects with' -and
+                "$Result$SkippedCustomReason" -match 'privileged accounts may be incomplete'
+            }
+        }
+    }
+
     Context 'result text' {
         It 'names the identity and says the allowed accounts are not listed when it passes' {
             Use-Ad
