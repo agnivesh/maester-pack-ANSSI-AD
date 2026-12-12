@@ -15,7 +15,8 @@ function Resolve-MtAnssiAdResultantPolicy {
     A hashtable from the distinguished name of each collected PSO to the PSO.
 
     .PARAMETER DomainPolicy
-    The domain password policy, with Name, MinPwdLength and MaxPwdAge.
+    The domain password policy, with Name, MinPwdLength and MaxPwdAge, or $null when the identity
+    cannot read PSOs: an account without a resultant PSO is then unknown.
 
     .EXAMPLE
     Resolve-MtAnssiAdResultantPolicy -Row $row -PsoByDn $psoByDn -DomainPolicy $domainPolicy
@@ -27,7 +28,7 @@ function Resolve-MtAnssiAdResultantPolicy {
     param(
         [AllowNull()] [object] $Row,
         [Parameter(Mandatory)] [hashtable] $PsoByDn,
-        [Parameter(Mandatory)] [object] $DomainPolicy
+        [AllowNull()] [object] $DomainPolicy
     )
 
     if ($null -eq $Row) { return $null }

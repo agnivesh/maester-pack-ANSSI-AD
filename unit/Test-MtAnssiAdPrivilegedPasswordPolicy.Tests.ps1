@@ -36,7 +36,8 @@
             [object] $Length = 12,
             [object] $Days = 365,
             [AllowNull()] [object[]] $Pso = @(),
-            [hashtable] $Resultant = @{ alice = $null }
+            [hashtable] $Resultant = @{ alice = $null },
+            [ValidateSet('Read', 'Listed', 'Missing')] [string] $Container = 'Read'
         )
         $age = if ($null -eq $Days) { $null } else { [timespan]::FromDays($Days) }
         Use-PrivilegedAd -Extra @{ FineGrainedPasswordPolicies = $Pso }
@@ -53,6 +54,12 @@
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
             $Filter -like '(|(distinguishedName=*'
         } -MockWith ({ $rows }.GetNewClosure())
+        $psc = @{ DistinguishedName = 'CN=Password Settings Container'; Attribute = @{} }
+        if ($Container -eq 'Read') { $psc.Attribute['whenCreated'] = @('2020') }
+        $found = if ($Container -eq 'Missing') { @() } else { @([PSCustomObject]$psc) }
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -eq '(objectClass=msDS-PasswordSettingsContainer)'
+        } -MockWith ({ $found }.GetNewClosure())
     }
 }
 
@@ -110,6 +117,50 @@ Describe 'Test-MtAnssiAdPrivilegedPasswordPolicy' {
                 $Result -match 'All 1 privileged user accounts have a password policy' -and
                 $Result -match 'read by the pack as CONTOSO\\\\scanner'
             }
+        }
+    }
+
+    Context 'accounts without a resultant PSO' {
+        It 'is skipped when the PSOs cannot be read: container <State>, length <Length>' -ForEach @(
+            @{ State = 'Missing'; Length = 12 }, @{ State = 'Listed'; Length = 12 }
+            @{ State = 'Missing'; Length = 4 }
+        ) {
+            Use-Policy -Container $State -Length $Length
+
+            Test-MtAnssiAdPrivilegedPasswordPolicy | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'cannot read the PSOs'
+            }
+        }
+
+        It 'is judged by the domain policy when Maester read a PSO' {
+            Use-Policy -Container 'Missing' -Pso @(Get-Pso)
+
+            Test-MtAnssiAdPrivilegedPasswordPolicy | Should -Be $true
+        }
+
+        It 'is skipped when Maester listed a PSO without its values' {
+            Use-Policy -Container 'Missing' -Pso @(Get-Pso -Length $null -Days $null)
+
+            Test-MtAnssiAdPrivilegedPasswordPolicy | Should -BeNullOrEmpty
+        }
+
+        It 'is counted in a passing result, with the limit' {
+            Use-Policy
+
+            Test-MtAnssiAdPrivilegedPasswordPolicy
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of them have no resultant PSO and were judged by the domain' -and
+                $Result -match 'msDS-ResultantPSO the identity cannot read looks the same'
+            }
+        }
+
+        It 'still fails for a weak PSO when the PSOs are readable' {
+            Use-Policy -Container 'Missing' -Pso @(Get-Pso -Length 6) `
+                -Resultant @{ alice = $script:psoDn }
+
+            Test-MtAnssiAdPrivilegedPasswordPolicy | Should -Be $false
         }
     }
 

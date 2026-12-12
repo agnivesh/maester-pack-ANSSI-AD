@@ -20,13 +20,19 @@ test does not check whether an account has a password that never expires (ANSSI-
 its password is (ANSSI-AD-021).
 
 An account cannot be assessed when the read does not return it, when its resultant PSO is not
-among the PSOs Maester collected (by default only administrators can read PSOs), or when the
-values of its policy were not read. The test is skipped when Maester did not return the PSOs.
+among the PSOs Maester collected, or when the values of its policy were not read. The test is
+skipped when Maester did not return the PSOs.
 
-Limit: Active Directory gives no resultant PSO to an account that has none, and the test then
-judges the domain policy. An identity that cannot read `msDS-ResultantPSO` sees the same thing, so
-the test may then judge the domain policy for an account that has a PSO. The result names the
-identity that read; run the test as an identity that can read the PSOs.
+An account returned without `msDS-ResultantPSO` has no PSO, or one the identity cannot see: by
+default only Domain Admins can read PSOs. The test judges it by the domain policy only when there
+is evidence that the identity can read PSOs: Maester read the values of a PSO, or a search for the
+container of the PSOs (`(objectClass=msDS-PasswordSettingsContainer)`), which has the same default
+permissions, returns its `whenCreated`. Otherwise the account is not assessed, whether the domain
+policy is weak or strong.
+
+Limit: a passing result gives the number of accounts judged by the domain policy. An identity that
+can read the PSOs but not the `msDS-ResultantPSO` of an account sees no PSO for it, and the test
+then judges the domain policy. The result names the identity that read.
 
 How the test finds the privileged accounts:
 

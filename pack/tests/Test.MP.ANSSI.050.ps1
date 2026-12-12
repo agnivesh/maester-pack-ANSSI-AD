@@ -62,26 +62,27 @@
     }
 
     $accounts = @($privileged.Account | Where-Object { $_.Kind -eq 'User' })
-    $context = Get-MtAnssiAdReadContext -State $adState
-    try {
-        $rows = @(Search-MtAnssiAdLdapByDn -Evidence $adState.ProtocolEvidence `
-                -Attribute 'msDS-ResultantPSO' `
-                -DistinguishedName @($accounts | ForEach-Object { [string]$_.DistinguishedName }))
-    } catch {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            Format-MtAnssiAdReadFailure -ErrorRecord $_ -SafeIdentity $context.SafeIdentity `
-                -Subject 'The resultant password policies of the privileged accounts')
+    $read = Read-MtAnssiAdResultantPolicy -State $adState -Account $accounts
+    if ($read.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
 
-    $split = Get-MtAnssiAdPrivilegedPasswordPolicy -Account $accounts -Row $rows `
-        -Pso $adState.FineGrainedPasswordPolicies -Domain $adState.Domain
+    $split = Get-MtAnssiAdPrivilegedPasswordPolicy -Account $accounts -Row $read.Row `
+        -Pso $adState.FineGrainedPasswordPolicies -Domain $adState.Domain `
+        -PsoReadable $read.PsoReadable
+    $byDomain = ''
+    if ($split.ByDomain -gt 0) {
+        $byDomain = " $($split.ByDomain) of them have no resultant PSO and were judged by the " +
+        'domain password policy; an msDS-ResultantPSO the identity cannot read looks the same.'
+    }
     $text = @{
         Scope  = 'privileged user accounts'
-        Unread = 'the read did not return them, their fine-grained password policy is not ' +
-        'among those Maester read, or the values of their policy were not read'
+        Unread = 'the read did not return them, their fine-grained password policy (PSO) is ' +
+        'not among those Maester read, the values of their policy were not read, or they have ' +
+        'no resultant PSO and the identity cannot read the PSOs, which may hide one'
         Pass   = "All $($accounts.Count) privileged user accounts have a password policy with a " +
-        'minimum length of 8 or more and a maximum age of 3 years or less.'
+        'minimum length of 8 or more and a maximum age of 3 years or less.' + $byDomain
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) privileged user accounts have " +
         'a weak password policy: passwords shorter than 8 characters, or that may stay ' +
         'unchanged for more than 3 years.'
