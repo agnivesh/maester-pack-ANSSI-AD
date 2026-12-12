@@ -25,15 +25,16 @@
 
     $script:entries = @([PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
 
-    # Maester's state with an RODC, and the msDS-RevealedUsers the pack reads, by RODC name: a
+    # Maester's state with an RODC, and the msDS-RevealedList the pack reads, by RODC name: a
     # list of account names, $null to leave the attribute out, or no key for no row.
     function Use-Revealed {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-            'PSReviewUnusedParameter', 'Revealed',
-            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+            'PSReviewUnusedParameter', '',
+            Justification = 'The mock uses them through GetNewClosure; the analyzer misses that.')]
         param(
             [hashtable] $Revealed = @{ RO1 = @('RO1', 'krbtgt_1234') },
             [object[]] $Rodc = @(Get-Rodc),
+            [string[]] $Earlier = @(),
             [hashtable] $Member = @{ 'Domain Admins' = @('alice') }
         )
         $computers = @(
@@ -47,8 +48,11 @@
         $rows = foreach ($name in $Revealed.Keys) {
             $attribute = @{}
             if ($null -ne $Revealed[$name]) {
-                $attribute['msDS-RevealedUsers'] = @($Revealed[$name] | ForEach-Object {
-                        "B:8:0A000000:$(Get-FixtureDn $_)" })
+                $attribute['msDS-RevealedUsers'] = @($Revealed[$name] + $Earlier |
+                        ForEach-Object { "B:8:0A000000:$(Get-FixtureDn $_)" })
+                $attribute['msDS-RevealedList'] = @($Revealed[$name] | ForEach-Object {
+                        if ($_ -like 'raw:*') { $_ } else { "S:10:unicodePwd:$(Get-FixtureDn $_)" }
+                    })
             }
             [PSCustomObject]@{
                 DistinguishedName = "CN=$name,OU=Domain Controllers,DC=contoso,DC=com"
@@ -75,6 +79,14 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
             Use-Revealed -Revealed @{ RO1 = @('RO1', 'alice') }
 
             Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $false
+        }
+
+        It 'passes when the password changed since the secrets were sent to the RODC' {
+            Use-Revealed -Earlier 'alice'
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $true
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { ($Attribute -join ',') -eq 'msDS-RevealedList' }
         }
 
         It 'passes without reading when the domain has no RODC' {
@@ -154,6 +166,12 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be'
             }
+        }
+
+        It 'is skipped when a value has an unknown form' {
+            Use-Revealed -Revealed @{ RO1 = @('RO1', 'raw:CN=alice') }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
         }
 
         It 'is skipped when the read does not return an RODC' {

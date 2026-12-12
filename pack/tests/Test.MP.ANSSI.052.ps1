@@ -5,14 +5,14 @@
 
     .DESCRIPTION
     Fails when a privileged account, enabled or disabled, user or computer, is listed in the
-    msDS-RevealedUsers attribute of a read-only domain controller (RODC): its secrets are cached
+    msDS-RevealedList attribute of a read-only domain controller (RODC): its secrets are cached
     there, and whoever takes over the RODC can take over the account. A domain without an RODC
     passes.
 
     A privileged account is a member, direct, nested or through its primary group, of a
     privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount). The pack reads the members of
     the groups and the primary groups of the users itself, as the identity running Maester; the
-    result names that identity. It reads msDS-RevealedUsers of the RODCs itself too.
+    result names that identity. It reads msDS-RevealedList of the RODCs itself too.
 
     The test is skipped when the privileged accounts cannot be listed, or when it finds nothing
     but the list may be incomplete or an RODC was not returned with its revealed accounts.
@@ -70,7 +70,7 @@
     $context = Get-MtAnssiAdReadContext -State $adState
     try {
         $rows = @(Search-MtAnssiAdRodc -Evidence $adState.ProtocolEvidence `
-                -Attribute 'msDS-RevealedUsers')
+                -Attribute 'msDS-RevealedList')
     } catch {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             Format-MtAnssiAdReadFailure -ErrorRecord $_ -SafeIdentity $context.SafeIdentity `
@@ -81,8 +81,8 @@
     $split = Select-MtAnssiAdRodcRevealedAccount -Controller $rodcs -Row $rows -Account $accounts
     $text = @{
         Scope  = 'read-only domain controllers'
-        Unread = 'the read did not return them with msDS-RevealedUsers, which normally holds ' +
-        'the RODC itself and its krbtgt account'
+        Unread = 'the read did not return them with msDS-RevealedList, which normally names ' +
+        'the RODC itself and its krbtgt account, or with a value of an unknown form'
         Pass   = "None of the $($accounts.Count) privileged accounts is revealed on the " +
         "$($rodcs.Count) read-only domain controllers."
         Fail   = "$(@($split.Finding).Count) privileged accounts are revealed on read-only " +

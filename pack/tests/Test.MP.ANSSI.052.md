@@ -1,6 +1,6 @@
 ﻿This test checks that no privileged account has its secrets cached on a read-only domain controller (RODC).
 
-An RODC keeps the password secrets only of the accounts its password replication policy allows, and lists them in the `msDS-RevealedUsers` attribute of its computer account. RODCs are often placed where they are more exposed than the other domain controllers. If a privileged account is revealed on an RODC, whoever takes over that RODC can take over the account, and with it the domain. Privileged groups are not revealed by default.
+An RODC keeps the password secrets only of the accounts its password replication policy allows. RODCs are often placed where they are more exposed than the other domain controllers. If a privileged account is revealed on an RODC, whoever takes over that RODC can take over the account, and with it the domain. Privileged groups are not revealed by default.
 
 #### Remediation action
 
@@ -15,18 +15,20 @@ configuration partition points to it, or when its primary group is Read-only Dom
 the domain controller entries were not read or are empty, or when no domain controller account is
 found: an RODC could then be hidden.
 
-Maester does not collect `msDS-RevealedUsers`, so the pack reads it with one read-only LDAP search
+Maester does not collect `msDS-RevealedList`, so the pack reads it with one read-only LDAP search
 limited to the computer accounts with `PARTIAL_SECRETS_ACCOUNT` or the primary group 521, read in
-ranges to the end of long lists. Each value names an account whose secret attribute was replicated
-to the RODC. The test fails when a privileged account, user or computer, enabled or disabled, is
-among them (distinguished names compared without regard to case); the result lists the RODCs that
-hold its secrets.
+ranges to the end of long lists. Each value names a secret attribute and the account it belongs to.
+Active Directory builds the list from `msDS-RevealedUsers`, which keeps every secret ever sent to
+the RODC, and leaves out the secrets that changed since: after the password change that the
+remediation asks for, the account leaves the list. The test fails when a privileged account, user
+or computer, enabled or disabled, is in the list (distinguished names compared without regard to
+case); the result lists the RODCs that hold its secrets.
 
-An RODC that the read did not return, or returned without `msDS-RevealedUsers`, cannot be assessed:
-an RODC normally holds the secrets of its own computer account and of its `krbtgt_` account, and
-Active Directory leaves out an attribute the identity cannot read. When the test finds nothing but
-such RODCs exist, it is skipped and gives their number. When it finds an account anyway, it fails
-and gives their number in the result.
+An RODC that the read did not return, returned without `msDS-RevealedList`, or returned with a
+value of an unknown form cannot be assessed: an RODC normally holds the secrets of its own computer
+account and of its `krbtgt_` account, and Active Directory leaves out an attribute the identity
+cannot read. When the test finds nothing but such RODCs exist, it is skipped and gives their
+number. When it finds an account anyway, it fails and gives their number in the result.
 
 How the test finds the privileged accounts:
 
@@ -68,7 +70,7 @@ How the test finds the privileged accounts:
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Privileged users revealed on RODC](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_rodc_priv_revealed)
-- [Microsoft: ms-DS-Revealed-Users attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-revealedusers)
+- [Microsoft: MS-ADTS, msDS-RevealedList](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4ffbc8e2-4701-492b-a63b-29f76ec62b15)
 - [Microsoft: Get-ADDomainControllerPasswordReplicationPolicyUsage](https://learn.microsoft.com/powershell/module/activedirectory/get-addomaincontrollerpasswordreplicationpolicyusage)
 
 <!--- Results --->
