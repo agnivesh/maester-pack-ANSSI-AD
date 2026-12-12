@@ -46,7 +46,7 @@ function Get-MtAnssiAdDcResourceDelegation {
     foreach ($item in $Row) {
         $name = [string]@($item.Attribute['sAMAccountName'])[0]
         $type = $typeByDn[[string]$item.DistinguishedName]
-        if (-not $type -and ($name -eq 'krbtgt' -or $name -match '^krbtgt_[0-9]+$')) {
+        if (-not $type -and ($name -eq 'krbtgt' -or $name -match '^krbtgt_[0-9]+\z')) {
             $type = 'krbtgt account'
         }
         if (-not $type) { continue }

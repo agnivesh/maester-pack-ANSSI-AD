@@ -103,6 +103,9 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
 
         It 'does not take <Name> for a krbtgt account of an RODC' -ForEach @(
             @{ Name = 'krbtgt_app' }, @{ Name = 'krbtgt_' }, @{ Name = 'krbtgt_12a' }
+            @{ Name = 'krbtgt.12' }, @{ Name = 'krbtgt_1.2' }, @{ Name = 'krbtgt_.*' }
+            @{ Name = 'krbtgt_[0-9]+' }, @{ Name = '^krbtgt_1$' }, @{ Name = 'krbtgt_(1)' }
+            @{ Name = 'krbtgt_1|2' }, @{ Name = 'xkrbtgt_12' }, @{ Name = "krbtgt_12`n" }
         ) {
             Use-Ad -User @((Get-UserFixture), (Get-UserFixture -Name $Name))
 

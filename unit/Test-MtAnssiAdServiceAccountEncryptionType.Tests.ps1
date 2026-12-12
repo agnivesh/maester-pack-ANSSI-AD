@@ -126,7 +126,7 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
 
         It 'judges <Name>, which is not a krbtgt account of the KDC' -ForEach @(
             @{ Name = 'krbtgt_web' }, @{ Name = 'krbtgt_' }, @{ Name = 'krbtgt_12a' }
-            @{ Name = 'krbtgtsvc' }
+            @{ Name = 'krbtgtsvc' }, @{ Name = 'krbtgt_1.2' }, @{ Name = "krbtgt_12`n" }
         ) {
             Use-Ad -Row @((Get-Krbtgt), (Get-Row -Name $Name -Types $null))
 

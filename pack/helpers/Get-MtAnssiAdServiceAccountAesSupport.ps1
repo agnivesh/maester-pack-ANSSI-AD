@@ -35,7 +35,7 @@ function Get-MtAnssiAdServiceAccountAesSupport {
 
     foreach ($item in $Row) {
         $name = [string]@($item.Attribute['sAMAccountName'])[0]
-        if ($name -eq 'krbtgt' -or $name -match '^krbtgt_[0-9]+$') { continue }
+        if ($name -eq 'krbtgt' -or $name -match '^krbtgt_[0-9]+\z') { continue }
 
         $types = @($item.Attribute['msDS-SupportedEncryptionTypes'])[0]
         $value = 0

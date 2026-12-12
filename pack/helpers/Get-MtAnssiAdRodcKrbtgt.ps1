@@ -41,7 +41,7 @@ function Get-MtAnssiAdRodcKrbtgt {
 
     $found = [System.Collections.Generic.List[object]]::new()
     foreach ($item in $User) {
-        if (([string]$item.SamAccountName) -notmatch '^krbtgt_[0-9]+$') { continue }
+        if (([string]$item.SamAccountName) -notmatch '^krbtgt_[0-9]+\z') { continue }
 
         $found.Add([PSCustomObject]@{
                 DistinguishedName = $item.DistinguishedName

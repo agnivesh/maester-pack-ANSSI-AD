@@ -108,6 +108,7 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
 
         It 'does not take <Name> for a krbtgt account' -ForEach @(
             @{ Name = 'krbtgt_app' }, @{ Name = 'krbtgt_' }, @{ Name = 'krbtgt_12a' }
+            @{ Name = 'krbtgt_1.2' }, @{ Name = "krbtgt_12`n" }
         ) {
             Use-Ad -Row @(Get-Row -Name $Name -Dn "CN=$Name,CN=Users,DC=contoso,DC=com")
 
