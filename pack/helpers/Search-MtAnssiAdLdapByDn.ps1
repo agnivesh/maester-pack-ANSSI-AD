@@ -22,6 +22,10 @@ function Search-MtAnssiAdLdapByDn {
     .PARAMETER BinaryAttribute
     The attributes to read as bytes.
 
+    .PARAMETER FilterAttribute
+    The attribute to compare with the names: distinguishedName by default. With memberOf, the
+    search returns the direct members of the groups named.
+
     .PARAMETER BatchSize
     The number of objects per search, 100 by default.
 
@@ -46,6 +50,9 @@ function Search-MtAnssiAdLdapByDn {
         [AllowEmptyCollection()]
         [string[]] $BinaryAttribute = @(),
 
+        [ValidateSet('distinguishedName', 'memberOf')]
+        [string] $FilterAttribute = 'distinguishedName',
+
         [ValidateRange(1, 500)]
         [int] $BatchSize = 100
     )
@@ -54,7 +61,7 @@ function Search-MtAnssiAdLdapByDn {
     for ($start = 0; $start -lt $DistinguishedName.Count; $start += $BatchSize) {
         $end = [Math]::Min($start + $BatchSize, $DistinguishedName.Count) - 1
         $terms = foreach ($dn in $DistinguishedName[$start..$end]) {
-            "(distinguishedName=$(ConvertTo-MtAnssiAdLdapFilterValue -Value $dn))"
+            "($FilterAttribute=$(ConvertTo-MtAnssiAdLdapFilterValue -Value $dn))"
         }
         $found = Search-MtAnssiAdLdap -Evidence $Evidence -Filter "(|$($terms -join ''))" `
             -Attribute $Attribute -BinaryAttribute $BinaryAttribute

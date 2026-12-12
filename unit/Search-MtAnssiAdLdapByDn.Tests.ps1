@@ -31,6 +31,18 @@ Describe 'Search-MtAnssiAdLdapByDn' {
         }
     }
 
+    It 'compares another attribute when asked, such as memberOf' {
+        InModuleScope Maester -Parameters @{ Evidence = $script:evidence } {
+            param($Evidence)
+            $null = Search-MtAnssiAdLdapByDn -Evidence $Evidence `
+                -DistinguishedName 'CN=g (x),DC=x' -FilterAttribute 'memberOf' -Attribute 'memberOf'
+        }
+
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
+            $Filter -eq '(|(memberOf=CN=g \28x\29,DC=x))'
+        }
+    }
+
     It 'sends one search per batch and returns every row' {
         $rows = Search-ByDn -Dn 'CN=1,DC=x', 'CN=2,DC=x', 'CN=3,DC=x' -BatchSize 2
 
