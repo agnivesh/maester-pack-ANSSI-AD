@@ -10,7 +10,8 @@ function Complete-MtAnssiAdPrivilegedAccount {
     the closure and sets Account, Unresolved, UnknownPrimaryGroup, Gap (what the collected data
     lacks, from Get-MtAnssiAdPrivilegedListGap, such as a missing operator group) and Complete.
     Administrators or Domain Admins returned without members also count as unresolved
-    (Get-MtAnssiAdUnreadCoreGroup). Schema Admins or Enterprise Admins returned without members,
+    (Get-MtAnssiAdUnreadCoreGroup), and so do privileged users that only the pack read
+    (Get-MtAnssiAdUncollectedMember). Schema Admins or Enterprise Admins returned without members,
     and any nested group without members, is taken as empty, and EmptyNote, put before ReadNote,
     says so.
 
@@ -51,9 +52,11 @@ function Complete-MtAnssiAdPrivilegedAccount {
     $closure = Resolve-MtAnssiAdPrivilegedClosure -RootGroup @($rootGroup) `
         -MemberMap $Result.MemberMap -Index $Result.Index
     $Result.Account = @($closure.Account)
-    $Result.Unresolved = @($closure.Unresolved) + @(Get-MtAnssiAdUnreadCoreGroup -Result $Result)
-    $Result.UnknownPrimaryGroup = $closure.UnknownPrimaryGroup
     $Result.Group = @($closure.Group)
+    $Result.Unresolved = @($closure.Unresolved) +
+    @(Get-MtAnssiAdUnreadCoreGroup -Result $Result) +
+    @(Get-MtAnssiAdUncollectedMember -Result $Result)
+    $Result.UnknownPrimaryGroup = $closure.UnknownPrimaryGroup
     $Result.EmptyNote = (Get-MtAnssiAdEmptyForestGroupNote -Result $Result) +
     (Format-MtAnssiAdEmptyNestedNote -Privileged $Result -Group $Result.Group `
             -Root @($rootGroup | ForEach-Object { [string]$_.DistinguishedName }))

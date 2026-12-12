@@ -278,6 +278,18 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             (Get-Privileged).Complete | Should -Be $Complete
         }
 
+        It 'is <Expected> when only the pack sees a user of group <Id>' -ForEach @(
+            @{ Expected = 'not complete'; Id = 512; Complete = $false }
+            @{ Expected = 'complete'; Id = 513; Complete = $true }
+        ) {
+            Use-Ad -PrimaryGroup @{ alice = 513; ghost = $Id }
+
+            $privileged = Get-Privileged
+
+            $privileged.Complete | Should -Be $Complete
+            (Format-Note $privileged) -match 'CN=ghost' | Should -Be (-not $Complete)
+        }
+
         It 'is not complete when the SID of a group was not read' {
             $group = Get-Object -Name 'Mystery' -Rid '1300'
             $group.Sid = $null

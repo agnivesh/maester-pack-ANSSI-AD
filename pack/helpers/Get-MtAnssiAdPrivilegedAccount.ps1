@@ -12,13 +12,13 @@ function Get-MtAnssiAdPrivilegedAccount {
 
     Returns Reason, Account, Unresolved, UnknownPrimaryGroup, Gap, Complete, ReadNote, EmptyNote
     (the groups taken as empty, part of ReadNote too), Index, MemberMap, NoMember, HiddenCount,
-    Group (the groups walked) and DomainSid. Reason is the sentence to skip with when the domain,
-    its SID, the users, computers or groups are missing or empty, when Administrators or Domain
-    Admins is not among the groups, or when the read fails; Account is then empty. Complete is
-    false when a member could not be followed, a primary group was not read, or the collected data
-    lacks a privileged group or account that the domain holds (Gap, from
-    Get-MtAnssiAdPrivilegedListGap): the list may then miss accounts, and a check must not pass on
-    it.
+    PrimaryGroup, Group (the groups walked) and DomainSid. Reason is the sentence to skip with
+    when the domain, its SID, the users, computers or groups are missing or empty, when
+    Administrators or Domain Admins is not among the groups, or when the read fails; Account is
+    then empty. Complete is false when a member could not be followed, a primary group was not
+    read, or the collected data lacks a privileged group or account that the domain holds (Gap,
+    from Get-MtAnssiAdPrivilegedListGap): the list may then miss accounts, and a check must not
+    pass on it.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain, Users, Computers and Groups
@@ -41,7 +41,8 @@ function Get-MtAnssiAdPrivilegedAccount {
         Reason = $null; Account = @(); Unresolved = @(); UnknownPrimaryGroup = 0
         Gap = @()
         Complete = $false; ReadNote = ''; Index = $null; MemberMap = @{}; DomainSid = ''
-        NoMember = $null; HiddenCount = @{}; Group = @(); EmptyNote = ''
+        NoMember = $null; HiddenCount = @{}; PrimaryGroup = @{}; Group = @()
+        EmptyNote = ''
     }
     $result.Reason = Get-MtAnssiAdRodcStateReason -State $State `
         -Name 'Users', 'Computers', 'Groups'
@@ -63,6 +64,7 @@ function Get-MtAnssiAdPrivilegedAccount {
     $result.MemberMap = $map.Member
     $result.NoMember = $map.NoMember
     $result.HiddenCount = $map.HiddenCount
+    $result.PrimaryGroup = $map.PrimaryGroup
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject 'The members of the groups and the primary groups of the users'
     return Complete-MtAnssiAdPrivilegedAccount -Result $result -Domain $State.Domain

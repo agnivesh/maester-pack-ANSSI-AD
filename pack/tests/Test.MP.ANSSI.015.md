@@ -38,13 +38,14 @@ How the test finds the privileged accounts:
   attribute of the group is hidden. When it finds one that the group does not list, others may be
   hidden, and the list is incomplete.
 - The list is incomplete when a member of a privileged group cannot be followed: an object of
-  another domain or forest (a foreign security principal, or Enterprise Admins of the forest
-  root seen from a child domain), or a group whose members were not read; or when the primary
-  group of a user or computer was not read. It is incomplete too when a privileged group that the
-  domain always holds is missing (the operator groups and Domain Controllers; in the forest root
-  domain also Schema Admins and Enterprise Admins), when a group was returned without its SID, or
-  when no user account is privileged, since the built-in Administrator is one by default. The test
-  then does not pass: it is skipped when it finds nothing, and it gives the reason when it fails.
+  another domain or forest (a foreign security principal, or Enterprise Admins of the forest root
+  seen from a child domain), or a group whose members were not read; or when the primary group of a
+  user or computer was not read, or the pack read a user with a privileged primary group that
+  Maester did not return. It is incomplete too when a privileged group that the domain always holds
+  is missing (the operator groups and Domain Controllers; in the forest root domain also Schema
+  Admins and Enterprise Admins), when a group was returned without its SID, or when no user account
+  is privileged, since the built-in Administrator is one by default. The test then does not pass:
+  it is skipped when it finds nothing, and it gives the reason when it fails.
 - Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
   for which `memberOf` shows no member either, is empty or unreadable. Administrators and Domain
   Admins are not empty by default, so either of them returned without `member` makes the list
