@@ -1,4 +1,4 @@
-﻿This test checks that no enabled user account is restricted to the DES encryption types of Kerberos.
+﻿This test checks that no user account, enabled or disabled, is restricted to the DES encryption types of Kerberos.
 
 The `USE_DES_KEY_ONLY` flag allows domain controllers to issue Kerberos tickets encrypted with the DES algorithm for an account. The flag exists for backward compatibility with older Kerberos implementations. DES is considered weak and must not be used anymore: a key length of 56 bits means that the encrypted content can be broken with little effort.
 
@@ -16,17 +16,18 @@ Any software that is incompatible with this change must be upgraded.
 
 #### How the test works
 
-The test reads the user accounts of the domain and reports the enabled accounts that have `USE_DES_KEY_ONLY` (`0x200000`) set in `userAccountControl`. Disabled accounts are ignored, because no ticket is issued for them.
+The test reads the user accounts of the domain and reports the accounts that have `USE_DES_KEY_ONLY` (`0x200000`) set in `userAccountControl`, enabled or disabled. A disabled account is reported too, because the flag stays on it and applies again as soon as the account is enabled. The result table shows the enabled state of each account; the cell is empty when it was not returned.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
 If the read of the users fails, the domain controller returns nothing for them and the test is
-skipped. It is skipped as well when no enabled user account is in the collected data: a domain
-always has one, so the account that ran Maester may not be allowed to read them.
+skipped. It is skipped as well when no user account is in the collected data: a domain always
+has some, so the account that ran Maester may not be allowed to read them.
 
-A user account whose `userAccountControl` was not returned has no enabled state or flags, so it
-cannot be assessed, and it is never counted as compliant. When another account is reported, the test
-fails and gives the number of accounts it could not assess; otherwise it is skipped.
+A user account whose `USE_DES_KEY_ONLY` flag was not returned cannot be assessed, and it is never
+counted as compliant. When another account is reported, the test fails and gives the number of
+accounts it could not assess; otherwise it is skipped. The verdict does not need the enabled state,
+so an account whose enabled state was not returned is still assessed.
 
 #### Related links
 
