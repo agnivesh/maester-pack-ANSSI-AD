@@ -9,7 +9,7 @@ function Get-MtAnssiAdDcCryptoFinding {
     Types (the value of msDS-SupportedEncryptionTypes), Grade (the most severe grade found, or
     $null), Condition (the findings as text) and Assessed. A controller without a row, with a
     value that is not a number or with userAccountControl not read is not assessed, even when a
-    finding is made anyway: the value not read could add a more severe finding.
+    finding is made anyway: the findings may then not be all of them.
 
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.

@@ -6,7 +6,7 @@ function Write-MtAnssiAdDcCryptoVerdict {
     .DESCRIPTION
     Fails when a domain controller of Get-MtAnssiAdDcCryptoFinding has a finding, with a table
     and the severity of the most severe grade found. Otherwise skips when some controllers could
-    not be assessed, and passes when all were.
+    not be fully assessed, and passes when all were.
 
     .PARAMETER Controller
     The objects returned by Get-MtAnssiAdDcCryptoFinding.
@@ -38,7 +38,7 @@ function Write-MtAnssiAdDcCryptoVerdict {
 
     $findings = @($Controller | Where-Object { $null -ne $_.Grade })
     $unassessed = @($Controller | Where-Object { -not $_.Assessed }).Count
-    $unassessedText = "$unassessed of $($Controller.Count) domain controllers could not be " +
+    $unassessedText = "$unassessed of $($Controller.Count) domain controllers could not be fully " +
     'assessed: their account was not returned by the read, or its encryption types or ' +
     'userAccountControl were not read.'
     Write-Verbose "Domain controllers: $($Controller.Count), findings: $($findings.Count)"

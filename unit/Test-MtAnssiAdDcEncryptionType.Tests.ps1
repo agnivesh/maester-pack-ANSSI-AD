@@ -138,7 +138,7 @@ Describe 'Test-MtAnssiAdDcEncryptionType' {
 
             Test-MtAnssiAdDcEncryptionType | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match '1 of 2 domain controllers could not be assessed'
+                $Result -match '1 of 2 domain controllers could not be fully assessed'
             }
         }
 
@@ -147,7 +147,7 @@ Describe 'Test-MtAnssiAdDcEncryptionType' {
 
             Test-MtAnssiAdDcEncryptionType | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match '1 of 1 domain controllers could not be assessed'
+                $Result -match '1 of 1 domain controllers could not be fully assessed'
             }
         }
 
@@ -157,7 +157,7 @@ Describe 'Test-MtAnssiAdDcEncryptionType' {
             Test-MtAnssiAdDcEncryptionType | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'RC4 enabled' -and
-                $Result -match '1 of 1 domain controllers could not be assessed'
+                $Result -match '1 of 1 domain controllers could not be fully assessed'
             }
         }
     }
@@ -255,7 +255,7 @@ Describe 'Test-MtAnssiAdDcEncryptionType' {
 
             Test-MtAnssiAdDcEncryptionType | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match '1 of 1 domain controllers could not be assessed'
+                $SkippedCustomReason -match '1 of 1 domain controllers could not be fully assessed'
             }
         }
     }
