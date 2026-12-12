@@ -189,7 +189,8 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
 
             Test-MtAnssiAdRodcRevealList | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match '1 entries could not be resolved' -and $Result -notmatch 'returned' -and
+                $Result -match '1 entries could not be resolved' -and
+                $Result -notmatch 'returned' -and
                 $Result -match '1 of 1 read-only domain controllers could not be fully assessed'
             }
         }
@@ -211,8 +212,8 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             Test-MtAnssiAdRodcRevealList | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '1 read-only domain controllers were not returned by the read' -and
-                $Result -match '1 of 2 read-only domain controllers could not be fully assessed' -and
-                $Result -notmatch 'resolved'
+                $Result -match '1 of 2 read-only domain controllers could not be fully ' +
+                'assessed' -and $Result -notmatch 'resolved'
             }
         }
     }
