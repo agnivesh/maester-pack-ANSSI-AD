@@ -32,18 +32,19 @@ for `(objectClass=dnsZone)`, attributes `name` and `dNSProperty`, under:
 - every other application partition of the forest that the domain controller holds: Windows DNS
   can also store zones in custom application partitions, and the directory does not mark which
   partitions hold DNS zones. The application partitions are found as Microsoft documents it: the
-  `crossRef` objects of `CN=Partitions` of the configuration partition (attributes `nCName` and
-  `systemFlags`) whose `systemFlags` has `FLAG_CR_NTDS_NC` and not `FLAG_CR_NTDS_DOMAIN`, the
-  configuration and schema partitions left out. The DomainDnsZones partitions of other domains
-  are left out too: their zones belong to those domains.
+  `crossRef` objects of `CN=Partitions` of the configuration partition (attributes `nCName`,
+  `systemFlags` and `Enabled`) whose `systemFlags` has `FLAG_CR_NTDS_NC` and not
+  `FLAG_CR_NTDS_DOMAIN`, the configuration and schema partitions left out. A `crossRef` whose
+  `Enabled` is FALSE is not in use and is left out. The DomainDnsZones partitions of other
+  domains are left out too: their zones belong to those domains.
 
 For each zone the test decodes the `dNSProperty` values as Microsoft documents them (MS-DNSP
 2.3.2.1) and reads the zone type (`DSPROPERTY_ZONE_TYPE`) and the dynamic update setting
 (`DSPROPERTY_ZONE_ALLOW_UPDATE`: 0 none, 1 nonsecure and secure, 2 secure only). Only primary zones
 are judged, since they are the ones that accept updates; stub zones, conditional forwarders and
-secondary zones stored in Active Directory are left out. The test fails when a primary zone has 1. Zones whose name starts with two
-dots, which the DNS server uses for deleted zones and trust anchors, are left out. The zone of the
-domain and the `_msdcs` zones are found by name.
+secondary zones stored in Active Directory are left out. The test fails when a primary zone has 1.
+Zones whose name starts with two dots, which the DNS server uses for deleted zones and trust
+anchors, are left out. The zone of the domain and the `_msdcs` zones are found by name.
 
 The searches use the same domain controller and the same TLS mode as Maester's connection, and bind
 with no credential, as the identity that runs Maester. The result names that identity. When Maester
@@ -57,31 +58,36 @@ Some things are not checked:
 - zones that are not stored in Active Directory (file-backed primary or secondary zones on a DNS
   server);
 - the permissions on the zones and their records;
-- zones of other domains of the forest stored in their own domain partition.
+- zones of other domains of the forest stored in their own domain partition;
+- custom application partitions that the domain controller does not hold. The directory does not
+  say whether they hold DNS zones, so they do not prevent a verdict: the result names them, and
+  the test can pass while a zone in one of them accepts nonsecure updates. To check them, run the
+  test against a domain controller that holds them.
 
 The test does not pass on data it could not read:
 
 - If the domain, its DNS name or the RootDSE was not read, a search fails, or no `crossRef` is
   visible (every forest holds them), the test is skipped and gives the error or the reason.
-- An application partition that the domain controller does not hold may hold DNS zones that
-  cannot be read there, and a `crossRef` returned without its `nCName` or `systemFlags` cannot be
-  told apart. Both are named as not assessed (below). An application partition that holds no DNS
-  zone, held only by other domain controllers, is named too: the directory does not say which
-  partitions hold zones. Run the test against a domain controller that holds them, or accept the
-  skip after checking those partitions.
+- The DomainDnsZones partition of the domain or the ForestDnsZones partition of the forest cannot
+  be read on a domain controller that does not hold it. Run the test against a domain controller
+  that is a DNS server for both.
+- A `crossRef` returned without its `nCName` or `systemFlags` may stand for a partition that holds
+  DNS zones.
 - A zone whose type is missing, or a primary zone whose dynamic update setting is missing, holds no
   data (MS-DNSP gives no default for it) or has another value, cannot be assessed. A type property
-  without data means a primary zone, the default MS-DNSP gives. A DNS partition that the domain controller does not hold
-  cannot be read there. When no zone is found at all, the identity may lack read access, or DNS may
-  not be stored in Active Directory. In each case the test is skipped and says what was not
-  assessed, unless it finds a zone that accepts nonsecure updates: it then fails and says what was
-  not assessed in the result.
+  without data means a primary zone, the default MS-DNSP gives.
+- When no zone is found at all, the identity may lack read access, or DNS may not be stored in
+  Active Directory.
+
+In the last four cases the test is skipped and says what was not assessed, unless it finds a zone
+that accepts nonsecure updates: it then fails and says what was not assessed in the result.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Misconfigured DNS zones](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_dnszone_bad_prop)
+- [Microsoft Learn: Enumerating application directory partitions in a forest](https://learn.microsoft.com/windows/win32/ad/enumerating-application-directory-partitions-in-a-forest)
 - [Microsoft Learn: MS-DNSP, dnsProperty](https://learn.microsoft.com/openspecs/windows_protocols/ms-dnsp/445c7843-e4a1-4222-8c0f-630c230a4c80)
 - [Microsoft Learn: MS-DNSP, Property Id](https://learn.microsoft.com/openspecs/windows_protocols/ms-dnsp/3af63871-0cc4-4179-916c-5caade55a8f3)
 

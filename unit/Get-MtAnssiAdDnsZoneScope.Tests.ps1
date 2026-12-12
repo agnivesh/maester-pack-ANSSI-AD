@@ -7,10 +7,12 @@
     $script:custom = 'DC=CustomDns,DC=contoso,DC=com'
 
     function Get-CrossRef {
-        param([string] $Name, [int] $Flag)
+        param([string] $Name, [int] $Flag, [string] $Enabled = 'TRUE')
         [PSCustomObject]@{
             DistinguishedName = "CN=$($Name.Length),CN=Partitions,$script:config"
-            Attribute         = @{ nCName = @($Name); systemFlags = @([string]$Flag) }
+            Attribute         = @{
+                nCName = @($Name); systemFlags = @([string]$Flag); Enabled = @($Enabled)
+            }
         }
     }
 
@@ -71,6 +73,7 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
         $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
             $script:domainDns, $script:forestDns)
         @($scope.Unhosted).Count | Should -Be 0
+        $scope.Note | Should -BeExactly ''
         $scope.DnsRoot | Should -BeExactly 'child.contoso.com'
     }
 
@@ -81,7 +84,8 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
             -ParameterFilter {
             $SearchBase -eq "CN=Partitions,$script:config" -and
             $Filter -eq '(objectClass=crossRef)' -and
-            $Attribute -contains 'nCName' -and $Attribute -contains 'systemFlags'
+            $Attribute -contains 'nCName' -and $Attribute -contains 'systemFlags' -and
+            $Attribute -contains 'Enabled'
         }
     }
 
@@ -100,23 +104,52 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
 
         $scope.SearchBase | Should -Contain $script:custom
         @($scope.Unhosted).Count | Should -Be 0
+        $scope.Note | Should -BeExactly ''
     }
 
-    It 'names a custom application partition the controller does not hold' {
+    It 'names a custom partition the controller does not hold in the note only, escaped' {
         $scope = Get-Scope -CrossRef ($script:defaultCrossRef + @(
-                Get-CrossRef -Name $script:custom -Flag 5))
+                Get-CrossRef -Name 'DC=Custom_Dns,DC=contoso,DC=com' -Flag 5))
 
-        $scope.SearchBase | Should -Not -Contain $script:custom
-        $scope.Unhosted | Should -Be @($script:custom)
+        $scope.SearchBase | Should -Be @('CN=System,DC=child,DC=contoso,DC=com',
+            $script:domainDns, $script:forestDns)
+        @($scope.Unhosted).Count | Should -Be 0
+        $scope.Note | Should -BeExactly ('These custom application partitions, which the domain ' +
+            'controller read does not hold, were not checked for DNS zones: ' +
+            'DC=Custom\_Dns,DC=contoso,DC=com. ')
     }
 
-    It 'names a crossRef whose naming context was not read' {
+    It 'leaves out a custom partition whose crossRef is disabled' {
+        $scope = Get-Scope -CrossRef ($script:defaultCrossRef + @(
+                Get-CrossRef -Name $script:custom -Flag 5 -Enabled 'FALSE'))
+
+        @($scope.Unhosted).Count | Should -Be 0
+        $scope.Note | Should -BeExactly ''
+    }
+
+    It 'stays strict on a standard DNS partition whose crossRef is <Name>' -ForEach @(
+        @{ Name = 'disabled'; Extra = 'FALSE' }
+        @{ Name = 'missing'; Extra = '' }
+    ) {
+        $crossRef = @($script:defaultCrossRef |
+                Where-Object { $_.Attribute['nCName'][0] -ne $script:forestDns })
+        if ($Extra) {
+            $crossRef += Get-CrossRef -Name $script:forestDns -Flag 5 -Enabled $Extra
+        }
+
+        $scope = Get-Scope -NamingContext $script:domainDns -CrossRef $crossRef
+
+        $scope.Unhosted | Should -Be @($script:forestDns)
+    }
+
+    It 'lists a crossRef whose naming context was not read apart from the partitions' {
         $hidden = [PSCustomObject]@{
             DistinguishedName = "CN=Hidden,CN=Partitions,$script:config"; Attribute = @{}
         }
         $scope = Get-Scope -CrossRef ($script:defaultCrossRef + @($hidden))
 
-        $scope.Unhosted | Should -Be @("CN=Hidden,CN=Partitions,$script:config")
+        @($scope.Unhosted).Count | Should -Be 0
+        $scope.UnreadCrossRef | Should -Be @("CN=Hidden,CN=Partitions,$script:config")
     }
 
     It 'leaves out the DomainDnsZones partition of another domain and the other partitions' {

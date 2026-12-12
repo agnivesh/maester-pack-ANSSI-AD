@@ -2,10 +2,12 @@
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     function Get-Gap {
-        param([object[]] $Zone = @(), [string[]] $Unhosted = @())
-        InModuleScope Maester -Parameters @{ Zone = $Zone; Unhosted = $Unhosted } {
-            param($Zone, $Unhosted)
-            Get-MtAnssiAdDnsZoneGap -Zone $Zone -Unhosted $Unhosted
+        param([object[]] $Zone = @(), [string[]] $Unhosted = @(), [string[]] $UnreadCrossRef = @())
+        InModuleScope Maester -Parameters @{
+            Zone = $Zone; Unhosted = $Unhosted; UnreadCrossRef = $UnreadCrossRef
+        } {
+            param($Zone, $Unhosted, $UnreadCrossRef)
+            Get-MtAnssiAdDnsZoneGap -Zone $Zone -Unhosted $Unhosted -UnreadCrossRef $UnreadCrossRef
         }
     }
 
@@ -44,9 +46,15 @@ Describe 'Get-MtAnssiAdDnsZoneGap' {
 
     It 'names the DNS partitions the domain controller does not hold, escaped' {
         Get-Gap -Zone @(Get-ZoneRow 2) -Unhosted 'DC=ForestDnsZones,DC=a_b,DC=com' |
-            Should -BeExactly ('The domain controller read does not hold these partitions, which ' +
-                'hold or may hold DNS zones that were not assessed: ' +
-                'DC=ForestDnsZones,DC=a\_b,DC=com. ')
+            Should -BeExactly ('The domain controller read does not hold these DNS partitions, ' +
+                'whose zones were not assessed: DC=ForestDnsZones,DC=a\_b,DC=com. ')
+    }
+
+    It 'names the crossRef objects that could not be read, escaped' {
+        Get-Gap -Zone @(Get-ZoneRow 2) -UnreadCrossRef 'CN=a_b,CN=Partitions,DC=x' |
+            Should -BeExactly ('These crossRef objects were returned without their nCName or ' +
+                'systemFlags, so a partition that holds DNS zones may have been missed: ' +
+                'CN=a\_b,CN=Partitions,DC=x. ')
     }
 
     It 'says when no zone was found' {

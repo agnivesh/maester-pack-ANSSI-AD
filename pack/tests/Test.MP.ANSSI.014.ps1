@@ -15,8 +15,9 @@
     the result names that identity.
 
     The test is skipped when a read fails, when no zone is visible, when the domain controller
-    lacks a partition that may hold zones, or when a zone setting could not be read, unless a zone
-    that accepts nonsecure updates is found anyway.
+    lacks a standard DNS partition, or when a crossRef or a zone setting could not be read, unless
+    a zone that accepts nonsecure updates is found anyway. Custom application partitions that the
+    domain controller lacks are named in the result as not checked.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_dnszone_bad_prop.
 
@@ -66,17 +67,19 @@
     $zones = @(Get-MtAnssiAdDnsZoneFinding -Zone $read.Row -DnsRoot $scope.DnsRoot)
     $primary = @($zones | Where-Object { $_.Type -eq 1 })
     $findings = @($primary | Where-Object { $_.AllowUpdate -eq 1 })
-    $gap = Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted
+    $gap = Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted `
+        -UnreadCrossRef $scope.UnreadCrossRef
+    $note = "$($scope.Note)$($read.Note)"
     Write-Verbose "Primary DNS zones: $($primary.Count), nonsecure updates: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and $gap) {
-        Add-MtTestResultDetail -SkippedCustomReason "$gap$($read.Note)" -SkippedBecause Custom
+        Add-MtTestResultDetail -SkippedCustomReason "$gap$note" -SkippedBecause Custom
         return $null
     }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade 1, 3) -Result (
             "None of the $($primary.Count) primary DNS zones stored in Active Directory accepts " +
-            "nonsecure dynamic updates. $($read.Note)")
+            "nonsecure dynamic updates. $note")
         return $true
     }
 
@@ -88,6 +91,6 @@
     Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade @($findings.Level)) -Result (
         "$($findings.Count) of $($primary.Count) primary DNS zones accept nonsecure dynamic " +
         'updates. ' +
-        "$gap$($read.Note)`n`n$table")
+        "$gap$note`n`n$table")
     return $false
 }

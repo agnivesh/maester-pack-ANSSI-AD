@@ -7,14 +7,15 @@ function Get-MtAnssiAdApplicationPartition {
     Follows Microsoft's "Enumerating Application Directory Partitions in a Forest": a crossRef
     whose systemFlags has FLAG_CR_NTDS_NC (1) and not FLAG_CR_NTDS_DOMAIN (2) stands for an
     application partition, or for the configuration or schema partition, which are left out by
-    their nCName. Returns the nCName of each application partition.
+    their nCName. A crossRef whose Enabled attribute is FALSE is left out too: it is not in use.
 
-    A crossRef returned without its nCName or a numeric systemFlags (the identity may lack read
-    access) cannot be told apart: its own distinguished name is returned instead, so that the
-    caller names it as a partition it could not assess.
+    Returns Name, the nCName of each application partition, and Unread, the distinguished names
+    of the crossRefs returned without their nCName or a numeric systemFlags (the identity may
+    lack read access), which cannot be told apart.
 
     .PARAMETER CrossRef
-    The crossRef objects as Search-MtAnssiAdLdap returns them, with nCName and systemFlags.
+    The crossRef objects as Search-MtAnssiAdLdap returns them, with nCName, systemFlags
+    and Enabled.
 
     .PARAMETER Exclude
     The configuration and schema naming contexts.
@@ -22,10 +23,10 @@ function Get-MtAnssiAdApplicationPartition {
     .EXAMPLE
     Get-MtAnssiAdApplicationPartition -CrossRef $rows -Exclude $configNc, $schemaNc
 
-    Returns, for example, DC=ForestDnsZones,DC=contoso,DC=com.
+    Returns, for example, DC=ForestDnsZones,DC=contoso,DC=com in Name.
     #>
     [CmdletBinding()]
-    [OutputType([string])]
+    [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
@@ -36,13 +37,17 @@ function Get-MtAnssiAdApplicationPartition {
         [string[]] $Exclude
     )
 
+    $partition = [System.Collections.Generic.List[string]]::new()
+    $unread = [System.Collections.Generic.List[string]]::new()
     foreach ($row in $CrossRef) {
+        if ([string]@($row.Attribute['Enabled'])[0] -eq 'FALSE') { continue }
         $name = [string]@($row.Attribute['nCName'])[0]
         $flag = [string]@($row.Attribute['systemFlags'])[0]
         if (-not $name -or $flag -notmatch '^-?\d+$') {
-            [string]$row.DistinguishedName
+            $unread.Add([string]$row.DistinguishedName)
             continue
         }
-        if (([long]$flag -band 3) -eq 1 -and $Exclude -notcontains $name) { $name }
+        if (([long]$flag -band 3) -eq 1 -and $Exclude -notcontains $name) { $partition.Add($name) }
     }
+    return [pscustomobject]@{ Name = $partition.ToArray(); Unread = $unread.ToArray() }
 }

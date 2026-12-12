@@ -185,7 +185,7 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match 'could not be read were not assessed: 1\.' -and
-                $Result -match 'does not hold these partitions, which hold or may hold DNS zones'
+                $Result -match 'does not hold these DNS partitions, whose zones were not assessed'
             }
         }
     }
@@ -221,14 +221,46 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Should -Invoke @detail -ParameterFilter { $Result -match 'apps\.contoso\.com' }
         }
 
-        It 'is skipped when a custom application partition is held only by other controllers' {
+        It 'passes and names a custom partition held only by other controllers' {
             Use-Ad -Application @($script:domainDns, $script:forestDns, $script:custom)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match ('were not checked for DNS zones: ' +
+                    'DC=CustomDns,DC=contoso,DC=com\. ') -and
+                $Result -match 'were read by the pack as CONTOSO\\\\reader'
+            }
+        }
+
+        It 'names a custom partition held only by other controllers when it <Verb>' -ForEach @(
+            @{ Verb = 'fails'; AllowUpdate = 1; Expected = $false }
+            @{ Verb = 'is skipped'; AllowUpdate = $null; Expected = $null }
+        ) {
+            Use-Ad -Zone @(Get-ZoneFixture -Name 'apps.contoso.com' -AllowUpdate $AllowUpdate) `
+                -Application @($script:domainDns, $script:forestDns, $script:custom)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match ('were not checked for DNS zones: ' +
+                    'DC=CustomDns,DC=contoso,DC=com\. ')
+            }
+        }
+
+        It 'is skipped when a crossRef was returned without its naming context' {
+            Use-Ad
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $SearchBase -like 'CN=Partitions,*'
+            } -MockWith {
+                [PSCustomObject]@{ DistinguishedName = 'CN=Hidden,CN=Partitions'; Attribute = @{} }
+            }
 
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                ($SkippedCustomReason -replace '\\', '') -match 'DC=CustomDns,DC=contoso,DC=com'
+                $SkippedCustomReason -match 'These crossRef objects .*CN=Hidden,CN=Partitions\. '
             }
         }
     }

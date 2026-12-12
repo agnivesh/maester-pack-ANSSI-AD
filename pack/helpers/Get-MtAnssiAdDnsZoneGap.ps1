@@ -6,8 +6,9 @@ function Get-MtAnssiAdDnsZoneGap {
     .DESCRIPTION
     Returns a markdown-safe text, empty when every zone could be assessed, that names:
 
-    - the partitions that hold or may hold DNS zones and that the domain controller does not hold
+    - the standard DNS partitions that the domain controller does not hold
       (Get-MtAnssiAdDnsZoneScope), whose zones the pack cannot read there;
+    - the crossRef objects that could not be read: the partition each stands for is unknown;
     - the number of zones whose type was not read, and of primary zones whose dynamic update
       setting is not 0, 1 or 2, for example because it was not read; zones of other types are
       not judged, so their update setting does not matter;
@@ -18,7 +19,10 @@ function Get-MtAnssiAdDnsZoneGap {
     The zones returned by Get-MtAnssiAdDnsZoneFinding.
 
     .PARAMETER Unhosted
-    The partitions that may hold DNS zones and that the domain controller does not hold.
+    The standard DNS partitions that the domain controller does not hold.
+
+    .PARAMETER UnreadCrossRef
+    The distinguished names of the crossRef objects that could not be read.
 
     .EXAMPLE
     Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted
@@ -33,13 +37,21 @@ function Get-MtAnssiAdDnsZoneGap {
         [object[]] $Zone,
 
         [AllowEmptyCollection()]
-        [string[]] $Unhosted = @()
+        [string[]] $Unhosted = @(),
+
+        [AllowEmptyCollection()]
+        [string[]] $UnreadCrossRef = @()
     )
 
     $gap = ''
     if ($Unhosted.Count -gt 0) {
-        $gap += 'The domain controller read does not hold these partitions, which hold or may ' +
-        "hold DNS zones that were not assessed: $(Get-MtSafeMarkdown ($Unhosted -join ', ')). "
+        $gap += 'The domain controller read does not hold these DNS partitions, whose zones ' +
+        "were not assessed: $(Get-MtSafeMarkdown ($Unhosted -join ', ')). "
+    }
+    if ($UnreadCrossRef.Count -gt 0) {
+        $gap += 'These crossRef objects were returned without their nCName or systemFlags, so a ' +
+        'partition that holds DNS zones may have been missed: ' +
+        "$(Get-MtSafeMarkdown ($UnreadCrossRef -join ', ')). "
     }
     $unread = @($Zone | Where-Object {
             $null -eq $_.Type -or ($_.Type -eq 1 -and $_.AllowUpdate -notin 0, 1, 2)
