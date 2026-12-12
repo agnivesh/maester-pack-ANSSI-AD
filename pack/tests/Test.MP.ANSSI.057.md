@@ -1,6 +1,6 @@
 ﻿This test checks that every user account used as a Kerberos service account declares support for AES encryption.
 
-An account with a `servicePrincipalName` attribute can receive Kerberos service tickets, encrypted with a key derived from its password. Its `msDS-SupportedEncryptionTypes` attribute tells the domain controllers which encryption algorithms the service supports. When the attribute is not set, the domain controllers fall back to the default of the domain, which has long been RC4 alone. Any authenticated user can request a ticket for the service and try to crack the password of the account offline (Kerberoasting), and an RC4 ticket is much faster to crack than an AES one.
+An account with a `servicePrincipalName` attribute can receive Kerberos service tickets, encrypted with a key derived from its password. Its `msDS-SupportedEncryptionTypes` attribute tells the domain controllers which encryption algorithms the service supports. When the attribute is not set, the domain controllers use their own default, which allowed RC4 tickets until the April 2026 updates and still does where an administrator set it so. Any authenticated user can request a ticket for the service and try to crack the password of the account offline (Kerberoasting), and an RC4 ticket is much faster to crack than an AES one.
 
 A Windows computer updates the attribute of its own account, so computer accounts are not concerned. A user account used as a service account must be set by hand.
 
@@ -14,7 +14,16 @@ Set-ADUser -Identity <account> -KerberosEncryptionType AES128, AES256
 
 Then change the password of the account, so that its AES keys are generated if it predates AES support, and upgrade the software that cannot use AES.
 
-Since the November 2022 updates (KB5021131), a domain controller that finds no value assumes 0x27 by default: DES, RC4 and AES session keys. AES then protects the session key only; the service ticket of an account without a value can still be encrypted with RC4 and cracked offline. That default comes from the `DefaultDomainSupportedEncTypes` registry value of the domain controllers, not from the account. For that registry value, KB5021131 recommends 0x3C (RC4 and AES tickets, AES session keys), which still allows RC4, or 0x38 (AES tickets and AES session keys, no RC4) once RC4 is no longer used. On the account itself, 24 (0x18, AES128 and AES256) declares AES without RC4. ANSSI still recommends an explicit value on each account.
+What a domain controller assumes for an account without a value comes from its `DefaultDomainSupportedEncTypes` registry value. When that registry value is not set either, the default depends on the updates installed on the domain controller:
+
+- from the November 2022 updates (KB5021131) until the April 2026 updates, 0x27: DES, RC4 and AES
+  session keys. AES protects the session key only; the service ticket can still be encrypted with
+  RC4 and cracked offline;
+- since the April 2026 updates (CVE-2026-20833), 0x18: AES128 and AES256 only. An administrator
+  could still go back to the earlier behavior until the July 2026 updates, which leave enforcement
+  as the only mode.
+
+A registry value that an administrator set still applies after these updates. If a service cannot use AES yet, allow RC4 as a temporary exception, on the account of that service only: Microsoft warns that this leaves it open to CVE-2026-20833, and an RC4 default on the domain controllers would expose every account without a value. The test still reports an account that allows RC4 without AES. ANSSI recommends an explicit value on each account; its tickets then do not depend on the updates or the registry of each domain controller.
 
 #### How the test works
 
@@ -69,6 +78,8 @@ The test does not pass on data it could not read:
 - [Microsoft: krbtgt_##### accounts of read-only domain controllers](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/kdc-service-on-rodc-cant-start-error-1450)
 - [Microsoft: ms-DS-Secondary-KrbTgt-Number attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-secondarykrbtgtnumber)
 - [Microsoft: KB5021131, how to manage the Kerberos protocol changes related to CVE-2022-37966](https://support.microsoft.com/topic/kb5021131-how-to-manage-the-kerberos-protocol-changes-related-to-cve-2022-37966-fd837ac3-cdec-4e76-a6ec-86e67501407d)
+- [Microsoft: Kerberos protocol registry entries and KDC configuration keys in Windows](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/kerberos-protocol-registry-kdc-configuration-keys)
+- [Microsoft: How to manage Kerberos KDC usage of RC4 for service account ticket issuance changes related to CVE-2026-20833](https://support.microsoft.com/topic/how-to-manage-kerberos-kdc-usage-of-rc4-for-service-account-ticket-issuance-changes-related-to-cve-2026-20833-1ebcda33-720a-4da8-93c1-b0496e1910dc)
 - [Microsoft: Detect and remediate RC4 usage in Kerberos](https://learn.microsoft.com/windows-server/security/kerberos/detect-remediate-rc4-kerberos)
 - [Microsoft Defender for Identity: Weak cipher usage](https://learn.microsoft.com/defender-for-identity/security-posture-assessments/accounts)
 
