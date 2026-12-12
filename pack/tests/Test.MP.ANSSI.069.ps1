@@ -4,25 +4,27 @@
     ANSSI-AD-069: Every RODC krbtgt account should be linked to a domain controller.
 
     .DESCRIPTION
-    Fails when a krbtgt_ account exists that no computer account points to through
-    msDS-KrbTgtLink. Each read-only domain controller (RODC) has its own krbtgt account for the
-    tickets it issues; when an RODC is removed without a clean-up of its metadata, the account
-    stays behind. Disabled accounts are reported too: these accounts are always disabled.
+    Fails when a user named krbtgt_ followed by a number exists that no computer account points
+    to through msDS-KrbTgtLink. Each read-only domain controller (RODC) has its own krbtgt
+    account for the tickets it issues; when an RODC is removed without a clean-up of its
+    metadata, the account stays behind. Disabled accounts are reported too: these accounts are
+    always disabled.
 
     The users come from Maester. Maester does not collect msDS-KrbTgtLink, so the pack reads the
     links itself, on the domain controller and with the TLS mode of Maester's connection, as the
     identity running Maester; the result names that identity.
 
     The test is skipped when the users were not read or are empty, when the links cannot be read
-    while a krbtgt_ account exists, or when it finds no orphan but some user names were not read.
+    while a user named krbtgt_ followed by a number exists, or when it finds no orphan but some
+    user names were not read.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_orphan_krbtgt.
 
     .EXAMPLE
     Test-MtAnssiAdRodcOrphanKrbtgt
 
-    Returns $true when every krbtgt_ account is linked, $false when one is not, and $null when
-    the test is skipped.
+    Returns $true when every account named krbtgt_ followed by a number is linked, $false when
+    one is not, and $null when the test is skipped.
 
     .LINK
     https://maester.dev/docs/commands/Test-MtAnssiAdRodcOrphanKrbtgt
