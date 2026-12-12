@@ -48,6 +48,8 @@ Describe 'Expand-MtAnssiAdGroupMember' {
             $privileged.Complete | Should -BeFalse
             Format-Note $privileged | Should -Match ('1 members of the privileged groups were ' +
                 'found only by their memberOf attribute \(Domain Admins\)')
+            Format-Note $privileged | Should -Match 'Accounts missing from the list were not'
+            Format-Note $privileged | Should -Not -Match 'behind them'
         }
 
         It 'stays complete when memberOf finds only listed members, in any case' {
@@ -137,6 +139,18 @@ Describe 'Expand-MtAnssiAdGroupMember' {
             Use-PrivilegedAd -Group (@(Get-FixtureGroup) + @(Get-Nested $names)) -Member $member
 
             (Get-Privileged).ReadNote | Should -Match '12 nested groups .*g11, .*g20 and 2 more\)'
+        }
+
+        It 'does not name a nested group whose accounts have it as primary group' {
+            $users = Get-FixtureObject -Name 'Domain Users' -Rid '513'
+            Use-PrivilegedAd -User $script:users -Group (@(Get-FixtureGroup) + $users) -Member @{
+                'Domain Admins' = @('alice'); Administrators = @('Domain Users')
+                'Domain Users' = $null }
+
+            $privileged = Get-Privileged
+
+            Get-Name $privileged | Should -Contain 'bob'
+            $privileged.ReadNote | Should -Not -Match 'taken as empty'
         }
 
         It 'does not name an empty operator group' {

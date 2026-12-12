@@ -6,7 +6,8 @@ function Format-MtAnssiAdEmptyNestedNote {
     .DESCRIPTION
     Neither the member attribute of these groups nor a search for memberOf returned a member. They
     are most likely empty, but a restriction that hides both cannot be told from that, and the
-    note says so. Returns an empty string when there are none; otherwise the note, with at most
+    note says so. A group that is the primary group of an account (Domain Users) is not empty and
+    is left out. Returns an empty string when there are none; otherwise the note, with at most
     ten names (Format-MtAnssiAdAccountList).
 
     .PARAMETER Privileged
@@ -32,8 +33,10 @@ function Format-MtAnssiAdEmptyNestedNote {
     )
 
     $entries = @(foreach ($dn in $Group) {
-            if ($dn -notin $Root -and $Privileged.NoMember.Contains($dn)) {
-                $Privileged.Index.ByDn[$dn]
+            $entry = $Privileged.Index.ByDn[$dn]
+            $isPrimary = $Privileged.Index.ByPrimaryGroup.ContainsKey([string]$entry.Sid)
+            if ($dn -notin $Root -and $Privileged.NoMember.Contains($dn) -and -not $isPrimary) {
+                $entry
             }
         })
     if ($entries.Count -eq 0) { return '' }
