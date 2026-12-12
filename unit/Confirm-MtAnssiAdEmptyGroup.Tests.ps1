@@ -29,7 +29,7 @@ Describe 'Confirm-MtAnssiAdEmptyGroup' {
 
         $result.Reason | Should -BeNullOrEmpty
         $result.Note | Should -BeExactly ('The group shows no member. It was accepted as empty ' +
-            'because the built-in Users group (S-1-5-32-545) shows members to the same ' +
+            'because the built-in Users group (S-1-5-32-545) lists its members to the same ' +
             'identity: 2. A read restriction on this group alone would not be noticed. ')
         Should -Invoke Get-MtAnssiAdGroupMember -ModuleName Maester -Times 1 -Exactly `
             -ParameterFilter {
@@ -40,6 +40,12 @@ Describe 'Confirm-MtAnssiAdEmptyGroup' {
     It 'gives a reason, naming the identity, when Users <Name>' -ForEach @(
         @{ Name = 'shows no member'; Like = '*that group shows none either.*'
             Answer = { [PSCustomObject]@{ Member = @() } } }
+        @{ Name = 'shows members only through memberOf'
+            Like = '*member attribute of that group is hidden*found only by their memberOf*: 2.*'
+            Answer = { [PSCustomObject]@{ Member = @('a', 'b'); HiddenCount = 2 } } }
+        @{ Name = 'lists only some of its members'
+            Like = '*member attribute of that group is hidden*found only by their memberOf*: 1.*'
+            Answer = { [PSCustomObject]@{ Member = @('a', 'b'); HiddenCount = 1 } } }
         @{ Name = 'is not found'; Like = '*that group was not found.*'; Answer = { $null } }
         @{ Name = 'cannot be read'; Like = '*of that group were not assessed: *Server down.*'
             Answer = { throw 'Server down.' } }

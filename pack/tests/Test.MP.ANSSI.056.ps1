@@ -14,8 +14,8 @@
     the result names that identity. The group is found by its SID, and each member is judged by
     the SID the directory holds for it. A member of another domain of the forest cannot be
     Authenticated Users and is reported. Anonymous Logon is reported here too, and by the more
-    severe ANSSI-AD-039. A group that shows no member passes when the built-in Users group shows
-    one to the same identity; otherwise the test is skipped.
+    severe ANSSI-AD-039. A group that shows no member passes when the built-in Users group lists
+    its members to the same identity; otherwise the test is skipped.
 
     The test is skipped when the group cannot be read or is not found, and when no additional
     member was found but a member of the domain was read without its SID, or the group does not

@@ -55,9 +55,11 @@ The test does not pass on data it could not read:
   reads the members of the built-in Users group (S-1-5-32-545) in the same way, as the same
   identity. Users has members by default, is in CN=Builtin like this group and is not protected by
   AdminSDHolder (Microsoft, Active Directory security groups), so the ordinary permissions apply to
-  it. When it shows a member, the identity can read group membership: the group is accepted as
-  empty, the test passes, and the result says so. When Users shows no member, is not found or
-  cannot be read, the test is skipped and names the identity. An empty group is a normal state:
+  it. When its `member` attribute lists its members, the identity can read group membership: the
+  group is accepted as empty, the test passes, and the result says so. When Users shows no member,
+  is not found or cannot be read, the test is skipped and names the identity. It is skipped too
+  when the second search finds a member of Users that its `member` attribute does not list: that
+  attribute is then hidden from the identity, at least in part. An empty group is a normal state:
   Microsoft says that this group should have no members when no Windows NT 4.0 or older system is
   in the domain and all components are updated to be Active Directory aware.
 - Limit: a read restriction on the Pre-Windows 2000 Compatible Access group alone, and not on

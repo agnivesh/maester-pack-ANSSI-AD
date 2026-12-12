@@ -66,10 +66,12 @@ The test does not pass on data it could not read:
 - A group that shows no member is either empty or hidden from the identity. Only then, the test
   reads the members of the built-in Users group (S-1-5-32-545) in the same way, as the same
   identity. Users has members by default, is in CN=Builtin and is not protected by AdminSDHolder
-  (Microsoft, Active Directory security groups), so the ordinary permissions apply to it. When it
-  shows a member, the identity can read group membership: the group is accepted as empty, the test
-  fails with every required member missing, and the result says so. When Users shows no member, is
-  not found or cannot be read, the test is skipped and names the identity.
+  (Microsoft, Active Directory security groups), so the ordinary permissions apply to it. When its
+  `member` attribute lists its members, the identity can read group membership: the group is
+  accepted as empty, the test fails with every required member missing, and the result says so.
+  When Users shows no member, is not found or cannot be read, the test is skipped and names the
+  identity. It is skipped too when the second search finds a member of Users that its `member`
+  attribute does not list: that attribute is then hidden from the identity, at least in part.
 - Limit: a read restriction on the Denied RODC Password Replication Group alone, and not on Users,
   is not noticed: the group is then taken for empty and the test fails. This group is in CN=Users
   by default, a different container from CN=Builtin, where the Users group used for the check is,

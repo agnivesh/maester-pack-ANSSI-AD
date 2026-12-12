@@ -20,7 +20,7 @@
     The test is skipped when the domain, its SID or the forest root was not read, when the group
     cannot be read or is not found, and when the default members that seem missing could be among
     the members that could not be read (no SID, or not listed by the group to the identity). A
-    group that shows no member fails when the built-in Users group shows one to the same identity.
+    group that shows no member fails when the same identity sees the members Users (545) lists.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_denied_group.
 
