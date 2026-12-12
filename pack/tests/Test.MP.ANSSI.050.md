@@ -24,11 +24,13 @@ among the PSOs Maester collected, or when the values of its policy were not read
 skipped when Maester did not return the PSOs.
 
 An account returned without `msDS-ResultantPSO` has no PSO, or one the identity cannot see: by
-default only Domain Admins can read PSOs. The test judges it by the domain policy only when there
-is evidence that the identity can read PSOs: Maester read the values of a PSO, or a search for the
-container of the PSOs (`(objectClass=msDS-PasswordSettingsContainer)`), which has the same default
-permissions, returns its `whenCreated`. Otherwise the account is not assessed, whether the domain
-policy is weak or strong.
+default only Domain Admins can read PSOs. The test judges it by the domain policy only when the
+pack's own read proves that its identity can read PSOs: one search,
+`(|(objectClass=msDS-PasswordSettingsContainer)(objectClass=msDS-PasswordSettings))`, must return
+the `whenCreated` of the container of the PSOs, which has the same default permissions, or the
+`msDS-MinimumPasswordLength` of a PSO, and no object without its value. The PSOs that Maester
+collected are no proof: Maester can read them with a credential that the pack does not have.
+Otherwise the account is not assessed, whether the domain policy is weak or strong.
 
 Limit: a passing result gives the number of accounts judged by the domain policy. An identity that
 can read the PSOs but not the `msDS-ResultantPSO` of an account sees no PSO for it, and the test

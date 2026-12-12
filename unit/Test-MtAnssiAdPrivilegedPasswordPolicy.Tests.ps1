@@ -37,7 +37,8 @@
             [object] $Days = 365,
             [AllowNull()] [object[]] $Pso = @(),
             [hashtable] $Resultant = @{ alice = $null },
-            [ValidateSet('Read', 'Listed', 'Missing')] [string] $Container = 'Read'
+            [ValidateSet('Read', 'Listed', 'Missing')] [string] $Container = 'Read',
+            [ValidateSet('Read', 'Listed', 'Missing')] [string] $PackPso = 'Missing'
         )
         $age = if ($null -eq $Days) { $null } else { [timespan]::FromDays($Days) }
         Use-PrivilegedAd -Extra @{ FineGrainedPasswordPolicies = $Pso }
@@ -54,11 +55,21 @@
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
             $Filter -like '(|(distinguishedName=*'
         } -MockWith ({ $rows }.GetNewClosure())
-        $psc = @{ DistinguishedName = 'CN=Password Settings Container'; Attribute = @{} }
-        if ($Container -eq 'Read') { $psc.Attribute['whenCreated'] = @('2020') }
-        $found = if ($Container -eq 'Missing') { @() } else { @([PSCustomObject]$psc) }
+        # What the pack's own search returns: the container and a PSO, with or without values.
+        $psc = @{ objectClass = @('top', 'msDS-PasswordSettingsContainer') }
+        if ($Container -eq 'Read') { $psc['whenCreated'] = @('2020') }
+        $own = @{ objectClass = @('top', 'msDS-PasswordSettings'); whenCreated = @('2020') }
+        if ($PackPso -eq 'Read') { $own['msDS-MinimumPasswordLength'] = @('14') }
+        $found = @(
+            if ($Container -ne 'Missing') {
+                [PSCustomObject]@{ DistinguishedName = 'CN=PSC'; Attribute = $psc }
+            }
+            if ($PackPso -ne 'Missing') {
+                [PSCustomObject]@{ DistinguishedName = $script:psoDn; Attribute = $own }
+            }
+        )
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
-            $Filter -eq '(objectClass=msDS-PasswordSettingsContainer)'
+            $Filter -like '*(objectClass=msDS-PasswordSettingsContainer)*'
         } -MockWith ({ $found }.GetNewClosure())
     }
 }
@@ -133,16 +144,32 @@ Describe 'Test-MtAnssiAdPrivilegedPasswordPolicy' {
             }
         }
 
-        It 'is judged by the domain policy when Maester read a PSO' {
-            Use-Policy -Container 'Missing' -Pso @(Get-Pso)
+        It 'is judged by the domain policy when the pack itself read a PSO' {
+            Use-Policy -Container 'Missing' -PackPso 'Read'
 
             Test-MtAnssiAdPrivilegedPasswordPolicy | Should -Be $true
         }
 
-        It 'is skipped when Maester listed a PSO without its values' {
-            Use-Policy -Container 'Missing' -Pso @(Get-Pso -Length $null -Days $null)
+        It 'is skipped when the pack listed a PSO without its values: container <State>' -ForEach @(
+            @{ State = 'Missing' }, @{ State = 'Read' }
+        ) {
+            Use-Policy -Container $State -PackPso 'Listed'
 
             Test-MtAnssiAdPrivilegedPasswordPolicy | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped when only Maester read a PSO, <Label>' -ForEach @(
+            @{ Label = 'with a credential'; Credential = '<redacted>' }
+            @{ Label = 'without a credential'; Credential = $null }
+        ) {
+            Use-Policy -Container 'Missing' -Pso @(Get-Pso)
+            $session = @{ ADCredential = $Credential }
+            Mock Get-MtSession -ModuleName Maester -MockWith ({ $session }.GetNewClosure())
+
+            Test-MtAnssiAdPrivilegedPasswordPolicy | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'cannot read the PSOs'
+            }
         }
 
         It 'is counted in a passing result, with the limit' {
