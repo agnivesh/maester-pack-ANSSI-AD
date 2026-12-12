@@ -15,7 +15,9 @@
 
     Other members are reported by ANSSI-AD-056. The test is skipped when the group cannot be
     read or is not found, and when no Anonymous Logon member was found but a member of the domain
-    was read without its SID, or the group does not list every member to the identity.
+    was read without its SID, or the group does not list every member to the identity. A group
+    that shows no member passes when the built-in Users group shows one to the same identity,
+    which shows that it can read group membership; otherwise the test is skipped.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_compatible_2000_anonymous.
 
@@ -51,7 +53,7 @@
     $adState = Get-MtADDomainState -Categories @('Domain')
     $groupName = 'the Pre-Windows 2000 Compatible Access group (S-1-5-32-554)'
     $read = Read-MtAnssiAdGroupMember -State $adState -Sid 'S-1-5-32-554' -Name $groupName `
-        -NeverEmpty
+        -VerifyEmpty
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null

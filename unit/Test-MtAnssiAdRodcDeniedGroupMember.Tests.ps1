@@ -92,6 +92,21 @@
             $Filter -like '(memberOf=*'
         } -MockWith ({ $rows }.GetNewClosure())
     }
+
+    # The built-in Users group, read only when the group of the test shows no member.
+    function Use-UsersGroup {
+        param([ValidateSet('readable', 'empty', 'not found', 'failing')] [string] $Case)
+        $dn = 'CN=Users,CN=Builtin,DC=contoso,DC=com'
+        $member = 'CN=S-1-5-11,CN=ForeignSecurityPrincipals,DC=contoso,DC=com'
+        $attribute = if ($Case -eq 'readable') { @{ member = @($member) } } else { @{} }
+        $group = @([PSCustomObject]@{ DistinguishedName = $dn; Attribute = $attribute })
+        if ($Case -eq 'not found') { $group = @() }
+        $answer = { $group }.GetNewClosure()
+        if ($Case -eq 'failing') { $answer = { throw 'Users cannot be read.' } }
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '*\21\02\00\00))'
+        } -MockWith $answer
+    }
 }
 
 Describe 'Test-MtAnssiAdRodcDeniedGroupMember' {
@@ -133,16 +148,42 @@ Describe 'Test-MtAnssiAdRodcDeniedGroupMember' {
             }
         }
 
-        # Windows never leaves the group empty by default: no member at all is not assessed.
-        It 'is skipped when the group shows no member' {
+        It 'fails on every default member when the group is empty and Users shows a member' {
             Use-Ad -Member @()
+            Use-UsersGroup -Case 'readable'
+
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'is missing 8 default members' -and
+                $Result -match 'accepted as empty because the built-in Users group' -and
+                $Result -match 'restriction on this group alone would not be noticed'
+            }
+        }
+
+        It 'is skipped when the group is empty and Users, read to verify it, is <Case>' -ForEach @(
+            @{ Case = 'empty' }, @{ Case = 'not found' }, @{ Case = 'failing' }
+        ) {
+            Use-Ad -Member @()
+            Use-UsersGroup -Case $Case
 
             Test-MtAnssiAdRodcDeniedGroupMember | Should -BeNullOrEmpty
-            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
-                -ParameterFilter {
+
+            Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'found no member of.*never leaves it empty'
+                $SkippedCustomReason -match 'as CONTOSO\\\\reader, found no member of' -and
+                $SkippedCustomReason -match 'S-1-5-32-545'
             }
+        }
+
+        It 'does not read Users when the group shows a member' {
+            Use-Ad
+            Use-UsersGroup -Case 'failing'
+
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $true
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+                -ParameterFilter { $Filter -like '*\21\02\00\00))' }
         }
 
         It 'does not take a group of another domain for a default member' {

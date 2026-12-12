@@ -48,10 +48,17 @@ The test does not pass on data it could not read:
   their number in the result. A member of another domain of the forest cannot be Anonymous Logon,
   whose foreign security principal is always held in the domain of the group, so it does not block
   the verdict.
-- Windows never leaves the group empty: it holds Everyone and Anonymous Logon, or Authenticated
-  Users, depending on the permissions mode chosen when the domain was created (Microsoft, Active
-  Directory security groups). A group that shows no member at all is therefore not assessed: the
-  test is skipped and names the identity, which may lack read access to group membership.
+- A group that shows no member is either empty or hidden from the identity. Only then, the test
+  reads the members of the built-in Users group (S-1-5-32-545) in the same way, as the same
+  identity. Users has members by default, is in CN=Builtin like this group and is not protected by
+  AdminSDHolder (Microsoft, Active Directory security groups), so the ordinary permissions apply to
+  it. When it shows a member, the identity can read group membership: the group is accepted as
+  empty, the test passes, and the result says so. When Users shows no member, is not found or
+  cannot be read, the test is skipped and names the identity. An empty group is a normal state:
+  Microsoft says that this group should have no members when no Windows NT 4.0 or older system is
+  in the domain and all components are updated to be Active Directory aware.
+- Limit: a read restriction on the Pre-Windows 2000 Compatible Access group alone, and not on
+  Users, is not noticed: the group is then taken for empty and the test passes.
 - When the second search finds a member that the `member` attribute of the group did not list, the
   identity does not see the whole list, and other members may be missing. When the test finds no
   Anonymous Logon member, it is skipped and gives the number of those members. When it finds one

@@ -19,9 +19,8 @@ function Read-MtAnssiAdGroupMember {
     - the read failed: the error, on one line (Format-MtAnssiAdReadFailure);
     - no group has the SID: every domain holds the built-in groups, so the identity may lack read
       access;
-    - with NeverEmpty, the group has no member: Windows never leaves it empty by default, and an
-      identity that cannot read group membership (the Membership property set holds member and
-      memberOf, MS-ADTS 3.1.1.4.3) sees it empty. Group is then $null.
+    - with VerifyEmpty, the group shows no member and Confirm-MtAnssiAdEmptyGroup does not accept
+      it as empty. Group is then $null. When it does, Note starts with its note.
 
     Each reason names the identity that read and ends with the note about a credential Maester
     was given, if any.
@@ -36,9 +35,8 @@ function Read-MtAnssiAdGroupMember {
     The group as the reason names it, for example
     'the Pre-Windows 2000 Compatible Access group (S-1-5-32-554)'.
 
-    .PARAMETER NeverEmpty
-    The group always has members by default (Microsoft's list of default security groups), so
-    no member at all is not assessed.
+    .PARAMETER VerifyEmpty
+    Accept a group that shows no member only when the identity can read group membership.
 
     .EXAMPLE
     $read = Read-MtAnssiAdGroupMember -State $adState -Sid 'S-1-5-32-554' -Name $name
@@ -58,7 +56,7 @@ function Read-MtAnssiAdGroupMember {
         [Parameter(Mandatory)]
         [string] $Name,
 
-        [switch] $NeverEmpty
+        [switch] $VerifyEmpty
     )
 
     $result = [pscustomobject]@{
@@ -80,11 +78,13 @@ function Read-MtAnssiAdGroupMember {
         $context.CredentialNote
         return $result
     }
-    if ($NeverEmpty -and @($result.Group.Member).Count -eq 0) {
+    $check = $null
+    if ($VerifyEmpty -and @($result.Group.Member).Count -eq 0) {
+        $check = Confirm-MtAnssiAdEmptyGroup -State $State -Name $Name
+        $result.Reason = $check.Reason
+    }
+    if ($result.Reason) {
         $result.Group = $null
-        $result.Reason = "The pack, reading as $($context.SafeIdentity), found no member of " +
-        "$Name. Windows never leaves it empty by default: the identity may lack read access to " +
-        'group membership, or the members were removed.' + $context.CredentialNote
         return $result
     }
 
@@ -93,7 +93,7 @@ function Read-MtAnssiAdGroupMember {
     $gap = Format-MtAnssiAdMemberGap -HiddenCount $result.Group.HiddenCount `
         -UnreadCount $result.Unread.Count
     $result.IsIncomplete = $gap -ne ''
-    $result.Note = $gap + (Format-MtAnssiAdReadNote -Context $context `
+    $result.Note = "$($check.Note)$gap" + (Format-MtAnssiAdReadNote -Context $context `
             -Subject 'The group and its members')
     return $result
 }

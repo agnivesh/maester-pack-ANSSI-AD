@@ -19,7 +19,8 @@
 
     The test is skipped when the domain, its SID or the forest root was not read, when the group
     cannot be read or is not found, and when the default members that seem missing could be among
-    the members that could not be read (no SID, or not listed by the group to the identity).
+    the members that could not be read (no SID, or not listed by the group to the identity). A
+    group that shows no member fails when the built-in Users group shows one to the same identity.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_denied_group.
 
@@ -59,7 +60,7 @@
         return $null
     }
     $read = Read-MtAnssiAdGroupMember -State $adState -Sid "$($scope.DomainSid)-572" `
-        -Name 'the Denied RODC Password Replication Group (RID 572)' -NeverEmpty
+        -Name 'the Denied RODC Password Replication Group (RID 572)' -VerifyEmpty
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null

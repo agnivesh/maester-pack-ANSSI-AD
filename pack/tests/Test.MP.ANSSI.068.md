@@ -63,9 +63,17 @@ The test does not pass on data it could not read:
   for certain, and the test fails. It then says how many are missing at least (the members not
   found less the members whose SID was not read), lists every member not found, which may include
   some whose SID could not be read, and gives the number of those.
-- Windows never leaves the group empty (Microsoft, Active Directory security groups, lists its
-  default members), so a group that shows no member at all is not assessed: the test is skipped
-  and names the identity, which may lack read access to group membership.
+- A group that shows no member is either empty or hidden from the identity. Only then, the test
+  reads the members of the built-in Users group (S-1-5-32-545) in the same way, as the same
+  identity. Users has members by default, is in CN=Builtin and is not protected by AdminSDHolder
+  (Microsoft, Active Directory security groups), so the ordinary permissions apply to it. When it
+  shows a member, the identity can read group membership: the group is accepted as empty, the test
+  fails with every required member missing, and the result says so. When Users shows no member, is
+  not found or cannot be read, the test is skipped and names the identity.
+- Limit: a read restriction on the Denied RODC Password Replication Group alone, and not on Users,
+  is not noticed: the group is then taken for empty and the test fails. This group is in CN=Users
+  by default, a different container from CN=Builtin, where the Users group used for the check is,
+  so a restriction inherited from CN=Users is not noticed either.
 - When the second search finds a member that the `member` attribute of the group did not list, the
   identity does not see the whole list, and a required member that seems missing may be hidden.
   The test is then skipped and names the required members that were not found. It passes when all

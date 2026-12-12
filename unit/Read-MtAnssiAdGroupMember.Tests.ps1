@@ -10,12 +10,12 @@
     }
 
     function Read-Group {
-        param([AllowNull()] [object] $State = $script:state, [switch] $NeverEmpty)
-        InModuleScope Maester -Parameters @{ State = $State; NeverEmpty = [bool]$NeverEmpty } {
-            param($State, $NeverEmpty)
+        param([AllowNull()] [object] $State = $script:state, [switch] $VerifyEmpty)
+        InModuleScope Maester -Parameters @{ State = $State; VerifyEmpty = [bool]$VerifyEmpty } {
+            param($State, $VerifyEmpty)
             Read-MtAnssiAdGroupMember -State $State -Sid 'S-1-5-21-1-2-3-571' `
                 -Name 'the Allowed RODC Password Replication Group (RID 571)' `
-                -NeverEmpty:$NeverEmpty
+                -VerifyEmpty:$VerifyEmpty
         }
     }
 }
@@ -82,29 +82,53 @@ Describe 'Read-MtAnssiAdGroupMember' {
             'and its members were read by the pack as CONTOSO\\reader*')
     }
 
-    # An identity that cannot read the Membership property set sees every group as empty.
-    It 'gives the reason, naming the identity, when a group never empty by default has none' {
+    It 'returns an empty group when it is confirmed, with the note of the confirmation first' {
         Mock Get-MtAnssiAdGroupMember -ModuleName Maester -MockWith {
             [PSCustomObject]@{ DistinguishedName = 'CN=G,DC=contoso,DC=com'; Member = @() }
         }
+        Mock Confirm-MtAnssiAdEmptyGroup -ModuleName Maester -MockWith {
+            [PSCustomObject]@{ Note = 'Confirmed. '; Reason = $null }
+        }
 
-        $result = Read-Group -NeverEmpty
+        $result = Read-Group -VerifyEmpty
 
-        $result.Group | Should -BeNullOrEmpty
-        $result.Reason | Should -BeLike ('*reading as CONTOSO\\reader, found no member of the ' +
-            'Allowed RODC Password Replication Group (RID 571)*Windows never leaves it empty*' +
-            'read access to group membership*')
+        $result.Reason | Should -BeNullOrEmpty
+        $result.Group.DistinguishedName | Should -BeExactly 'CN=G,DC=contoso,DC=com'
+        $result.IsIncomplete | Should -BeExactly $false
+        $result.Note | Should -BeLike 'Confirmed. The group and its members were read by the pack*'
+        Should -Invoke Confirm-MtAnssiAdEmptyGroup -ModuleName Maester -Times 1 -Exactly `
+            -ParameterFilter {
+            $Name -eq 'the Allowed RODC Password Replication Group (RID 571)' -and
+            $State.ProtocolEvidence.ResolvedServer -eq 'dc1.contoso.com'
+        }
     }
 
-    It 'returns a group that may be empty with no member and no reason' {
+    It 'gives the reason and no group when an empty group is not confirmed' {
         Mock Get-MtAnssiAdGroupMember -ModuleName Maester -MockWith {
             [PSCustomObject]@{ DistinguishedName = 'CN=G,DC=contoso,DC=com'; Member = @() }
         }
+        Mock Confirm-MtAnssiAdEmptyGroup -ModuleName Maester -MockWith {
+            [PSCustomObject]@{ Note = $null; Reason = 'Not confirmed.' }
+        }
+
+        $result = Read-Group -VerifyEmpty
+
+        $result.Group | Should -BeNullOrEmpty
+        $result.Reason | Should -BeExactly 'Not confirmed.'
+    }
+
+    It 'returns an empty group without confirming it when VerifyEmpty is not given' {
+        Mock Get-MtAnssiAdGroupMember -ModuleName Maester -MockWith {
+            [PSCustomObject]@{ DistinguishedName = 'CN=G,DC=contoso,DC=com'; Member = @() }
+        }
+
+        Mock Confirm-MtAnssiAdEmptyGroup -ModuleName Maester -MockWith { }
 
         $result = Read-Group
 
         $result.Reason | Should -BeNullOrEmpty
         @($result.Group.Member).Count | Should -Be 0
+        Should -Invoke Confirm-MtAnssiAdEmptyGroup -ModuleName Maester -Times 0 -Exactly
     }
 
     It 'gives the reason, naming the identity, when no group has the SID' {
