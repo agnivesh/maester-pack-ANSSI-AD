@@ -21,7 +21,7 @@ function Get-MtAnssiAdPermissionContext {
     SIDs looked up, the groups found and the sentence for a failed search. ListGap says why the
     list of privileged accounts may lack some: a check that takes the objects to judge from the
     list must give it to the verdict as a gap, since some of them may be missing, and ListNote
-    (ListObjectNote of Privileged) to its note. BroadNote is the sentence for the result when a
+    (SearchNote of Privileged) to its note. BroadNote is the sentence for the result when a
     privileged group holds a group of ordinary accounts.
 
     .PARAMETER State
@@ -65,7 +65,7 @@ function Get-MtAnssiAdPermissionContext {
     if ($result.Reason) { return $result }
 
     $result.ListGap = Format-MtAnssiAdUnresolvedNote -Privileged $privileged
-    $result.ListNote = $privileged.ListObjectNote
+    $result.ListNote = $privileged.SearchNote
     $root = Get-MtAnssiAdForestRoot -State $State
     $result.ForestRootSid = $root.Sid
     if (-not $root.Sid) {

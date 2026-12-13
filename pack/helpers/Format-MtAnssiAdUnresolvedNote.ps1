@@ -34,7 +34,7 @@ function Format-MtAnssiAdUnresolvedNote {
                 ForEach-Object { Get-MtSafeMarkdown ([string]$_.DistinguishedName) }) -join '; '
         $parts.Add("$($unresolved.Count) members of the privileged groups could not be " +
             'followed (not among the objects Maester collected, such as those of another ' +
-            'domain, or a group whose members were not read), ' +
+            'domain, a group whose members were not read, or an object that hides its class), ' +
             "such as $names")
     }
     if ($Privileged.UnknownPrimaryGroup -gt 0) {

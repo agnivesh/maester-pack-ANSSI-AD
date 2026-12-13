@@ -307,7 +307,9 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
 
         Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
             -ParameterFilter {
-            [regex]::Matches("$Result$SkippedCustomReason", $script:like).Count -eq 1 }
+            $text = "$Result$SkippedCustomReason"
+            [regex]::Matches($text, $script:like).Count -eq 1 -and
+            [regex]::Matches($text, 'contents the identity may not list').Count -eq 1 }
         Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
             -ParameterFilter { $Categories -contains 'Configuration' }
     }

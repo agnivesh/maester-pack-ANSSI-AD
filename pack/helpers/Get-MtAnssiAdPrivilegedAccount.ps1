@@ -24,8 +24,10 @@ function Get-MtAnssiAdPrivilegedAccount {
 
     Groups, and accounts privileged only through their primary group, are found by a search, and
     List Object mode can hide an object from it (Get-MtAnssiAdListObjectGap). ListObjectGap says
-    that the mode is on, and Complete is then false; ListObjectNote says that it could be on, and
-    is not part of ReadNote: only a check that relies on the list gives it.
+    that the mode is on, and Complete is then false. SearchNote gives the limit
+    that no search can show (Get-MtAnssiAdListContentsLimit), and says when the mode could be on.
+    It is not part of ReadNote: only a check that relies on the list gives it. KeyAdmin holds the
+    groups of Search-MtAnssiAdKeyAdminGroup.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain, Users, Computers, Groups and
@@ -50,12 +52,12 @@ function Get-MtAnssiAdPrivilegedAccount {
         Complete = $false; ReadNote = ''; Index = $null; MemberMap = @{}; DomainSid = ''
         NoMember = $null; HiddenCount = @{}; PrimaryGroup = @{}; Group = @()
         EmptyNote = ''; RootNote = Format-MtAnssiAdForestRootNote -Domain $State.Domain
-        ListObjectGap = ''; ListObjectNote = ''
+        ListObjectGap = ''; SearchNote = Get-MtAnssiAdListContentsLimit; KeyAdmin = @()
     }
     if ($null -ne $State) {
         $listObject = Get-MtAnssiAdListObjectGap -State $State
         $result.ListObjectGap = $listObject.Gap
-        $result.ListObjectNote = $listObject.Note
+        $result.SearchNote = "$($result.SearchNote) $($listObject.Note)".Trim()
     }
     $result.Reason = Get-MtAnssiAdRodcStateReason -State $State `
         -Name 'Users', 'Computers', 'Groups'

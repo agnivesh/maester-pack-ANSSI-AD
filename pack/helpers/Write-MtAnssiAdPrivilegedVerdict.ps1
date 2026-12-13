@@ -8,7 +8,7 @@ function Write-MtAnssiAdPrivilegedVerdict {
     columns of the check, and the privileged groups that reach the account. Otherwise skips when
     some accounts could not be assessed or the list of privileged accounts may be incomplete
     (Format-MtAnssiAdUnresolvedNote), and passes when neither is the case. Every result ends
-    with the note of the pack's read, and ListObjectNote when there is one.
+    with the note of the pack's read, and SearchNote.
 
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount.
@@ -53,7 +53,7 @@ function Write-MtAnssiAdPrivilegedVerdict {
     }
     $note = Format-MtAnssiAdUnresolvedNote -Privileged $Privileged
     if ($note) { $gaps.Add($note) }
-    $gaps.Add("$($Privileged.ReadNote) $($Privileged.ListObjectNote)".Trim())
+    $gaps.Add("$($Privileged.ReadNote) $($Privileged.SearchNote)".Trim())
     $tail = $gaps -join ' '
 
     if ($Finding.Count -eq 0 -and $gaps.Count -gt 1) {

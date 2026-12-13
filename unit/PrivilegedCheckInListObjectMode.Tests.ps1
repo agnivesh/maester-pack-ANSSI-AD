@@ -38,7 +38,9 @@ BeforeAll {
             -ParameterFilter {
             $text = "$Result$SkippedCustomReason"
             [regex]::Matches($text, 'List Object mode is on').Count -eq $script:want[0] -and
-            [regex]::Matches($text, 'dSHeuristics returned no value').Count -eq $script:want[1]
+            [regex]::Matches($text, 'dSHeuristics returned no value').Count -eq $script:want[1] -and
+            ([regex]::Matches($text, 'contents the identity may not list').Count -eq 1 -or
+            $text -match 'no read-only domain controller')
         }
     }
 }
