@@ -1,0 +1,111 @@
+﻿This test checks that only privileged principals can control the members of the privileged groups.
+
+Whoever can reset the password of a Domain Admin, add a member to a privileged group or change the permissions of either becomes an administrator. Such rights often come from a helpdesk delegation on an organizational unit that also holds administrators, or from an entry on AdminSDHolder, which Active Directory copies to these accounts.
+
+#### Severity levels
+
+| Condition | ANSSI level | Maester severity |
+| --- | --- | --- |
+| A principal outside the privileged set owns the object, or has full control, the right to change its permissions or owner, to write all its attributes, all extended rights, to reset a password, to write the members of a group, to configure delegation or key credentials, or another right usable without a major prerequisite | 1 | Critical |
+| It has another potentially dangerous right, such as writing a service principal name, an alternate security identity or the manager | 2 | High |
+
+A passing result has the most severe level the test can give, Critical.
+
+#### Remediation action
+
+ANSSI notes that most of these findings come from AdminSDHolder (ANSSI-AD-022) and from the domain controller objects (ANSSI-AD-023): fix those first. Then remove the remaining entries from the accounts and groups listed in the result, for example with Active Directory Users and Computers (Security tab) or `dsacls`. Keep privileged accounts in organizational units that no delegation reaches.
+
+#### How the test works
+
+The test first works out which principals are expected to have such rights:
+
+- the accounts and groups that ANSSI's checklist calls privileged: Administrators, Domain Admins,
+  Domain Controllers, Schema Admins, Enterprise Admins, Key Admins, Enterprise Key Admins, and the
+  Account, Server, Print and Backup Operators, found by SID, with their members, direct, nested or
+  through the primary group. Maester collects the accounts and groups; the pack reads the `member`
+  attribute of the groups, `memberOf` of their members and the primary groups of the users itself;
+- the principals to which Windows gives rights by default: Local System, Enterprise Domain
+  Controllers, Principal Self, Administrators, and the Domain Admins, Domain Controllers, Key
+  Admins and Enterprise Key Admins groups of the domain;
+- Domain Admins, Domain Controllers, Schema Admins, Enterprise Admins, Enterprise Key Admins and
+  Enterprise Read-only Domain Controllers of the forest root domain, whose SID is that of the
+  domain itself or comes from the trust with the root. The same groups of another forest are not
+  expected.
+
+It reads the owner and the permissions of every account of the privileged groups, and of these
+groups and the groups nested in them: controlling a group gives what its members have.
+
+Then it compares each entry that allows something with a fixed list of dangerous rights, since
+ANSSI does not publish its own. An entry that only applies to child objects is left out, and so is
+a right that an earlier deny entry takes away from the same principal, from Everyone or from
+Authenticated Users. An owner outside the privileged set is reported too: an owner can always
+rewrite the permissions. On a partition root, an organizational unit or a container, an entry that
+the objects below inherit is only taken away by a deny entry that they inherit too.
+
+The permissions that AdminSDHolder gives to these objects by default (MS-ADTS 6.1.1.5.1), and the
+default permissions of computer objects for domain controllers, give no finding.
+
+A principal outside the privileged set may still be privileged when something that concerns it was
+not read: its own primary group; for a SID that was not collected, a member of a privileged group
+that could not be identified or that the group hides; for a SID of another domain, also an unknown
+forest root domain. Its rights are then listed in a table of their own, up to 20, each with the
+reason, and they do not make the test fail: without another finding the test is skipped. When the
+members of a privileged group could not be read at all, this holds for every principal. When such
+a group only hides some members, or holds one that could not be identified, an account is in doubt
+unless its primary group and every group above it were returned with their SID, and, when members
+are hidden, its own `memberOf` attribute returned at least one group: an empty value can also mean
+that the attribute is not readable. Rights of Everyone, Authenticated Users, Anonymous Logon,
+Users, Guests, Pre-Windows 2000 Compatible Access, Domain Users and Domain Computers are findings
+in any case. The list also says which objects this test has to check, so the test does not pass
+while the list may lack some, even when it finds nothing. This is usual in a child domain, whose
+Administrators group holds Enterprise Admins of the forest root.
+
+When a privileged group holds one of these groups, or the Guest account, the accounts in it are
+still judged as ordinary ones, unless they are privileged in another way. The result says which
+one it is: repair that first.
+
+The searches use the domain controller and the TLS mode of Maester's connection, send the LDAP SD
+flags control set to owner, group and DACL (never the SACL), and bind with no credential, as the
+identity that runs Maester. The result names that identity. When Maester was given a credential,
+the pack cannot use it: it reads as the identity that runs Maester, whose read access can differ,
+and the result says so.
+
+Some things are not checked:
+
+- the members of privileged groups in other domains, which Maester does not collect: the list of
+  privileged accounts is then incomplete and the test does not pass;
+- accounts of the domain that are privileged only through a group of another domain, such as
+  Enterprise Admins of the forest root: the members of that group are not read, so their rights
+  are reported;
+- conditions: an entry with a condition (a callback entry) is read as if the condition were met,
+  and a conditional deny never takes a right away, so the test can report more than needed;
+- deny entries for other groups, which can only make the test report more than needed;
+- the members of a reported group: the group itself is outside the privileged set.
+
+The test does not pass on data it could not read:
+
+- The objects are read one by one, so the test takes longer in a domain with many privileged
+  accounts.
+- The test is skipped when no domain controller was returned. A writable one whose account was not
+  returned is judged by its name in the sites. When an entry of the sites names no account, the
+  result says so and the test does not pass.
+- An object that is not found, hides its class or its permissions, or cannot be parsed is not
+  assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
+  When it finds a right anyway, it fails and gives them in the result.
+- The test is skipped when the domain, its SID, the users, the computers or the groups were not
+  read, when the RootDSE does not name the partitions, or when a search fails (the result gives
+  the error).
+
+#### Rights held by Exchange groups
+
+With its default setup (the shared permissions model), Exchange gives its groups Exchange Trusted Subsystem, Exchange Windows Permissions, Organization Management and Exchange Servers wide rights on the domain object, and many objects inherit them. These groups are not privileged groups, so the test reports their rights. That is intended: attackers have used them to take over accounts and, in the 2019 PrivExchange attack, the domain. ANSSI asks to install the latest cumulative updates of Exchange, which remove the worst entries. Active Directory split permissions remove the entries that Exchange adds for its security groups on the domain object; test that change first, because Exchange administrators lose some tasks. The result adds a note when it lists one of these groups.
+
+#### Related links
+
+- [ANSSI Active Directory checkpoints: Dangerous ACLs expose members of privileged groups](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_privileged_members_perm)
+- [Microsoft: MS-ADTS, AdminSDHolder Object, with its default permissions](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/9909ca0d-caf4-44b3-b089-b25aae13e601)
+- [Microsoft: Split permissions in Exchange Server](https://learn.microsoft.com/exchange/permissions/split-permissions/split-permissions)
+
+<!--- Results --->
+
+%TestResult%
