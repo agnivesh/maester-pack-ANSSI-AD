@@ -29,9 +29,11 @@
             [object] $Types = '24',
             [object] $Uac = '512',
             [string[]] $Spn = @('MSSQLSvc/sql1.contoso.com:1433'),
-            [string] $KrbtgtNumber
+            [string] $KrbtgtNumber,
+            [string[]] $Class = @('top', 'person', 'user')
         )
         $values = @{ sAMAccountName = @($Name); servicePrincipalName = $Spn }
+        if ($Class) { $values['objectClass'] = $Class }
         if ($null -ne $Types) { $values['msDS-SupportedEncryptionTypes'] = @([string]$Types) }
         if ($null -ne $Uac) { $values['userAccountControl'] = @([string]$Uac) }
         if ($KrbtgtNumber) { $values['msDS-SecondaryKrbTgtNumber'] = @($KrbtgtNumber) }
@@ -51,9 +53,13 @@
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param(
             [AllowNull()] [object[]] $Row = @((Get-Krbtgt), (Get-Row)),
-            [AllowNull()] [object] $Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' }
+            [AllowNull()] [object] $Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' },
+            [string] $DsHeuristics = '0'
         )
-        $state = [PSCustomObject]@{ Domain = $Domain; ProtocolEvidence = $script:evidence }
+        $state = [PSCustomObject]@{
+            Domain        = $Domain; ProtocolEvidence = $script:evidence
+            Configuration = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
     }
@@ -196,17 +202,82 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
         }
     }
 
+    Context 'objects that may have been missed' {
+        It 'leaves out a <Name> without AES' -ForEach @(
+            @{ Name = 'computer'; Class = @('top', 'person', 'user', 'computer') }
+            @{ Name = 'object of another class'; Class = @('top', 'serviceConnectionPoint') }
+        ) {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row), (Get-Row -Name 'x' -Types '4' -Class $Class))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '^All 1 user accounts' -and $Result -notmatch 'dSHeuristics' -and
+                $Result -match 'service principal names the identity cannot read is not found'
+            }
+        }
+
+        It '<Verb> when an account without AES hides its class, and counts it' -ForEach @(
+            @{ Verb = 'is skipped'; Types = '24'; Expected = $null }
+            @{ Verb = 'fails'; Types = '4'; Expected = $false }
+        ) {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types $Types),
+                (Get-Row -Name 'h1' -Types $null -Class @()),
+                (Get-Row -Name 'h2' -Types 'x' -Class @()))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match ('Not assessed: 2 objects that hide their ' +
+                    'class from the identity and may be user accounts without AES\. An')
+            }
+        }
+
+        It 'passes when an account that hides its class declares AES' {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Class @()))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
+        }
+
+        It 'is skipped when only objects that are no user were returned' {
+            Use-Ad -Row @(Get-Row -Class @('top', 'person', 'user', 'computer'))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'received none'
+            }
+        }
+
+        It '<Verb> in List Object mode, and says why' -ForEach @(
+            @{ Verb = 'is skipped'; Types = '24'; Expected = $null }
+            @{ Verb = 'fails'; Types = '4'; Expected = $false }
+        ) {
+            Use-Ad -Row @((Get-Krbtgt), (Get-Row -Types $Types)) -DsHeuristics '001'
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Ad -DsHeuristics ''
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'dSHeuristics returned no'
+            }
+        }
+    }
+
     Context 'data requested' {
-        It 'reads only the users with a service principal name, with five attributes' {
+        It 'reads every object with a service principal name, with its class' {
             Use-Ad
 
             Test-MtAnssiAdServiceAccountEncryptionType
 
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                $Filter -eq
-                '(&(objectClass=user)(!(objectClass=computer))(servicePrincipalName=*))' -and
-                ($Attribute -join ',') -eq ('sAMAccountName,servicePrincipalName,' +
+                $Filter -eq '(servicePrincipalName=*)' -and
+                ($Attribute -join ',') -eq ('objectClass,sAMAccountName,servicePrincipalName,' +
                     'msDS-SupportedEncryptionTypes,userAccountControl,' +
                     'msDS-SecondaryKrbTgtNumber')
             }
