@@ -36,11 +36,15 @@
 
     # A computer that links a krbtgt account, as the pack's own search returns it.
     function Get-LinkRow {
-        param([string] $Account = 'krbtgt_1234', [string] $Computer = 'RODC1')
+        param(
+            [string] $Account = 'krbtgt_1234', [string] $Computer = 'RODC1',
+            [AllowNull()] [object] $Flag = '83890176'
+        )
         [PSCustomObject]@{
             DistinguishedName = "CN=$Computer,OU=Domain Controllers,DC=contoso,DC=com"
             Attribute         = @{
-                'msDS-KrbTgtLink' = @("CN=$Account,CN=Users,DC=contoso,DC=com")
+                'msDS-KrbTgtLink'  = @("CN=$Account,CN=Users,DC=contoso,DC=com")
+                userAccountControl = @($Flag)
             }
         }
     }
@@ -254,6 +258,60 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '1 of 2 user accounts could not be assessed'
+            }
+        }
+    }
+
+    Context 'holder of the link' {
+        It 'fails and names the holder when it is <Label>' -ForEach @(
+            @{ Label = 'a workstation'; Flag = '4096' }
+            @{ Label = 'a writable domain controller'; Flag = '532480' }
+        ) {
+            Use-Ad -Link @(Get-LinkRow -Computer 'PC_1' -Flag $Flag)
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 1 krbtgt_ accounts are not linked' -and
+                $Result -match '\| CN=PC\\_1,OU=Domain Controllers,DC=contoso,DC=com \|'
+            }
+        }
+
+        It 'is skipped when the flags of the holder are "<Flag>", so unread' -ForEach @(
+            @{ Flag = $null }, @{ Flag = '0' }
+        ) {
+            Use-Ad -Link @(Get-LinkRow -Flag $Flag)
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match ('^1 of 1 krbtgt_ accounts could not be assessed: ' +
+                    'the userAccountControl of the account that links to them was not read')
+            }
+        }
+
+        It '<Verdict> when the holders are an RODC and <Label>' -ForEach @(
+            @{ Verdict = 'passes'; Label = 'a workstation'; Flag = '4096' }
+            @{ Verdict = 'passes'; Label = 'one with unread flags'; Flag = $null }
+        ) {
+            Use-Ad -Link @((Get-LinkRow), (Get-LinkRow -Computer 'PC1' -Flag $Flag))
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
+        }
+
+        It 'is skipped when a workstation and a holder with unread flags link the account' {
+            Use-Ad -Link @((Get-LinkRow -Flag '4096'), (Get-LinkRow -Computer 'PC1' -Flag $null))
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
+        }
+
+        It 'fails for an orphan beside an account that could not be assessed' {
+            Use-Ad -User @((Get-UserFixture), (Get-UserFixture -Name 'krbtgt_5')) `
+                -Link @(Get-LinkRow -Flag $null)
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 krbtgt_ accounts are not linked' -and
+                $Result -match '1 of 2 krbtgt_ accounts could not be assessed' -and
+                $Result -notmatch '\| krbtgt\\_1234 \|'
             }
         }
     }

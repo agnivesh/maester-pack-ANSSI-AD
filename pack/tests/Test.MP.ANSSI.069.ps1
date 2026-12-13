@@ -4,11 +4,11 @@
     ANSSI-AD-069: Every RODC krbtgt account should be linked to a domain controller.
 
     .DESCRIPTION
-    Fails when a user named krbtgt_ followed by a number exists that no computer account points
-    to through msDS-KrbTgtLink. Each read-only domain controller (RODC) has its own krbtgt
-    account for the tickets it issues; when an RODC is removed without a clean-up of its
-    metadata, the account stays behind. Disabled accounts are reported too: these accounts are
-    always disabled.
+    Fails when a user named krbtgt_ followed by a number exists that no read-only domain
+    controller points to through msDS-KrbTgtLink. A link of any other account does not count.
+    Each read-only domain controller (RODC) has its own krbtgt account for the tickets it
+    issues; when an RODC is removed without a clean-up of its metadata, the account stays
+    behind. Disabled accounts are reported too: these accounts are always disabled.
 
     The accounts come from Maester and from the pack's own search together. Maester does not
     collect msDS-KrbTgtLink, so that search reads the links too, on the domain controller and
@@ -16,8 +16,8 @@
     that identity and the accounts that one of the two did not find.
 
     The test is skipped when the users were not read or are empty, when the search fails, or when
-    it finds no orphan but some user names were not read or List Object mode is on, in which an
-    account can be hidden.
+    it finds no orphan but some user names, or the flags of an account that holds a link, were not
+    read, or List Object mode is on, in which an account can be hidden.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_orphan_krbtgt.
 
@@ -64,7 +64,8 @@
     }
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
     $note = (@($read.SourceNote, $read.ReadNote, $listObject.Note) -ne '') -join ' '
-    return Write-MtAnssiAdKrbtgtVerdict -Account $read.Account -Unread $read.Unread `
-        -UnreadText ("$($read.Unread) of $(@($adState.Users).Count) user accounts could not be " +
-            'assessed: their account name was not read.') -ReadNote $note -Gap $listObject.Gap
+    $unread = Format-MtAnssiAdKrbtgtGap -Account $read.Account -UnreadUser $read.Unread `
+        -UserCount @($adState.Users).Count
+    $gap = (@($unread, $listObject.Gap) -ne '') -join ' '
+    return Write-MtAnssiAdKrbtgtVerdict -Account $read.Account -ReadNote $note -Gap $gap
 }

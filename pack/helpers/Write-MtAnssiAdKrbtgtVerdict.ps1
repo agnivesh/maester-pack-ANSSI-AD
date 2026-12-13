@@ -5,27 +5,21 @@ function Write-MtAnssiAdKrbtgtVerdict {
 
     .DESCRIPTION
     Fails when an account of Get-MtAnssiAdRodcKrbtgt is an orphan, with a table of the orphans.
-    Otherwise skips when some user names were not read, since one of them could be an orphan, or
-    when Gap is set, and passes when none was left unread.
+    Otherwise skips when Gap is set, since an account could then be an orphan, and passes when it
+    is empty.
 
     .PARAMETER Account
     The krbtgt_ accounts of Read-MtAnssiAdRodcKrbtgt.
-
-    .PARAMETER Unread
-    The number of users whose account name was not read.
-
-    .PARAMETER UnreadText
-    The sentence that says how many users were not assessed.
 
     .PARAMETER ReadNote
     The sentences that say which source missed an account, and how the pack read.
 
     .PARAMETER Gap
-    The sentence of Get-MtAnssiAdListObjectGap that keeps the check from passing, or empty: an
-    account may then be hidden. It is named with a finding too.
+    The sentences that keep the check from passing (Format-MtAnssiAdKrbtgtGap and
+    Get-MtAnssiAdListObjectGap), or empty. They are named with a finding too.
 
     .EXAMPLE
-    Write-MtAnssiAdKrbtgtVerdict -Account $accounts -Unread 0 -UnreadText $text -ReadNote $note
+    Write-MtAnssiAdKrbtgtVerdict -Account $accounts -ReadNote $note -Gap $gap
 
     Returns $true, $false or $null, after it adds the result detail.
     #>
@@ -37,12 +31,6 @@ function Write-MtAnssiAdKrbtgtVerdict {
         [object[]] $Account,
 
         [Parameter(Mandatory)]
-        [int] $Unread,
-
-        [Parameter(Mandatory)]
-        [string] $UnreadText,
-
-        [Parameter(Mandatory)]
         [string] $ReadNote,
 
         [AllowEmptyString()]
@@ -51,15 +39,15 @@ function Write-MtAnssiAdKrbtgtVerdict {
 
     $orphans = @($Account | Where-Object { $_.IsOrphan })
     Write-Verbose "RODC krbtgt accounts: $($Account.Count), orphans: $($orphans.Count)"
-    $open = @(if ($Unread -gt 0) { $UnreadText }; if ($Gap) { $Gap }) -join ' '
-    $tail = "$open $ReadNote".Trim()
+    $tail = "$Gap $ReadNote".Trim()
 
-    if ($orphans.Count -eq 0 -and $open) {
+    if ($orphans.Count -eq 0 -and $Gap) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $tail
         return $null
     }
     if ($orphans.Count -eq 0) {
-        $text = "All $($Account.Count) krbtgt_ accounts are linked to a computer account."
+        $text = "All $($Account.Count) krbtgt_ accounts are linked to a read-only domain " +
+        'controller.'
         if ($Account.Count -eq 0) {
             $text = "Maester and the pack's own search found no krbtgt_ account of a read-only " +
             'domain controller.'
@@ -78,10 +66,12 @@ function Write-MtAnssiAdKrbtgtVerdict {
             'Password last set' = {
                 Format-MtAnssiAdDate $_.PasswordLastSet -NullText 'Never or not read'
             }
+            'Linked by'         = { $_.Holder -join '; ' }
         })
     Add-MtTestResultDetail -Result (
-        "$($orphans.Count) of $($Account.Count) krbtgt_ accounts are not linked to a computer " +
-        'account. They are left over from read-only domain controllers that were removed and ' +
-        "can be deleted after a check. $tail`n`n$table")
+        "$($orphans.Count) of $($Account.Count) krbtgt_ accounts are not linked to a read-only " +
+        'domain controller. They are left over from read-only domain controllers that were ' +
+        'removed and can be deleted after a check. An account named under Linked by is not a ' +
+        "read-only domain controller: its link is wrong or forged. $tail`n`n$table")
     return $false
 }

@@ -7,14 +7,16 @@ function Read-MtAnssiAdRodcKrbtgt {
     Maester can read with a credential the pack does not have, and the reverse, so neither shows
     every krbtgt_ account alone. Runs one search, as the identity running Maester, for the
     msDS-KrbTgtLink values and for the accounts whose name starts with krbtgt_. The filter names
-    no class: an account whose objectClass the identity cannot read would not match one. Adds the
-    accounts that Maester did not return to those it did, by distinguished name without regard
-    to case, and judges both with Get-MtAnssiAdRodcKrbtgt.
+    no class: an account whose objectClass the identity cannot read would not match one. Adds
+    the accounts that Maester did not return to those it did, by distinguished name without
+    regard to case, and judges both with Get-MtAnssiAdRodcKrbtgt: only the link of an RODC
+    counts.
 
     Returns Reason, the sentence to skip with when the search fails; Account, the accounts with
-    IsOrphan; Unread, the number of users that Maester returned without an account name and that
-    the search did not return as a krbtgt_ account; ReadNote, what the pack read and as whom; and
-    SourceNote, the sentences that name the accounts one source missed, empty when there is none.
+    IsOrphan, IsLinkUnread and Holder; Unread, the number of users that Maester returned without
+    an account name and that the search did not return as a krbtgt_ account; ReadNote, what the
+    pack read and as whom; and SourceNote, the sentences that name the accounts one source
+    missed, empty when there is none.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Users category.
@@ -46,10 +48,10 @@ function Read-MtAnssiAdRodcKrbtgt {
         return $result
     }
 
-    $links = @($rows | ForEach-Object { $_.Attribute['msDS-KrbTgtLink'] })
-    $maester = @(Get-MtAnssiAdRodcKrbtgt -User $State.Users -LinkedDn $links)
+    $links = Get-MtAnssiAdKrbtgtLink -Row $rows
+    $maester = @(Get-MtAnssiAdRodcKrbtgt -User $State.Users -Link $links)
     $pack = @(Get-MtAnssiAdRodcKrbtgt -User @(ConvertFrom-MtAnssiAdKrbtgtRow -Row $rows) `
-            -LinkedDn $links)
+            -Link $links)
     $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
     $maesterDn = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@($maester | ForEach-Object { $_.DistinguishedName }), $ignoreCase)
