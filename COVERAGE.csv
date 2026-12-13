@@ -26,7 +26,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 025,vuln_permissions_dpapi,Dangerous ACLs expose DPAPI key objects (attack path),1/2,MP.ANSSI.025,Only privileged principals should control the DPAPI backup keys,Full,
 026,vuln_permissions_gmsa_keys,Dangerous ACLs expose gMSA key objects (attack path),1/2,MP.ANSSI.026,Only privileged principals should control the KDS root keys,Full,
 027,vuln_permissions_naming_context,Dangerous ACLs expose a naming context root (attack path),1/2,,,None,"Not in the pack yet. Needs its own LDAP read of the ACLs of the naming context roots, and the privileged accounts (recursive membership of the privileged groups)."
-028,vuln_permissions_schema,Dangerous ACLs expose schema objects (attack path),1/2,,,None,"Not in the pack yet. Needs its own LDAP read of the ACLs of the schema objects, and the privileged accounts (recursive membership of the privileged groups)."
+028,vuln_permissions_schema,Dangerous ACLs expose schema objects (attack path),1/2,MP.ANSSI.028,Only privileged principals should control the schema,Full,
 029,vuln_permissions_msdns,Dangerous ACLs expose MicrosoftDNS server objects (attack path),1,,,None,"Not in the pack yet. Needs its own LDAP read of the ACLs of the MicrosoftDNS objects, and the privileged accounts (recursive membership of the privileged groups)."
 030,vuln_permissions_gpo_priv,Dangerous ACLs expose GPOs applied to privileged group members (attack path),1,,,None,Not in the pack yet. Needs its own LDAP read of the GPOs that apply to privileged accounts and their ACLs.
 031,vuln_primary_group_id_1000,Accounts with PrimaryGroupID lower than 1000,1,MP.ANSSI.031,No account should have a non-default primary group below 1000,Full,
