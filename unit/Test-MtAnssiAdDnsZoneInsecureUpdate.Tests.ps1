@@ -125,6 +125,8 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Should -Invoke @detail -ParameterFilter {
                 $Severity -eq 'Critical' -and
                 $Result -match '^None of the 2 primary DNS zones stored in Active Directory' -and
+                $Result -match ('A zone that hides its class goes unnoticed outside a ' +
+                    'MicrosoftDNS container that the search found\.') -and
                 $Result -match 'were read by the pack as CONTOSO\\\\reader'
             }
         }

@@ -71,7 +71,7 @@ Some things are not checked:
 - the permissions on the zones and their records;
 - a zone that hides its class and is not directly below a `MicrosoftDNS` container, or whose container
   hides its name: no search shows it. Only those who control the container, such as DnsAdmins, can
-  hide its name;
+  hide its name. The passing result states this limit;
 - zones of other domains of the forest stored in their own domain partition;
 - custom application partitions, and partitions whose type was not returned, that the domain
   controller does not hold. The directory does not say whether they hold DNS zones, so they do not

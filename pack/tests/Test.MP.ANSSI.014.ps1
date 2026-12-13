@@ -81,7 +81,8 @@
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade 1, 3) -Result (
             "None of the $($primary.Count) primary DNS zones stored in Active Directory accepts " +
-            "nonsecure dynamic updates. $note")
+            'nonsecure dynamic updates. A zone that hides its class goes unnoticed outside a ' +
+            "MicrosoftDNS container that the search found. $note")
         return $true
     }
 
