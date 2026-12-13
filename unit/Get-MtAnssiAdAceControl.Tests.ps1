@@ -266,6 +266,33 @@ Describe 'Get-MtAnssiAdAceControl' {
         @(Get-Control -Object @($object)).Count | Should -Be 0
     }
 
+    It 'judges a deny on <Deny> before an allow on <Allow>, mask <Mask>: <Want>' -ForEach @(
+        @{ Deny = 'Membership'; Allow = 'Member'; On = 'group'; Mask = 0x20; Want = '' }
+        @{ Deny = 'Restrict'; Allow = 'Rbcd'; On = 'computer'; Mask = 0x20; Want = '' }
+        @{ Deny = 'PublicInfo'; Allow = 'Spn'; On = 'user'; Mask = 0x20; Want = '' }
+        @{ Deny = 'PublicInfo'; Allow = 'AltId'; On = 'user'; Mask = 0x20; Want = '' }
+        @{ Deny = 'Restrict'; Allow = 'Member'; On = 'group'; Mask = 0x20; Want = 'WriteMember' }
+        @{ Deny = 'Member'; Allow = 'Membership'; On = 'group'; Mask = 0x20; Want = 'WriteMember' }
+        @{ Deny = 'Membership'; Allow = 'Member'; On = 'group'; Mask = 0x8; Want = 'WriteMember' }
+        @{ Deny = 'PublicInfo'; Allow = 'KeyCred'; On = 'user'; Mask = 0x20
+            Want = 'KeyCredentialLink' }
+    ) {
+        $object = Get-TargetFixture -Class @('top', $On) -Ace @(
+            Get-AceFixture -Type 'Deny' -Mask $Mask -ObjectType $script:guid[$Deny]
+            Get-AceFixture -Mask $Mask -ObjectType $script:guid[$Allow])
+
+        @((Get-Control -Object @($object)).Control) -join ',' | Should -BeExactly $Want
+    }
+
+    It 'lets an inherited deny on a property set cancel the write of a member of it below' {
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @(
+            Get-AceFixture -Type 'Deny' -Mask 0x20 -Inherits $true `
+                -ObjectType $script:guid['Membership']
+            Get-AceFixture -Mask 0x20 -Inherits $true -ObjectType $script:guid['Member'])
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
     It 'does not let a deny typed with the class of the root cancel an inherited write of all' {
         $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @(
             Get-AceFixture -Type 'Deny' -Mask 0x20 -Inherits $true `

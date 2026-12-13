@@ -61,6 +61,15 @@ Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
         Assert-Detail -Result 'on the 12 privileged accounts and groups' -Severity 'Critical'
     }
 
+    It 'accepts a write on member that a deny on the Membership property set takes away' {
+        $deny = @{ Type = 6; Flags = 0; Mask = 0x20; Sid = 'S-1-1-0'
+            ObjectType = 'bc0ac240-79a9-11d0-9020-00c04fc2d4cf' }
+        Use-Target -On 'Tier0' -Ace $deny, (Get-StrangerAce -Mask 0x20 `
+                -ObjectType 'bf9679c0-0de6-11d0-a285-00aa003049e2')
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $true
+    }
+
     It 'judges a domain controller whose account Maester did not return' {
         $other = Get-FixtureObject -Name 'PC1' -Rid '1200' -Extra @{ PrimaryGroupId = 515 }
         Use-Target -On 'DC1' -Ace (Get-StrangerAce) -Computer @($other)

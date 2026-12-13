@@ -41,7 +41,9 @@ ANSSI does not publish its own. An entry that only applies to child objects is l
 a right that an earlier deny entry takes away from the same principal, from Everyone or from
 Authenticated Users. An owner outside the privileged set is reported too: an owner can always
 rewrite the permissions. On a partition root, an organizational unit or a container, an entry that
-the objects below inherit is only taken away by a deny entry that they inherit too.
+the objects below inherit is only taken away by a deny entry that they inherit too. A deny entry
+for a property set also takes away the write of an attribute in it; one for a single attribute
+does not take away the write of a whole set.
 
 The default permissions of the schema container (Microsoft, DMD class) give no finding. Class and
 attribute definitions have none of their own: they inherit those of the container.

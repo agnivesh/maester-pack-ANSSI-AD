@@ -7,8 +7,10 @@ function Get-MtAnssiAdCancellingDeny {
     A deny entry cancels the right when it holds for the trustee of the allow entry
     (Get-MtAnssiAdDenyScope), when its mask covers every bit of the right, and when its object
     type is empty or the same as the allow entry's. For a property write (0x20), the object type
-    may also be the class of the object, which stands for all its properties (MS-ADTS 5.1.3.3.3).
-    Returns that deny entry, or nothing.
+    may also be one that stands above the attribute (MS-ADTS 5.1.3.3.3): the class of the object,
+    which stands for all its properties, or the property set of the attribute
+    (Get-MtAnssiAdAttributeSet). The opposite does not hold: a deny on one attribute leaves the
+    rest of a set. Returns that deny entry, or nothing.
 
     .PARAMETER Ace
     The allow entry.
@@ -44,7 +46,10 @@ function Get-MtAnssiAdCancellingDeny {
 
     $denySid = Get-MtAnssiAdDenyScope -Sid $Ace.Sid
     $type = @('', $Ace.ObjectType)
-    if ($ClassGuid -and $Bit -eq 0x20) { $type += $ClassGuid }
+    if ($Bit -eq 0x20) {
+        $above = @($ClassGuid, (Get-MtAnssiAdAttributeSet -AttributeGuid $Ace.ObjectType))
+        $type += @($above | Where-Object { $_ })
+    }
     foreach ($entry in $Deny) {
         if ($entry.Sid -in $denySid -and $entry.ObjectType -in $type -and
             ($entry.Mask -band $Bit) -eq $Bit) {
