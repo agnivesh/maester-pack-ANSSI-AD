@@ -13,7 +13,8 @@
     Maester does not collect owners, so the pack reads them itself with the SD flags control set
     to the owner alone, on the domain controller and with the TLS mode of Maester's connection,
     as the identity running Maester; the result names that identity. An object whose owner could
-    not be read is not assessed: the test is skipped when it finds no other problem.
+    not be read is not assessed: the test is skipped when it finds no other problem. It is skipped
+    too when it finds none in List Object mode, which can hide objects from the search.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_owner.
 
@@ -46,7 +47,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdObjectOwner'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Trusts')
+    $adState = Get-MtADDomainState -Categories @('Domain', 'Trusts', 'Configuration')
     $now = (Get-Date).ToUniversalTime()
     $read = Read-MtAnssiAdObjectOwner -State $adState -Now $now
     if ($read.Reason) {
@@ -59,15 +60,17 @@
     $wrongCount = ($findings | Measure-Object -Property ObjectCount -Sum).Sum
     Write-Verbose "Objects: $(@($read.Object).Count), unexpected owners: $($findings.Count)"
 
-    if ($findings.Count -eq 0 -and $read.Unread.Count -gt 0) {
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = "$($listObject.Gap) $($read.Note) $($listObject.Note)".Trim()
+    if ($findings.Count -eq 0 -and ($read.Unread.Count -gt 0 -or $listObject.Gap)) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "No object read has an unexpected owner. $($read.Note)")
+            "No object read has an unexpected owner. $note")
         return $null
     }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             'None of the objects older than 7 days has an owner other than Domain Admins, ' +
-            "Enterprise Admins, Administrators or SYSTEM. $($read.Note)")
+            "Enterprise Admins, Administrators or SYSTEM. $note")
         return $true
     }
 
@@ -80,6 +83,6 @@
     Add-MtTestResultDetail -Result (
         "$wrongCount objects older than 7 days are owned by $($findings.Count) owners other " +
         'than Domain Admins, Enterprise Admins, Administrators or SYSTEM. An empty owner name ' +
-        "means the owner is not one of the objects read. $($read.Note)`n`n$table")
+        "means the owner is not one of the objects read. $note`n`n$table")
     return $false
 }
