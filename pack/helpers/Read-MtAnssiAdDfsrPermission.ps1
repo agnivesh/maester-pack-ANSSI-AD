@@ -61,8 +61,9 @@ function Read-MtAnssiAdDfsrPermission {
     @(Get-MtAnssiAdUnseenController -State $State -DomainDn $DomainDn)
     if ($silent.Count -gt 0) {
         $shown = foreach ($dn in ($silent | Select-Object -First 3)) { Get-MtSafeMarkdown $dn }
-        $result.Gap += "No DFSR settings were found below $($silent.Count) domain controllers: " +
-        "$($shown -join '; ')$(if ($silent.Count -gt 3) { ', and others' })."
+        $result.Gap += 'The DFSR settings of SYSVOL were not found in full below ' +
+        "$($silent.Count) domain controllers: $($shown -join '; ')" +
+        "$(if ($silent.Count -gt 3) { ', and others' })."
     }
     return $result
 }

@@ -162,9 +162,9 @@ Describe 'Test-MtAnssiAdDfsrSysvolPermission' {
         @{ Name = 'the replication group is not found'; Set = @{ NoGroup = $true }
             Like = 'replication group .* was not found' }
         @{ Name = 'the controllers show no settings'; Set = @{ NoSettings = $true }
-            Like = 'No DFSR settings were found below 2 domain controllers: CN=DC1' }
+            Like = 'SYSVOL were not found in full below 2 domain controllers: CN=DC1' }
         @{ Name = 'the computer object of a controller is hidden'; Set = @{ HideRodc = $true }
-            Like = 'No DFSR settings were found below 1 domain controllers: CN=RODC1' }
+            Like = 'SYSVOL were not found in full below 1 domain controllers: CN=RODC1' }
         @{ Name = 'a domain controller entry names no account'
             Like = '1 domain controller entries .*CN=DC2'
             Set = @{ State = @{ DomainControllers = @(

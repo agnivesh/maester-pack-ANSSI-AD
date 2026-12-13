@@ -15,10 +15,11 @@ function Get-MtAnssiAdDfsrSysvolObject {
     (Select-MtAnssiAdObjectOfClass).
 
     Returns Object (every object read), ReplicationGroupFound and ControllerWithoutSettings (the
-    domain controller accounts without a subscriber of SYSVOL). A replication group that was not
-    found, or a controller without settings, means either that SYSVOL is not replicated with DFSR
-    or that the identity cannot see the objects: the caller decides, and must not take it for an
-    empty set of objects. Throws when a search fails.
+    domain controller accounts for which no subscription of SYSVOL was returned, whether its
+    subscriber was or not). A replication group that was not found, or a controller without
+    settings, means either that SYSVOL is not replicated with DFSR or that the identity cannot see
+    the objects: the caller decides, and must not take it for an empty set of objects. Throws when
+    a search fails.
 
     .PARAMETER DomainDn
     The distinguished name of the domain.
@@ -76,7 +77,9 @@ function Get-MtAnssiAdDfsrSysvolObject {
                 Where-Object {
                     $_.DistinguishedName -eq $volume -or (Test-MtAnssiAdDnBelow `
                             -DistinguishedName $_.DistinguishedName -ContainerDn $volume) })
-        if ($sysvol.Count -eq 0) { $missing.Add($dn) }
+        if (@($sysvol | Where-Object { $_.DistinguishedName -ne $volume }).Count -eq 0) {
+            $missing.Add($dn)
+        }
         $objects.AddRange([object[]]@($below | Where-Object { $_.DistinguishedName -eq $setting }))
         $objects.AddRange([object[]]$sysvol)
     }

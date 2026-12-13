@@ -93,8 +93,9 @@ The test does not pass on data it could not read:
 - A domain controller entry of the sites that names no computer account is not assessed, since not
   even its domain is known. The result names it.
 - The test is skipped when no domain controller was returned. It does not pass when the
-  replication group is not found or a domain controller shows no DFSR settings: SYSVOL is then not
-  replicated with DFSR (see ANSSI-AD-054), or the objects are hidden.
+  replication group is not found or a domain controller does not show its subscriber and
+  subscription of SYSVOL: SYSVOL is then not replicated with DFSR (see ANSSI-AD-054), or the
+  objects are hidden.
 - A search finds every object of a container on which the identity has the List Contents right. In
   List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
   controls an object can hide it from an identity without that right, and nothing shows that it is
