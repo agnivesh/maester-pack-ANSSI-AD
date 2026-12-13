@@ -20,8 +20,8 @@ does not collect, such as the members of groups, the permissions of objects, cer
 zones, so the pack reads it with its own LDAP searches. These searches only read. They use the domain
 controller and the TLS mode of Maester's connection, and bind with no credential, as the identity
 that runs Maester. A credential given to Maester is not used. When the pack read something, the
-result names that identity. When a read fails, the test does not pass on the missing data: it is skipped and says why, or,
-when it found a problem anyway, fails and says what it could not assess.
+result names that identity. When a read fails, the test does not pass on the missing data: it is
+skipped and says why, or, when it found a problem anyway, fails and says what it could not assess.
 
 Run Maester as a member of Domain Admins of the domain you scan. With an ordinary account some tests
 are skipped: by default it cannot read the permissions of the DPAPI backup keys (MP.ANSSI.025) and of
