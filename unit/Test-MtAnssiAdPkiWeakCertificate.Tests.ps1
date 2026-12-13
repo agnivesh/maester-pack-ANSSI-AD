@@ -32,8 +32,10 @@
     # The objects the search returns: one per entry of CertificateCount, with that many values.
     function Use-Ad {
         param([int[]] $CertificateCount = @(2, 1), [object[]] $Certificate, [int] $Unread = 0,
-            [string[]] $UnreadClass = @('top', 'certificationAuthority'), [int] $NoCertificate = 0)
+            [string[]] $UnreadClass = @('top', 'certificationAuthority'), [int] $NoCertificate = 0,
+            [string[]] $Hidden = @(), [string] $DsHeuristics = '0')
         $state = [PSCustomObject]@{
+            Configuration    = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
             RootDSE          = [PSCustomObject]@{
                 ConfigurationNamingContext = 'CN=Configuration,DC=contoso,DC=com'
             }
@@ -47,16 +49,19 @@
                 if ($PSBoundParameters.ContainsKey('Certificate')) { $values = $Certificate }
                 [PSCustomObject]@{
                     DistinguishedName = "CN=o$count,CN=Services,CN=Configuration,DC=contoso,DC=com"
-                    Attribute         = @{ cACertificate = $values }
+                    Attribute         = @{
+                        cACertificate = $values; objectClass = @('top', 'certificationAuthority')
+                    }
                 }
             })
         # An object returned without its cACertificate value, as when the reader cannot read it.
-        $hidden = @{}
-        if ($UnreadClass) { $hidden['objectClass'] = $UnreadClass }
+        $unreadable = @{}
+        if ($UnreadClass) { $unreadable['objectClass'] = $UnreadClass }
         for ($n = 1; $n -le $Unread; $n++) {
             $objects += [PSCustomObject]@{
-                DistinguishedName = "CN=hidden$n,CN=Services,CN=Configuration,DC=contoso,DC=com"
-                Attribute         = $hidden
+                DistinguishedName = "CN=hidden$n,CN=AIA,CN=Public Key Services,CN=Services," +
+                'CN=Configuration,DC=contoso,DC=com'
+                Attribute         = $unreadable
             }
         }
         # An enrollment service without a certificate.
@@ -64,6 +69,13 @@
             $objects += [PSCustomObject]@{
                 DistinguishedName = "CN=ca$n,CN=Services,CN=Configuration,DC=contoso,DC=com"
                 Attribute         = @{ objectClass = @('top', 'pKIEnrollmentService') }
+            }
+        }
+        # An object below CN=Services that hides its class.
+        foreach ($name in $Hidden) {
+            $objects += [PSCustomObject]@{
+                DistinguishedName = "$name,CN=Services,CN=Configuration,DC=contoso,DC=com"
+                Attribute         = @{}
             }
         }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $objects }.GetNewClosure())
@@ -229,6 +241,76 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
         }
     }
 
+    Context 'objects that may have been missed' {
+        It '<Verb> when <Name> hides its class, and counts it' -ForEach @(
+            @{ Verb = 'is skipped'; Level = 0; Expected = $null; Name = 'an AIA object'
+                Dn = 'CN=ca,CN=AIA,CN=Public Key Services' }
+            @{ Verb = 'is skipped'; Level = 0; Expected = $null; Name = 'the NTAuth store'
+                Dn = 'CN=NTAuthCertificates,CN=Public Key Services' }
+            @{ Verb = 'fails'; Level = 1; Expected = $false; Name = 'an AIA object'
+                Dn = 'CN=ca,CN=AIA,CN=Public Key Services' }
+        ) {
+            Use-Ad -Hidden $Dn
+            Use-Finding -Finding @(if ($Level) {
+                    Get-FindingFixture -Subject 'CN=ca' -Level $Level -NotAfter $null })
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match ('Not assessed: 1 objects that hide their ' +
+                    'class from the identity and may be objects that hold CA certificates\. ')
+            }
+        }
+
+        It 'passes and counts the objects that hide their class in other places' {
+            Use-Ad -Hidden 'CN=k,CN=Master Root Keys,CN=Group Key Distribution Service',
+            'CN=t,CN=Certificate Templates,CN=Public Key Services', 'CN=Public Key Servicesx'
+            Use-Finding
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Left out: 3 objects below CN=Services that hide their class' -and
+                $Result -notmatch 'Not assessed'
+            }
+        }
+
+        It 'leaves out the objects of other classes without a count' {
+            Use-Ad -Unread 1 -UnreadClass 'top', 'container'
+            Use-Finding
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'Left out|ot assessed|dSHeuristics'
+            }
+        }
+
+        It '<Verb> in List Object mode, and says why' -ForEach @(
+            @{ Verb = 'is skipped'; Level = 0; Expected = $null }
+            @{ Verb = 'fails'; Level = 1; Expected = $false }
+        ) {
+            Use-Ad -DsHeuristics '001'
+            Use-Finding -Finding @(if ($Level) {
+                    Get-FindingFixture -Subject 'CN=ca' -Level $Level -NotAfter $null })
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Ad -DsHeuristics ''
+            Use-Finding
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics returned no' }
+        }
+    }
+
     Context 'verdict and severity' {
         It 'passes when no certificate is weak and reports the most severe level' {
             Use-Ad
@@ -312,8 +394,7 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
                 $SearchBase -eq 'CN=Services,CN=Configuration,DC=contoso,DC=com' -and
-                $Filter -eq ('(|(objectClass=certificationAuthority)' +
-                    '(objectClass=pKIEnrollmentService))') -and
+                $Filter -eq '(objectClass=*)' -and
                 $Attribute -contains 'objectClass' -and
                 $BinaryAttribute -contains 'cACertificate'
             }

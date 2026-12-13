@@ -14,7 +14,8 @@
     identity running Maester, and parses them with .NET.
 
     The test is skipped when the read fails, or when an object of either class is returned without
-    its cACertificate value (not assessed) and no weak certificate is found. A forest without
+    its cACertificate value (not assessed) and no weak certificate is found. The same holds when an
+    object below CN=Public Key Services hides its class, or List Object mode is on. A forest without
     certificates passes, and so does a store holding only the one-byte placeholder.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_certificates_vuln.
@@ -48,10 +49,10 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdPkiWeakCertificate'
 
-    $adState = Get-MtADDomainState -Categories @('Domain')
+    $adState = Get-MtADDomainState -Categories @('Domain', 'Configuration')
+    $services = "CN=Services,$($adState.RootDSE.ConfigurationNamingContext)"
     $read = Read-MtAnssiAdObject -State $adState -Subject 'objects that hold CA certificates' `
-        -SearchBase "CN=Services,$($adState.RootDSE.ConfigurationNamingContext)" `
-        -Filter '(|(objectClass=certificationAuthority)(objectClass=pKIEnrollmentService))' `
+        -SearchBase $services -Class 'certificationAuthority', 'pKIEnrollmentService' `
         -Attribute 'objectClass' -BinaryAttribute 'cACertificate'
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
@@ -65,8 +66,11 @@
     $findings = @(Get-MtAnssiAdCertificateFinding -Object $held)
     Write-Verbose "Certificates: $count, weak: $($findings.Count), not assessed: $($bare.Count)"
 
-    $note = "$(Format-MtAnssiAdCertificateGap -Object $bare)$($read.Note)"
-    if ($findings.Count -eq 0 -and $bare.Count -gt 0) {
+    $hidden = Format-MtAnssiAdHiddenCaObjectGap -Object $read.Hidden -ServicesDn $services
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $gap = "$(Format-MtAnssiAdCertificateGap -Object $bare)$($hidden.Gap)$($listObject.Gap)".Trim()
+    $note = "$gap $($hidden.Note)$($read.Note) $($listObject.Note)".Trim()
+    if ($findings.Count -eq 0 -and $gap) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "None of the $count certificates read has a weak key or signature. $note")
         return $null
