@@ -1,0 +1,81 @@
+function Get-MtAnssiAdPermissionContext {
+    <#
+    .SYNOPSIS
+    Finds whose rights are expected on sensitive objects, or says why that is not known.
+
+    .DESCRIPTION
+    Shared by the checks of permissions. Lists the privileged accounts and groups
+    (Get-MtAnssiAdPrivilegedAccount), finds the SID of the forest root domain
+    (Get-MtAnssiAdForestRootSid) and builds the trusted set (Get-MtAnssiAdTrustedSid).
+
+    Returns Reason, Privileged, TrustedSid, ForestRootSid, DomainSid, NamingContext (from
+    Get-MtAnssiAdNamingContextHead), Principal (the collected users, computers and groups, which
+    name the trustees) and Evidence (the connection, for later reads). Reason is the sentence to
+    skip with when the privileged accounts cannot be listed at all, or the RootDSE does not name
+    the partitions.
+
+    What is not known is kept apart by whom it concerns: TrustGap (Get-MtAnssiAdTrustGap) and
+    RootGap, the reason why the forest root domain is not known, decide for each trustee whether
+    it may be privileged after all (Get-MtAnssiAdTrusteeDoubt, whose answers are kept in
+    DoubtBySid). ListGap says why the list of privileged accounts may lack some: a check that
+    takes the objects to judge from the list must give it to the verdict as a gap, since some of
+    them may be missing. BroadNote is the sentence for the result when a privileged group holds a
+    group of ordinary accounts.
+
+    .PARAMETER State
+    The state returned by Get-MtADDomainState with the Domain, Users, Computers, Groups and
+    Trusts categories.
+
+    .EXAMPLE
+    $context = Get-MtAnssiAdPermissionContext -State $adState
+
+    Returns the trusted SIDs in $context.TrustedSid.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowNull()]
+        [object] $State
+    )
+
+    $result = [pscustomobject]@{
+        Reason = $null; Privileged = $null; TrustedSid = $null; ForestRootSid = ''
+        DomainSid = ''; NamingContext = $null; TrustGap = $null; RootGap = ''; ListGap = ''
+        BroadNote = ''; DoubtBySid = @{}; Principal = @(); Evidence = $State.ProtocolEvidence
+    }
+    $privileged = Get-MtAnssiAdPrivilegedAccount -State $State
+    $result.Reason = $privileged.Reason
+    if ($result.Reason) { return $result }
+
+    try {
+        $result.NamingContext = Get-MtAnssiAdNamingContextHead -RootDse $State.RootDSE
+    } catch {
+        $result.Reason = $_.Exception.Message
+        return $result
+    }
+    $trust = Get-MtAnssiAdTrustFact -Privileged $privileged -State $State `
+        -DomainDn $result.NamingContext.Domain
+    $result.Reason = $trust.Reason
+    if ($result.Reason) { return $result }
+
+    $result.ListGap = Format-MtAnssiAdUnresolvedNote -Privileged $privileged
+    try {
+        $result.ForestRootSid = Get-MtAnssiAdForestRootSid -Domain $State.Domain `
+            -Trust $State.Trusts
+    } catch {
+        $message = ConvertTo-MtAnssiAdOneLine -Text $_.Exception.Message -MaxLength 300
+        $result.RootGap = "$message The default rights of its administrators cannot be told " +
+        'from others: run the test against the forest root domain too.'
+    }
+
+    $result.Privileged = $privileged
+    $result.DomainSid = $privileged.DomainSid
+    $result.Principal = @($State.Users) + @($State.Computers) + @($State.Groups)
+    $result.TrustedSid = Get-MtAnssiAdTrustedSid -Reach $trust.Reach -DomainSid $result.DomainSid `
+        -ForestRootSid $result.ForestRootSid
+    $result.TrustGap = $trust.Gap
+    $result.BroadNote = Format-MtAnssiAdBroadNote -Broad $trust.Reach.Broad `
+        -Principal $result.Principal
+    return $result
+}

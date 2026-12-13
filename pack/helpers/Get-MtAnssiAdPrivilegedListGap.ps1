@@ -38,12 +38,7 @@ function Get-MtAnssiAdPrivilegedListGap {
     )
 
     $gaps = [System.Collections.Generic.List[string]]::new()
-    $expected = @('S-1-5-32-548', 'S-1-5-32-549', 'S-1-5-32-550', 'S-1-5-32-551',
-        "$($Result.DomainSid)-516")
-    $isChild = $Domain.Forest -and $Domain.DnsRoot -and $Domain.Forest -ne $Domain.DnsRoot
-    if (-not $isChild) { $expected += "$($Result.DomainSid)-518", "$($Result.DomainSid)-519" }
-
-    $absent = @($expected | Where-Object { $null -eq $Result.Index.BySid[$_] })
+    $absent = @(Get-MtAnssiAdAbsentPrivilegedGroup -Result $Result -Domain $Domain)
     if ($absent.Count -gt 0) {
         $gaps.Add("privileged groups that the domain holds were not returned " +
             "($($absent -join ', '))")
