@@ -25,19 +25,33 @@
             -Owner $Creator -Ace (@($made) + $Ace)
     }
 
+    # The settings of both controllers: Ace is added to the object named On of the writable one.
+    function Get-Setting {
+        param([hashtable[]] $Ace, [string] $On, [string] $RodcCreator)
+        foreach ($item in $script:dc, $script:rodc) {
+            $dn = "CN=DFSR-LocalSettings,$($item.Computer.DistinguishedName)"
+            $rid = if ($item -eq $script:dc) { '1001' } else { $RodcCreator }
+            $volume = "CN=Domain System Volume,$dn"
+            $tree = [ordered]@{ $dn = 'msDFSR-LocalSettings'; $volume = 'msDFSR-Subscriber'
+                "CN=SYSVOL Subscription,$volume" = 'msDFSR-Subscription' }
+            foreach ($name in $tree.Keys) {
+                $extra = @(if ($name -like "$On,*" -and $item -eq $script:dc) { $Ace })
+                Get-DfsrObject -Dn $name -Class $tree[$name] -Ace $extra `
+                    -Creator "$script:domainSid-$rid"
+            }
+        }
+    }
+
     function Use-Target {
         param([hashtable[]] $Ace = @(), [hashtable] $Privileged = @{}, [switch] $NoGroup,
             [switch] $NoSettings, [switch] $HideClass, [string] $RodcCreator = '1002',
-            [switch] $HideRodc, [hashtable] $State = @{})
+            [switch] $HideRodc, [hashtable] $State = @{}, [object[]] $Other = @(),
+            [hashtable[]] $SettingAce = @(), [string] $OnSetting = 'CN=SYSVOL Subscription')
         $given = $Privileged.Clone()
         $given.Computer = @($script:dc.Computer; if (-not $HideRodc) { $script:rodc.Computer })
         $more = @{ DomainControllers = @($script:dc.Entry, $script:rodc.Entry) }
         foreach ($key in $State.Keys) { $more[$key] = $State[$key] }
-        $settings = foreach ($item in $script:dc, $script:rodc) {
-            $dn = "CN=DFSR-LocalSettings,$($item.Computer.DistinguishedName)"
-            $rid = if ($item -eq $script:dc) { '1001' } else { $RodcCreator }
-            Get-DfsrObject -Dn $dn -Class 'msDFSR-LocalSettings' -Creator "$script:domainSid-$rid"
-        }
+        $settings = Get-Setting -Ace $SettingAce -On $OnSetting -RodcCreator $RodcCreator
         Use-PermissionAd -Privileged $given -State $more -Object @(
             Get-DirectoryObject -Dn "CN=DFSR-GlobalSettings,CN=System,$script:root" `
                 -Class 'msDFSR-GlobalSettings'
@@ -49,6 +63,7 @@
                     -Ace $Ace -HideClass:$HideClass
             }
             if (-not $NoSettings) { $settings }
+            $Other
         )
     }
 }
@@ -70,7 +85,7 @@ Describe 'Test-MtAnssiAdDfsrSysvolPermission' {
 
         Test-MtAnssiAdDfsrSysvolPermission | Should -Be $true
 
-        Assert-Detail -Result 'on the 4 DFSR objects of SYSVOL' -Severity 'Critical'
+        Assert-Detail -Result 'on the 8 DFSR objects of SYSVOL' -Severity 'Critical'
     }
 
     It 'fails for <Name> held by an account that is not privileged' -ForEach @(
@@ -88,6 +103,53 @@ Describe 'Test-MtAnssiAdDfsrSysvolPermission' {
         Use-Target -RodcCreator '1500'
 
         Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+    }
+
+    It 'does not accept an RODC on the settings of another controller' {
+        Use-Target -SettingAce (Get-StrangerAce -Sid "$script:domainSid-1002")
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+
+        Assert-Detail -Result '^1 dangerous[\s\S]*CN=DC1,[^|]*\| RODC1\$ \| GenericAll \|'
+    }
+
+    It 'fails for writing <Name> on <On>, at level 2' -ForEach @(
+        @{ Name = 'msDFSR-Enabled'; On = 'CN=SYSVOL Subscription'
+            Type = '03726ae7-8e7d-4446-8aae-a91657c00993' }
+        @{ Name = 'msDFSR-Options'; On = 'CN=SYSVOL Subscription'
+            Type = 'd6d67084-c720-417d-8647-b696237a114c' }
+        @{ Name = 'msDFSR-RootPath'; On = 'CN=SYSVOL Subscription'
+            Type = 'd7d5e8c1-e61f-464f-9fcf-20bbe0a2ec54' }
+        @{ Name = 'msDFSR-MemberReference'; On = 'CN=Domain System Volume'
+            Type = '261337aa-f1c3-44b2-bbea-c88d49e6f0c7' }
+    ) {
+        Use-Target -OnSetting $On -SettingAce (Get-StrangerAce -Mask 0x20 -ObjectType $Type)
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+
+        Assert-Detail -Result '\| WriteReplicationSetting \| High \|' -Severity 'High'
+    }
+
+    It 'accepts writing <Name> on <On>, which does not control the replication' -ForEach @(
+        @{ Name = 'msDFSR-DeletedSizeInMb'; On = 'CN=SYSVOL Subscription'
+            Type = '53ed9ad1-9975-41f4-83f5-0c061a12553a' }
+        @{ Name = 'msDFSR-RootPath, which it does not have,'; On = 'CN=Domain System Volume'
+            Type = 'd7d5e8c1-e61f-464f-9fcf-20bbe0a2ec54' }
+    ) {
+        Use-Target -OnSetting $On -SettingAce (Get-StrangerAce -Mask 0x20 -ObjectType $Type)
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $true
+    }
+
+    It 'leaves out the settings of another replication group' {
+        $files = "CN=Files,CN=DFSR-LocalSettings,$($script:dc.Computer.DistinguishedName)"
+        Use-Target -Other @(
+            Get-DfsrObject -Dn $files -Class 'msDFSR-Subscriber' -Ace (Get-StrangerAce)
+            Get-DfsrObject -Dn "CN=Data,$files" -Class 'msDFSR-Subscription' -Ace (Get-StrangerAce))
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $true
+
+        Assert-Detail -Result 'on the 8 DFSR objects'
     }
 
     It 'does not accept a read-only domain controller on the replication group' {
@@ -113,7 +175,7 @@ Describe 'Test-MtAnssiAdDfsrSysvolPermission' {
         @{ Name = 'no domain controller was returned'; Like = 'No DomainControllers returned'
             Set = @{ State = @{ DomainControllers = @() } } }
         @{ Name = 'an object hides its class'; Set = @{ HideClass = $true }
-            Like = '1 of 4 DFSR objects' }
+            Like = '1 of 8 DFSR objects' }
     ) {
         Use-Target @Set
 

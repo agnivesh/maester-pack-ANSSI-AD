@@ -100,6 +100,10 @@ The test does not pass on data it could not read:
   object can hide it from an identity without that right, and nothing shows that it is missing.
   When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as by
   default, the result says so: an attribute that is not readable looks the same.
+- The domain root and the Domain Controllers organizational unit link a GPO by default. When the
+  directory returns no `gPLink` for one of them, the attribute is probably not readable for the
+  identity, and the test does not pass. When a container of a privileged account is not found, the
+  GPOs of this account are not assessed; the others still are.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
   assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
   When it finds a right anyway, it fails and gives them in the result.

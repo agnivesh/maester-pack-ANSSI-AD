@@ -15,7 +15,7 @@
 
     # The objects with a gPLink: the given GPO of each, and what Link adds to its value.
     function Get-LinkedObject {
-        param([hashtable] $Link, [string[]] $Skip)
+        param([hashtable] $Link, [string[]] $Skip, [string[]] $NoLink)
         $linked = @{ $script:root = 'Default'; "OU=Admin,$script:root" = 'Tier0'
             "OU=Domain Controllers,$script:root" = 'Controllers'; $script:site = 'Site' }
         $class = @{ $script:root = 'domainDNS'; $script:site = 'site' }
@@ -23,7 +23,9 @@
             if ($dn -in $Skip) { continue }
             $kind = if ($class[$dn]) { $class[$dn] } else { 'organizationalUnit' }
             $value = "[LDAP://CN=$($linked[$dn]),$script:policies;0]$($Link[$dn])"
-            Get-DirectoryObject -Dn $dn -Class $kind -Attribute @{ gPLink = @($value) }
+            $shown = @{}
+            if ($dn -notin $NoLink) { $shown.gPLink = @($value) }
+            Get-DirectoryObject -Dn $dn -Class $kind -Attribute $shown
         }
     }
 
@@ -32,7 +34,7 @@
     function Use-Target {
         param([hashtable[]] $Ace = @(), [hashtable] $Privileged = @{}, [string] $On = 'Tier0',
             [hashtable] $Set = @{}, [hashtable] $Link = @{}, [string[]] $Skip = @(),
-            [object[]] $Computer = @($script:dc.Computer),
+            [string[]] $NoLink = @(), [object[]] $Computer = @($script:dc.Computer),
             [object[]] $Controller = @($script:dc.Entry))
         $admin = "CN=alice,OU=Admin,$script:root"
         $given = $Privileged.Clone()
@@ -44,7 +46,7 @@
         Use-PermissionAd -Privileged $given -State @{
             DomainControllers = $Controller
         } -Object @(
-            Get-LinkedObject -Link $Link -Skip $Skip
+            Get-LinkedObject -Link $Link -Skip $Skip -NoLink $NoLink
             foreach ($name in 'Default', 'Tier0', 'Controllers', 'Site', 'Unused') {
                 if ($name -in $Skip) { continue }
                 $item = @{
@@ -98,6 +100,31 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
         Test-MtAnssiAdPrivilegedGpoPermission | Should -Be $false
     }
 
+    It 'fails for <Name> all the same' -ForEach @(
+        @{ Name = 'a GPO of a container that was read beside one that was not'; On = 'Controllers'
+            Set = @{ Skip = @('OU=Admin,DC=contoso,DC=com') } }
+        @{ Name = 'a GPO that was read when the domain root shows no gPLink'; On = 'Tier0'
+            Set = @{ NoLink = @('DC=contoso,DC=com') } }
+    ) {
+        Use-Target -On $On -Ace (Get-StrangerAce) @Set
+
+        Test-MtAnssiAdPrivilegedGpoPermission | Should -Be $false
+    }
+
+    It 'does not call the links of a container unreadable that was not found' {
+        Use-Target -Skip 'OU=Domain Controllers,DC=contoso,DC=com'
+
+        Test-MtAnssiAdPrivilegedGpoPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped '1 containers .* were not read' -Without 'no gPLink'
+    }
+
+    It 'passes when only the site, which has no link by default, shows none' {
+        Use-Target -NoLink $script:site
+
+        Test-MtAnssiAdPrivilegedGpoPermission | Should -Be $true
+    }
+
     It 'reports creating child objects as critical, since ANSSI gives this finding one level' {
         Use-Target -Ace (Get-StrangerAce -Mask 0x1)
 
@@ -145,6 +172,14 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
                         DistinguishedName = 'CN=NTDS Settings,CN=DC1,CN=Odd' }) } }
         @{ Name = 'no domain controller was returned'; Set = @{ Controller = @() }
             Like = 'No DomainControllers returned' }
+        @{ Name = 'the domain root shows no gPLink, which it has by default'
+            Set = @{ NoLink = @('DC=contoso,DC=com') }; Like = 'no gPLink for DC=contoso,DC=com' }
+        @{ Name = 'the unit of the domain controllers shows no gPLink'
+            Set = @{ NoLink = @('OU=Domain Controllers,DC=contoso,DC=com') }
+            Like = 'no gPLink for OU=Domain Controllers,DC=contoso,DC=com' }
+        @{ Name = 'the unit of an administrator is not found'
+            Set = @{ Skip = @('OU=Admin,DC=contoso,DC=com') }
+            Like = '1 containers of privileged accounts were not read.*OU=Admin,DC=contoso,DC=com' }
         @{ Name = 'a gPLink names a GPO with a malformed name'
             Like = 'of 5 GPOs .*not a valid distinguished name'
             Set = @{ Link = @{ 'OU=Admin,DC=contoso,DC=com' = (

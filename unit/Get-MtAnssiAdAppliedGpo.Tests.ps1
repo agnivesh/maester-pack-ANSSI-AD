@@ -116,21 +116,27 @@ Describe 'Get-MtAnssiAdAppliedGpo' {
         @($result.UnreadLink) | Should -Be @('DC=x')
     }
 
-    It 'throws when a container of the chain was not read' {
-        $containers = @(Get-ContainerFixture -Dn 'DC=x')
+    It 'returns a container that was not read, and the GPOs of the complete chains' {
+        $containers = @(
+            Get-ContainerFixture -Dn 'DC=x'
+            Get-ContainerFixture -Dn 'OU=t1,DC=x' -GpLink (Get-Link -Id 'B'))
 
-        { Get-Applied -Name @('CN=alice,OU=t0,DC=x') -Container $containers } |
-            Should -Throw "*'OU=t0,DC=x' was not read*"
+        $result = Get-Applied -Container $containers -Name @(
+            'CN=alice,OU=t0,DC=x', 'CN=eve,OU=below,OU=t0,DC=x', 'CN=bob,OU=t1,DC=x')
+
+        @($result.MissingContainer | Sort-Object) | Should -Be @(
+            'OU=below,OU=t0,DC=x', 'OU=t0,DC=x')
+        Format-Result -Row $result.Gpo | Should -BeExactly 'cn={B}:1'
     }
 
-    It 'throws when a container of the chain was not found by the identity that read' {
+    It 'returns a container that was not found by the identity that read' {
         $containers = @(
             Get-ContainerFixture -Dn 'DC=x'
             [PSCustomObject]@{ DistinguishedName = 'OU=t0,DC=x'; Attribute = $null }
         )
 
-        { Get-Applied -Name @('CN=alice,OU=t0,DC=x') -Container $containers } |
-            Should -Throw "*'OU=t0,DC=x' was not read*"
+        (Get-Applied -Name @('CN=alice,OU=t0,DC=x') -Container $containers).MissingContainer |
+            Should -Be 'OU=t0,DC=x'
     }
 
     It 'keeps accounts whose names end with an escaped backslash in their own containers' {

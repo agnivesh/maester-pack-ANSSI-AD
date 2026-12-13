@@ -69,7 +69,8 @@
     $dnsAdmins = Get-MtAnssiAdDnsAdminsMember -Context $context
     $rights = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object -Level 1 `
             -Rule @(Get-MtAnssiAdObjectRule))
-    $findings = @(Select-MtAnssiAdDnsAdminsRight -Row $rights -DnsAdmins $dnsAdmins)
+    $findings = @(Select-MtAnssiAdDnsAdminsRight -Row $rights -DnsAdmins $dnsAdmins `
+            -Context $context)
     Write-Verbose "Rights on MicrosoftDNS: $($rights.Count), reported: $($findings.Count)"
 
     $note = "$($read.Note) $($dnsAdmins.Note)".Trim()

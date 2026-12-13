@@ -5,9 +5,9 @@ function Format-MtAnssiAdDnsAdminsGap {
 
     .DESCRIPTION
     Members can be missing when a group walked hides some, when the primary group of an account
-    was not read (it may be DnsAdmins), or when the SID of the group was not read, since the
-    accounts that have it as primary group are found by its SID. Returns an empty string
-    otherwise.
+    was not read (it may be one of these groups), or when the SID of DnsAdmins or of a group
+    nested in it was not read, since the accounts that have a group as primary group are found by
+    its SID. Returns an empty string otherwise.
 
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount.
@@ -15,11 +15,8 @@ function Format-MtAnssiAdDnsAdminsGap {
     .PARAMETER Group
     The distinguished names of DnsAdmins and the groups nested in it.
 
-    .PARAMETER Sid
-    The SID of DnsAdmins, or empty when it was not read.
-
     .EXAMPLE
-    Format-MtAnssiAdDnsAdminsGap -Privileged $privileged -Group $reach.Group -Sid $sid
+    Format-MtAnssiAdDnsAdminsGap -Privileged $privileged -Group $reach.Group
 
     Returns '' or the sentence.
     #>
@@ -27,17 +24,21 @@ function Format-MtAnssiAdDnsAdminsGap {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)] [object] $Privileged,
-        [Parameter(Mandatory)] [string[]] $Group,
-        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Sid
+        [Parameter(Mandatory)] [string[]] $Group
     )
 
+    $bare = @($Group | ForEach-Object { $Privileged.Index.ByDn[$_] } |
+            Where-Object { $_ -and -not $_.Sid })
     $parts = @(
         Format-MtAnssiAdHiddenMemberGap -Privileged $Privileged -Group $Group
         if ($Privileged.UnknownPrimaryGroup -gt 0) {
             "$($Privileged.UnknownPrimaryGroup) users or computers have a primary group that " +
             'was not read'
         }
-        if (-not $Sid) { 'the SID of the group was not read' }
+        if ($bare.Count -gt 0) {
+            "the SID of $($bare.Count) groups was not read " +
+            "($(Format-MtAnssiAdAccountList -Account $bare))"
+        }
     ).Where({ $_ })
     if ($parts.Count -eq 0) { return '' }
     return "The members of DnsAdmins may be incomplete: $($parts -join ', and ')."

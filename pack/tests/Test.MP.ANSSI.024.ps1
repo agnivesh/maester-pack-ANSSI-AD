@@ -73,7 +73,7 @@
     $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
             -DomainController $adState.DomainControllers)
     $rights = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object `
-            -Rule @(Get-MtAnssiAdObjectRule))
+            -Rule @(Get-MtAnssiAdObjectRule; Get-MtAnssiAdDfsrRule))
     $findings = @(Select-MtAnssiAdOwnDfsrRight -Row $rights -Controller $controllers)
     Write-Verbose "DFSR objects: $($read.Object.Count), dangerous rights: $($findings.Count)"
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `

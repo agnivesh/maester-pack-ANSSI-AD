@@ -10,9 +10,11 @@ function Get-MtAnssiAdAppliedGpo {
     number of objects it applies to, the GPO most often applied first, and OutsideAccount, the
     objects of other domains (Test-MtAnssiAdDnInDomain): their containers are not in this domain,
     so the caller counts them as not assessed. UnreadLink names the containers of these chains
-    whose gPLink was not read to its end: more GPOs may apply. Throws when a container of a
-    chain is missing from the containers given, or was not found when they were read (its
-    Attribute is $null), so that a partial read is never reported as fewer GPOs.
+    whose gPLink was not read to its end: more GPOs may apply. MissingContainer names the
+    containers of a chain that are not among those given, or were not found when they were read
+    (Attribute is $null). The GPOs of such a chain are left out, since the links and the
+    inheritance above and below are not known, and the caller must say so; the other chains are
+    kept.
 
     .PARAMETER DistinguishedName
     The objects, for example the privileged accounts.
@@ -61,15 +63,15 @@ function Get-MtAnssiAdAppliedGpo {
     }
 
     $count = @{}
+    $missing = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
     $used = [System.Collections.Generic.HashSet[string]]::new(
         [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($group in $byParent.Values) {
         $chainDn = @(Get-MtAnssiAdParentContainer -DistinguishedName @($group.Sample) `
                 -DomainDn $DomainDn) + @($DomainDn)
-        $missing = @($chainDn | Where-Object { -not $byDn.ContainsKey($_) })
-        if ($missing.Count -gt 0) {
-            throw "The container '$($missing[0])' was not read: the GPOs that apply are unknown."
-        }
+        $lost = @($chainDn | Where-Object { -not $byDn.ContainsKey($_) })
+        if ($lost.Count -gt 0) { $missing.UnionWith([string[]]$lost); continue }
         $used.UnionWith([string[]]$chainDn)
         $gpo = @(Select-MtAnssiAdLinkedGpo -Chain @($chainDn | ForEach-Object { $byDn[$_] }))
         foreach ($dn in @($gpo | Sort-Object -Unique)) {
@@ -84,6 +86,7 @@ function Get-MtAnssiAdAppliedGpo {
     return [PSCustomObject]@{
         Gpo            = @($rows | Sort-Object -Property $mostFirst, DistinguishedName)
         OutsideAccount = [string[]]@($outside)
+        MissingContainer = [string[]]@($missing)
         UnreadLink     = [string[]]@($used | Where-Object {
                 $value = [string]@($byDn[$_].Attribute['gPLink'])[0]
                 (ConvertFrom-MtAnssiAdGpLink -Value $value).Unparsed

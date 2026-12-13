@@ -166,7 +166,7 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
             Primary = 1101; Sid = '1101'; Gone = $true
             Like = 'may be legitimate[\s\S]*\| CN=bob,CN=Users,DC=contoso,DC=com \| Member \|' }
         @{ Name = 'the group was returned without its SID'; Primary = 513; Sid = $null
-            Like = 'the SID of the group was not read' }
+            Like = 'SID of 1 groups was not read \(DnsAdmins' }
     ) {
         Use-Target -NoContainer:($null -eq $Sid) -Privileged @{ PrimaryGroup = @{ bob = $Primary } }
         if ($Gone) {
@@ -189,6 +189,37 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
         Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
 
         Assert-Detail -Skipped '\| CN=bob,CN=Users,DC=contoso,DC=com \| Member \|.*SID was not read'
+    }
+
+    It 'is skipped when a nested group returned no SID, so its primary members are unknown' {
+        Use-Target -DnsMember @('Ops') -Privileged @{ Member = @{ Ops = @('alice') } }
+        $script:fixtureState.Groups.Where({ $_.Name -eq 'Ops' })[0].Sid = $null
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'SID of 1 groups was not read \(Ops'
+    }
+
+    It 'uses the SID of the group that only the pack could read' {
+        Use-Target -Privileged @{ PrimaryGroup = @{ bob = 1101 } }
+        $script:fixtureState.Groups.Where({ $_.Name -eq 'DnsAdmins' })[0].Sid = $null
+        # S-1-5-21-1-2-3-1101
+        $script:own[(Get-FixtureDn 'DnsAdmins')] = @{ objectSid = @(, [byte[]](1, 5, 0, 0, 0, 0, 0,
+                    5, 21, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0x4d, 4, 0, 0)) }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+        Assert-Detail -Result '\| bob \| Member \|' -Without 'SID of'
+    }
+
+    It 'fails for an ordinary member although the permissions cannot be read' {
+        Use-Target -DnsMember @('bob')
+        Mock Search-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith { throw 'Down.' }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+        Assert-Detail -Result '\| bob \| Member \|' -Without 'No DnsAdmins groups'
+        Assert-Detail -Result 'Down\.'
     }
 
     It 'names a nested group that returned no member' {
@@ -251,6 +282,15 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
             Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
 
             Assert-Detail -Result 'dSHeuristics returned no value'
+        }
+
+        It 'says that dSHeuristics returned no value when the group is missing' {
+            Use-Target -NoGroup -NoContainer
+            $script:fixtureState.Configuration.DsHeuristics = $null
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+
+            Assert-Detail -Result 'no group named DnsAdmins.*dSHeuristics returned no value'
         }
 
         It 'does not take a missing group for a domain without DNS when the mode is on' {

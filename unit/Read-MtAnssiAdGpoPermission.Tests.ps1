@@ -5,7 +5,8 @@
     function Read-Gpo {
         param([hashtable] $Found)
         $script:found = [PSCustomObject]@{
-            Gpo = @(); OutsideAccount = @(); OutsideGpoCount = 0; UnreadLink = @() }
+            Gpo = @(); OutsideAccount = @(); OutsideGpoCount = 0; UnreadLink = @()
+            NoLink = @(); MissingContainer = @() }
         foreach ($name in $Found.Keys) { $script:found.$name = $Found[$name] }
         Mock Get-MtAnssiAdPrivilegedGpo -ModuleName Maester -MockWith { $script:found }
         $parameters = @{

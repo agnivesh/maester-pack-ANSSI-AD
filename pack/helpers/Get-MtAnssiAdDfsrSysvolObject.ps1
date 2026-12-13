@@ -5,18 +5,20 @@ function Get-MtAnssiAdDfsrSysvolObject {
 
     .DESCRIPTION
     Finds the DFSR replication group named Domain System Volume (its name is fixed) by name below
-    CN=System of the domain and reads every object of it (topology, members, content
-    set); then reads the msDFSR-LocalSettings, msDFSR-Subscriber and msDFSR-Subscription objects
-    below the account of each domain controller (Get-MtAnssiAdDomainController, writable and
-    read-only). Every read uses Search-MtAnssiAdObjectSecurity: an object whose descriptor
-    cannot be judged carries a Problem. The classes are picked after the search, so that an
-    object that hides its class is seen too (Select-MtAnssiAdObjectOfClass).
+    CN=System of the domain and reads every object of it (topology, members, content set); then
+    reads, below the account of each domain controller (Get-MtAnssiAdDomainController, writable
+    and read-only), the msDFSR-LocalSettings object, which all replication groups share, and the
+    subscriber of SYSVOL with its subscription, whose name is Domain System Volume as well. The
+    subscribers of other replication groups are left out. Every read uses
+    Search-MtAnssiAdObjectSecurity: an object whose descriptor cannot be judged carries a Problem.
+    The classes are picked after the search, so that an object that hides its class is seen too
+    (Select-MtAnssiAdObjectOfClass).
 
     Returns Object (every object read), ReplicationGroupFound and ControllerWithoutSettings (the
-    domain controller accounts below which no DFSR setting was found). A replication group that
-    was not found, or a controller without settings, means either that SYSVOL is not replicated
-    with DFSR or that the identity cannot see the objects: the caller decides, and must not take
-    it for an empty set of objects. Throws when a search fails.
+    domain controller accounts without a subscriber of SYSVOL). A replication group that was not
+    found, or a controller without settings, means either that SYSVOL is not replicated with DFSR
+    or that the identity cannot see the objects: the caller decides, and must not take it for an
+    empty set of objects. Throws when a search fails.
 
     .PARAMETER DomainDn
     The distinguished name of the domain.
@@ -68,10 +70,15 @@ function Get-MtAnssiAdDfsrSysvolObject {
         $dn = [string]$controller.Computer.DistinguishedName
         $below = @(Search-MtAnssiAdObjectSecurity -Evidence $Evidence -SearchBase $dn `
                 -Scope Subtree)
-        $found = @(Select-MtAnssiAdObjectOfClass -Object $below -Class $local `
-                -Below "CN=DFSR-LocalSettings,$dn")
-        if ($found.Count -eq 0) { $missing.Add($dn) }
-        $objects.AddRange([object[]]$found)
+        $setting = "CN=DFSR-LocalSettings,$dn"
+        $volume = "CN=Domain System Volume,$setting"
+        $sysvol = @(Select-MtAnssiAdObjectOfClass -Object $below -Class $local -Below $setting |
+                Where-Object {
+                    $_.DistinguishedName -eq $volume -or (Test-MtAnssiAdDnBelow `
+                            -DistinguishedName $_.DistinguishedName -ContainerDn $volume) })
+        if ($sysvol.Count -eq 0) { $missing.Add($dn) }
+        $objects.AddRange([object[]]@($below | Where-Object { $_.DistinguishedName -eq $setting }))
+        $objects.AddRange([object[]]$sysvol)
     }
 
     return [pscustomobject]@{
