@@ -5,7 +5,8 @@ function Get-MtAnssiAdWalkRoot {
 
     .DESCRIPTION
     These are the privileged groups of ANSSI (Get-MtAnssiAdPrivilegedGroupSid) and Protected Users
-    (RID 525), found by SID among the groups Maester collected.
+    (RID 525), found by SID among the groups Maester collected, and DnsAdmins, which has no fixed
+    RID and is found by its account name.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain and Groups categories.
@@ -26,7 +27,10 @@ function Get-MtAnssiAdWalkRoot {
     if (-not $domainSid) { return [string[]]@() }
     $sids = @(Get-MtAnssiAdPrivilegedGroupSid -DomainSid $domainSid) + "$domainSid-525"
     $roots = foreach ($group in $State.Groups) {
-        if ([string]$group.Sid.Value -in $sids) { [string]$group.DistinguishedName }
+        $isDnsAdmins = $group.SamAccountName -eq 'DnsAdmins'
+        if ($isDnsAdmins -or [string]$group.Sid.Value -in $sids) {
+            [string]$group.DistinguishedName
+        }
     }
     return [string[]]@($roots)
 }
