@@ -5,7 +5,9 @@ function Get-MtAnssiAdRdnValue {
 
     .DESCRIPTION
     Takes the value of the first component and removes the escapes of RFC 4514: a backslash
-    before a character, or before the two hexadecimal digits of one. Use it when the name
+    before a character, or before the two hexadecimal digits of a byte. Consecutive bytes are
+    decoded together as UTF-8, since one character can take several; a byte that is not valid
+    UTF-8 becomes U+FFFD. Use it when the name
     attribute was not returned: the directory always returns the distinguished name.
 
     .PARAMETER DistinguishedName
@@ -25,8 +27,9 @@ function Get-MtAnssiAdRdnValue {
     )
 
     $first = [regex]::Split($DistinguishedName, '(?<=(?:^|[^\\])(?:\\\\)*),')[0]
-    return ($first -replace '^[^=]*=', '') -replace '\\([0-9a-f]{2}|.)', {
-        $escaped = $_.Groups[1].Value
-        if ($escaped.Length -eq 2) { [char][Convert]::ToInt32($escaped, 16) } else { $escaped }
+    return ($first -replace '^[^=]*=', '') -replace '((?:\\[0-9a-f]{2})+)|\\(.)', {
+        if (-not $_.Groups[1].Success) { return $_.Groups[2].Value }
+        $bytes = [Convert]::FromHexString($_.Groups[1].Value.Replace('\', ''))
+        [System.Text.Encoding]::UTF8.GetString($bytes)
     }
 }
