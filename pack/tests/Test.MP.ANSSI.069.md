@@ -8,33 +8,42 @@ For each account in the result, confirm that no RODC uses it any more (no comput
 
 #### How the test works
 
-The user accounts come from the data Maester collects. A user is an RODC krbtgt account when its
-`sAMAccountName` is `krbtgt_` followed by digits only, without regard to case, as Windows names
-these accounts. The built-in `krbtgt` account has no suffix and is not evaluated, nor is any other
+The user accounts come from the data Maester collects and from the pack's own search described
+below, since the two can read as different identities: an account that only one of them returned is
+assessed too, and the result names it and the source that missed it.
+
+A user is an RODC krbtgt account when its `sAMAccountName` is `krbtgt_` followed by digits only,
+without regard to case, as Windows names these accounts. The built-in `krbtgt` account has no suffix and is not evaluated, nor is any other
 name, such as `krbtgt_app`. These accounts are always disabled, and the test reports them whatever
 their enabled state.
 
-Maester does not collect `msDS-KrbTgtLink`, so the pack reads it with one read-only LDAP search:
-filter `(msDS-KrbTgtLink=*)` under the domain naming context, attribute `msDS-KrbTgtLink`. The
+The pack runs one read-only LDAP search under the domain naming context, with the filter
+`(|(msDS-KrbTgtLink=*)(sAMAccountName=krbtgt_*))`. It returns the `msDS-KrbTgtLink` values, which
+Maester does not collect, and the accounts with their `objectClass`, `sAMAccountName`,
+`userAccountControl`, `whenCreated` and `pwdLastSet`. A group or a computer of such a name is left
+out; an object whose `objectClass` the identity cannot read is evaluated as a user. The
 search uses the domain controller and the TLS mode of Maester's connection and binds with no
 credential, as the identity that runs Maester; the result names that identity. When Maester was
-given a credential, the pack cannot use it, and the result says so. A domain without a `krbtgt_`
-account passes without this read.
+given a credential, the pack cannot use it, and the result says so. A domain passes as having no
+`krbtgt_` account only when neither source found one.
 
 An account is reported when no `msDS-KrbTgtLink` value names its distinguished name (compared
 without regard to case). The test does not check that the object that holds the link is still a
-working RODC.
+working RODC. An account that neither Maester nor the pack can read goes unnoticed: the result of a
+test that passes says so. This can also happen in List Object mode (third character of the forest's
+`dSHeuristics`), where whoever controls an object can hide it alone.
 
 The test does not pass on data it could not read:
 
 - If the read of the users fails, or returns none (a domain always holds user accounts), the test
   is skipped.
-- If the pack cannot read the links while a `krbtgt_` account exists, the test is skipped with the
-  error. An identity that cannot read `msDS-KrbTgtLink` sees no link, so the accounts are reported:
-  the test fails, it does not pass.
-- A user whose account name was not read cannot be assessed. When the test finds no orphan but such
-  users exist, it is skipped and gives their number. When it finds one anyway, it fails and gives
-  their number in the result.
+- If the pack's search fails, the test is skipped with the error, also when Maester returned no
+  `krbtgt_` account. An identity that cannot read `msDS-KrbTgtLink` sees no link, so the accounts
+  are reported: the test fails, it does not pass.
+- A user whose account name Maester did not read cannot be assessed, unless the pack's search
+  returned it as a `krbtgt_` account. When the test finds no orphan
+  but such users exist, it is skipped and gives their number. When it finds one anyway, it fails
+  and gives their number in the result.
 
 #### Related links
 

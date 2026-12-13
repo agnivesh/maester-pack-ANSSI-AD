@@ -45,17 +45,41 @@
         }
     }
 
+    # A krbtgt_ account as the pack's own search returns it. A value of $null in Extra leaves
+    # the attribute out, as the directory does when the identity cannot read it.
+    function Get-AccountRow {
+        param([string] $Name = 'krbtgt_1234', [hashtable] $Extra = @{})
+        $values = @{
+            objectClass        = @('top', 'person', 'organizationalPerson', 'user')
+            sAMAccountName     = @($Name)
+            userAccountControl = @('514')
+            whenCreated        = @('20220506070809.0Z')
+            pwdLastSet         = @([string]([datetime]'2023-08-09').ToFileTimeUtc())
+        }
+        foreach ($key in $Extra.Keys) {
+            if ($null -eq $Extra[$key]) { $values.Remove($key) } else {
+                $values[$key] = @($Extra[$key])
+            }
+        }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,CN=Users,DC=contoso,DC=com"
+            Attribute         = $values
+        }
+    }
+
     function Use-Ad {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-            'PSReviewUnusedParameter', 'Link',
+            'PSReviewUnusedParameter', '',
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param(
             [AllowNull()] [object[]] $User = @((Get-UserFixture -Name 'krbtgt'), (Get-UserFixture)),
-            [AllowNull()] [object[]] $Link = @(Get-LinkRow)
+            [AllowNull()] [object[]] $Link = @(Get-LinkRow),
+            [AllowNull()] [object[]] $Found = @(Get-AccountRow)
         )
         $state = [PSCustomObject]@{ Users = $User; ProtocolEvidence = $script:evidence }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
-        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Link }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith (
+            { @($Link) + @($Found) }.GetNewClosure())
     }
 }
 
@@ -73,11 +97,108 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
         }
 
-        It 'passes without reading the links when the domain has no krbtgt_ account' {
-            Use-Ad -User @(Get-UserFixture -Name 'krbtgt'; Get-UserFixture -Name 'alice')
+        It 'searches and passes, stating the limit, when neither source finds an account' {
+            Use-Ad -User @(Get-UserFixture -Name 'krbtgt'; Get-UserFixture -Name 'alice') `
+                -Link @() -Found @()
 
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
-            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match "Maester and the pack's own search found no krbtgt_ account" -and
+                $Result -match 'neither Maester nor the pack can read would go unnoticed' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner' -and
+                $Result -cnotmatch 'Only '
+            }
+        }
+
+        It '<Verdict> for an account that only the pack found, <Label>' -ForEach @(
+            @{ Verdict = 'passes'; Label = 'alone'; Known = $false; Linked = $true }
+            @{ Verdict = 'fails'; Label = 'alone'; Known = $false; Linked = $false }
+            @{ Verdict = 'passes'; Label = 'beside another'; Known = $true; Linked = $true }
+            @{ Verdict = 'fails'; Label = 'beside another'; Known = $true; Linked = $false }
+        ) {
+            $users = @(Get-UserFixture -Name 'krbtgt')
+            $links = @()
+            $found = @(Get-AccountRow -Name 'krbtgt_77')
+            if ($Known) {
+                $users += Get-UserFixture; $links += Get-LinkRow; $found += Get-AccountRow
+            }
+            if ($Linked) { $links += Get-LinkRow -Account 'krbtgt_77' -Computer 'RODC2' }
+            Use-Ad -User $users -Link $links -Found $found
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $Linked
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match "\b$(1 + [int]$Known) krbtgt_ accounts are " -and
+                $Result -match ("Only the pack's own search, not Maester, found 1 krbtgt_ " +
+                    'accounts: krbtgt\\_77\.') -and $Result -notmatch 'Only Maester' -and
+                ($Linked -or $Result -match
+                    '\| krbtgt\\_77 \| False \| 2022-05-06 \| 2023-08-09 \|')
+            }
+        }
+
+        It 'fails for an orphan that only Maester found, and names the source' {
+            Use-Ad -User @((Get-UserFixture), (Get-UserFixture -Name 'krbtgt_5'))
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 2 krbtgt_ accounts are not linked' -and
+                $Result -match ("Only Maester, not the pack's own search, found 1 krbtgt_ " +
+                    'accounts: krbtgt\\_5\.') -and $Result -notmatch 'Only the pack'
+            }
+        }
+
+        It 'counts an account once when the sources differ in the case of its name' {
+            $row = Get-AccountRow
+            $row.DistinguishedName = $row.DistinguishedName.ToUpperInvariant()
+            Use-Ad -Found @($row) -Link @()
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 of 1 krbtgt_ accounts' -and $Result -cnotmatch 'Only '
+            }
+        }
+
+        It '<Verdict> for a row of the search that is <Label>' -ForEach @(
+            @{ Verdict = 'passes'; Label = 'a group'; Class = @('top', 'group'); Expected = $true }
+            @{ Verdict = 'passes'; Label = 'a computer'; Expected = $true
+                Class = @('top', 'person', 'organizationalPerson', 'user', 'computer') }
+            @{ Verdict = 'fails'; Label = 'of an unread class'; Class = $null; Expected = $false }
+        ) {
+            $row = Get-AccountRow -Name 'krbtgt_77' -Extra @{ objectClass = $Class }
+            Use-Ad -Found @((Get-AccountRow), $row)
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $Expected
+        }
+
+        It 'says which values of an orphan that only the pack found were not read' {
+            $row = Get-AccountRow -Name 'krbtgt_77' -Extra @{
+                userAccountControl = $null; whenCreated = $null; pwdLastSet = $null }
+            Use-Ad -Found @((Get-AccountRow), $row)
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| krbtgt\\_77 \| Not read \| Not read \| Never or not read \|'
+            }
+        }
+
+        It 'does not count a user as not assessed when the pack read its krbtgt_ name' {
+            $unread = Get-UserFixture -Name 'krbtgt_77'
+            $unread.SamAccountName = ''
+            Use-Ad -User @((Get-UserFixture), $unread) `
+                -Found @((Get-AccountRow), (Get-AccountRow -Name 'krbtgt_77')) `
+                -Link @((Get-LinkRow), (Get-LinkRow -Account 'krbtgt_77'))
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
+        }
+
+        It 'is skipped when the search fails although Maester returned no account' {
+            Use-Ad -User @(Get-UserFixture -Name 'krbtgt')
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Denied.' }
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Denied\.'
+            }
         }
 
         It 'fails when a krbtgt_ account is not linked' {
@@ -96,7 +217,7 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             $user = Get-UserFixture -Name 'KRBTGT_77'
             $row = Get-LinkRow -Account 'krbtgt_77'
             $row.Attribute['msDS-KrbTgtLink'] = @('cn=krbtgt_77,cn=users,dc=contoso,dc=com')
-            Use-Ad -User @($user) -Link @($row)
+            Use-Ad -User @($user) -Link @($row) -Found @(Get-AccountRow -Name 'krbtgt_77')
 
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
         }
@@ -157,7 +278,7 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
     }
 
     Context 'data requested' {
-        It 'reads the users from Maester and the links with one search' {
+        It 'reads the users from Maester, and the links and accounts with one search' {
             Use-Ad
 
             Test-MtAnssiAdRodcOrphanKrbtgt
@@ -167,7 +288,9 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             }
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                $Filter -eq '(msDS-KrbTgtLink=*)' -and ($Attribute -join ',') -eq 'msDS-KrbTgtLink'
+                $Filter -eq '(|(msDS-KrbTgtLink=*)(sAMAccountName=krbtgt_*))' -and
+                ($Attribute -join ',') -eq ('msDS-KrbTgtLink,objectClass,sAMAccountName,' +
+                    'userAccountControl,whenCreated,pwdLastSet')
             }
         }
     }
