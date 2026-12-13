@@ -16,7 +16,8 @@
 
     The test is skipped when a read fails (a custom partition is read apart from the rest), when no
     zone is visible, when the domain controller lacks a standard DNS partition, or when a crossRef
-    or a zone setting could not be read, unless a zone that accepts nonsecure updates is found
+    or a zone setting could not be read, when an object that hides its class may be a zone or a
+    crossRef, or when List Object mode is on, unless a zone that accepts nonsecure updates is found
     anyway. Custom application partitions that the domain controller lacks are named in the result
     as not checked.
 
@@ -51,7 +52,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDnsZoneInsecureUpdate'
 
-    $adState = Get-MtADDomainState -Categories @('Domain')
+    $adState = Get-MtADDomainState -Categories @('Domain', 'Configuration')
     $scope = Get-MtAnssiAdDnsZoneScope -State $adState
     $read = $null
     if (-not $scope.Reason) {
@@ -68,12 +69,13 @@
     $findings = @($primary | Where-Object { $_.AllowUpdate -eq 1 })
     $gap = Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted `
         -UnreadCrossRef $scope.UnreadCrossRef
-    $gap += $read.Failure
-    $note = "$($scope.Note)$($read.Note)"
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $gap = "$gap$($read.Failure)$($listObject.Gap)".Trim()
+    $note = "$($scope.Note)$($read.Note) $($listObject.Note)".Trim()
     Write-Verbose "Primary DNS zones: $($primary.Count), nonsecure updates: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and $gap) {
-        Add-MtTestResultDetail -SkippedCustomReason "$gap$note" -SkippedBecause Custom
+        Add-MtTestResultDetail -SkippedCustomReason "$gap $note" -SkippedBecause Custom
         return $null
     }
     if ($findings.Count -eq 0) {
@@ -92,6 +94,6 @@
     Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade @($findings.Level)) -Result (
         "$($findings.Count) of $($primary.Count) primary DNS zones accept nonsecure dynamic " +
         'updates. ' +
-        "$gap$note`n`n$table")
+        "$gap $note".Trim() + "`n`n$table")
     return $false
 }

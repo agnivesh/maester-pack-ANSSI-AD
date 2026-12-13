@@ -12,6 +12,7 @@
             DistinguishedName = "CN=$($Name.Length),CN=Partitions,$script:config"
             Attribute         = @{
                 nCName = @($Name); systemFlags = @([string]$Flag); Enabled = @($Enabled)
+                objectClass = @('top', 'crossRef')
             }
         }
     }
@@ -84,10 +85,25 @@ Describe 'Get-MtAnssiAdDnsZoneScope' {
         Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
             -ParameterFilter {
             $SearchBase -eq "CN=Partitions,$script:config" -and
-            $Filter -eq '(objectClass=crossRef)' -and
+            $Filter -eq '(objectClass=*)' -and $Attribute -contains 'objectClass' -and
             $Attribute -contains 'nCName' -and $Attribute -contains 'systemFlags' -and
             $Attribute -contains 'Enabled'
         }
+    }
+
+    It 'names an object that hides its class, but not the Partitions container itself' {
+        $scope = Get-Scope -CrossRef ($script:defaultCrossRef + @(
+                [PSCustomObject]@{
+                    DistinguishedName = "CN=Partitions,$script:config"; Attribute = @{} }
+                [PSCustomObject]@{
+                    DistinguishedName = "CN=h,CN=Partitions,$script:config"; Attribute = @{} }))
+
+        $scope.Reason | Should -BeNullOrEmpty
+        $scope.UnreadCrossRef | Should -Be @("CN=h,CN=Partitions,$script:config")
+    }
+
+    It 'names no crossRef when all were read' {
+        @((Get-Scope).UnreadCrossRef).Count | Should -Be 0
     }
 
     It 'names a DNS partition the controller does not hold, and does not search it' {

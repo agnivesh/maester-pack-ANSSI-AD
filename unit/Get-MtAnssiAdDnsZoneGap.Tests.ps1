@@ -27,7 +27,7 @@ Describe 'Get-MtAnssiAdDnsZoneGap' {
         @{ Name = 'unknown'; Value = 7 }
     ) {
         Get-Gap -Zone @((Get-ZoneRow 2), (Get-ZoneRow $Value)) | Should -BeExactly (
-            'DNS zones whose type or dynamic update setting could not be read were not ' +
+            'DNS zones whose class, type or dynamic update setting could not be read were not ' +
             'assessed: 1. ')
     }
 
