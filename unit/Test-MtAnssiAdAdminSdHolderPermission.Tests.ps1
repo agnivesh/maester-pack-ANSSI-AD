@@ -100,9 +100,11 @@ Describe 'Test-MtAnssiAdAdminSdHolderPermission' {
         Assert-Detail -Skipped 'Not found by the identity that read'
     }
 
-    It 'does not depend on List Object mode, since it reads the object by its name' {
+    It 'reads the object by its name, so List Object mode does not matter: "<Value>"' -ForEach @(
+        @{ Value = '001' }, @{ Value = $null }
+    ) {
         Use-Target
-        $script:fixtureState.Configuration.DsHeuristics = '001'
+        $script:fixtureState.Configuration.DsHeuristics = $Value
 
         Test-MtAnssiAdAdminSdHolderPermission | Should -Be $true
 
