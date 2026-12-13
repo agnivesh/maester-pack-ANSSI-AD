@@ -172,6 +172,17 @@ Describe 'Test-MtAnssiAdPkiTemplateSuppliedSubject' {
         Assert-Detail -Skipped $Like
     }
 
+    It 'judges the templates when the CA certificates cannot be read: <ByUsers>' -ForEach @(
+        @{ ByUsers = $true }, @{ ByUsers = $false }
+    ) {
+        Use-Target -ByUsers:$ByUsers
+        Mock Search-MtAnssiAdCaCertificate -ModuleName Maester -MockWith { throw 'Down.' }
+
+        Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -Be (-not $ByUsers)
+
+        Assert-Detail -Result 'certificates of the CAs .*Down\.' -Without 'works today'
+    }
+
     Context 'List Object mode' {
         It 'is skipped when dSHeuristics turns the mode on' {
             Use-Target

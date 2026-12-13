@@ -11,14 +11,16 @@ function Get-MtAnssiAdSuppliedSubjectAssessment {
     store. Selects the templates that let the requester name a certificate used to log on
     (Get-MtAnssiAdAuthenticationTemplate) and lists who outside the trusted set can enroll.
 
-    Returns the templates that were judged (Judged; one can be in Unread too when only a part of its
-    permissions could be judged), the findings (Finding) and the templates
-    that could not be judged (Unread), for the caller to count as not assessed: those whose name
-    flags were not returned, those whose owner, permissions or class could not be read, and the
-    published names that match no template read (Get-MtAnssiAdMissingTemplate). One search returns
-    every object and the classes are picked after it, since a filter on the class misses an
-    object that hides it (Select-MtAnssiAdObjectOfClass). Throws when
-    the RootDSE does not name the Configuration partition or a search fails.
+    Returns the templates that were judged (Judged; one can be in Unread too when only a part of
+    its permissions could be judged), the findings (Finding) and the templates that could not be
+    judged (Unread), for the caller to count as not assessed: those whose name flags were not
+    returned, those whose owner, permissions or class could not be read, and the published names
+    that match no template read (Get-MtAnssiAdMissingTemplate). One search returns every object
+    and the classes are picked after it, since a filter on the class misses an object that hides
+    it (Select-MtAnssiAdObjectOfClass). Throws when the RootDSE does not name the Configuration
+    partition or a search fails. CertificateFailure is the error when the certificates of the CAs
+    could not be read: no CA is then known to be trusted for logon, which only affects the remark
+    about it.
 
     .PARAMETER AdState
     The collected state, with RootDSE and ProtocolEvidence.
@@ -52,10 +54,10 @@ function Get-MtAnssiAdSuppliedSubjectAssessment {
             -Below "CN=Certificate Templates,$pks")
     $enrollment = @(Select-MtAnssiAdObjectOfClass -Object $all -Class 'pKIEnrollmentService' `
             -Below "CN=Enrollment Services,$pks")
-    $certificates = @(Search-MtAnssiAdCaCertificate -Evidence $evidence `
-            -ConfigurationNamingContext $configuration)
+    $certificates = Read-MtAnssiAdCaCertificate -Evidence $evidence `
+        -ConfigurationNamingContext $configuration
     $publication = Get-MtAnssiAdTemplatePublication -EnrollmentService $enrollment `
-        -CaCertificate $certificates -ConfigurationNamingContext $configuration
+        -CaCertificate $certificates.Object -ConfigurationNamingContext $configuration
 
     $selected = @(Get-MtAnssiAdAuthenticationTemplate -Template $templates)
     $byDn = @{}
@@ -77,5 +79,6 @@ function Get-MtAnssiAdSuppliedSubjectAssessment {
                 -Publication $publication)
         Unread  = $unread + @(Get-MtAnssiAdMissingTemplate -EnrollmentService $enrollment `
                 -Template $templates)
+        CertificateFailure = $certificates.Failure
     }
 }

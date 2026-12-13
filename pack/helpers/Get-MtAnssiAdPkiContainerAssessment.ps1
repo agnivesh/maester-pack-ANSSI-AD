@@ -10,16 +10,18 @@ function Get-MtAnssiAdPkiContainerAssessment {
     recovery agents. The certificate templates are left to ANSSI-AD-002. The search returns every
     object and the classes are picked after it, so that an object that hides its class is seen
     (Select-MtAnssiAdObjectOfClass) and returned in Unread. Rights come from
-    Get-MtAnssiAdPkiContainerRule. Besides the trusted set, a default CA installation is
-    expected: the Cert Publishers group of the domain (RID 517), and the computer that hosts a CA
-    on the objects of that CA alone (Get-MtAnssiAdCaHost), not on those that all CAs share.
+    Get-MtAnssiAdPkiContainerRule. Besides the trusted set, a default CA installation is expected:
+    the Cert Publishers group of the domain (RID 517), and the computer that hosts a CA on the
+    objects of that CA alone (Get-MtAnssiAdCaHost), not on those that all CAs share.
 
-    Returns the objects read (Object), the findings on the objects that could be
-    judged (Finding), the objects whose owner or permissions could not be read (Unread), for
-    the caller to count as not assessed, and the CA hosts that were not accepted, each with its
-    Reason (UnverifiedHost): their rights are among the findings, and the caller names them, for
-    example the host of a CA in another domain, whose SID is not known. Throws when the
-    SID of the domain or the naming contexts were not read, or a search fails.
+    Returns the objects read (Object), the findings on the objects that could be judged (Finding),
+    the objects whose owner or permissions could not be read (Unread), for the caller to count as
+    not assessed, and the CA hosts that were not accepted, each with its Reason (UnverifiedHost):
+    their rights are among the findings, and the caller names them, for example the host of a CA
+    in another domain, whose SID is not known. Throws when the SID of the domain or the naming
+    contexts were not read, or a search fails. CertificateFailure is the error when the
+    certificates of the CAs could not be read: no host is then accepted, and the caller must not
+    take a right of a computer for a certain finding.
 
     .PARAMETER AdState
     The collected state, with Domain, RootDSE, Computers and ProtocolEvidence.
@@ -62,9 +64,9 @@ function Get-MtAnssiAdPkiContainerAssessment {
     $expected = [System.Collections.Generic.HashSet[string]]::new($TrustedSid,
         [System.StringComparer]::OrdinalIgnoreCase)
     $null = $expected.Add("$domainSid-517")
-    $certificates = @(Search-MtAnssiAdCaCertificate -Evidence $AdState.ProtocolEvidence `
-            -ConfigurationNamingContext $configuration)
-    $caHost = @(Get-MtAnssiAdCaHost -Object $objects -CaCertificate $certificates `
+    $certificates = Read-MtAnssiAdCaCertificate -Evidence $AdState.ProtocolEvidence `
+        -ConfigurationNamingContext $configuration
+    $caHost = @(Get-MtAnssiAdCaHost -Object $objects -CaCertificate $certificates.Object `
             -Computer $AdState.Computers)
 
     $readable = @($objects | Where-Object { $null -ne $_.Ace })
@@ -75,9 +77,10 @@ function Get-MtAnssiAdPkiContainerAssessment {
         if ($own.Count -eq 0) { $row }
     }
     return [PSCustomObject]@{
-        Object         = $objects
-        Finding        = @($finding)
-        Unread         = @($objects | Where-Object { $_.Problem })
-        UnverifiedHost = @($caHost | Where-Object { $_.Reason })
+        Object             = $objects
+        Finding            = @($finding)
+        Unread             = @($objects | Where-Object { $_.Problem })
+        UnverifiedHost     = @($caHost | Where-Object { $_.Reason })
+        CertificateFailure = $certificates.Failure
     }
 }

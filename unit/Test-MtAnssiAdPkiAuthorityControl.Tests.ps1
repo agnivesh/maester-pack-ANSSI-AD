@@ -187,6 +187,29 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
         Test-MtAnssiAdPkiAuthorityControl | Should -BeNullOrEmpty
     }
 
+    Context 'CA certificates that could not be read' {
+        BeforeEach {
+            Mock Search-MtAnssiAdCaCertificate -ModuleName Maester -MockWith { throw 'Down.' }
+        }
+
+        It 'is skipped, and doubts the rights of computers, which may be CA hosts' {
+            Use-Target
+
+            Test-MtAnssiAdPkiAuthorityControl | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped (
+                'certificates of the CAs .*Down\.[\s\S]*\| CA1\$ \| GenericAll \| Critical \|')
+        }
+
+        It 'fails for an account of the domain all the same' {
+            Use-Target -Ace (Get-StrangerAce)
+
+            Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+
+            Assert-Detail -Result '^1 dangerous rights'
+        }
+    }
+
     Context 'List Object mode' {
         It 'is skipped when dSHeuristics turns the mode on' {
             Use-Target

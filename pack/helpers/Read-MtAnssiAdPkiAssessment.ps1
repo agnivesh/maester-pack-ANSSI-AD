@@ -55,18 +55,17 @@ function Read-MtAnssiAdPkiAssessment {
     }
 
     $result.Object = @($read.Object)
-    $result.Gap = @(foreach ($item in $read.UnverifiedHost) {
-            "The host $(Get-MtSafeMarkdown $item.HostName) of the CA " +
-            "$(Get-MtSafeMarkdown $item.CaName) was not accepted on the objects of its CA. " +
-            $item.Reason
-        }) + @($listObject.Gap | Where-Object { $_ })
+    $result.Gap = @(Format-MtAnssiAdCaHostGap -Read $read -SafeIdentity $reader.SafeIdentity) +
+    @($listObject.Gap | Where-Object { $_ })
     $own = '^' + [regex]::Escape($Context.DomainSid) + '-'
     $result.Finding = @(foreach ($row in $read.Finding) {
             $isOther = $row.Sid -like 'S-1-5-21-*' -and $row.Sid -notmatch $own
-            $isUncertain = $read.UnverifiedHost.Count -gt 0 -and $isOther
+            $isHost = $read.CertificateFailure -and
+            $Context.Privileged.Index.BySid[[string]$row.Sid].Kind -eq 'Computer'
+            $isUncertain = $isHost -or ($read.UnverifiedHost.Count -gt 0 -and $isOther)
             $row | Add-Member -PassThru -NotePropertyMembers @{
                 Uncertain = $isUncertain
-                Why       = 'It may be the account of a CA host whose SID is not known.'
+                Why       = 'It may be the account of a CA host that was not recognised.'
             }
         })
     return $result

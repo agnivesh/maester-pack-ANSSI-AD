@@ -53,6 +53,12 @@ function Read-MtAnssiAdSuppliedSubject {
             $name = if ($item.DistinguishedName) { $item.DistinguishedName } else { $item.Name }
             [pscustomobject]@{ DistinguishedName = $name; Problem = $item.Problem }
         })
+    if ($read.CertificateFailure) {
+        $failure = Format-MtAnssiAdReadFailure -Subject 'The certificates of the CAs' `
+            -ErrorRecord $read.CertificateFailure -SafeIdentity $reader.SafeIdentity
+        $result.Note += " $failure The result cannot say which templates a CA trusted for logon " +
+        'publishes.'
+    }
     $result.Finding = @($read.Finding)
     $result.JudgedCount = @($read.Judged).Count
     return $result

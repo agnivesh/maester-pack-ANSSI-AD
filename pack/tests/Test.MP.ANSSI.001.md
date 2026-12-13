@@ -101,6 +101,9 @@ The test does not pass on data it could not read:
   controls an object can hide it from an identity without that right, and nothing shows that it is
   missing. When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as
   by default, the result says so: an attribute that is not readable looks the same.
+- When the certificates of the CAs cannot be read, no server can be recognised as that of a CA.
+  The rights of computers are then listed as ones that may be legitimate, and the test does not
+  pass. Rights of other accounts are still findings.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
   assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
   When it finds a right anyway, it fails and gives them in the result.
