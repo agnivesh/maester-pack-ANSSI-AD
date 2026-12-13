@@ -13,9 +13,10 @@ function Get-MtAnssiAdDnsAdminsMember {
     (Find-MtAnssiAdUnseenDnsAdmins); Gap then names it, or says that the search failed.
 
     Returns Sid and DistinguishedName of the group (empty when it was not found),
-    Member, Gap and Note. Member has one row per member that is not in the trusted set, which in a child domain is completed with the administrators of the forest root
-    (Add-MtAnssiAdRootTrustee), with Member (its distinguished name), Sid, Uncertain and Why
-    (Get-MtAnssiAdCollectedGroupMember, Get-MtAnssiAdUncollectedGroupMember). A nested group that
+    Member, Gap and Note. Member has one row per member that is not in the trusted set, with
+    Member (its distinguished name), Sid, Uncertain and Why (Get-MtAnssiAdCollectedGroupMember,
+    Get-MtAnssiAdUncollectedGroupMember). In a child domain, the trusted set is completed with
+    the administrators of the forest root (Add-MtAnssiAdRootTrustee). A nested group that
     stands for ordinary accounts, such as Domain Users, has one row, and its members have none.
     Gap is a sentence for the result when members may be missing. Note names the groups without
     members that were taken as empty.

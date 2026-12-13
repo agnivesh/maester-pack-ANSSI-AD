@@ -309,9 +309,14 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
                 $script:found = @{ objectSid = @(, [Convert]::FromHexString(
                             '0105000000000005150000000100000002000000030000004d040000')) }
                 foreach ($key in $Value.Keys) { $script:found[$key] = $Value[$key] }
-                $set = @{ Class = $null; Default = 'group' }
-                if ($Value.objectClass) { $set = @{} }
-                Use-Target -NoGroup -Set $set @Target
+                Use-Target -NoGroup @Target
+                if (-not $Value.objectClass) {
+                    foreach ($item in $script:directory) {
+                        if ($item.DistinguishedName -like 'CN=DnsAdmins,*') {
+                            $item.Attribute.Remove('objectClass')
+                        }
+                    }
+                }
                 Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
                     $Filter -eq '(sAMAccountName=DnsAdmins)'
                 } -MockWith {
