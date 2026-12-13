@@ -22,14 +22,18 @@
     }
 
     function Get-Group {
-        param([string] $Name, [string[]] $Member = @())
+        param([string] $Name, [string[]] $Member = @(), [string[]] $MemberOf = @(),
+            [string[]] $Class = @('top', 'group'))
+        $attribute = @{
+            name     = @($Name)
+            member   = [string[]]@(
+                $Member | ForEach-Object { "CN=$_,OU=Groups,DC=contoso,DC=com" })
+            memberOf = $MemberOf
+        }
+        if ($Class) { $attribute['objectClass'] = $Class }
         [PSCustomObject]@{
             DistinguishedName = "CN=$Name,OU=Groups,DC=contoso,DC=com"
-            Attribute         = @{
-                name   = @($Name)
-                member = [string[]]@(
-                    $Member | ForEach-Object { "CN=$_,OU=Groups,DC=contoso,DC=com" })
-            }
+            Attribute         = $attribute
         }
     }
 
@@ -40,9 +44,13 @@
         param(
             [AllowNull()] [object[]] $Row = @(
                 (Get-Group -Name 'A' -Member 'B'), (Get-Group -Name 'B' -Member 'alice')),
-            [AllowNull()] [object] $Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' }
+            [AllowNull()] [object] $Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' },
+            [string] $DsHeuristics = '0'
         )
-        $state = [PSCustomObject]@{ Domain = $Domain; ProtocolEvidence = $script:evidence }
+        $state = [PSCustomObject]@{
+            Domain        = $Domain; ProtocolEvidence = $script:evidence
+            Configuration = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
     }
@@ -106,6 +114,84 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
         }
     }
 
+    Context 'objects that may have been missed' {
+        It '<Verb> when an object with members hides its class, and counts it' -ForEach @(
+            @{ Verb = 'is skipped'; Member = @(); Expected = $null }
+            @{ Verb = 'fails on another loop'; Member = @('A'); Expected = $false }
+        ) {
+            Use-Ad -Row @((Get-Group -Name 'A' -Member $Member),
+                (Get-Group -Name 'H' -Member 'H' -Class @()))
+
+            Test-MtAnssiAdGroupNestingLoop | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match ('Not assessed: 1 objects that may be ' +
+                    'groups: .* were not returned\. The 1 groups were read')
+            }
+        }
+
+        It 'is skipped when a group is a member of a group that was not returned' {
+            $holder = 'CN=H,OU=Groups,DC=contoso,DC=com'
+            Use-Ad -Row @((Get-Group -Name 'A' -MemberOf $holder),
+                (Get-Group -Name 'B' -MemberOf $holder))
+
+            Test-MtAnssiAdGroupNestingLoop | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Not assessed: 1 objects that may be groups'
+            }
+        }
+
+        It 'counts an object that hides its class and holds a group once' {
+            Use-Ad -Row @((Get-Group -Name 'H' -Class @()),
+                (Get-Group -Name 'A' -MemberOf 'cn=h,OU=Groups,DC=contoso,DC=com'))
+
+            Test-MtAnssiAdGroupNestingLoop | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Not assessed: 1 objects that may be groups'
+            }
+        }
+
+        It 'passes when <Name>' -ForEach @(
+            @{ Name = 'the holder is a group that was read'
+                Holder = 'cn=b,OU=Groups,DC=contoso,DC=com' }
+            @{ Name = 'the holder is a group of a child domain'
+                Holder = 'CN=H,OU=Groups,DC=child,DC=contoso,DC=com' }
+            @{ Name = 'the holder is a group of the parent domain'; Holder = 'CN=H,DC=com' }
+            @{ Name = 'the holder has another class'
+                Holder = 'CN=N,OU=Groups,DC=contoso,DC=com' }
+        ) {
+            Use-Ad -Row @((Get-Group -Name 'A' -MemberOf $Holder), (Get-Group -Name 'B'),
+                (Get-Group -Name 'N' -Member 'N' -Class 'top', 'groupOfNames'))
+
+            Test-MtAnssiAdGroupNestingLoop | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'no loop among the 2 groups' -and
+                $Result -match 'hides its class and its memberships can be missed' -and
+                $Result -notmatch 'Not assessed|dSHeuristics'
+            }
+        }
+
+        It '<Verb> in List Object mode, and says why' -ForEach @(
+            @{ Verb = 'is skipped'; Member = @(); Expected = $null }
+            @{ Verb = 'fails'; Member = @('A'); Expected = $false }
+        ) {
+            Use-Ad -Row @(Get-Group -Name 'A' -Member $Member) -DsHeuristics '001'
+
+            Test-MtAnssiAdGroupNestingLoop | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Ad -DsHeuristics ''
+
+            Test-MtAnssiAdGroupNestingLoop | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'dSHeuristics returned no'
+            }
+        }
+    }
+
     Context 'data requested' {
         It 'reads the name, members and memberships of every group with one search' {
             Use-Ad
@@ -114,8 +200,8 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
 
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                $Filter -eq '(objectClass=group)' -and
-                ($Attribute -join ',') -eq 'name,member,memberOf'
+                $Filter -eq '(|(objectClass=group)(member=*))' -and
+                ($Attribute -join ',') -eq 'name,objectClass,member,memberOf'
             }
         }
     }

@@ -14,8 +14,8 @@
     Maester; the result names that identity. An identity that cannot read the memberships of a
     group (the Group-Membership property set) sees it as empty, which can hide a loop.
 
-    The test is skipped when the domain was not returned, or when the read fails or returns no
-    group (every domain holds built-in groups).
+    The test is skipped when the domain was not returned, the read fails or returns no group, or
+    no loop is found but an object may be a group that was not judged or List Object mode is on.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_group_loop.
 
@@ -48,7 +48,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdGroupNestingLoop'
 
-    $adState = Get-MtADDomainState -Categories @('Domain')
+    $adState = Get-MtADDomainState -Categories @('Domain', 'Configuration')
     $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Domain'
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
@@ -57,14 +57,17 @@
 
     $context = Get-MtAnssiAdReadContext -State $adState
     try {
-        $groups = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence `
-                -Filter '(objectClass=group)' -Attribute 'name', 'member', 'memberOf')
+        $rows = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence `
+                -Filter '(|(objectClass=group)(member=*))' `
+                -Attribute 'name', 'objectClass', 'member', 'memberOf')
     } catch {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             Format-MtAnssiAdReadFailure -Subject 'The members of the groups' -ErrorRecord $_ `
                 -SafeIdentity $context.SafeIdentity)
         return $null
     }
+    $picked = Split-MtAnssiAdClassRow -Row $rows -Class 'group'
+    $groups = $picked.Row
     if ($groups.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "Groups were not assessed: the pack, reading as $($context.SafeIdentity), received " +
@@ -73,15 +76,17 @@
     }
 
     $loops = @(Get-MtAnssiAdGroupLoop -Group $groups)
-    $note = Format-MtAnssiAdReadNote -Context $context -Subject "The $($groups.Count) groups"
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $gap = (Format-MtAnssiAdHiddenGroupGap -Row $rows -Picked $picked `
+            -DomainDn $adState.ProtocolEvidence.DefaultNamingContext) + $listObject.Gap
+    $readNote = Format-MtAnssiAdReadNote -Context $context -Subject "The $($groups.Count) groups"
+    $note = "$($gap.Trim()) $readNote $($listObject.Note)".Trim()
     Write-Verbose "Groups: $($groups.Count), nesting loops: $($loops.Count)"
-
     if ($loops.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
+        return Write-MtAnssiAdNoFindingVerdict -Gap $gap -Text (
             "Group nesting has no loop among the $($groups.Count) groups. An identity that " +
-            'cannot read the memberships of a group sees it as empty, which can hide a loop. ' +
-            $note)
-        return $true
+            'cannot read the memberships of a group sees it as empty, which can hide a loop. A ' +
+            "group that hides its class and its memberships can be missed. $note")
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $loops -Column ([ordered]@{
