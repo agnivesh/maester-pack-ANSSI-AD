@@ -12,6 +12,10 @@
     A server without an enabled state cannot be assessed: the test is skipped unless another
     server is stale, or when no enabled server is found.
 
+    A computer without an operating system name that would be a finding if it were a server is
+    named in the result and does not prevent a pass. The test is skipped for it only when no
+    domain controller shows its operating system either.
+
     .EXAMPLE
     Test-MtAnssiAdServerStalePassword45Day
 
@@ -52,28 +56,27 @@
         return $null
     }
 
-    $servers = @((Get-MtAnssiAdServer -Computer $adState.Computers `
-                -DomainController $adState.DomainControllers).Server)
+    $computers = Get-MtAnssiAdServer -Computer $adState.Computers `
+        -DomainController $adState.DomainControllers
+    $servers = @($computers.Server)
+    $cutoff = $now.AddDays(-$maxAgeDays)
     $found = Get-MtAnssiAdStaleComputer -Computer $servers `
-        -Attribute PasswordLastSet -Cutoff $now.AddDays(-$maxAgeDays) -NullIsStale
+        -Attribute PasswordLastSet -Cutoff $cutoff -NullIsStale
     $stale = @($found.Stale)
     $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $servers -Property 'Enabled')
-    $unreadNote = "$($unread.Count) of $($servers.Count) servers could not be assessed: the " +
-        'domain controller did not return their userAccountControl.'
+    $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
+        -Attribute PasswordLastSet -EnabledCount $found.EnabledCount `
+        -Unread $unread -UnreadText 'the domain controller did not return their userAccountControl'
+
+    if ($stale.Count -eq 0 -and $doubt.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason
+        return $null
+    }
 
     if ($stale.Count -eq 0) {
-        if ($unread.Count -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
-            return $null
-        }
-        if ($found.EnabledCount -eq 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-                'No enabled server computer account was found in the collected data.')
-            return $null
-        }
         Add-MtTestResultDetail -Result (
             "All $($found.EnabledCount) enabled servers changed their password within the " +
-            "last $maxAgeDays days.")
+            "last $maxAgeDays days.$($doubt.Note)")
         return $true
     }
 
@@ -92,9 +95,6 @@
     $result = "$($stale.Count) of $($found.EnabledCount) enabled servers have not changed " +
         "their password for more than $maxAgeDays days, which indicates their secrets are not " +
         'renewed. The cause must be investigated: it may be a sign of compromise.'
-    if ($unread.Count -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
-
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result "$result$($doubt.Note)`n`n$table"
     return $false
 }

@@ -238,7 +238,7 @@ Describe 'Test-MtAnssiAdServerStalePassword45Day' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '1 of 1 enabled servers' -and
                 $Result -match '1 of 2 servers could not be assessed' -and
-                $Result -notmatch 'UNKNOWN'
+                $Result -notmatch '\| UNKNOWN \|'
             }
         }
     }

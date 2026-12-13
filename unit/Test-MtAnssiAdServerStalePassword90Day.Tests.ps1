@@ -116,7 +116,7 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
             Test-MtAnssiAdServerStalePassword90Day | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '1 server account\(s\) could not be assessed' -and
+                $Result -match '1 of 2 servers could not be assessed' -and
                 $Result -match 'OLD \|' -and $Result -notmatch 'UNKNOWN \|'
             }
         }
@@ -131,7 +131,7 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match '1 server account\(s\) could not be assessed'
+                $SkippedCustomReason -match '1 of 2 servers could not be assessed'
             }
         }
 

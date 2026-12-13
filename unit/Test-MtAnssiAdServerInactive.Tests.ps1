@@ -259,8 +259,8 @@ Describe 'Test-MtAnssiAdServerInactive' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '1 of 2 enabled servers' -and
                 $Result -match '2 of 3 servers could not be assessed' -and
-                $Result -match 'OLD' -and $Result -notmatch 'NOLOGON' -and
-                $Result -notmatch 'UNKNOWN'
+                $Result -match '\| OLD \|' -and $Result -notmatch '\| NOLOGON \|' -and
+                $Result -notmatch '\| UNKNOWN \|'
             }
         }
     }

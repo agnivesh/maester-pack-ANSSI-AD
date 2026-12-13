@@ -1,0 +1,142 @@
+BeforeDiscovery {
+    $script:check = @(
+        @{ Check = 'Test-MtAnssiAdServerStalePassword90Day'; Date = 'PasswordLastSet' }
+        @{ Check = 'Test-MtAnssiAdServerInactive'; Date = 'LastLogonDate' }
+        @{ Check = 'Test-MtAnssiAdServerStalePassword45Day'; Date = 'PasswordLastSet' }
+    )
+}
+
+BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    foreach ($id in '046', '059', '060') {
+        Import-AnssiPackFile -Path "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.$id.ps1"
+    }
+
+    # Maester gives an empty text, not $null, for an operatingSystem that it did not read.
+    function Get-Computer {
+        param([string] $Name, [string] $System = '', [object] $Age = 1, [object] $Enabled = $true,
+            [int] $Group = 515, [string[]] $Spn = @())
+        $date = $null
+        if ($null -ne $Age) { $date = (Get-Date).ToUniversalTime().AddDays(-$Age) }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,OU=Any,DC=contoso,DC=com"; Name = $Name
+            SamAccountName = "$Name$"; OperatingSystem = $System; ServicePrincipalName = $Spn
+            PrimaryGroupId = $Group; Enabled = $Enabled
+            PasswordLastSet = $date; LastLogonDate = $date
+        }
+    }
+
+    function Invoke-Check {
+        param([string] $Check, [object[]] $Computer, [string] $ControllerSystem = 'Windows Server')
+        $state = [PSCustomObject]@{
+            Computers = @(
+                Get-Computer -Name 'DC1' -System $ControllerSystem -Group 516 -Age 500
+                $Computer
+            )
+            DomainControllers = @()
+        }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        InModuleScope Maester -Parameters @{ Check = $Check } { param($Check) & $Check }
+    }
+}
+
+Describe '<Check> and computers without an operating system' -ForEach $script:check {
+    BeforeEach {
+        $script:text = $null
+        Mock Add-MtTestResultDetail -ModuleName Maester {
+            $script:text = "$Result$SkippedCustomReason" -replace '\\', ''
+            $script:raw = "$Result$SkippedCustomReason"
+        }
+        $script:good = Get-Computer -Name 'SRV1' -System 'Windows Server 2022'
+    }
+
+    It 'passes and names a computer whose date is <Label>' -ForEach @(
+        @{ Label = 'too old'; Age = 200 }, @{ Label = 'absent'; Age = $null }
+    ) {
+        $computer = @($good, (Get-Computer -Name 'HID1' -Age $Age))
+
+        Invoke-Check -Check $Check -Computer $computer | Should -Be $true
+
+        $script:text | Should -Match '^All 1 enabled servers .* 1 computers .*HID1\$'
+        $script:text | Should -Match 'may be servers'
+    }
+
+    It 'names a computer whose enabled state was not read either' {
+        $computer = @($good, (Get-Computer -Name 'HID1' -Age 200 -Enabled $null))
+
+        Invoke-Check -Check $Check -Computer $computer | Should -Be $true
+
+        $script:text | Should -Match 'HID1\$'
+    }
+
+    It 'says nothing of a computer that would be no finding: <Label>' -ForEach @(
+        @{ Label = 'recent date'; Given = @{ Age = 5 } }
+        @{ Label = 'disabled'; Given = @{ Age = 500; Enabled = $false } }
+        @{ Label = 'domain controller'; Given = @{ Age = 500; Group = 521 } }
+        @{ Label = 'cluster'; Given = @{ Age = 500; Spn = 'MSClusterVirtualServer/HID1' } }
+        @{ Label = 'workstation'; Given = @{ Age = 500; System = 'Windows 11 Pro' } }
+    ) {
+        $computer = @($good, (Get-Computer -Name 'HID1' @Given))
+
+        Invoke-Check -Check $Check -Computer $computer | Should -Be $true
+
+        $script:text | Should -Match '^All 1 enabled servers [^.]*\.$'
+    }
+
+    It 'names at most ten, sorted, and gives the number of the others' {
+        $hidden = 21..10 | ForEach-Object { Get-Computer -Name "H$_" -Age 200 }
+
+        Invoke-Check -Check $Check -Computer (@($good) + $hidden) | Should -Be $true
+
+        $script:text | Should -Match '12 computers .*H10\$, .*H19\$ and 2 more'
+        $script:text | Should -Not -Match 'H20'
+    }
+
+    It 'escapes the names' {
+        $evil = Get-Computer -Name '[x](https://evil.example)' -Age 200
+
+        Invoke-Check -Check $Check -Computer $good, $evil | Should -Be $true
+
+        $script:raw.Contains('[x](https://evil.example)') | Should -Be $false
+    }
+
+    It 'is skipped when no domain controller shows an operating system either' {
+        $computer = @($good, (Get-Computer -Name 'HID1' -Age 200))
+
+        Invoke-Check -Check $Check -Computer $computer -ControllerSystem '' | Should -Be $null
+
+        $script:text | Should -Match 'HID1\$'
+        $script:text | Should -Match 'No domain controller shows an operating system either'
+    }
+
+    It 'passes without a system on the domain controllers when no computer is in doubt' {
+        Invoke-Check -Check $Check -Computer $good -ControllerSystem '' | Should -Be $true
+    }
+
+    It 'still fails for a stale server, and names the others' {
+        $computer = @(
+            Get-Computer -Name 'OLD1' -System 'Windows Server 2022' -Age 200
+            Get-Computer -Name 'HID1' -Age 200
+        )
+
+        Invoke-Check -Check $Check -Computer $computer -ControllerSystem '' | Should -Be $false
+
+        $script:text | Should -Match '(?s)may be servers.*HID1\$.*\| OLD1 \|'
+    }
+
+    It 'names them when no enabled server is found' {
+        $computer = Get-Computer -Name 'HID1' -Age 200
+
+        Invoke-Check -Check $Check -Computer $computer | Should -Be $null
+
+        $script:text | Should -Match '^No enabled server .*HID1\$'
+    }
+
+    It 'names a server whose enabled state was not read, which blocks a pass' {
+        $computer = @($good, (Get-Computer -Name 'SRV2' -System 'Windows Server' -Enabled $null))
+
+        Invoke-Check -Check $Check -Computer $computer | Should -Be $null
+
+        $script:text | Should -Match 'could not be assessed \(SRV2\$\)'
+    }
+}
