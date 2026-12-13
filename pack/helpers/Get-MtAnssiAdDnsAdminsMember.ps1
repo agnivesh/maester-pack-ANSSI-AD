@@ -11,7 +11,8 @@ function Get-MtAnssiAdDnsAdminsMember {
 
     Returns Sid and DistinguishedName of the group (empty when it is not among the groups Maester
     collected), Member, Gap and Note. Member has one row per member that is not in the trusted
-    set, with Member (its distinguished name), Sid, Uncertain and Why
+    set, which in a child domain is completed with the administrators of the forest root
+    (Add-MtAnssiAdRootTrustee), with Member (its distinguished name), Sid, Uncertain and Why
     (Get-MtAnssiAdCollectedGroupMember, Get-MtAnssiAdUncollectedGroupMember). A nested group that
     stands for ordinary accounts, such as Domain Users, has one row, and its members have none.
     Gap is a sentence for the result when members may be missing. Note names the groups without
@@ -45,6 +46,8 @@ function Get-MtAnssiAdDnsAdminsMember {
     $result.Sid = [string]$index.ByDn[$result.DistinguishedName].Sid
     $reach = Get-MtAnssiAdGroupReach -GroupDn $result.DistinguishedName -Index $index `
         -MemberMap (Get-MtAnssiAdNarrowMemberMap -Privileged $Context.Privileged)
+    Add-MtAnssiAdRootTrustee -Context $Context `
+        -Sid @($reach.Account | ForEach-Object { $_.Entry.Sid } | Where-Object { $_ })
     $known = foreach ($entry in $reach.Account.Entry) {
         Get-MtAnssiAdCollectedGroupMember -Context $Context -Entry $entry
     }

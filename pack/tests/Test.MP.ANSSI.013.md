@@ -79,8 +79,7 @@ Some things are not checked:
   account in Enterprise Admins through a nested group of the root is not recognized. Otherwise the
   rights of such an account are reported: check in the root domain whether it is an administrator
   there. When the search for the groups fails, the rights are reported too, and the result says
-  that the groups could not be read. This holds for the rights on DnsAdmins only: such an account
-  that is a member of DnsAdmins is reported as a member;
+  that the groups could not be read. The same holds for the members of DnsAdmins;
 - conditions: an entry with a condition (a callback entry) is read as if the condition were met,
   and a conditional deny never takes a right away, so the test can report more than needed;
 - deny entries for other groups, which can only make the test report more than needed;

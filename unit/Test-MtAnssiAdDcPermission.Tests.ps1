@@ -109,6 +109,26 @@ Describe 'Test-MtAnssiAdDcPermission' {
         Assert-Detail -Result '\| CN=RODC1,OU=Domain Controllers \| bob \| ManagedBy \| Critical'
     }
 
+    It '<Verdict> in a child domain for a manager <Name>' -ForEach @(
+        @{ Verdict = 'passes'; Name = 'in Enterprise Admins of the root'; Expected = $true
+            MemberOf = @{ bob = @('CN=Enterprise Admins,CN=Users,DC=root,DC=com') } }
+        @{ Verdict = 'fails'; Name = 'that shows no group'; Expected = $false; MemberOf = @{} }
+        @{ Verdict = 'fails'; Name = 'whose groups cannot be read'; Expected = $false
+            MemberOf = @{}; Down = $true }
+    ) {
+        Use-ChildState
+        Use-Target -ManagedBy "CN=bob,CN=Users,$script:root" -Privileged @{ MemberOf = $MemberOf }
+        if ($Down) {
+            Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+                $Attribute -eq 'memberOf' } -MockWith { throw 'Down.' }
+        }
+
+        Test-MtAnssiAdDcPermission | Should -Be $Expected
+
+        if (-not $Expected) { Assert-Detail -Result '\| bob \| ManagedBy \|' }
+        if ($Down) { Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest' }
+    }
+
     It 'accepts a privileged manager' {
         Use-Target -ManagedBy "CN=alice,CN=Users,$script:root"
 
