@@ -1,5 +1,5 @@
 Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
-001,vuln_adcs_control,Dangerous ACLs expose certificate containers (attack path),1,,,None,"Not in the pack yet. Needs its own LDAP read of the ACLs of the certificate-services containers, and the privileged accounts (recursive membership of the privileged groups)."
+001,vuln_adcs_control,Dangerous ACLs expose certificate containers (attack path),1,MP.ANSSI.001,Only privileged principals should control the certification authority objects,Full,
 002,vuln_adcs_template_control,Dangerous ACLs expose certificate template objects (attack path),1/2,MP.ANSSI.002,Only privileged principals should be able to change certificate templates,Full,
 003,vuln_adcs_template_auth_enroll_with_name,Dangerous enrollment permission on authentication certificate templates,1,MP.ANSSI.003,Ordinary accounts should not be able to name a logon certificate,Full,
 004,vuln_certificates_vuln,Weak or vulnerable certificates,1/2/3,MP.ANSSI.004,CA certificates in Active Directory should use strong keys and signatures,Partial,"Reads the cACertificate values under CN=Services of the configuration partition only: certificates in other attributes, such as userCertificate, are not judged. Elliptic curve keys are judged by their signature only."
