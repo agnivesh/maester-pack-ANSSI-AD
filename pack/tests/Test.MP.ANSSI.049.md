@@ -20,7 +20,8 @@ The test first works out which principals are expected to have such rights:
   Admins and Enterprise Key Admins groups of the domain;
 - Domain Admins, Domain Controllers, Schema Admins, Enterprise Admins, Enterprise Key Admins and
   Enterprise Read-only Domain Controllers of the forest root domain, whose SID is that of the
-  domain itself or comes from the trust with the root. The same groups of another forest are not
+  domain itself, or comes from the trust with the root or from the cross-reference of the root in
+  the configuration partition. The same groups of another forest are not
   expected.
 
 It judges the rights that allow linking a GPO, on two kinds of containers:
@@ -55,8 +56,19 @@ are hidden, its own `memberOf` attribute returned at least one group: an empty v
 that the attribute is not readable. Rights of Everyone, Authenticated Users, Anonymous Logon,
 Users, Guests, Pre-Windows 2000 Compatible Access, Domain Users and Domain Computers are findings
 in any case. The list also says which objects this test has to check, so the test does not pass
-while the list may lack some, even when it finds nothing. This is usual in a child domain, whose
-Administrators group holds Enterprise Admins of the forest root.
+while the list may lack some, even when it finds nothing. A member of another domain or forest in
+a privileged group is enough for that.
+
+In a child domain, Administrators holds the Enterprise Admins group of the forest root by default.
+A domain controller of the child domain does not hold the members of that group, so they are not
+checked there: every pass and every failure says so. **Run the pack against the forest root domain
+too.** Neither run judges an account of this domain that is an administrator only through that
+group: the run against the root names it as a member that could not be followed, and does not pass.
+This one group does not prevent a pass. The test recognizes it by its SID (the SID of the forest
+root followed by 519), never by its name: the pack reads `member` again with the LDAP control for
+extended names (1.2.840.113556.1.4.529), which returns the SID with each name. If the SID of the
+group or of the root does not come back, the list is incomplete. In the forest root domain, members
+from child domains cannot be followed, and the list is then incomplete too.
 
 When a privileged group holds one of these groups, or the Guest account, the accounts in it are
 still judged as ordinary ones, unless they are privileged in another way. The result says which
@@ -74,9 +86,16 @@ Some things are not checked:
   them;
 - the domain root, to which a GPO can be linked too: it is the subject of ANSSI-AD-027;
 - the sites of the workstations that administrators use, which depend on their addresses;
-- accounts of the domain that are privileged only through a group of another domain, such as
-  Enterprise Admins of the forest root: the members of that group are not read, so their rights
-  are reported;
+- accounts of the domain that are privileged only through a group of another domain, when nothing
+  shows it. In a child domain, an account or group is expected too when its own `memberOf`, or that
+  of a security group of this domain above it, names Schema Admins, Enterprise Admins or Enterprise
+  Key Admins of the forest root, compared by SID. Only security groups count on the way up, at most
+  20 in a chain. A domain controller shows these groups only when it is a global catalog, and never
+  shows the Administrators group of the root. Groups of the root domain are not followed, so an
+  account in Enterprise Admins through a nested group of the root is not recognized. Otherwise the
+  rights of such an account are reported: check in the root domain whether it is an administrator
+  there. When the search for the groups fails, the rights are reported too, and the result says
+  that the groups could not be read;
 - conditions: an entry with a condition (a callback entry) is read as if the condition were met,
   and a conditional deny never takes a right away, so the test can report more than needed;
 - deny entries for other groups, which can only make the test report more than needed;

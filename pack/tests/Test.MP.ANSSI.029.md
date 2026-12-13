@@ -23,8 +23,8 @@ The test first works out which principals are expected to have such rights:
   Admins and Enterprise Key Admins groups of the domain;
 - Domain Admins, Domain Controllers, Schema Admins, Enterprise Admins, Enterprise Key Admins and
   Enterprise Read-only Domain Controllers of the forest root domain, whose SID is that of the
-  domain itself or comes from the trust with the root. The same groups of another forest are not
-  expected.
+  domain itself, or comes from the trust with the root or from the cross-reference of the root in
+  the configuration partition. The same groups of another forest are not expected.
 
 It reads the owner and the permissions of `CN=MicrosoftDNS,CN=System` of the domain. ANSSI gives
 this finding one level, so every right is reported as Critical. DnsAdmins holds rights on the
@@ -72,9 +72,16 @@ Some things are not checked:
   one in `CN=System`, and recommends delegating zones in the others;
 - the configuration of the DNS servers, such as `ServerLevelPluginDll`, and whether they are up to
   date;
-- accounts of the domain that are privileged only through a group of another domain, such as
-  Enterprise Admins of the forest root: the members of that group are not read, so their rights
-  are reported;
+- accounts of the domain that are privileged only through a group of another domain, when nothing
+  shows it. In a child domain, an account or group is expected too when its own `memberOf`, or that
+  of a security group of this domain above it, names Schema Admins, Enterprise Admins or Enterprise
+  Key Admins of the forest root, compared by SID. Only security groups count on the way up, at most
+  20 in a chain. A domain controller shows these groups only when it is a global catalog, and never
+  shows the Administrators group of the root. Groups of the root domain are not followed, so an
+  account in Enterprise Admins through a nested group of the root is not recognized. Otherwise the
+  rights of such an account are reported: check in the root domain whether it is an administrator
+  there. When the search for the groups fails, the rights are reported too, and the result says
+  that the groups could not be read;
 - conditions: an entry with a condition (a callback entry) is read as if the condition were met,
   and a conditional deny never takes a right away, so the test can report more than needed;
 - deny entries for other groups, which can only make the test report more than needed;

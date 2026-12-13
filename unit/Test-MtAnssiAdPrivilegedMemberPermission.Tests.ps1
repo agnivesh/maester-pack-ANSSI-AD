@@ -43,13 +43,66 @@
 Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
     BeforeEach { Initialize-PrivilegedTest }
 
-    It 'does not pass in a child domain, where the list says too little what to check' {
+    It 'passes in a child domain, and says that the administrators of the root are left out' {
+        Use-ChildState
+        Use-Target
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $true
+
+        Assert-Detail -Result 'Enterprise Admins of the forest root domain.*not checked here' `
+            -Without 'may be'
+    }
+
+    It 'does not pass in a child domain when the SID of that group is not known' {
+        $script:outsideSid = @{}
         Use-ChildState
         Use-Target
 
         Test-MtAnssiAdPrivilegedMemberPermission | Should -BeNullOrEmpty
 
         Assert-Detail -Skipped 'list of privileged accounts may be incomplete' `
+            -Without 'may be legitimate'
+    }
+
+    It 'in a child domain, <Name>' -ForEach @(
+        @{ Name = 'accepts a right of a group that the root makes privileged'; Want = $true
+            MemberOf = @{ stranger = @('CN=Enterprise Admins,CN=Users,DC=root,DC=com') }
+            Like = 'Enterprise Admins of the forest root domain.*not checked' }
+        @{ Name = 'reports it with the limit when nothing shows that membership'; Want = $false
+            MemberOf = @{}; Like = 'Enterprise Admins of the forest root domain.*not checked' }
+    ) {
+        $stranger = Get-FixtureObject -Name 'stranger' -Rid '1500'
+        Use-ChildState
+        Use-Target -Ace (Get-StrangerAce) -Privileged @{ MemberOf = $MemberOf }
+        $script:fixtureState.Groups += $stranger
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $Want
+
+        Assert-Detail -Result $Like
+    }
+
+    It 'in a child domain, says that the domain controllers were <Name>' -ForEach @(
+        @{ Name = 'not returned'; Controller = $null; Like = 'DomainControllers not returned' }
+        @{ Name = 'returned empty'; Controller = @(); Like = 'No DomainControllers returned' }
+    ) {
+        Use-ChildState
+        Use-Target -Controller $Controller
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped $Like
+    }
+
+    It 'still fails in a child domain when the groups of the account cannot be read' {
+        Use-ChildState
+        Use-Target -Ace (Get-StrangerAce)
+        $script:fixtureState.Groups += Get-FixtureObject -Name 'stranger' -Rid '1500'
+        Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+            $Attribute -eq 'memberOf' } -MockWith { throw 'Down.' }
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $false
+
+        Assert-Detail -Result 'may be an administrator through a group of the forest root' `
             -Without 'may be legitimate'
     }
 
