@@ -74,6 +74,9 @@ The test does not pass on data it could not read:
   missing. When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as
   by default, the result says so: an attribute that is not readable looks the same.
 
+Objects in a container whose contents the identity may not list go unnoticed: whoever owns an
+organizational unit can deny that right on it, also outside List Object mode. The result states this.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Constrained delegation with protocol transition to a privileged service](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_delegation_t2a4d)

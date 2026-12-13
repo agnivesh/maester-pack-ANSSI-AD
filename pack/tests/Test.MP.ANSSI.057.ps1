@@ -91,7 +91,7 @@
     $gap = (Format-MtAnssiAdHiddenClassGap -Count $hidden.Count `
             -Kind 'user accounts without AES') + $listObject.Gap
     $note = 'An account whose service principal names the identity cannot read is not found. ' +
-    (Format-MtAnssiAdReadNote -Context $context `
+    "$(Get-MtAnssiAdListContentsLimit) " + (Format-MtAnssiAdReadNote -Context $context `
             -Subject 'The user accounts with a service principal name') + " $($listObject.Note)"
     return Write-MtAnssiAdServiceAesVerdict -Account $accounts -Gap $gap -ReadNote $note.Trim()
 }

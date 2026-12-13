@@ -71,7 +71,8 @@
     }
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
     $gapText = @(@($gaps) + $listObject.Gap | Where-Object { $_ }) -join ' '
-    $readNote = "$($read.ReadNote) $($listObject.Note)".Trim()
+    $limit = Get-MtAnssiAdListContentsLimit
+    $readNote = "$limit $($read.ReadNote) $($listObject.Note)".Trim()
     Write-Verbose "Accounts with protocol transition to a privileged service: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and $gapText) {

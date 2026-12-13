@@ -109,7 +109,9 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
             Use-Ad
 
             Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
-            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'dSHeuristics' }
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'dSHeuristics' -and
+                $Result -match 'contents the identity may not list go unnoticed' }
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { $Categories -contains 'Configuration' }
         }

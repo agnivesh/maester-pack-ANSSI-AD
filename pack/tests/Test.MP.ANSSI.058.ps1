@@ -61,7 +61,8 @@
     Write-Verbose "Objects: $(@($read.Object).Count), unexpected owners: $($findings.Count)"
 
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $note = "$($listObject.Gap) $($read.Note) $($listObject.Note)".Trim()
+    $limit = Get-MtAnssiAdListContentsLimit
+    $note = "$($listObject.Gap) $limit $($read.Note) $($listObject.Note)".Trim()
     if ($findings.Count -eq 0 -and ($read.Unread.Count -gt 0 -or $listObject.Gap)) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "No object read has an unexpected owner. $note")

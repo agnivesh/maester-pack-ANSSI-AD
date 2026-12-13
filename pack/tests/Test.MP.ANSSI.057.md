@@ -87,6 +87,9 @@ The test does not pass on data it could not read:
 Limit: an account whose `servicePrincipalName` the identity cannot read is not found, and nothing
 shows that it is missing. The passing result states this.
 
+Objects in a container whose contents the identity may not list go unnoticed: whoever owns an
+organizational unit can deny that right on it, also outside List Object mode. The result states this.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Service accounts supported encryption algorithms](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_kerberos_properties_encryption)

@@ -82,8 +82,8 @@ create a user below `CN=System`, and whoever controls a group managed service ac
 a computer can give it such a name and hide its class, its SID and its owner. Run the test as an
 administrator to read the classes.
 
-An object in a container whose contents the reader may not list is missed without a count: no search
-returns it.
+Objects in a container whose contents the identity may not list go unnoticed: whoever owns an
+organizational unit can deny that right on it, also outside List Object mode. The result states this.
 
 #### Related links
 

@@ -212,7 +212,8 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
             Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '^All 1 user accounts' -and $Result -notmatch 'dSHeuristics' -and
-                $Result -match 'service principal names the identity cannot read is not found'
+                $Result -match 'service principal names the identity cannot read is not found' -and
+                $Result -match 'contents the identity may not list go unnoticed'
             }
         }
 
