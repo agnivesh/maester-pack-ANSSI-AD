@@ -33,9 +33,11 @@
     function Use-Ad {
         param([int[]] $CertificateCount = @(2, 1), [object[]] $Certificate, [int] $Unread = 0,
             [string[]] $UnreadClass = @('top', 'certificationAuthority'), [int] $NoCertificate = 0,
-            [string[]] $Hidden = @(), [object[]] $Other = @(), [string] $DsHeuristics = '0')
+            [string[]] $Hidden = @(), [object[]] $Other = @(), [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration)
         $state = [PSCustomObject]@{
-            Configuration    = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+            Configuration    = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             RootDSE          = [PSCustomObject]@{
                 ConfigurationNamingContext = 'CN=Configuration,DC=contoso,DC=com'
             }
@@ -309,8 +311,9 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match ('An object that hides its class is noticed only below CN=Public ' +
-                    'Key Services, without its CN=Certificate Templates\.') -and
+                $Result -match ('An object that hides its class goes unnoticed outside CN=Public ' +
+                    'Key Services, and below its CN=Certificate Templates when it hides its ' +
+                    'certificates too\.') -and
                 $Result -notmatch 'Not assessed'
             }
         }
@@ -338,6 +341,16 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
 
             Should -Invoke @detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+            Use-Finding
+
+            Test-MtAnssiAdPkiWeakCertificate | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
 

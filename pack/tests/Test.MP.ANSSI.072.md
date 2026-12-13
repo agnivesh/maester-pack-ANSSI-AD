@@ -12,8 +12,9 @@ Maester does not collect the members of the groups, so the pack reads them with 
 LDAP search: filter `(|(objectClass=group)(member=*))` under the domain naming context, attributes
 `name`, `objectClass`, `member` and `memberOf`. The second part of the filter finds a group that
 hides its class: Active Directory treats a value the identity cannot read as absent, in the filter
-too, so `(objectClass=group)` alone would miss it. Objects of other classes are left out. A long list is read in ranges to its end. The search uses the domain
-controller and the TLS mode of Maester's connection and binds with no credential, as the identity
+too, so `(objectClass=group)` alone would miss it. Objects whose class can be read and is
+not group are left out; those that hide their class are counted as not assessed. A long list is read
+in ranges to its end. The search uses the domain controller and the TLS mode of Maester's connection and binds with no credential, as the identity
 that runs Maester; the result names that identity. When Maester was given a credential, the pack
 cannot use it, and the result says so.
 

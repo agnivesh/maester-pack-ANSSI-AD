@@ -52,8 +52,9 @@ Describe 'Get-MtAnssiAdDnsZoneGap' {
 
     It 'names the crossRef objects that could not be read, escaped' {
         Get-Gap -Zone @(Get-ZoneRow 2) -UnreadCrossRef 'CN=a_b,CN=Partitions,DC=x' |
-            Should -BeExactly ('These crossRef objects were returned without their nCName, so a ' +
-                'partition that holds DNS zones may have been missed: ' +
+            Should -BeExactly ('These objects of CN=Partitions were returned without their ' +
+                'nCName or their class, so a partition that holds DNS zones may have been ' +
+                'missed: ' +
                 'CN=a\_b,CN=Partitions,DC=x. ')
     }
 

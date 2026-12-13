@@ -59,8 +59,9 @@ function Read-MtAnssiAdCaObject {
             -not (Test-MtAnssiAdDnBelow -DistinguishedName $_.DistinguishedName `
                     -ContainerDn "CN=Certificate Templates,$pks")
         }).Count
-    $result.Note = 'An object that hides its class is noticed only below CN=Public Key Services, ' +
-    'without its CN=Certificate Templates. ' + (Format-MtAnssiAdReadNote `
+    $result.Note = 'An object that hides its class goes unnoticed outside CN=Public Key ' +
+    'Services, and below its CN=Certificate Templates when it hides its certificates too. ' +
+    (Format-MtAnssiAdReadNote `
             -Subject "The objects that hold CA certificates ($($result.Row.Count))" `
             -Context (Get-MtAnssiAdReadContext -State $State))
     return $result

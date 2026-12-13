@@ -58,10 +58,12 @@
             ),
             [string[]] $NamingContext = @($script:domainDns, $script:forestDns),
             [string[]] $Application = @($script:domainDns, $script:forestDns),
-            [string] $DsHeuristics = '0'
+            [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
-            Configuration    = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+            Configuration    = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             Domain           = [PSCustomObject]@{ DnsRoot = 'child.contoso.com' }
             RootDSE          = [PSCustomObject]@{
                 DefaultNamingContext       = 'DC=child,DC=contoso,DC=com'
@@ -339,7 +341,8 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'These crossRef objects .*CN=Hidden,CN=Partitions\. '
+                $SkippedCustomReason -match ('These objects of CN=Partitions ' +
+                    '.*CN=Hidden,CN=Partitions\. ')
             }
         }
     }
@@ -459,6 +462,15 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Should -Invoke @detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match 'List Object mode is on.* The DNS zones'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
 

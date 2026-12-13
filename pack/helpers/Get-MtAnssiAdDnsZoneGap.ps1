@@ -8,7 +8,8 @@ function Get-MtAnssiAdDnsZoneGap {
 
     - the standard DNS partitions that the domain controller does not hold
       (Get-MtAnssiAdDnsZoneScope), whose zones the pack cannot read there;
-    - the crossRef objects that could not be read: the partition each stands for is unknown;
+    - the objects of CN=Partitions returned without their nCName or their class: the partition
+      that each may stand for is unknown;
     - the number of zones whose type was not read, among them the objects that hide their class,
       and of primary zones whose dynamic update setting is not 0, 1 or 2, for example because it
       was not read; zones of other types are not judged, so their update setting does not matter;
@@ -22,7 +23,8 @@ function Get-MtAnssiAdDnsZoneGap {
     The standard DNS partitions that the domain controller does not hold.
 
     .PARAMETER UnreadCrossRef
-    The distinguished names of the crossRef objects that could not be read.
+    The distinguished names of the crossRef objects that could not be read, and of the objects of
+    CN=Partitions that hide their class.
 
     .EXAMPLE
     Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted
@@ -49,8 +51,8 @@ function Get-MtAnssiAdDnsZoneGap {
         "were not assessed: $(Get-MtSafeMarkdown ($Unhosted -join ', ')). "
     }
     if ($UnreadCrossRef.Count -gt 0) {
-        $gap += 'These crossRef objects were returned without their nCName, so a partition ' +
-        'that holds DNS zones may have been missed: ' +
+        $gap += 'These objects of CN=Partitions were returned without their nCName or their ' +
+        'class, so a partition that holds DNS zones may have been missed: ' +
         "$(Get-MtSafeMarkdown ($UnreadCrossRef -join ', ')). "
     }
     $unread = @($Zone | Where-Object {
