@@ -1,0 +1,186 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    . "$PSScriptRoot/Initialize-AnssiPermissionFixture.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.029.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdMicrosoftDnsPermission {
+        InModuleScope Maester { Test-MtAnssiAdMicrosoftDnsPermission }
+    }
+
+    $script:dnsAdmins = "$script:domainSid-1101"
+
+    # The container with its default entry for DnsAdmins, and the group with the members given.
+    function Use-Target {
+        param([hashtable[]] $Ace = @(), [hashtable] $Privileged = @{}, [object[]] $DnsMember = @(),
+            [hashtable] $MemberOf = @{}, [switch] $NoDefault)
+        $set = $Privileged.Clone()
+        $set.Group = @(Get-FixtureGroup) + @(Get-FixtureObject -Name 'DnsAdmins' -Rid '1101') +
+        @(Get-FixtureObject -Name 'Domain Users' -Rid '513')
+        $set.User = @((Get-FixtureObject -Name 'alice' -Rid '1100'),
+            (Get-FixtureObject -Name 'bob' -Rid '1102'))
+        $member = @{ 'Domain Admins' = @('alice') }
+        foreach ($name in $set.Member.Keys) { $member[$name] = $set.Member[$name] }
+        $member['DnsAdmins'] = $DnsMember
+        $set.Member = $member
+        $set.MemberOf = $MemberOf
+        $default = @{ Type = 0; Flags = 0; Mask = 0xE00BF; Sid = $script:dnsAdmins }
+        Use-PermissionAd -Privileged $set -Object @(
+            Get-DirectoryObject -Dn "CN=MicrosoftDNS,CN=System,$script:root" -Class 'container' `
+                -Ace (@(if (-not $NoDefault) { $default }) + $Ace))
+    }
+}
+
+Describe 'Test-MtAnssiAdMicrosoftDnsPermission' {
+    BeforeEach { Initialize-PrivilegedTest }
+
+    It 'passes in a child domain, although the administrators of the root are not collected' {
+        Use-ChildState
+        Use-Target
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $true
+
+        Assert-Detail -Without 'may be incomplete'
+    }
+
+    It 'passes for the default right of DnsAdmins while the group has <Name>' -ForEach @(
+        @{ Name = 'no member'; Member = @() }
+        @{ Name = 'a privileged member only'; Member = @('alice') }
+    ) {
+        Use-Target -DnsMember $Member
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $true
+
+        Assert-Detail -Result 'DnsAdmins holds rights on the container by default' `
+            -Severity 'Critical'
+    }
+
+    It 'fails for that right when DnsAdmins has a member that is not privileged' {
+        Use-Target -DnsMember @('bob')
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+
+        Assert-Detail -Result '\| DnsAdmins \| WriteDacl \| Critical \|'
+    }
+
+    It 'says that members may be missing only when DnsAdmins holds a right' {
+        Use-Target -NoDefault -Privileged @{ PrimaryGroup = @{ bob = $null } }
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $true
+        Assert-Detail -Without 'members of DnsAdmins may be incomplete'
+    }
+
+    It 'is skipped when members may be missing and <Name>' -ForEach @(
+        @{ Name = 'DnsAdmins holds a right'; Set = @{}; Sid = $true }
+        @{ Name = 'its SID is not known'; Set = @{ NoDefault = $true }; Sid = $false }
+    ) {
+        Use-Target @Set -Privileged @{ PrimaryGroup = @{ bob = $null } }
+        if (-not $Sid) {
+            $script:fixtureState.Groups.Where({ $_.Name -eq 'DnsAdmins' })[0].Sid = $null
+        }
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'members of DnsAdmins may be incomplete'
+    }
+
+    It 'fails for that right when <Member> is a member, even with an incomplete list' -ForEach @(
+        @{ Member = 'CN=S-1-5-11,CN=ForeignSecurityPrincipals,DC=contoso,DC=com' }
+        @{ Member = 'Domain Users' }
+    ) {
+        Use-ChildState
+        Use-Target -DnsMember @($Member)
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+    }
+
+    It 'fails for a member of ordinary accounts although a privileged group was not returned' {
+        Use-Target -DnsMember @('Domain Users')
+        $script:fixtureState.Groups = @($script:fixtureState.Groups |
+                Where-Object { $_.Name -ne 'Print Operators' })
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+    }
+
+    It 'is skipped when the only member hides its primary group' {
+        Use-Target -DnsMember @('bob') -Privileged @{ PrimaryGroup = @{ bob = $null } }
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped '\| DnsAdmins \| WriteDacl \| Critical \| The members of DnsAdmins'
+    }
+
+    It 'does not pass when a member of DnsAdmins cannot be followed' {
+        Use-Target -DnsMember @('CN=x,DC=other,DC=com')
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'may be legitimate[\s\S]*\| DnsAdmins \| WriteDacl \|'
+    }
+
+    It 'sees a member that only its memberOf attribute shows' {
+        Use-Target -MemberOf @{ 'bob' = @('DnsAdmins') }
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+    }
+
+    It 'reports creating zones as critical, since ANSSI gives this finding one level' {
+        Use-Target -Ace (Get-StrangerAce -Mask 0x1)
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+
+        Assert-Detail -Result '\| CreateChild \| Critical \|' -Severity 'Critical'
+    }
+
+    It 'accepts the read access that ANSSI recommends for a delegation' {
+        Use-Target -Ace (Get-StrangerAce -Mask 131220)
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $true
+    }
+
+    It 'is skipped when the container is not found' {
+        Use-PermissionAd
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Not found by the identity that read'
+    }
+
+    Context 'data that could not be read' {
+        It 'is skipped when the privileged accounts cannot be listed' {
+            Use-PermissionAd -Privileged @{ User = @() }
+
+            Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped with the error when the directory cannot be read' {
+            Use-Target
+            Mock Search-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith { throw 'Down.' }
+
+            Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'Down\.'
+        }
+
+        It 'names a right that may be legitimate, and is skipped, with an incomplete list' {
+            $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
+            Use-Target -Ace (
+                Get-StrangerAce -Sid "$script:otherDomain-1105") -Privileged $privileged
+
+            Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+
+            Assert-Detail `
+                -Skipped "may be legitimate[\s\S]*\| $script:otherDomain-1105 \| GenericAll \|"
+        }
+
+        It 'fails for <Name> even with an incomplete list' -ForEach @(
+            @{ Name = 'everyone'; Sid = 'S-1-5-11' }
+            @{ Name = 'an account of the domain'; Sid = 'S-1-5-21-1-2-3-1500' }
+        ) {
+            $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
+            Use-Target -Ace (Get-StrangerAce -Sid $Sid) -Privileged $privileged
+
+            Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+        }
+    }
+}
