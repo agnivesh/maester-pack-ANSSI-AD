@@ -71,8 +71,9 @@ The test does not pass on data it could not read:
   Admins of the root, and only these two: they are counted in the same way, apart from the members
   held in the domain.
 - When the SID of the forest root domain is not known, Schema Admins and Enterprise Admins are not
-  checked. The test then does not pass, and gives the reason; it still fails when a default member
-  of the domain itself is missing.
+  checked. The test then does not pass, and gives the reason. It still fails when a default member
+  of the domain itself is missing for certain: the member cannot be among those whose SID was not
+  read, and the second search found no member that the group did not list.
 - A group that shows no member is either empty or hidden from the identity. Only then, the test
   reads the members of the built-in Users group (S-1-5-32-545) in the same way, as the same
   identity. Users has members by default, is in CN=Builtin and is not protected by AdminSDHolder

@@ -109,7 +109,8 @@ The test does not pass on data it could not read:
   that is not readable looks the same.
 - When only the search for the account name finds DnsAdmins, the group may hide its class or
   members. Its members are still judged, so a member that is not privileged makes the test fail
-  when the group holds a right on the container. Without a finding, the test does not pass while
+  when the group holds a right on the container. This needs the SID of the group: when it was not
+  read, the right is only a possible one, and the test is skipped. Without a finding, the test does not pass while
   the group holds such a right, and the result names the group. When the search for the account
   name fails, the test does not pass either, and the result gives the error.
 - While the SID of DnsAdmins is not known, a right of a SID that was not collected may be the

@@ -374,6 +374,19 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
             Assert-Detail -Result 'only by its account name'
         }
 
+        It 'does not call the group empty when only memberOf shows a member' {
+            Use-HiddenGroup -Value @{ objectClass = @('top', 'group') } `
+                -Target @{ MemberOf = @{ bob = @('DnsAdmins') } }
+            # The search by class of the run returned the group, without a member attribute.
+            Mock Get-MtAnssiAdGroupWithoutMember -ModuleName Maester -MockWith {
+                'CN=DnsAdmins,CN=Users,DC=contoso,DC=com'
+            }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result 'bob \| Member' -Without 'taken as empty'
+        }
+
         It 'does not take <Name> for the group' -ForEach @(
             @{ Name = 'a user with that name'; Value = @{ objectClass = @('top', 'user') } }
             @{ Name = 'a user that hides its class'; Value = @{ sAMAccountType = @('805306368') } }

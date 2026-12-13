@@ -51,6 +51,8 @@ function Add-MtAnssiAdUnseenDnsAdmins {
     }
     $noMember = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@($privileged.NoMember), [System.StringComparer]::OrdinalIgnoreCase)
+    # The run may have taken the group as empty before memberOf was searched for it.
+    $null = $noMember.Remove($dn)
     if (@($map[$dn]).Count -eq 0) { $null = $noMember.Add($dn) }
     $privileged.MemberMap, $privileged.HiddenCount, $privileged.NoMember = $map, $hidden, $noMember
 
