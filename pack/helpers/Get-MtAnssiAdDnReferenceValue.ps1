@@ -7,8 +7,8 @@ function Get-MtAnssiAdDnReferenceValue {
     Returns one object per value, with DistinguishedName (the plain name) and Sid
     (ConvertFrom-MtAnssiAdExtendedDn). When the directory returned a first range, such as
     member;range=0-1499, the next ones are read with the same control, from the plain name of the
-    entry. Throws when a range does not come back or does not start where it must, so a caller
-    never works on part of the list.
+    entry. Throws when a range does not come back or does not start where it must, or when there
+    are values in ranges but not in exactly one, so a caller never works on part of the list.
 
     .PARAMETER Connection
     The bound connection from Open-MtAnssiAdLdapConnection.
@@ -38,7 +38,7 @@ function Get-MtAnssiAdDnReferenceValue {
     )
 
     $name = Select-MtAnssiAdLdapRange -Entry $Entry -Name $Attribute
-    if (-not $name) {
+    if (-not $name -and -not (Test-MtAnssiAdPopulatedRange -Entry $Entry -Name $Attribute)) {
         $name = @($Entry.Attributes.AttributeNames | Where-Object { $_ -eq $Attribute })[0]
         if (-not $name) { return }
     }

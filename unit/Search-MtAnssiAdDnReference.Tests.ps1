@@ -146,6 +146,26 @@ Describe 'Search-MtAnssiAdDnReference' {
             Should -Throw "*did not return the values of member from $From on CN=g,DC=x*"
     }
 
+    It 'throws when a range has values but cannot be chosen: <Name>' -ForEach @(
+        @{ Name = 'two ranges have values'; Value = @{
+                'member;range=0-0' = 'CN=a,DC=x'; 'member;range=1-*' = 'CN=b,DC=x' } }
+        @{ Name = 'two ranges, next to the plain name'; Value = @{ member = @()
+                'member;range=0-0' = 'CN=a,DC=x'; 'member;range=1-*' = 'CN=b,DC=x' } }
+        @{ Name = 'its name is malformed'; Value = @{ 'member;range=x-1' = 'CN=a,DC=x' } }
+    ) {
+        Use-FakeConnection -Response (Get-FakeResponse -Value $Value)
+
+        { Search-Reference } |
+            Should -Throw '*did not return the values of member from 0 on CN=g,DC=x*'
+    }
+
+    It 'returns no reference when the only range has no values' {
+        Use-FakeConnection -Response (Get-FakeResponse -Value @{
+                member = @(); 'member;range=0-*' = @() })
+
+        @((Search-Reference)[0].Reference).Count | Should -Be 0
+    }
+
     It 'returns no reference for an entry without the attribute' {
         Use-FakeConnection -Response (Get-FakeResponse)
 
