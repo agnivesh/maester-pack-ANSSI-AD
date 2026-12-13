@@ -30,7 +30,7 @@ function Get-MtAnssiAdAbsentPrivilegedGroup {
 
     $expected = @('S-1-5-32-548', 'S-1-5-32-549', 'S-1-5-32-550', 'S-1-5-32-551',
         "$($Result.DomainSid)-516")
-    $isChild = $Domain.Forest -and $Domain.DnsRoot -and $Domain.Forest -ne $Domain.DnsRoot
+    $isChild = Test-MtAnssiAdChildDomain -Domain $Domain
     if (-not $isChild) { $expected += "$($Result.DomainSid)-518", "$($Result.DomainSid)-519" }
     $expected | Where-Object { $null -eq $Result.Index.BySid[$_] }
 }

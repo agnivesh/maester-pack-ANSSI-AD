@@ -18,19 +18,6 @@ $script:rootSid = $script:domainSid
 # of the root, which Maester does not collect.
 function Use-ChildState { $script:rootSid = $script:otherDomain }
 
-# The privileged accounts of a child domain, from those given to Use-PermissionAd.
-function ConvertTo-ChildPrivileged {
-    param([hashtable] $Privileged)
-    $given = $Privileged.Clone()
-    $group = if ($given.Group) { $given.Group } else { Get-FixtureGroup }
-    $given.Group = @($group | Where-Object { $_.Name -notin 'Schema Admins', 'Enterprise Admins' })
-    $given.Member = if ($given.Member) { $given.Member.Clone() } else {
-        @{ 'Domain Admins' = @('alice') } }
-    $given.Member['Administrators'] = @('Domain Admins',
-        'CN=Enterprise Admins,CN=Users,DC=root,DC=com')
-    $given
-}
-
 # An object of the directory. Its DACL is the documented default of its class (or Default, another
 # key of $defaultSddl), then the entries of Ace.
 function Get-DirectoryObject {
@@ -88,6 +75,40 @@ function Search-Directory {
     }
 }
 
+# The name that an object of contoso.com has when the domain is a child of root.com: the root then
+# holds the configuration partition and ForestDnsZones. Other names stay as they are.
+function ConvertTo-ChildDn {
+    param([string] $Dn)
+    $isOfForest = ",$Dn" -match ',(CN=Configuration|DC=ForestDnsZones),DC=contoso,DC=com$'
+    if ($isOfForest) { return $Dn -replace ',DC=contoso,DC=com$', ',DC=root,DC=com' }
+    $Dn
+}
+
+# Copies of objects or entries with that name.
+function ConvertTo-ChildItem {
+    param([AllowNull()] [object[]] $Item)
+    foreach ($object in $Item | Where-Object { $_ }) {
+        $copy = $object.PSObject.Copy()
+        $copy.DistinguishedName = ConvertTo-ChildDn -Dn $object.DistinguishedName
+        $copy
+    }
+}
+
+# The RootDSE with these names, and root.com as the root domain.
+function ConvertTo-ChildRootDse {
+    param([AllowNull()] [object] $RootDse)
+    if (-not $RootDse) { return }
+    $copy = $RootDse.PSObject.Copy()
+    $copy.RootDomainNamingContext = 'DC=root,DC=com'
+    foreach ($name in 'ConfigurationNamingContext', 'SchemaNamingContext') {
+        $copy.$name = ConvertTo-ChildDn -Dn $copy.$name
+    }
+    if ($null -ne $copy.NamingContexts) {
+        $copy.NamingContexts = @($copy.NamingContexts | ForEach-Object { ConvertTo-ChildDn -Dn $_ })
+    }
+    $copy
+}
+
 # Mocks the state and the searches, which answer from Object. Privileged is given to
 # Use-PrivilegedAd, State adds properties to the state.
 function Use-PermissionAd {
@@ -104,13 +125,19 @@ function Use-PermissionAd {
         Trusts  = @()
         Configuration = [PSCustomObject]@{ DsHeuristics = '000' }
     }
+    foreach ($key in $State.Keys) { $extra[$key] = $State[$key] }
     $isChild = $script:rootSid -ne $script:domainSid
     if ($isChild) {
         $Privileged = ConvertTo-ChildPrivileged -Privileged $Privileged
-        $extra.Trusts = @([PSCustomObject]@{
-                TrustPartner = 'root.com'; TrustAttributes = 0x20; Sid = $script:rootSid })
+        if (-not $State.ContainsKey('Trusts')) { $extra.Trusts = @([PSCustomObject]@{
+                TrustPartner = 'root.com'; TrustAttributes = 0x20; Sid = $script:rootSid }) }
+        $extra.RootDSE = ConvertTo-ChildRootDse -RootDse $extra.RootDSE
+        # A category that was not returned ($null) is not the same as an empty one.
+        if ($null -ne $extra.DomainControllers) {
+            $extra.DomainControllers = @(ConvertTo-ChildItem -Item $extra.DomainControllers)
+        }
+        $Object = @(ConvertTo-ChildItem -Item $Object)
     }
-    foreach ($key in $State.Keys) { $extra[$key] = $State[$key] }
     $script:directory = @($Object | Where-Object { $_ })
     Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith {
         Search-Directory -Base $SearchBase -Scope $Scope -Filter $Filter

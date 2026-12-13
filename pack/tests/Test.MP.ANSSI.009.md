@@ -44,6 +44,10 @@ What the test does not check:
 - Servers that are sensitive for another reason than their account being in a privileged group,
   such as certification authorities or administration servers.
 - Domain controllers of other domains of the forest.
+- In a child domain, the members of Enterprise Admins of the forest root, who administer the domain
+  too. Every pass and every failure says so: run the pack against the forest root domain too.
+  Neither run judges an account of this domain that is an administrator only through that group:
+  the run against the root names it as a member that could not be followed, and does not pass.
 - Constrained delegation configured on the source account (ANSSI-AD-008 and ANSSI-AD-010) and
   unconstrained delegation (ANSSI-AD-011).
 

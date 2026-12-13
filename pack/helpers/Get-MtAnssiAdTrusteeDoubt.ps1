@@ -19,7 +19,8 @@ function Get-MtAnssiAdTrusteeDoubt {
     - Any other SID is a well-known one, and may only be a member under that SID or hidden.
 
     Accounts that stand for everybody (Test-MtAnssiAdBroadSid) are never in doubt. An account of
-    the domain that is privileged only through a group of another domain is not recognised.
+    a child domain in a group of the forest root is trusted when its memberOf shows it
+    (Add-MtAnssiAdRootTrustee); when nothing shows it, it is not recognised.
 
     .PARAMETER Context
     The result of Get-MtAnssiAdPermissionContext.

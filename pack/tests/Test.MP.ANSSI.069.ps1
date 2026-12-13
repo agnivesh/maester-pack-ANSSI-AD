@@ -4,19 +4,20 @@
     ANSSI-AD-069: Every RODC krbtgt account should be linked to a domain controller.
 
     .DESCRIPTION
-    Fails when a user named krbtgt_ followed by a number exists that no computer account points
-    to through msDS-KrbTgtLink. Each read-only domain controller (RODC) has its own krbtgt
-    account for the tickets it issues; when an RODC is removed without a clean-up of its
-    metadata, the account stays behind. Disabled accounts are reported too: these accounts are
-    always disabled.
+    Fails when a user named krbtgt_ followed by a number exists that no read-only domain
+    controller points to through msDS-KrbTgtLink. A link of any other account does not count.
+    Each read-only domain controller (RODC) has its own krbtgt account for the tickets it
+    issues; when an RODC is removed without a clean-up of its metadata, the account stays
+    behind. Disabled accounts are reported too: these accounts are always disabled.
 
-    The users come from Maester. Maester does not collect msDS-KrbTgtLink, so the pack reads the
-    links itself, on the domain controller and with the TLS mode of Maester's connection, as the
-    identity running Maester; the result names that identity.
+    The accounts come from Maester and from the pack's own search together. Maester does not
+    collect msDS-KrbTgtLink, so that search reads the links too, on the domain controller and
+    with the TLS mode of Maester's connection, as the identity running Maester; the result names
+    that identity and the accounts that one of the two did not find.
 
-    The test is skipped when the users were not read or are empty, when the links cannot be read
-    while a user named krbtgt_ followed by a number exists, or when it finds no orphan but some
-    user names were not read.
+    The test is skipped when the users were not read or are empty, when the search fails, or when
+    it finds no orphan but some user names, or the flags of an account that holds a link, were not
+    read, or List Object mode is on, in which an account can be hidden.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_orphan_krbtgt.
 
@@ -49,38 +50,22 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdRodcOrphanKrbtgt'
 
-    $adState = Get-MtADDomainState -Categories @('Users')
+    $adState = Get-MtADDomainState -Categories @('Users', 'Configuration')
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'Users'
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
     }
 
-    $users = @($adState.Users)
-    $unread = @($users | Where-Object { [string]::IsNullOrEmpty([string]$_.SamAccountName) })
-    $unreadText = "$($unread.Count) of $($users.Count) user accounts could not be assessed: " +
-    'their account name was not read.'
-    $accounts = @(Get-MtAnssiAdRodcKrbtgt -User $users)
-    if ($accounts.Count -eq 0) {
-        return Write-MtAnssiAdKrbtgtVerdict -Account @() -Unread $unread.Count `
-            -UnreadText $unreadText -ReadNote ''
-    }
-
-    $context = Get-MtAnssiAdReadContext -State $adState
-    try {
-        $rows = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence `
-                -Filter '(msDS-KrbTgtLink=*)' -Attribute 'msDS-KrbTgtLink')
-    } catch {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            Format-MtAnssiAdReadFailure -Subject 'The links of the krbtgt_ accounts' `
-                -ErrorRecord $_ -SafeIdentity $context.SafeIdentity)
+    $read = Read-MtAnssiAdRodcKrbtgt -State $adState
+    if ($read.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
-
-    $links = @($rows | ForEach-Object { $_.Attribute['msDS-KrbTgtLink'] })
-    $accounts = @(Get-MtAnssiAdRodcKrbtgt -User $users -LinkedDn $links)
-    $note = Format-MtAnssiAdReadNote -Context $context `
-        -Subject 'The msDS-KrbTgtLink values of the computers'
-    return Write-MtAnssiAdKrbtgtVerdict -Account $accounts -Unread $unread.Count `
-        -UnreadText $unreadText -ReadNote $note
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = (@($read.SourceNote, $read.ReadNote, $listObject.Note) -ne '') -join ' '
+    $unread = Format-MtAnssiAdKrbtgtGap -Account $read.Account -UnreadUser $read.Unread `
+        -UserCount @($adState.Users).Count
+    $gap = (@($unread, $listObject.Gap) -ne '') -join ' '
+    return Write-MtAnssiAdKrbtgtVerdict -Account $read.Account -ReadNote $note -Gap $gap
 }
