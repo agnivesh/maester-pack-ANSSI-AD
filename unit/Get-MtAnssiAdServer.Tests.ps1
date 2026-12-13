@@ -52,6 +52,16 @@ Describe 'Get-MtAnssiAdServer' {
         $result.ControllerSystem | Should -Be $true
     }
 
+    It 'says so too when only a domain controller entry shows one: <System>' -ForEach @(
+        @{ System = 'Windows Server 2022'; Expected = $true }, @{ System = ''; Expected = $false }
+    ) {
+        $result = Find-Server -Computer @(
+            Get-ComputerFixture -Name 'DC1' -OperatingSystem '' -PrimaryGroupId 516
+        ) -DomainController @([PSCustomObject]@{ ServerReference = ''; OperatingSystem = $System })
+
+        $result.ControllerSystem | Should -Be $Expected
+    }
+
     It 'returns computers whose operating system contains Server' {
         $result = Find-Server -Computer @(
             Get-ComputerFixture -Name 'SRV1'

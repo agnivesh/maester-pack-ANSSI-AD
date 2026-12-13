@@ -11,8 +11,9 @@ function Get-MtAnssiAdServer {
 
     A computer account that is neither and has no operating system name may be a server whose
     operatingSystem the identity cannot read, or a computer that has none. It is in NoSystem.
-    ControllerSystem says whether at least one domain controller shows its operating system: if
-    none does, the identity probably cannot read the attribute at all.
+    ControllerSystem says whether at least one domain controller shows its operating system, in
+    its computer account or in its domain controller entry: if none does, the identity probably
+    cannot read the attribute at all.
 
     Disabled accounts are returned too, the callers decide what to do with them. The computer
     accounts are read in one plain loop: directories can hold hundreds of thousands of computers.
@@ -66,7 +67,8 @@ function Get-MtAnssiAdServer {
         }
     }
 
-    $controllerSystem = @($controllers | Where-Object { $_.Computer.OperatingSystem -match '\S' })
+    $controllerSystem = @(@($controllers.Computer) + $DomainController |
+            Where-Object { $_.OperatingSystem -match '\S' })
     Write-Verbose "Servers: $($servers.Count), cluster accounts: $($clusters.Count)"
     return [PSCustomObject]@{
         Server           = $servers.ToArray()

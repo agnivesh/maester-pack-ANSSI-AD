@@ -76,7 +76,7 @@ The test does not pass on data it could not read:
   List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
   controls an object can hide it from an identity without that right, and nothing shows that it is
   missing. When the mode is on, or Maester did not return the configuration that holds it, the test
-  does not pass. When `dSHeuristics` returns no value, as by default, the result says so: an
+  does not pass. When `dSHeuristics` returns no value, as by default, a passing result says so: an
   attribute that is not readable looks the same.
 
 Limits, which a passing result states:

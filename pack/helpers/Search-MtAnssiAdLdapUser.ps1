@@ -45,10 +45,12 @@
     $attributes = 'distinguishedName', 'sAMAccountName', 'userAccountControl', 'primaryGroupID'
     if ($AnyClass) {
         # 67119616: PARTIAL_SECRETS, SERVER_TRUST, INTERDOMAIN_TRUST or NORMAL_ACCOUNT.
+        # 12288: SERVER_TRUST or WORKSTATION_TRUST.
         $filter = "(|$filter(sAMAccountType=805306368)" +
         '(primaryGroupID<=512)(primaryGroupID>=516)' +
         '(&(primaryGroupID=515)(userAccountControl:1.2.840.113556.1.4.804:=67119616))' +
-        '(&(sAMAccountType=805306369)(|(primaryGroupID=513)(primaryGroupID=514))))'
+        '(&(|(primaryGroupID=513)(primaryGroupID=514))(|(sAMAccountType=805306369)' +
+        '(userAccountControl:1.2.840.113556.1.4.804:=12288))))'
         $attributes += 'objectClass', 'sAMAccountType'
     }
     $entries = Search-MtAnssiAdLdap -Evidence $Evidence -Filter $filter -Attribute $attributes

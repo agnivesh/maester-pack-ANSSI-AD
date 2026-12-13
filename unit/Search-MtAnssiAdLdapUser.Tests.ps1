@@ -144,7 +144,8 @@ Describe 'Search-MtAnssiAdLdapUser' {
             $request.Filter | Should -Be ('(|(&(objectCategory=person)(objectClass=user))' +
                 '(sAMAccountType=805306368)(primaryGroupID<=512)(primaryGroupID>=516)' +
                 '(&(primaryGroupID=515)(userAccountControl:1.2.840.113556.1.4.804:=67119616))' +
-                '(&(sAMAccountType=805306369)(|(primaryGroupID=513)(primaryGroupID=514))))')
+                '(&(|(primaryGroupID=513)(primaryGroupID=514))(|(sAMAccountType=805306369)' +
+                '(userAccountControl:1.2.840.113556.1.4.804:=12288))))')
             @($request.Attributes) | Should -Be @(
                 'distinguishedName', 'sAMAccountName', 'userAccountControl', 'primaryGroupID',
                 'objectClass', 'sAMAccountType')
