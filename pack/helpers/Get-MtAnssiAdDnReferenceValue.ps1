@@ -7,7 +7,8 @@ function Get-MtAnssiAdDnReferenceValue {
     Returns one object per value, with DistinguishedName (the plain name) and Sid
     (ConvertFrom-MtAnssiAdExtendedDn). When the directory returned a first range, such as
     member;range=0-1499, the next ones are read with the same control, from the plain name of the
-    entry. Throws when a range does not come back, so a caller never works on part of the list.
+    entry. Throws when a range does not come back or does not start where it must, so a caller
+    never works on part of the list.
 
     .PARAMETER Connection
     The bound connection from Open-MtAnssiAdLdapConnection.
@@ -41,20 +42,22 @@ function Get-MtAnssiAdDnReferenceValue {
         $name = @($Entry.Attributes.AttributeNames | Where-Object { $_ -eq $Attribute })[0]
         if (-not $name) { return }
     }
+    $start = 0
     while ($true) {
+        $next = Get-MtAnssiAdNextRangeStart -Name $name -Start $start
+        if ($null -eq $next) {
+            throw "The directory did not return the values of $Attribute from $start on " +
+            "$DistinguishedName."
+        }
         foreach ($value in $Entry.Attributes[$name].GetValues([string])) {
             ConvertFrom-MtAnssiAdExtendedDn -Value $value
         }
-        if ($name -notmatch ';range=\d+-(\d+)$') { return }
-        $start = [int]$Matches[1] + 1
+        if ($next -eq 0) { return }
+        $start = $next
         $response = Send-MtAnssiAdExtendedDnRequest -Connection $Connection -Scope Base `
             -SearchBase $DistinguishedName -Filter '(objectClass=*)' `
             -Attribute "$Attribute;range=$start-*"
         $Entry = @($response.Entries)[0]
         $name = Select-MtAnssiAdLdapRange -Entry $Entry -Name $Attribute
-        if (-not $name) {
-            throw "The directory did not return the values of $Attribute from $start on " +
-            "$DistinguishedName."
-        }
     }
 }

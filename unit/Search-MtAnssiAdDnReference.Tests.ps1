@@ -133,6 +133,19 @@ Describe 'Search-MtAnssiAdDnReference' {
         $script:connection.Disposed | Should -Be 1
     }
 
+    It 'throws when <Name>' -ForEach @(
+        @{ Name = 'the first range does not start at 0'; Range = @('5-9'); From = 0 }
+        @{ Name = 'the same range comes again'; Range = @('0-0', '0-0'); From = 1 }
+        @{ Name = 'a range skips values'; Range = @('0-0', '3-*'); From = 1 }
+        @{ Name = 'a range ends before it starts'; Range = @('0-4', '5-3'); From = 5 }
+    ) {
+        Use-FakeConnection -Response @($Range | ForEach-Object {
+                Get-FakeResponse -Value @{ "member;range=$_" = 'CN=a,DC=x' } })
+
+        { Search-Reference } |
+            Should -Throw "*did not return the values of member from $From on CN=g,DC=x*"
+    }
+
     It 'returns no reference for an entry without the attribute' {
         Use-FakeConnection -Response (Get-FakeResponse)
 
