@@ -80,9 +80,16 @@ Some things are not checked:
 - the certificates that the containers hold (ANSSI-AD-004);
 - the Domain Admins of the domain that was scanned stay in the privileged set, so a right held by
   those of a child domain is not reported when the test runs there;
-- accounts of the domain that are privileged only through a group of another domain, such as
-  Enterprise Admins of the forest root: the members of that group are not read, so their rights
-  are reported;
+- accounts of the domain that are privileged only through a group of another domain, when nothing
+  shows it. In a child domain, an account or group is expected too when its own `memberOf`, or that
+  of a security group of this domain above it, names Schema Admins, Enterprise Admins or Enterprise
+  Key Admins of the forest root, compared by SID. Only security groups count on the way up, at most
+  20 in a chain. A domain controller shows these groups only when it is a global catalog, and never
+  shows the Administrators group of the root. Groups of the root domain are not followed, so an
+  account in Enterprise Admins through a nested group of the root is not recognized. Otherwise the
+  rights of such an account are reported: check in the root domain whether it is an administrator
+  there. When the search for the groups fails, the rights are reported too, and the result says
+  that the groups could not be read;
 - conditions: an entry with a condition (a callback entry) is read as if the condition were met,
   and a conditional deny never takes a right away, so the test can report more than needed;
 - deny entries for other groups, which can only make the test report more than needed;

@@ -6,7 +6,8 @@ function Read-MtAnssiAdSuppliedSubject {
     .DESCRIPTION
     Wraps Get-MtAnssiAdSuppliedSubjectAssessment. Returns Object (each template judged, and each
     that could not be, with its Problem), Finding, JudgedCount, Gap, Reason and Note. A template
-    that was judged only in part is in Object once, with its Problem. Gap is a sentence when List
+    that was judged only in part is in Object once, with its Problem. In a child domain, a right
+    of an administrator of the root is left out (Select-MtAnssiAdRowOutsideRoot). Gap is a sentence when List
     Object mode can hide a template (Get-MtAnssiAdListObjectGap).
 
     .PARAMETER State
@@ -59,7 +60,7 @@ function Read-MtAnssiAdSuppliedSubject {
         $result.Note += " $failure The result cannot say which templates a CA trusted for logon " +
         'publishes.'
     }
-    $result.Finding = @($read.Finding)
+    $result.Finding = @(Select-MtAnssiAdRowOutsideRoot -Context $Context -Row @($read.Finding))
     $result.JudgedCount = @($read.Judged).Count
     return $result
 }

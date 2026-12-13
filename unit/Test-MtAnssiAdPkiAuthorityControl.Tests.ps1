@@ -89,6 +89,27 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
         Assert-Detail -Without 'may be incomplete'
     }
 
+    It '<Verdict> in a child domain for an account <Name>' -ForEach @(
+        @{ Verdict = 'passes'; Name = 'in Enterprise Admins of the root'; Expected = $true
+            MemberOf = @{ bob = @('CN=Enterprise Admins,CN=Users,DC=root,DC=com') } }
+        @{ Verdict = 'fails'; Name = 'that shows no group'; Expected = $false; MemberOf = @{} }
+        @{ Verdict = 'fails'; Name = 'whose groups cannot be read'; Expected = $false
+            MemberOf = @{}; Down = $true }
+    ) {
+        Use-ChildState
+        Use-Target -Ace (Get-StrangerAce -Sid "$script:domainSid-1102") -Privileged @{ User = @((Get-FixtureObject -Name 'alice' -Rid '1100'),
+                (Get-FixtureObject -Name 'bob' -Rid '1102')); MemberOf = $MemberOf }
+        if ($Down) {
+            Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+                $Attribute -eq 'memberOf' } -MockWith { throw 'Down.' }
+        }
+
+        Test-MtAnssiAdPkiAuthorityControl | Should -Be $Expected
+
+        if (-not $Expected) { Assert-Detail -Result '\| bob \| GenericAll \|' }
+        if ($Down) { Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest' }
+    }
+
     It 'passes with the rights of an enterprise CA on its own objects, templates left aside' {
         Use-Target
 
