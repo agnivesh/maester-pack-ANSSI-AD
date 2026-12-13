@@ -1,8 +1,8 @@
 # Testing the pack on a lab forest
 
 The 75 checks have passed unit tests on mocked data only. This lab run is the first time they read a
-real directory. Do it before any release. It takes one person and five virtual machines, and more than
-a week in all, because one check ignores objects younger than 7 days.
+real directory. Do it before any release. It takes one person and five virtual machines, or six with
+run K, and more than a week in all, because one check ignores objects younger than 7 days.
 
 Use a forest you can wipe. Never make the changes of run I, or run a tool that fills a directory with
 test objects, against a real domain.
@@ -32,7 +32,8 @@ does not work as written, note it with the results.
 | `DC02` | Domain controller of the child domain `child.lab.local`, with DNS |
 | `WIN01` | The runner: member of `lab.local`, with PowerShell 7.4 or later |
 
-Optional: a Linux machine with PowerShell 7.4 or later, for runs G and H.
+Optional: a Linux machine with PowerShell 7.4 or later, for runs G and H, and `DC03`, the domain
+controller of a second child domain `child2.lab.local`, for run K.
 
 Use Windows Server 2022 or 2025 for the servers (evaluation editions are fine) and note which one. The
 expected results differ on Windows Server 2016. Keep the default values of every wizard.
@@ -53,6 +54,8 @@ expected results differ on Windows Server 2016. Keep the default values of every
    Install-ADDSDomain -NewDomainName child -ParentDomainName lab.local -DomainType ChildDomain `
        -InstallDns -Credential (Get-Credential 'LAB\Administrator')
    ```
+
+   Do the same on `DC03` with `-NewDomainName child2`, if you do run K.
 
 4. On `RODC01`, add the read-only domain controller:
 
@@ -124,11 +127,13 @@ $results | Select-Object Id, Title, Result,
 | H | Forest root, certificate not trusted | The certificate check follows Maester |
 | I | Forest root, after each change | Each weakness is found |
 | J | Forest root with many objects | Paging, run time and memory |
+| K | All domains, with members across domains | What the pack says about members it cannot follow |
 
 ### Runs A and B: the clean forest
 
 Do both within 7 days of the installation. Run A uses the command above. For run B, sign in as
-`CHILD\Administrator` and connect to the child domain:
+`CHILD\Administrator` and connect to the child domain. Every pass and every failure of the checks of
+privileged accounts must say there that the Enterprise Admins of the forest root were not checked:
 
 ```powershell
 Connect-Maester -Service ActiveDirectory -ActiveDirectoryServer dc02.child.lab.local
@@ -155,6 +160,9 @@ Expected differences: MP.ANSSI.025 is skipped, because by default an ordinary ac
 permissions of the DPAPI backup keys. MP.ANSSI.050 is skipped, because it cannot read the fine-grained
 password policies. MP.ANSSI.026 is skipped once a KDS root key exists. Whether the reader can read the
 lists of the RODC (052, 065, 066) and the DNS objects (014, 029): to be found out in the lab.
+
+By default every authenticated user can read the class of the objects that 004, 012, 014, 057 and 072
+read, so none of these may be skipped for the reader because of objects that hide their class.
 
 On the clean forest, MP.ANSSI.058 must not be skipped for the reader because of objects "not assessed".
 
@@ -254,9 +262,29 @@ result must name the object you changed, and no other check may change its verdi
 | On a copy of the User certificate template: "Supply in the request" for the subject, Enroll for Domain Users, Full Control for `t-user` | 002 and 003 fail |
 | Make `t-user` the owner of an organizational unit older than 7 days | 058 fails |
 | Last: delete the computer account of `RODC01`, keep its `krbtgt_` account | 069 fails |
+| `Set-ADComputer SRV01 -Add @{'msDS-KrbTgtLink'='<DN of the krbtgt_ account>'}` | 069 still fails, and the column Linked by names `SRV01` |
 
-Then go back to **clean** and set `dSHeuristics` to `001` (List Object mode). Checks 001, 002, 003, 013,
-024, 025, 026, 028, 029, 030 and 049 must not pass any more, and must name the mode.
+#### Objects that hide from the reader
+
+Whoever controls an object can deny others the right to read its class. Go back to **clean**, make these
+changes as `LAB\Administrator`, and run the pack as `LAB\t-reader`. Replace the names in angle brackets.
+
+| Change | Expected for the reader |
+| --- | --- |
+| `dsacls "CN=<CA name>,CN=Certification Authorities,CN=Public Key Services,CN=Services,CN=Configuration,DC=lab,DC=local" /D "LAB\t-reader:RP;objectClass"` | 004 still judges its certificate |
+| The same command with `cACertificate` instead of `objectClass` | 004 is skipped and counts the object |
+| The first command on a display specifier, such as `CN=user-Display,CN=409,CN=DisplaySpecifiers,CN=Configuration,DC=lab,DC=local` | 012 is skipped and counts the object |
+| The first command on the zone `DC=lab.local,CN=MicrosoftDNS,DC=DomainDnsZones,DC=lab,DC=local` | 014 is skipped and counts the object |
+| The first command on a new user with a service principal name | 057 is skipped and counts the account |
+| The first command on a new group that has a member | 072 is skipped and counts the group |
+| `dsacls "CN=RODC01,OU=Domain Controllers,DC=lab,DC=local" /D "LAB\t-reader:RP"`: only the sites still show the RODC | 065 and 066 are skipped, and 069 does not pass |
+
+#### List Object mode
+
+Go back to **clean** and set `dSHeuristics` to `001`. In this mode an object can be hidden from a
+search without a trace. Checks 001, 002, 003, 004, 010, 012, 013, 014, 024, 025, 026, 028, 029, 030,
+049, 057, 058, 065, 066, 069 and 072 must not pass any more, and those that are skipped must name the
+mode.
 
 Some weaknesses need a lab that was switched off for a long time: a password older than 3 years (021),
 a domain controller silent for 45 days (019, 020), a server silent for 90 days (046, 059). Note them as
@@ -274,9 +302,27 @@ $filter = '(&(objectCategory=person)(objectClass=user))'
 
 - The number of user accounts in the result of MP.ANSSI.031 must equal this count.
 - Time the whole run with `Measure-Command`, and note the peak memory of the `pwsh` process.
-- Time MP.ANSSI.033, 049 and 058 alone: 058 reads every object of the domain, the other two read the
-  objects of privileged accounts. For one check, give its file:
+- Time MP.ANSSI.033, 049, 057, 058 and 072 alone: 058 reads every object of the domain, 033 and 049 read
+  the objects of privileged accounts. For one check, give its file:
   `Invoke-MtTest -Path ./maester-pack-ANSSI-AD/pack/tests/Test.MP.ANSSI.058.ps1`.
+
+### Run K: members from other domains
+
+Go back to **clean**. Create the user `t-child` in `child.lab.local` and the user `t-other` in
+`child2.lab.local`, make the changes below one after the other, and run the pack in the domain named in
+the second column, as its administrator. "The nine checks" are 018, 021, 030, 032, 033, 034, 049, 051 and
+063, which pass there on the clean forest.
+
+| Change | Run in | Expected |
+| --- | --- | --- |
+| None | `child2.lab.local` | The same results as run B |
+| Add `t-other` to Administrators of `child.lab.local` | `child.lab.local` | The nine checks are skipped and name the member |
+| Remove `t-other`, then rename Enterprise Admins in the root | `child.lab.local` | The nine checks pass: the group is recognized by its SID |
+| Add `t-child` to Enterprise Admins | `lab.local` | The nine checks and 052 are skipped and name the member |
+| Then give `t-child` full control of the domain controller object of `DC02` | `child.lab.local` | 023 passes: the pack sees that `t-child` is in Enterprise Admins of the root |
+| Remove `t-child` from Enterprise Admins | `child.lab.local` | 023 fails |
+
+For the fifth row `DC02` must be a global catalog, which it is by default.
 
 ## Expected results on a default installation
 
@@ -305,13 +351,13 @@ fails too. On Windows Server 2016, 038 fails too.
 | 012 | To be found out | To be found out | No documentation lists the default menu entries. Pass when none of them names a network path. |
 | 013 | Pass | Pass | DnsAdmins is empty and its default permissions give no finding. |
 | 014 | Pass | Pass | Zones stored in Active Directory accept only secure updates by default. The domain controller must hold both DNS partitions, else the test is skipped. |
-| 015 | Fail | Fail | MS-SAMR 3.1.4.2 gives the built-in Administrator a password that never expires. Note what the lab shows: without that option the root passes and the child is skipped (see 018). |
+| 015 | Fail | Fail | MS-SAMR 3.1.4.2 gives the built-in Administrator a password that never expires. Note what the lab shows: without that option both pass. |
 | 016 | Fail | Fail | `dSHeuristics` is not set, so the two settings of KB5008383 are not explicitly 1. Severity Low. |
 | 017 | Pass | Pass | A new forest on Windows Server 2016 or later has the functional level Windows Server 2016 or higher. |
-| 018 | Pass | Skip | The list of privileged accounts is incomplete: Administrators holds the Enterprise Admins group of the forest root. |
+| 018 | Pass | Pass | All default accounts require preauthentication. Child: the result says that the Enterprise Admins of the root were not checked. |
 | 019 | Pass | Pass | The passwords are new. A lab that was switched off for more than 45 days fails. |
 | 020 | To be found out | To be found out | Pass when every domain controller has a `lastLogonTimestamp`; skipped while one has none, which is possible just after its installation. |
-| 021 | Pass | Skip | The passwords are new. Child: see 018. |
+| 021 | Pass | Pass | The passwords are new. Child: see 018. |
 | 022 | Pass | Pass | The default permissions of AdminSDHolder give no finding. |
 | 023 | Pass | Pass | The default permissions of a computer object give no finding when an administrator created it. For an RODC: to be found out. |
 | 024 | Pass | Pass | The default permissions of the DFSR objects give no finding. An RODC may have rights below its own account. |
@@ -320,11 +366,11 @@ fails too. On Windows Server 2016, 038 fails too.
 | 027 | Pass | Pass | The default permissions of the roots give no finding. The domain controller must hold both DNS partitions, else the test is skipped. |
 | 028 | Pass | Pass | The default permissions of the schema give no finding. |
 | 029 | Pass | Pass | DnsAdmins has rights by default, which are not reported while the group is empty. |
-| 030 | Pass | Skip | The default policies are controlled by administrators. Child: see 018. |
+| 030 | Pass | Pass | The default policies are controlled by administrators. Child: see 018. |
 | 031 | Pass | Pass | All primary groups are the defaults. Guest has 514, which is accepted. |
-| 032 | Pass | Skip | Administrator and the domain controllers are not counted, so the count is far below 50. Child: see 018; the reason gives the count and the limit. |
-| 033 | Pass | Skip | The permissions come from AdminSDHolder. Child: see 018. |
-| 034 | Pass | Skip | Administrator has no service principal name. Child: see 018. |
+| 032 | Pass | Pass | Administrator and the domain controllers are not counted, so the count is far below 50. Child: see 018; its count leaves out the Enterprise Admins of the root. |
+| 033 | Pass | Pass | The permissions come from AdminSDHolder. Child: see 018. |
+| 034 | Pass | Pass | Administrator has no service principal name. Child: see 018. |
 | 035 | Pass | Pass | The only trust is the one between the two domains, inside the forest. |
 | 036 | Pass | Skip | There is no forest trust. Child: assessed in the forest root domain only. |
 | 037 | Pass | Pass | No account is older than a year. |
@@ -339,10 +385,10 @@ fails too. On Windows Server 2016, 038 fails too.
 | 046 | Pass | Skip | The CA server is the only member server and its password is new. Child: no member server. |
 | 047 | Skip | Skip | No cluster. |
 | 048 | Skip | Skip | Maester 3.0.0 does not return `objectClass` for computers, so the test can fail but never pass. |
-| 049 | Pass | Skip | The default permissions of organizational units and sites give no finding. Child: see 018. |
+| 049 | Pass | Pass | The default permissions of organizational units and sites give no finding. Child: see 018. |
 | 050 | Fail | Fail | The default domain policy asks for 7 characters; ANSSI asks for 8. |
-| 051 | Pass | Skip | Administrator has `adminCount` 1 once SDProp has run (every 60 minutes). Child: see 018. |
-| 052 | Pass | Pass | The RODC caches only its own secrets. Child: no RODC. A child domain with an RODC is skipped, see 018. |
+| 051 | Pass | Pass | Administrator has `adminCount` 1 once SDProp has run (every 60 minutes). Child: see 018. |
+| 052 | Pass | Pass | The RODC caches only its own secrets. Child: no RODC. |
 | 053 | Pass | Pass | No SID history. |
 | 054 | Pass | Pass | A new domain replicates SYSVOL with DFSR. |
 | 055 | Pass | Pass | The trust passwords are new. |
@@ -353,13 +399,13 @@ fails too. On Windows Server 2016, 038 fails too.
 | 060 | Pass | Skip | See 046. |
 | 061 | Pass | Pass | See 031. |
 | 062 | Fail | Fail | Administrator is not a member of Protected Users. |
-| 063 | Pass | Skip | Administrator does not have the option. Child: see 018. |
+| 063 | Pass | Pass | Administrator does not store its password this way. Child: see 018. |
 | 064 | Pass | Pass | The domain policy does not store passwords with reversible encryption. |
 | 065 | Pass | Pass | RODC setup denies Administrators, the Server, Account and Backup Operators and the Denied RODC group. Child: no RODC. |
 | 066 | Pass | Pass | RODC setup allows only the Allowed RODC group, which is accepted. Child: no RODC. |
 | 067 | Pass | Pass | The group is empty by default. |
 | 068 | Pass | Pass | The group has its default members. Child: the result says that Schema Admins and Enterprise Admins were not checked. |
-| 069 | Pass | Pass | The `krbtgt_` account belongs to the RODC. Child: no such account. |
+| 069 | Pass | Pass | The RODC links to its `krbtgt_` account. Child: no such account. |
 | 070 | Pass | Pass | No SID history. |
 | 071 | Pass | Pass | Delegation is not explicitly allowed on the trust inside the forest. |
 | 072 | Pass | Pass | The default groups have no loop. |
@@ -367,9 +413,10 @@ fails too. On Windows Server 2016, 038 fails too.
 | 074 | Pass | Pass | Microsoft switches this on in new domains at the functional level Windows Server 2016. A domain raised from a lower level fails. |
 | 075 | Fail | Fail | `ms-DS-MachineAccountQuota` is 10 by default. |
 
-In a domain that is not directly below the forest root, the pack cannot read the SID of the root
-domain. It then cannot tell the default rights of the root's administrators from others, so a
-permission check that meets such a right is skipped.
+In a child domain, the pack recognizes the Enterprise Admins of the root by their SID. When the domain
+controller does not return that SID, the list of privileged accounts is incomplete, and 018, 021, 030,
+032, 033, 034, 049, 051 and 063 are skipped instead. In a domain that is not directly below the root, 058
+does not judge the objects that Enterprise Admins own.
 
 ## Questions only the lab can answer
 
@@ -382,12 +429,22 @@ Note the answer to each, also when the check gave the expected result.
 - 022, 023 and 033: does the schema object of `msDS-KeyCredentialLink` have an `attributeSecurityGUID`?
 - 023 and 024: do the objects of the RODC give a finding?
 - 025 and 026: which groups can read the key objects?
+- In the child domain, does the domain controller return the SID behind `member` of Administrators and
+  behind `nCName` of the cross-reference of the root? Does it also when it is not a global catalog, and
+  for the ordinary reader?
+- 004: can an administrator and the ordinary reader read `CN=Public Key Services` in a forest that never
+  had a CA?
 - 040: what is the value of `msDS-SupportedEncryptionTypes` on each domain controller?
 - 050 and 052: do `msDS-ResultantPSO` and `msDS-RevealedList` come back from a search of the domain
   with a filter, as the pack reads them? Also when the revealed list is long?
 - 056: is the CA server also in the group of the child domain?
-- 058: if it is too slow, does adding `(!(objectClass=top))` to a class filter return the objects that
-  hide their class?
+- 057 and 072: how long do they take in run J? 057 reads every account with a service principal name,
+  computers included, and 072 searches for `(member=*)`. A request stops after two minutes.
+- 058 and 072: does a search for `(!(objectClass=top))` return the objects that hide their class? It
+  could replace slower searches.
+- 065, 066 and 069: do they pass with the RODC of the default installation? Does an RODC account created
+  in advance, before a server uses it, have the flag `PARTIAL_SECRETS_ACCOUNT` (0x4000000) in
+  `userAccountControl`?
 
 ## What to send back
 
