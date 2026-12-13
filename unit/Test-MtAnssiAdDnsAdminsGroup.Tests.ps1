@@ -1,0 +1,272 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    . "$PSScriptRoot/Initialize-AnssiPermissionFixture.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.013.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdDnsAdminsGroup {
+        InModuleScope Maester { Test-MtAnssiAdDnsAdminsGroup }
+    }
+
+    # DnsAdmins with its members, its permissions, and the container of the DNS service.
+    function Use-Target {
+        param([hashtable[]] $Ace = @(), [hashtable] $Privileged = @{}, [object[]] $DnsMember = @(),
+            [hashtable] $MemberOf = @{}, [hashtable] $Set = @{}, [switch] $NoGroup,
+            [switch] $NoContainer)
+        $given = $Privileged.Clone()
+        $given.Group = @(Get-FixtureGroup) + @(Get-FixtureObject -Name 'Ops' -Rid '1601') +
+        @(Get-FixtureObject -Name 'Domain Users' -Rid '513')
+        if (-not $NoGroup) {
+            $given.Group += Get-FixtureObject -Name 'DnsAdmins' -Rid '1101'
+        }
+        $given.User = @((Get-FixtureObject -Name 'alice' -Rid '1100'),
+            (Get-FixtureObject -Name 'bob' -Rid '1102'))
+        $member = @{ 'Domain Admins' = @('alice'); 'Ops' = @('bob') }
+        foreach ($name in $Privileged.Member.Keys) { $member[$name] = $Privileged.Member[$name] }
+        # An empty group is returned without its member attribute.
+        $member['DnsAdmins'] = if ($DnsMember.Count -gt 0) { $DnsMember } else { $null }
+        $given.Member = $member
+        $given.MemberOf = $MemberOf
+        Use-PermissionAd -Privileged $given -Object @(
+            Get-DirectoryObject -Dn "CN=DnsAdmins,CN=Users,$script:root" -Class 'group' `
+                -Ace $Ace @Set
+            if (-not $NoContainer) {
+                Get-DirectoryObject -Dn "CN=MicrosoftDNS,CN=System,$script:root" -Class 'container'
+            })
+    }
+}
+
+Describe 'Test-MtAnssiAdDnsAdminsGroup' {
+    BeforeEach { Initialize-PrivilegedTest }
+
+    It 'passes in a child domain, although the administrators of the root are not collected' {
+        Use-ChildState
+        Use-Target
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+
+        Assert-Detail -Without 'may be incomplete'
+    }
+
+    It 'passes with the default descriptor and <Name>' -ForEach @(
+        @{ Name = 'no member, and states the limit'; Member = @(); Like = 'taken as empty' }
+        @{ Name = 'a privileged member only'; Member = @('alice'); Like = 'DnsAdmins' }
+    ) {
+        Use-Target -DnsMember $Member
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+
+        Assert-Detail -Result $Like -Severity 'Critical'
+    }
+
+    It 'fails for a member that is not privileged, <Name>' -ForEach @(
+        @{ Name = 'direct'; Set = @{ DnsMember = @('bob') } }
+        @{ Name = 'nested'; Set = @{ DnsMember = @('Ops') } }
+        @{ Name = 'shown only by its memberOf attribute'
+            Set = @{ MemberOf = @{ 'bob' = @('DnsAdmins') } } }
+        @{ Name = 'through its primary group'
+            Set = @{ Privileged = @{ PrimaryGroup = @{ 'bob' = 1101 } } } }
+    ) {
+        Use-Target @Set
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+        Assert-Detail -Result '\| CN=DnsAdmins,CN=Users \| bob \| Member \| Critical \|'
+    }
+
+    It 'fails for <Right> on the group held by an account that is not privileged' -ForEach @(
+        @{ Right = 'WriteMember'
+            Ace = @{ Mask = 0x20; ObjectType = 'bf9679c0-0de6-11d0-a285-00aa003049e2' } }
+        @{ Right = 'GenericAll'; Ace = @{ Mask = 0xF01FF } }
+        @{ Right = 'WriteManagedBy'
+            Ace = @{ Mask = 0x20; ObjectType = '0296c120-40da-11d1-a9c0-0000f80367c1' } }
+    ) {
+        Use-Target -Ace (Get-StrangerAce @Ace)
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+        Assert-Detail -Result "\| $Right \| Critical \|"
+    }
+
+    It 'is skipped for a member of another domain, and names it' {
+        Use-Target -DnsMember @('CN=x,DC=other,DC=com')
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'may be legitimate[\s\S]*\| CN=x,DC=other,DC=com \| Member \|'
+    }
+
+    It 'fails for <Name> as a member, even with an incomplete list' -ForEach @(
+        @{ Name = 'Everyone'; Sid = 'S-1-1-0' }
+        @{ Name = 'Authenticated Users'; Sid = 'S-1-5-11' }
+    ) {
+        $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
+        Use-Target -Privileged $privileged `
+            -DnsMember @("CN=$Sid,CN=ForeignSecurityPrincipals,$script:root")
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+        Assert-Detail -Result "\| $Name \| Member \| Critical \|"
+    }
+
+    It 'fails for Domain Users nested in the group, even with an incomplete list' {
+        Use-ChildState
+        Use-Target -DnsMember @('Domain Users')
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+        Assert-Detail -Result '^1 dangerous[\s\S]*\| Domain Users \| Member \| Critical \|'
+    }
+
+    It 'does not list the accounts of a nested Domain Users that only the pack read' {
+        Use-Target -DnsMember @('Domain Users')
+        $script:fixtureState.Users = @($script:fixtureState.Users |
+                Where-Object { $_.Name -ne 'bob' })
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+        Assert-Detail -Result '^1 dangerous' -Without 'CN=bob|may be legitimate'
+    }
+
+    It 'fails for a member that is privileged only through a group of ordinary accounts' {
+        Use-Target -DnsMember @('bob') -Privileged @{
+            Member = @{ 'Print Operators' = @('Domain Users') } }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+        Assert-Detail -Result 'Domain Users[^|]*Print Operators[\s\S]*\| bob \| Member \|'
+    }
+
+    It 'names an account of another forest by its SID, and is skipped' {
+        $sid = "$script:otherDomain-1105"
+        Use-Target -DnsMember @("CN=$sid,CN=ForeignSecurityPrincipals,$script:root")
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped "may be legitimate[\s\S]*\| $sid \| Member \|"
+    }
+
+    It 'accepts a member that Windows trusts by default' {
+        Use-Target -DnsMember @("CN=S-1-5-9,CN=ForeignSecurityPrincipals,$script:root")
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+    }
+
+    It 'is skipped when the permissions of the group are hidden' {
+        Use-Target -Set @{ NoDescriptor = $true }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+    }
+
+    It 'is skipped when <Name>' -ForEach @(
+        @{ Name = 'the primary group of an account was not read'; Primary = $null; Sid = '1101'
+            Like = '1 users or computers have a primary group that was not read' }
+        @{ Name = 'Maester did not return an account that has it as primary group'
+            Primary = 1101; Sid = '1101'; Gone = $true
+            Like = 'may be legitimate[\s\S]*\| CN=bob,CN=Users,DC=contoso,DC=com \| Member \|' }
+        @{ Name = 'the group was returned without its SID'; Primary = 513; Sid = $null
+            Like = 'the SID of the group was not read' }
+    ) {
+        Use-Target -NoContainer:($null -eq $Sid) -Privileged @{ PrimaryGroup = @{ bob = $Primary } }
+        if ($Gone) {
+            $script:fixtureState.Users = @($script:fixtureState.Users |
+                    Where-Object { $_.Name -ne 'bob' })
+        }
+        if (-not $Sid) {
+            $script:fixtureState.Groups.Where({ $_.Name -eq 'DnsAdmins' })[0].Sid = $null
+        }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped $Like
+    }
+
+    It 'is skipped for a member whose SID was not read, and names it' {
+        Use-Target -DnsMember @('bob')
+        $script:fixtureState.Users.Where({ $_.Name -eq 'bob' })[0].Sid = $null
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped '\| CN=bob,CN=Users,DC=contoso,DC=com \| Member \|.*SID was not read'
+    }
+
+    It 'names a nested group that returned no member' {
+        Use-Target -DnsMember @('Ops') -Privileged @{ Member = @{ Ops = $null } }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+
+        Assert-Detail -Result '1 nested groups returned no member and were taken as empty \(Ops'
+    }
+
+    It 'passes when there is neither a DnsAdmins group nor a MicrosoftDNS container' {
+        Use-Target -NoGroup -NoContainer
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+
+        Assert-Detail -Result 'no group named DnsAdmins'
+    }
+
+    It 'is skipped with the error when there is no group and the container cannot be read' {
+        Use-Target -NoGroup -NoContainer
+        Mock Search-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith { throw 'Down.' }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Down\.' -Without 'was not found'
+    }
+
+    It 'is skipped when a privileged member shows that others may be hidden' {
+        Use-Target -MemberOf @{ 'alice' = @('DnsAdmins') }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'The members of DnsAdmins may be incomplete'
+    }
+
+    It 'is skipped when only the group is missing' {
+        Use-Target -NoGroup
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'DnsAdmins was not found'
+    }
+
+    Context 'data that could not be read' {
+        It 'is skipped when the privileged accounts cannot be listed' {
+            Use-PermissionAd -Privileged @{ User = @() }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped with the error when the directory cannot be read' {
+            Use-Target
+            Mock Search-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith { throw 'Down.' }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'Down\.'
+        }
+
+        It 'names a right that may be legitimate, and is skipped, with an incomplete list' {
+            $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
+            Use-Target -Ace (
+                Get-StrangerAce -Sid "$script:otherDomain-1105") -Privileged $privileged
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail `
+                -Skipped "may be legitimate[\s\S]*\| $script:otherDomain-1105 \| GenericAll \|"
+        }
+
+        It 'fails for <Name> even with an incomplete list' -ForEach @(
+            @{ Name = 'everyone'; Sid = 'S-1-5-11' }
+            @{ Name = 'an account of the domain'; Sid = 'S-1-5-21-1-2-3-1500' }
+        ) {
+            $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
+            Use-Target -Ace (Get-StrangerAce -Sid $Sid) -Privileged $privileged
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+        }
+    }
+}
