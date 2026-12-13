@@ -125,7 +125,7 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
             Test-MtAnssiAdGroupNestingLoop | Should -Be $Expected
             Should -Invoke @script:detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match ('Not assessed: 1 objects that may be ' +
-                    'groups: .* were not returned\. The 1 groups were read')
+                    'groups: .* were not returned\. Objects in .* The 1 groups were read')
             }
         }
 
@@ -138,6 +138,16 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match 'Not assessed: 1 objects that may be groups'
             }
+        }
+
+        It 'is skipped when the holder not returned is <Dn>' -ForEach @(
+            @{ Dn = 'CN=H,DC=contoso,DC=com' }
+            @{ Dn = 'CN=H,CN=Configuration,OU=x,DC=contoso,DC=com' }
+            @{ Dn = 'CN=a\,DC=b,DC=contoso,DC=com' }
+        ) {
+            Use-Ad -Row @(Get-Group -Name 'A' -MemberOf $Dn)
+
+            Test-MtAnssiAdGroupNestingLoop | Should -BeNullOrEmpty
         }
 
         It 'counts an object that hides its class and holds a group once' {
@@ -156,6 +166,14 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
             @{ Name = 'the holder is a group of a child domain'
                 Holder = 'CN=H,OU=Groups,DC=child,DC=contoso,DC=com' }
             @{ Name = 'the holder is a group of the parent domain'; Holder = 'CN=H,DC=com' }
+            @{ Name = 'the holder is in the configuration partition'
+                Holder = 'CN=H,CN=Services,CN=Configuration,DC=contoso,DC=com' }
+            @{ Name = 'the holder is in the schema partition'
+                Holder = 'CN=H,CN=Schema,CN=Configuration,DC=contoso,DC=com' }
+            @{ Name = 'the holder is in DomainDnsZones'
+                Holder = 'CN=H,DC=DomainDnsZones,DC=contoso,DC=com' }
+            @{ Name = 'the holder is in ForestDnsZones'
+                Holder = 'CN=H,cn=x,dc=ForestDnsZones,DC=contoso,DC=com' }
             @{ Name = 'the holder has another class'
                 Holder = 'CN=N,OU=Groups,DC=contoso,DC=com' }
         ) {
@@ -166,6 +184,7 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'no loop among the 2 groups' -and
                 $Result -match 'hides its class and its memberships can be missed' -and
+                $Result -match 'contents the identity may not list go unnoticed' -and
                 $Result -notmatch 'Not assessed|dSHeuristics'
             }
         }

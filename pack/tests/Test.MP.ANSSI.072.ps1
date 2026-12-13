@@ -80,7 +80,7 @@
     $gap = (Format-MtAnssiAdHiddenGroupGap -Row $rows -Picked $picked `
             -DomainDn $adState.ProtocolEvidence.DefaultNamingContext) + $listObject.Gap
     $readNote = Format-MtAnssiAdReadNote -Context $context -Subject "The $($groups.Count) groups"
-    $note = "$($gap.Trim()) $readNote $($listObject.Note)".Trim()
+    $note = "$($gap.Trim()) $(Get-MtAnssiAdListContentsLimit) $readNote $($listObject.Note)".Trim()
     Write-Verbose "Groups: $($groups.Count), nesting loops: $($loops.Count)"
     if ($loops.Count -eq 0) {
         return Write-MtAnssiAdNoFindingVerdict -Gap $gap -Text (

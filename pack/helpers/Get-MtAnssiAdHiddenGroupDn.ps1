@@ -11,8 +11,10 @@ function Get-MtAnssiAdHiddenGroupDn {
       domain and the search did not return them. An object that holds members is a group, so it
       hides its class and its members, or the search could not see it at all.
 
-    Groups of other domains, which a global catalog server lists in memberOf too, are left out:
-    the check judges the groups of one domain.
+    Objects of other naming contexts, which memberOf can name too, are left out: the search reads
+    the domain alone. Their names can end with that of the domain: a child domain and the DNS
+    partitions add a DC component in front of it, and the configuration partition, which holds the
+    schema, is CN=Configuration of the forest root domain.
 
     .PARAMETER Row
     Every row of the search, as Search-MtAnssiAdLdap returns them with memberOf.
@@ -52,11 +54,14 @@ function Get-MtAnssiAdHiddenGroupDn {
     foreach ($item in $Row) { $null = $seen.Add([string]$item.DistinguishedName) }
     foreach ($item in $Hidden) { [string]$item.DistinguishedName }
 
-    $domain = Get-MtAnssiAdDnDomain -DistinguishedName $DomainDn
+    $suffix = [regex]::Escape($DomainDn) + '$'
+    $otherContext = "(?i)(?:^|(?<=[^\\](?:\\\\)*),)(?:DC=[^,]+|CN=Configuration),$suffix"
     foreach ($item in $Group) {
         foreach ($holder in $item.Attribute['memberOf']) {
-            if ($holder -and $seen.Add($holder) -and
-                (Get-MtAnssiAdDnDomain -DistinguishedName $holder) -eq $domain) { $holder }
+            if ($seen.Add($holder) -and $holder -notmatch $otherContext -and
+                (Test-MtAnssiAdDnBelow -DistinguishedName $holder -ContainerDn $DomainDn)) {
+                $holder
+            }
         }
     }
 }

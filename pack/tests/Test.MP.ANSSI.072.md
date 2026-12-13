@@ -55,6 +55,9 @@ groups of a nesting. In the same way, a group that hides both its class and its 
 `memberOf` of another group names it, for example when all the groups of a loop do so. The passing
 result states these limits and names the identity that read.
 
+Objects in a container whose contents the identity may not list go unnoticed: whoever owns an
+organizational unit can deny that right on it, also outside List Object mode. The result states this.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Loops in group memberships](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_group_loop)
