@@ -9,7 +9,8 @@ function Get-MtAnssiAdDomainSid {
     are translated in localized installations, so the checks find them by SID.
 
     Maester returns the domain SID as a SecurityIdentifier on Windows, as an object with a Value
-    property elsewhere, and as the raw bytes when it could not decode them. Each form is read.
+    property elsewhere, and as the raw bytes when it could not decode them. Each form is read
+    (ConvertFrom-MtAnssiAdSidValue).
 
     Returns the SID as text, such as S-1-5-21-1-2-3, or $null when there is no domain or its SID
     is missing or is not a domain SID (S-1-5-21 followed by three numbers).
@@ -30,14 +31,7 @@ function Get-MtAnssiAdDomainSid {
         [object] $Domain
     )
 
-    $value = $Domain.DomainSID
-    if ($value -is [byte[]]) {
-        $text = ConvertFrom-MtAnssiAdSidByte -Byte $value
-    } elseif ($null -ne $value -and $null -ne $value.PSObject.Properties['Value']) {
-        $text = [string]$value.Value
-    } else {
-        $text = [string]$value
-    }
+    $text = [string](ConvertFrom-MtAnssiAdSidValue -Value $Domain.DomainSID)
 
     if ($text -cmatch '^S-1-5-21-\d{1,10}-\d{1,10}-\d{1,10}$') { return $text }
     Write-Verbose "The domain SID '$text' is not a domain SID."

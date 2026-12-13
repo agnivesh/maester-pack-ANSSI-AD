@@ -148,6 +148,62 @@ Describe 'Search-MtAnssiAdLdap' {
         }
     }
 
+    Context 'security descriptor flags' {
+        It 'asks for the owner, group and DACL with the SD flags control on every page' {
+            Use-FakeConnection -Respond {
+                param($Request, $Number)
+                [void]$Request
+                $cookie = [byte[]]@()
+                if ($Number -eq 1) { $cookie = [byte[]]@(1) }
+                New-FakeResponse -Cookie $cookie
+            }
+
+            $null = Search-Ldap -Parameter (@{ SecurityDescriptorFlags = 7 } + $user)
+
+            $script:connection.Requests.Count | Should -Be 2
+            foreach ($request in $script:connection.Requests) {
+                $control = @($request.Controls).Where({
+                        $_ -is [System.DirectoryServices.Protocols.SecurityDescriptorFlagControl] })
+                $control.Count | Should -Be 1
+                $control[0].Type | Should -Be '1.2.840.113556.1.4.801'
+                [int]$control[0].SecurityMasks | Should -Be 7
+            }
+        }
+
+        It 'asks for the owner alone when given 1' {
+            Use-FakeConnection -Respond { New-FakeResponse }
+
+            $null = Search-Ldap -Parameter (@{ SecurityDescriptorFlags = 1 } + $user)
+
+            $control = @($script:connection.Requests[0].Controls).Where({
+                    $_ -is [System.DirectoryServices.Protocols.SecurityDescriptorFlagControl] })
+            [int]$control[0].SecurityMasks | Should -Be 1
+        }
+
+        It 'sends no SD flags control when none is asked' {
+            Use-FakeConnection -Respond { New-FakeResponse }
+
+            $null = Search-Ldap -Parameter $user
+
+            @($script:connection.Requests[0].Controls).Where({
+                    $_ -is [System.DirectoryServices.Protocols.SecurityDescriptorFlagControl]
+                }).Count | Should -Be 0
+        }
+
+        It 'refuses <Value>, which <Why>' -ForEach @(
+            @{ Value = 8; Why = 'asks for the SACL, readable only by administrators' }
+            @{ Value = 15; Why = 'asks for the SACL among the other parts' }
+            @{ Value = 0; Why = 'asks for nothing' }
+        ) {
+            Use-FakeConnection -Respond { New-FakeResponse }
+
+            { Search-Ldap -Parameter (@{ SecurityDescriptorFlags = $Value } + $user) } |
+                Should -Throw
+
+            $script:connection.Requests.Count | Should -Be 0
+        }
+    }
+
     Context 'results' {
         It 'returns each entry with its distinguished name and its values as text' {
             Use-FakeConnection -Respond {
