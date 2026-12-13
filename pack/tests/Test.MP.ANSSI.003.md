@@ -24,8 +24,8 @@ The test first works out which principals are expected to have such rights:
   Admins and Enterprise Key Admins groups of the domain;
 - Domain Admins, Domain Controllers, Schema Admins, Enterprise Admins, Enterprise Key Admins and
   Enterprise Read-only Domain Controllers of the forest root domain, whose SID is that of the
-  domain itself or comes from the trust with the root. The same groups of another forest are not
-  expected.
+  domain itself, or comes from the trust with the root or from the cross-reference of the root in
+  the configuration partition. The same groups of another forest are not expected.
 
 It reads the templates below `CN=Public Key Services,CN=Services` of the Configuration partition,
 and judges those for which both of these hold:
@@ -95,8 +95,9 @@ The test does not pass on data it could not read:
 - A search finds every object of a container on which the identity has the List Contents right. In
   List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
   controls an object can hide it from an identity without that right, and nothing shows that it is
-  missing. When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as
-  by default, the result says so: an attribute that is not readable looks the same.
+  missing. When the mode is on, or Maester did not return the configuration, the test does not pass.
+  When `dSHeuristics` returns no value, as by default, the result says so: an attribute that is not
+  readable looks the same.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
   assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
   When it finds a right anyway, it fails and gives them in the result.

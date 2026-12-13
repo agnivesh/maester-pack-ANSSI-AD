@@ -24,7 +24,7 @@ The setting is stored in Active Directory, so changing it on one DNS server appl
 #### How the test works
 
 Maester does not collect the DNS zones, so the pack reads them itself with read-only LDAP searches
-for `(objectClass=dnsZone)`, attributes `name` and `dNSProperty`, under:
+for the `dnsZone` objects, attributes `name`, `objectClass` and `dNSProperty`, under:
 
 - `CN=System` of the domain naming context, where older zones are kept;
 - the DomainDnsZones partition of the domain and the ForestDnsZones partition of the forest, when
@@ -40,6 +40,15 @@ for `(objectClass=dnsZone)`, attributes `name` and `dNSProperty`, under:
 - a partition whose `crossRef` was returned without `systemFlags`, when the domain controller
   holds it: its type is unknown. An administrator can add a `crossRef` for a partition outside
   the forest.
+
+A filter on the class alone would miss a zone that hides its class: Active Directory treats a value
+the identity cannot read as absent, in the filter too. Windows DNS keeps its zones directly below
+`CN=MicrosoftDNS` of `CN=System` or of the partition, so the searches also find this container
+(filter `(|(objectClass=dnsZone)(name=MicrosoftDNS))`), and a second search, one level deep, reads
+the class of every object directly below it with `(objectClass=*)`, which is true for every object.
+Containers of that name in other places are not searched.
+The DNS records are not read. The `crossRef` objects are found in the same way: every object of
+`CN=Partitions` is read and the class is checked afterwards.
 
 For each zone the test decodes the `dNSProperty` values as Microsoft documents them (MS-DNSP
 2.3.2.1) and reads the zone type (`DSPROPERTY_ZONE_TYPE`) and the dynamic update setting
@@ -61,6 +70,9 @@ Some things are not checked:
 - zones that are not stored in Active Directory (file-backed primary or secondary zones on a DNS
   server);
 - the permissions on the zones and their records;
+- a zone that hides its class and is not directly below one of these containers, or whose container
+  hides its name: no search shows it. Only those who control the container, such as DnsAdmins, can
+  hide its name. The passing result states this limit;
 - zones of other domains of the forest stored in their own domain partition;
 - custom application partitions, and partitions whose type was not returned, that the domain
   controller does not hold. The directory does not say whether they hold DNS zones, so they do not
@@ -75,18 +87,29 @@ The test does not pass on data it could not read:
   fails, the test is skipped and gives the error or the reason.
 - Each custom partition that the domain controller holds is searched on its own. When that search
   fails, the zones of the partition are not assessed, and the error is given.
+- When the search for objects that hide their class below a `MicrosoftDNS` container fails, the zones
+  already found are judged, and the error is given.
 - The DomainDnsZones partition of the domain or the ForestDnsZones partition of the forest cannot
   be read on a domain controller that does not hold it. Run the test against a domain controller
   that is a DNS server for both.
-- A `crossRef` returned without its `nCName`, a mandatory attribute, may stand for a partition
-  that holds DNS zones.
+- A `crossRef` returned without its `nCName`, a mandatory attribute, or an object of `CN=Partitions`
+  that hides its class, may stand for a partition that holds DNS zones.
+- An object directly below one of the `MicrosoftDNS` containers that hides its class may be a zone. It is counted
+  with the zones that could not be read. By default everyone can read the class of a zone, so a
+  default installation has none.
+- A search finds every object of a container on which the identity has the List Contents right. In
+  List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+  controls an object can hide it from an identity without that right, and nothing shows that it is
+  missing. The mode is unknown when Maester did not return the configuration, which prevents a pass
+  too. When `dSHeuristics` returns no value, as by default, the result says so: an attribute
+  that is not readable looks the same.
 - A zone whose type is missing, or a primary zone whose dynamic update setting is missing, holds no
   data (MS-DNSP gives no default for it) or has another value, cannot be assessed. A type property
   without data means a primary zone, the default MS-DNSP gives.
 - When no zone is found at all, the identity may lack read access, or DNS may not be stored in
   Active Directory.
 
-In the last five cases the test is skipped and says what was not assessed, unless it finds a zone
+In the last eight cases the test is skipped and says what was not assessed, unless it finds a zone
 that accepts nonsecure updates: it then fails and says what was not assessed in the result.
 
 Each row of the result table starts with the domain that holds the zone, read from its
@@ -98,6 +121,8 @@ with the distinguished name of the partition.
 - [ANSSI Active Directory checkpoints: Misconfigured DNS zones](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_dnszone_bad_prop)
 - [Microsoft Learn: Enumerating application directory partitions in a forest](https://learn.microsoft.com/windows/win32/ad/enumerating-application-directory-partitions-in-a-forest)
 - [Microsoft Learn: Referrals, external cross references](https://learn.microsoft.com/windows/win32/ad/referrals)
+- [Microsoft Learn: MS-ADTS, Access Checks](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/8271b44d-a755-4872-a762-1ac57152099d)
+- [Microsoft Learn: MS-ADTS, Checking Object Visibility](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
 - [Microsoft Learn: MS-DNSP, dnsProperty](https://learn.microsoft.com/openspecs/windows_protocols/ms-dnsp/445c7843-e4a1-4222-8c0f-630c230a4c80)
 - [Microsoft Learn: MS-DNSP, Property Id](https://learn.microsoft.com/openspecs/windows_protocols/ms-dnsp/3af63871-0cc4-4179-916c-5caade55a8f3)
 

@@ -10,10 +10,9 @@
     code as each administrator who uses the menu. Entries on SYSVOL or NETLOGON are listed.
 
     The pack reads the display specifiers itself, as the identity running Maester, on the
-    domain controller and with the TLS mode of Maester's connection; the result names it.
-
-    The test is skipped when the domain, the domain controllers or the display specifiers cannot
-    be read, or none is found.
+    domain controller and with the TLS mode of Maester's connection; the result names it. The
+    test is skipped when the domain, the domain controllers or the display specifiers cannot be
+    read, and when it finds nothing but an object hides its class or List Object mode is on.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_display_specifier.
 
@@ -46,7 +45,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDisplaySpecifierScript'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories @('Domain', 'DomainControllers', 'Configuration')
     $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Domain', 'DomainControllers'
     if (-not $reason) {
         $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'DomainControllers'
@@ -57,14 +56,14 @@
     }
     $read = Read-MtAnssiAdObject -State $adState -Subject 'display specifiers' `
         -SearchBase "CN=DisplaySpecifiers,$($adState.RootDSE.ConfigurationNamingContext)" `
-        -Filter '(objectClass=displaySpecifier)' `
-        -Attribute 'name', 'adminContextMenu', 'shellContextMenu' -RequireRow
+        -Class 'displaySpecifier' -RequireRow `
+        -Attribute 'name', 'objectClass', 'adminContextMenu', 'shellContextMenu'
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
 
-    $count = @($read.Row).Count
+    $count = $read.Row.Count
     $servers = Get-MtAnssiAdSysvolServer -Domain $adState.Domain `
         -DomainController $adState.DomainControllers
     $entries = @(Get-MtAnssiAdDisplaySpecifierScript -DisplaySpecifier $read.Row `
@@ -79,20 +78,23 @@
             'Location'          = { $_.Location }
         })
 
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $gap = (Format-MtAnssiAdHiddenClassGap -Count $read.Hidden.Count `
+            -Kind 'display specifiers') + $listObject.Gap
+    $note = "$($gap.Trim()) $($read.Note) $($listObject.Note)".Trim()
     if ($findings.Count -eq 0) {
         $result = "None of the $count display specifiers runs a program from a file server " +
-        "outside SYSVOL. $($read.Note)"
+        "outside SYSVOL. $note"
         if ($entries.Count -gt 0) {
             $result += " $($entries.Count) context menu entries run one from SYSVOL or " +
             "NETLOGON: check that each one is still needed.`n`n$table"
         }
-        Add-MtTestResultDetail -Result $result
-        return $true
+        return Write-MtAnssiAdNoFindingVerdict -Text $result -Gap $gap
     }
 
     Add-MtTestResultDetail -Result (
         "$($findings.Count) context menu entries of the display specifiers run a program from a " +
         'file server outside SYSVOL. Whoever can change those programs runs code as the ' +
-        "administrators who use the menus. $($read.Note)`n`n$table")
+        "administrators who use the menus. $note`n`n$table")
     return $false
 }

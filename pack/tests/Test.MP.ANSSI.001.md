@@ -20,8 +20,8 @@ The test first works out which principals are expected to have such rights:
   Admins and Enterprise Key Admins groups of the domain;
 - Domain Admins, Domain Controllers, Schema Admins, Enterprise Admins, Enterprise Key Admins and
   Enterprise Read-only Domain Controllers of the forest root domain, whose SID is that of the
-  domain itself or comes from the trust with the root. The same groups of another forest are not
-  expected.
+  domain itself, or comes from the trust with the root or from the cross-reference of the root in
+  the configuration partition. The same groups of another forest are not expected.
 
 It reads every object below `CN=Public Key Services,CN=Services` of the Configuration partition
 and judges the containers, the CA objects (including the `NTAuthCertificates` store), the
@@ -99,8 +99,9 @@ The test does not pass on data it could not read:
 - A search finds every object of a container on which the identity has the List Contents right. In
   List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
   controls an object can hide it from an identity without that right, and nothing shows that it is
-  missing. When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as
-  by default, the result says so: an attribute that is not readable looks the same.
+  missing. When the mode is on, or Maester did not return the configuration, the test does not pass.
+  When `dSHeuristics` returns no value, as by default, the result says so: an attribute that is not
+  readable looks the same.
 - When the certificates of the CAs cannot be read, no server can be recognised as that of a CA.
   The rights of the computer that an enrollment service names, on the objects of that CA, are then
   listed as ones that may be legitimate, and the test does not pass. Other rights are still

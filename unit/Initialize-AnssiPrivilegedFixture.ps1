@@ -10,6 +10,10 @@ $script:evidence = [PSCustomObject]@{
     DefaultNamingContext = 'DC=contoso,DC=com'
 }
 
+# The forest root domain of Use-ChildAd, root.com, and its Enterprise Admins.
+$script:forestSid = 'S-1-5-21-7-8-9'
+$script:enterpriseAdmins = 'CN=Enterprise Admins,CN=Users,DC=root,DC=com'
+
 function Get-FixtureDn {
     param([string] $Name)
     if ($Name -like 'CN=*') { return $Name }
@@ -119,11 +123,90 @@ function Use-PrivilegedAd {
         $Filter -like '(|(memberOf=*'
     } -MockWith ({ $memberRows }.GetNewClosure())
     Mock Search-MtAnssiAdLdapUser -ModuleName Maester -MockWith ({ $userRows }.GetNewClosure())
+    $script:sidByDn = @{}
+    foreach ($item in @($User) + @($Computer) + @($Group)) {
+        if ($item) { $script:sidByDn[$item.DistinguishedName] = [string]$item.Sid.Value }
+    }
+    $script:memberOfDn = @{}
+    foreach ($row in $memberRows) {
+        $script:memberOfDn[$row.DistinguishedName] = $row.Attribute['memberOf']
+    }
+    $script:memberByDn = @{}
+    foreach ($row in $rows) {
+        $script:memberByDn[$row.DistinguishedName] = $row.Attribute['member']
+    }
+    Mock Search-MtAnssiAdDnReference -ModuleName Maester -MockWith {
+        Search-FixtureReference -Attribute $Attribute -SearchBase $SearchBase -Filter $Filter
+    }
+}
+
+# Answers a search for references as a domain controller does: each name with its SID, which
+# $script:outsideSid gives for an object of another domain. The cross-reference of the root gives
+# $script:partitionSid. An object outside the search base is not found; without a base, that is
+# any object of another domain.
+function Search-FixtureReference {
+    param([string] $Attribute, [string] $SearchBase, [string] $Filter)
+    $base = if ($SearchBase) { $SearchBase } else { $script:evidence.DefaultNamingContext }
+    $found = switch ($Attribute) {
+        'nCName' {
+            if ($base -like 'CN=Partitions,CN=Configuration,DC=*') {
+                @{ 'CN=ROOT' = @('DC=root,DC=com') }
+            }
+        }
+        'member' { @{ $SearchBase = $script:memberByDn[$SearchBase] } }
+        'memberOf' {
+            $shown = @{}
+            foreach ($dn in $script:memberOfDn.Keys) {
+                if ($dn -like "*,$base" -and $Filter.Contains("(distinguishedName=$dn)")) {
+                    $shown[$dn] = $script:memberOfDn[$dn]
+                }
+            }
+            $shown
+        }
+    }
+    $known = @{ 'DC=root,DC=com' = $script:partitionSid } + $script:sidByDn + $script:outsideSid
+    foreach ($dn in $found.Keys) {
+        [PSCustomObject]@{ DistinguishedName = $dn; Reference = @(foreach ($name in $found[$dn]) {
+                    [PSCustomObject]@{ DistinguishedName = $name; Sid = [string]$known[$name] } }) }
+    }
+}
+
+# The arguments of Use-PrivilegedAd for a child domain of root.com: without the groups that only a
+# root holds, and with the members of Administrators by default, or those given.
+function ConvertTo-ChildPrivileged {
+    param([hashtable] $Privileged = @{})
+    $given = $Privileged.Clone()
+    if (-not $given.ContainsKey('Group')) { $given.Group = Get-FixtureGroup }
+    if ($null -ne $given.Group) {
+        $given.Group = @($given.Group | Where-Object {
+                $_.Name -notin 'Schema Admins', 'Enterprise Admins' })
+    }
+    $given.Member = if ($given.Member) { $given.Member.Clone() } else {
+        @{ 'Domain Admins' = @('alice') } }
+    if (-not $given.Member.ContainsKey('Administrators')) {
+        $given.Member['Administrators'] = @('Domain Admins', $script:enterpriseAdmins)
+    }
+    $given
+}
+
+# Use-PrivilegedAd for a child domain of root.com.
+function Use-ChildAd {
+    param([hashtable] $Privileged = @{})
+    $given = ConvertTo-ChildPrivileged -Privileged $Privileged
+    $extra = @{ RootDSE = [PSCustomObject]@{
+            RootDomainNamingContext    = 'DC=root,DC=com'
+            ConfigurationNamingContext = 'CN=Configuration,DC=root,DC=com' } }
+    if ($given.Extra) { foreach ($key in $given.Extra.Keys) { $extra[$key] = $given.Extra[$key] } }
+    $given.Extra = $extra
+    Use-PrivilegedAd @given
+    $script:fixtureState.Domain.Forest = 'root.com'
 }
 
 # Resets the run cache and the identity before each test.
 function Initialize-PrivilegedTest {
     InModuleScope Maester { $script:MtAnssiAdMemberCache = $null }
+    $script:outsideSid = @{ $script:enterpriseAdmins = "$script:forestSid-519" }
+    $script:partitionSid = $script:forestSid
     Mock Add-MtTestResultDetail -ModuleName Maester { }
     Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
     Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }

@@ -72,7 +72,7 @@ function Write-MtAnssiAdPermissionVerdict {
     $open = Get-MtAnssiAdVerdictGap -Possible $possible.Count -Object $Object -Gap $Gap `
         -Scope $Text.Scope -AllowNone:$AllowNone
     $tail = Join-MtAnssiAdNote -Evidence $Context.Evidence -Note @(
-        $open; $Context.BroadNote; $ReadNote; $Context.Privileged.ReadNote)
+        $open; $Context.BroadNote; $Context.RootLookupNote; $ReadNote; $Context.Privileged.ReadNote)
     $list = ''
     if ($possible.Count -gt 0) {
         $list = "`n`n" + (Format-MtAnssiAdPossibleRight -Row $possible `

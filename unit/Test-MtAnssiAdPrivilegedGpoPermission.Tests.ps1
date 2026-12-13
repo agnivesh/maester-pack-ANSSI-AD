@@ -63,7 +63,18 @@
 Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
     BeforeEach { Initialize-PrivilegedTest }
 
-    It 'does not pass in a child domain, where the list says too little what to check' {
+    It 'passes in a child domain, and says that the administrators of the root are left out' {
+        Use-ChildState
+        Use-Target
+
+        Test-MtAnssiAdPrivilegedGpoPermission | Should -Be $true
+
+        Assert-Detail -Result 'Enterprise Admins of the forest root domain.*not checked here' `
+            -Without 'may be'
+    }
+
+    It 'does not pass in a child domain when the SID of that group is not known' {
+        $script:outsideSid = @{}
         Use-ChildState
         Use-Target
 
@@ -71,6 +82,23 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
 
         Assert-Detail -Skipped 'list of privileged accounts may be incomplete' `
             -Without 'may be legitimate'
+    }
+
+    It 'in a child domain, <Name>' -ForEach @(
+        @{ Name = 'accepts a right of a group that the root makes privileged'; Want = $true
+            MemberOf = @{ stranger = @('CN=Enterprise Admins,CN=Users,DC=root,DC=com') }
+            Like = 'Enterprise Admins of the forest root domain.*not checked' }
+        @{ Name = 'reports it with the limit when nothing shows that membership'; Want = $false
+            MemberOf = @{}; Like = 'Enterprise Admins of the forest root domain.*not checked' }
+    ) {
+        $stranger = Get-FixtureObject -Name 'stranger' -Rid '1500'
+        Use-ChildState
+        Use-Target -Ace (Get-StrangerAce) -Privileged @{ MemberOf = $MemberOf }
+        $script:fixtureState.Groups += $stranger
+
+        Test-MtAnssiAdPrivilegedGpoPermission | Should -Be $Want
+
+        Assert-Detail -Result $Like
     }
 
     It 'passes with the default descriptor, for the GPOs that apply to privileged accounts' {

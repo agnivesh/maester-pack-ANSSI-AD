@@ -71,6 +71,9 @@
     $limit = [Math]::Max(50, 3 * $domains)
     $summary = "The domain has $($counted.Count) privileged accounts. The limit is $limit (50, " +
     "or 3 per domain of the $domains-domain forest when that is higher)."
+    if ($privileged.RootNote) {
+        $summary += ' The count leaves out the Enterprise Admins of the forest root domain.'
+    }
     $finding = @()
     if ($counted.Count -gt $limit) { $finding = $counted }
     $text = @{

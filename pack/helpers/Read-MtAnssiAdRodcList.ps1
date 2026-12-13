@@ -12,8 +12,11 @@ function Read-MtAnssiAdRodcList {
 
     Returns Reason, the sentence to skip with when one of the two collections is missing or empty,
     no domain controller account is found (a domain always has one), or the search fails; Rodc,
-    each with DistinguishedName and Computer; Row, the rows of the search; and ReadNote, how many
-    accounts the search returned and as whom the pack read them.
+    each with DistinguishedName and Computer; Row, the rows of the search; ReadNote, how many
+    accounts the search returned and as whom the pack read them; Unseen, the domain
+    controllers that may be read-only but whose account does not tell (Get-MtAnssiAdUnseenRodc),
+    in the form of Rodc; and SourceNote, the sentences that name these and the RODCs one of the
+    sources missed, empty when there is none.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState.
@@ -24,7 +27,7 @@ function Read-MtAnssiAdRodcList {
     .EXAMPLE
     Read-MtAnssiAdRodcList -State $adState -Attribute 'msDS-RevealedList'
 
-    Returns Reason, Rodc, Row and ReadNote.
+    Returns Reason, Rodc, Row, ReadNote, Unseen and SourceNote.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -36,7 +39,9 @@ function Read-MtAnssiAdRodcList {
         [string] $Attribute
     )
 
-    $result = [pscustomobject]@{ Reason = $null; Rodc = @(); Row = @(); ReadNote = '' }
+    $result = [pscustomobject]@{
+        Reason = $null; Rodc = @(); Row = @(); ReadNote = ''; Unseen = @(); SourceNote = ''
+    }
     $categories = @('Computers', 'DomainControllers')
     $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name $categories
     if (-not $result.Reason) {
@@ -67,5 +72,22 @@ function Read-MtAnssiAdRodcList {
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject ("The $($result.Row.Count) accounts that the search for read-only domain " +
             'controllers returned')
+
+    $rowDn = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($result.Row | ForEach-Object { $_.DistinguishedName }),
+        [System.StringComparer]::OrdinalIgnoreCase)
+    $missed = @($known | Where-Object { -not $rowDn.Contains([string]$_.DistinguishedName) })
+    $result.SourceNote = Format-MtAnssiAdSourceGap -Kind 'read-only domain controllers' `
+        -OnlyPack @($added | ForEach-Object { $_.Computer.Name }) `
+        -OnlyMaester @($missed | ForEach-Object { $_.Computer.Name })
+    $result.Unseen = @(Get-MtAnssiAdUnseenRodc -State $State `
+            -Known (@($known | ForEach-Object { $_.DistinguishedName }) + @($rowDn)))
+    if ($result.Unseen.Count -gt 0) {
+        $names = @($result.Unseen | Select-Object -First 10 |
+                ForEach-Object { Get-MtSafeMarkdown $_.DistinguishedName })
+        $result.SourceNote = ("$($result.SourceNote) The sites show " +
+            "$($result.Unseen.Count) domain controllers whose account was not returned, or " +
+            "only without its flags, and that may be read-only: $($names -join '; ').").Trim()
+    }
     return $result
 }

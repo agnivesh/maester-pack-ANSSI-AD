@@ -89,15 +89,20 @@
             [AllowNull()] [object[]] $Group = @(Get-GroupFixture),
             [AllowNull()] [object[]] $User = @(Get-UserFixture),
             [AllowNull()] [object[]] $Row = @(Get-Row),
-            [AllowNull()] [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid }
+            [AllowNull()] [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid },
+            [object[]] $Entry = @(
+                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false }),
+            [AllowNull()] [object] $Heuristics = '000',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
             Domain            = [PSCustomObject]@{ DomainSID = $DomainSid }
             Users             = $User
             Computers         = $Computer
             Groups            = $Group
-            DomainControllers = @(
-                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+            DomainControllers = $Entry
+            Configuration     = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $Heuristics } }
             ProtocolEvidence  = $script:evidence
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -170,11 +175,120 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             Test-MtAnssiAdRodcRevealList | Should -Be $true
         }
 
-        It 'passes without reading when the domain has no RODC' {
-            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516)
+        It 'searches and passes, stating the limit, when neither source finds an RODC' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516) -Row @()
 
             Test-MtAnssiAdRodcRevealList | Should -Be $true
-            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'no read-only domain controller' -and
+                $Result -match 'neither Maester nor the pack can read would go unnoticed' -and
+                $Result -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+        }
+
+        It '<Verdict> for an RODC that only the pack found, <Label>' -ForEach @(
+            @{ Verdict = 'passes'; Label = 'alone'; Known = $false; Bad = $false }
+            @{ Verdict = 'fails'; Label = 'alone'; Known = $false; Bad = $true }
+            @{ Verdict = 'passes'; Label = 'beside another'; Known = $true; Bad = $false }
+            @{ Verdict = 'fails'; Label = 'beside another'; Known = $true; Bad = $true }
+        ) {
+            $computers = @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516)
+            $rows = @(if ($Bad) { Get-Row -Name 'RO_2' -List @(Get-Dn 'Domain Admins') }
+                else { Get-Row -Name 'RO_2' })
+            $rows[0].Attribute['sAMAccountName'] = @('RO_2$')
+            if ($Known) { $computers += Get-ComputerFixture; $rows += Get-Row }
+            $total = 1 + [int]$Known
+            Use-Ad -Computer $computers -Row $rows
+
+            Test-MtAnssiAdRodcRevealList | Should -Be (-not $Bad)
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match "\b$total read-only domain controllers (hold|may)" -and
+                $Result -match ("Only the pack's own search, not Maester, found 1 read-only " +
+                    'domain controllers: RO\\_2') -and
+                $Result -notmatch 'Only Maester'
+            }
+        }
+
+        It 'does not pass, and names the source, when only Maester found one of two RODCs' {
+            $computers = @((Get-ComputerFixture), (Get-ComputerFixture -Name 'RO2'))
+            Use-Ad -Computer $computers -Row @(Get-Row)
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 2 read-only domain controllers could not' -and
+                $SkippedCustomReason -match ("Only Maester, not the pack's own search, found 1 " +
+                    'read-only domain controllers: RO2\.') -and
+                $SkippedCustomReason -notmatch 'Only the pack'
+            }
+        }
+
+        It 'does not pass when only the sites show a domain controller, which may be an RODC' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516) -Row @() `
+                -Entry @([PSCustomObject]@{
+                    # Maester reads IsReadOnly from the hidden account, so it stays false.
+                    ServerReference = 'CN=RO_9,OU=Domain Controllers,DC=contoso,DC=com'
+                    IsReadOnly      = $false
+                })
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 read-only domain controllers could not' -and
+                $SkippedCustomReason -match ('The sites show 1 domain controllers whose account ' +
+                    'was not returned, or only without its flags, and that may be read-only') -and
+                $SkippedCustomReason -match 'CN=RO\\_9'
+            }
+        }
+
+        It 'does not pass when the flags of a domain controller were not read' {
+            $hidden = Get-ComputerFixture -Name 'RO9' -Uac 0
+            Use-Ad -Row @() -Computer @(
+                (Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516), $hidden) -Entry @(
+                [PSCustomObject]@{
+                    ServerReference = $hidden.DistinguishedName; IsReadOnly = $false })
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'may be read-only: CN=RO9'
+            }
+        }
+
+        It 'leaves out a site entry <Label>' -ForEach @(
+            @{ Label = 'of an RODC that Maester returned'; Dn = 'CN=ro1,OU=Domain Controllers,'
+                Domain = 'DC=contoso,DC=com'; Pack = $false }
+            @{ Label = 'of an RODC that only the pack returned'; Pack = $true
+                Dn = 'cn=ro1,OU=Domain Controllers,'; Domain = 'DC=contoso,DC=com' }
+            @{ Label = 'of a writable domain controller'; Dn = 'CN=DC1,OU=Domain Controllers,'
+                Domain = 'DC=contoso,DC=com'; Pack = $false }
+            @{ Label = 'of another domain'; Dn = 'CN=RO9,OU=Domain Controllers,'
+                Domain = 'DC=child,DC=contoso,DC=com'; Pack = $false }
+        ) {
+            $computers = @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516)
+            if (-not $Pack) { $computers += Get-ComputerFixture }
+            Use-Ad -Computer $computers -Entry @(
+                [PSCustomObject]@{ ServerReference = "$Dn$Domain"; IsReadOnly = $false })
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter { $Result -notmatch 'The sites show' }
+        }
+
+        It 'is skipped when no domain controller account was collected' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'PC1' -Uac 4096 -Group 515)
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'No domain controller computer account'
+            }
+        }
+
+        It 'is skipped when the search fails although Maester returned no RODC' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516)
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Denied.' }
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Denied\.'
+            }
         }
 
         It 'resolves the entries without regard to case' {
@@ -190,7 +304,7 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             Test-MtAnssiAdRodcRevealList | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '1 entries could not be resolved' -and
-                $Result -notmatch 'returned' -and
+                $Result -notmatch 'were not returned|returned an empty' -and
                 $Result -match '1 of 1 read-only domain controllers could not be fully assessed'
             }
         }
@@ -214,6 +328,57 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
                 $Result -match '1 read-only domain controllers were not returned by the read' -and
                 $Result -match '1 of 2 read-only domain controllers could not be fully ' +
                 'assessed' -and $Result -notmatch 'resolved'
+            }
+        }
+    }
+
+    Context 'List Object mode' {
+        It 'is skipped in the mode when <Label>' -ForEach @(
+            @{ Label = 'all is compliant'; Empty = $false }
+            @{ Label = 'neither source finds anything'; Empty = $true }
+        ) {
+            if ($Empty) { Use-Ad -Heuristics '001' -Computer @(
+                    Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516) -Row @() }
+            else { Use-Ad -Heuristics '001' }
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^List Object mode is on' -and
+                $SkippedCustomReason -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Configuration' }
+        }
+
+        It 'fails for a finding all the same, and names the mode' {
+            Use-Ad -Heuristics '001' -Row @(Get-Row -List @(Get-Dn 'Domain Admins'))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'List Object mode is on'
+            }
+        }
+
+        It 'passes when dSHeuristics is "<Value>", unread: <Unread>' -ForEach @(
+            @{ Value = '000'; Unread = $false }, @{ Value = '10'; Unread = $false }
+            @{ Value = ''; Unread = $true }, @{ Value = $null; Unread = $true }
+        ) {
+            Use-Ad -Heuristics $Value
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                ($Result -match 'dSHeuristics returned no value') -eq $Unread -and
+                $Result -notmatch 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
     }
@@ -258,7 +423,8 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
 
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                $Filter -match '67108864' -and ($Attribute -join ',') -eq 'msDS-RevealOnDemandGroup'
+                $Filter -match '67108864' -and ($Attribute -join ',') -eq (
+                    'sAMAccountName,userAccountControl,primaryGroupID,msDS-RevealOnDemandGroup')
             }
         }
     }
