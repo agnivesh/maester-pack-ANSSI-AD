@@ -75,6 +75,19 @@ Describe 'Get-MtAnssiAdSecurityDescriptorOwnerSid' {
         { Get-Owner -Descriptor $bytes } | Should -Throw $Like
     }
 
+    It 'throws for an owner offset inside the header, even when a SID can be read there' {
+        # The header bytes from 8 on read as S-1-5-18 (SYSTEM), an expected owner.
+        $bytes = Get-DescriptorByte -OwnerOffset 8
+        (ConvertTo-SidByte -SubAuthority 18).CopyTo($bytes, 8)
+
+        { Get-Owner -Descriptor $bytes } | Should -Throw '*position 8*header*'
+    }
+
+    It 'reads an owner right after the header' {
+        Get-Owner -Descriptor (Get-DescriptorByte -OwnerOffset 20) |
+            Should -BeExactly 'S-1-5-21-1-2-3-512'
+    }
+
     It 'throws for an owner offset outside the bytes' {
         { Get-Owner -Descriptor (Get-DescriptorByte -OwnerOffset 200) } | Should -Throw
     }

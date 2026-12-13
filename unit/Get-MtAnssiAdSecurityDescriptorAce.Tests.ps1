@@ -317,6 +317,25 @@ Describe 'Get-MtAnssiAdSecurityDescriptorAce' {
         @(Get-Ace -Descriptor $bytes).Count | Should -Be 1
     }
 
+    It 'throws for a DACL offset of <Offset>, inside the header' -ForEach @(
+        @{ Offset = 4 }, @{ Offset = 19 }
+    ) {
+        # The header bytes from 4 on read as an empty DACL: revision 2, size 8, no entry.
+        $bytes = ConvertTo-BinaryDescriptor
+        ([byte[]](2, 0, 8, 0, 0, 0, 0, 0)).CopyTo($bytes, 4)
+        [BitConverter]::GetBytes([uint32]$Offset).CopyTo($bytes, 16)
+
+        { Get-Ace -Descriptor $bytes } | Should -Throw "*DACL at position $Offset*header*"
+    }
+
+    It 'reads a DACL right after the header' {
+        $source = ConvertTo-BinaryDescriptor
+        $bytes = [byte[]]($source[0..19] + $source[36..($source.Length - 1)])
+        [BitConverter]::GetBytes([uint32]20).CopyTo($bytes, 16)
+
+        { Get-Ace -Descriptor $bytes } | Should -Not -Throw
+    }
+
     It 'throws when the DACL header lies outside the descriptor' {
         $bytes = ConvertTo-BinaryDescriptor -NoDacl
         [BitConverter]::GetBytes([uint32]($bytes.Length - 7)).CopyTo($bytes, 16)
