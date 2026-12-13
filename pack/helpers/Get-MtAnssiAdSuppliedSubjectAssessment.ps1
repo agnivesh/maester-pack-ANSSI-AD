@@ -55,7 +55,7 @@ function Get-MtAnssiAdSuppliedSubjectAssessment {
     $certificates = @(Search-MtAnssiAdCaCertificate -Evidence $evidence `
             -ConfigurationNamingContext $configuration)
     $publication = Get-MtAnssiAdTemplatePublication -EnrollmentService $enrollment `
-        -CaCertificate $certificates
+        -CaCertificate $certificates -ConfigurationNamingContext $configuration
 
     $selected = @(Get-MtAnssiAdAuthenticationTemplate -Template $templates)
     $byDn = @{}

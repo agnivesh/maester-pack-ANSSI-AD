@@ -25,7 +25,8 @@
         param([object[]] $Certificate)
         InModuleScope Maester -Parameters @{ Certificate = $Certificate } {
             param($Certificate)
-            $set = Get-MtAnssiAdTrustedCaName -CaCertificate $Certificate
+            $set = Get-MtAnssiAdTrustedCaName -CaCertificate $Certificate `
+                -ConfigurationNamingContext 'CN=Configuration,DC=x'
             [PSCustomObject]@{ Set = $set }
         }
     }
@@ -91,6 +92,29 @@ Describe 'Get-MtAnssiAdTrustedCaName' {
         )
 
         @($result.Set) | Should -Be @("CN=Root,CN=AIA,$script:base")
+    }
+
+    It 'does not take an object called NTAuthCertificates in <Container> for it' -ForEach @(
+        @{ Container = 'AIA' }, @{ Container = 'Enrollment Services' }
+    ) {
+        $other = Get-CaFixture -Name 'NTAuthCertificates' -Bytes @(, [byte[]](1)) `
+            -Container $Container
+        $ca = Get-CaFixture -Name 'CA' -Bytes @(, [byte[]](1))
+
+        (Get-Trusted -Certificate @($other, $ca)).Set.Count | Should -Be 0
+
+        $result = Get-Trusted -Certificate @(
+            (Get-StoreFixture -Bytes @(, [byte[]](1))), $other, $ca)
+        @($result.Set | Sort-Object) | Should -Be @(
+            $ca.DistinguishedName, $other.DistinguishedName)
+    }
+
+    It 'finds the store whatever the case of its name' {
+        $store = Get-StoreFixture -Bytes @(, [byte[]](1))
+        $store.DistinguishedName = $store.DistinguishedName.ToLower()
+
+        (Get-Trusted -Certificate @(
+            $store, (Get-CaFixture -Name 'CA' -Bytes @(, [byte[]](1))))).Set.Count | Should -Be 1
     }
 
     It 'does not return the store itself' {

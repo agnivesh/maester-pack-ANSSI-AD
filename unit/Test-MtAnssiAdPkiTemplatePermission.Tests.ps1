@@ -122,6 +122,20 @@ Describe 'Test-MtAnssiAdPkiTemplatePermission' {
         Assert-Detail -Skipped $Like
     }
 
+    It 'is skipped when a published template exists only <Where>' -ForEach @(
+        @{ Where = 'elsewhere'; Parent = 'CN=Other' }
+        @{ Where = 'in a container below the templates'
+            Parent = 'CN=Sub,CN=Certificate Templates' }
+    ) {
+        Use-Target -Published @('User', 'Gone')
+        $script:directory += Get-DirectoryObject -Dn "CN=Gone,$Parent,$script:pks" `
+            -Class 'pKICertificateTemplate' -Default 'pKICertificateTemplate'
+
+        Test-MtAnssiAdPkiTemplatePermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'not found: Gone'
+    }
+
     It 'is skipped when the PKI containers are not found' {
         Use-PermissionAd
 

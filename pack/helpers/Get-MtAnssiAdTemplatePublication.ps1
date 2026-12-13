@@ -17,8 +17,12 @@ function Get-MtAnssiAdTemplatePublication {
     The objects with certificates read from the directory (Search-MtAnssiAdCaCertificate): the
     NTAuthCertificates store and the enrollment services.
 
+    .PARAMETER ConfigurationNamingContext
+    The distinguished name of the Configuration partition.
+
     .EXAMPLE
-    Get-MtAnssiAdTemplatePublication -EnrollmentService $services -CaCertificate $certificates
+    Get-MtAnssiAdTemplatePublication -EnrollmentService $services -CaCertificate $certificates `
+        -ConfigurationNamingContext $configuration
 
     Returns the Published and Trusted sets of template names.
     #>
@@ -31,10 +35,14 @@ function Get-MtAnssiAdTemplatePublication {
 
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
-        [object[]] $CaCertificate
+        [object[]] $CaCertificate,
+
+        [Parameter(Mandatory)]
+        [string] $ConfigurationNamingContext
     )
 
-    $trustedCa = Get-MtAnssiAdTrustedCaName -CaCertificate $CaCertificate
+    $trustedCa = Get-MtAnssiAdTrustedCaName -CaCertificate $CaCertificate `
+        -ConfigurationNamingContext $ConfigurationNamingContext
     $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
     $published = [System.Collections.Generic.HashSet[string]]::new($ignoreCase)
     $trusted = [System.Collections.Generic.HashSet[string]]::new($ignoreCase)

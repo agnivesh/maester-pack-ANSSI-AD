@@ -35,7 +35,8 @@
         InModuleScope Maester -Parameters @{ Service = $Service; Certificate = $Certificate } {
             param($Service, $Certificate)
             Get-MtAnssiAdTemplatePublication -EnrollmentService $Service `
-                -CaCertificate $Certificate
+                -CaCertificate $Certificate `
+                -ConfigurationNamingContext 'CN=Configuration,DC=x'
         }
     }
 }
