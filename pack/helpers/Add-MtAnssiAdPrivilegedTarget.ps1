@@ -47,6 +47,9 @@ function Add-MtAnssiAdPrivilegedTarget {
         -DelegationCount @($Row).Count
     if ($gap) { $Result.ReadNote = "$gap $($Result.ReadNote)" }
     if (@($Row).Count -gt 0) { $Result.ReadNote = "$($Privileged.EmptyNote)$($Result.ReadNote)" }
-    $Result.ReadNote = "$($Privileged.RootNote)$($Result.ReadNote)"
+    # A reason why the accounts are not known names the root already.
+    if (-not $gap.Contains($Privileged.RootNote)) {
+        $Result.ReadNote = "$($Privileged.RootNote)$($Result.ReadNote)"
+    }
     return $Result | Add-Member -NotePropertyName TargetGap -NotePropertyValue $gap -PassThru
 }

@@ -109,5 +109,6 @@ Describe 'Get-MtAnssiAdForestRoot' {
 
         $root.Sid | Should -BeNullOrEmpty
         $root.Reason | Should -Match 'no DNS name or forest'
+        Should -Invoke Search-MtAnssiAdDnReference -ModuleName Maester -Times 0 -Exactly
     }
 }

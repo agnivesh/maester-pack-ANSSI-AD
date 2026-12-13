@@ -72,6 +72,9 @@ function Read-MtAnssiAdResourceDelegation {
         -Subject "The $($rows.Count) objects with $attribute"
     $result.ReadNote = "$($result.TargetGap) $note".Trim()
     if ($rows.Count -gt 0) { $result.ReadNote = "$($privileged.EmptyNote)$($result.ReadNote)" }
-    $result.ReadNote = "$($privileged.RootNote)$($result.ReadNote)"
+    # A reason why the accounts are not known names the root already.
+    if (-not $result.TargetGap.Contains($privileged.RootNote)) {
+        $result.ReadNote = "$($privileged.RootNote)$($result.ReadNote)"
+    }
     return $result
 }

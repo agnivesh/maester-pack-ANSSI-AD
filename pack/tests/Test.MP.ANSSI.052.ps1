@@ -50,16 +50,17 @@
 
     $adState = Get-MtADDomainState -Categories @(
         'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
+    $rootNote = Format-MtAnssiAdForestRootNote -Domain $adState.Domain
     $read = Read-MtAnssiAdRodcList -State $adState -Attribute 'msDS-RevealedList'
     if ($read.Reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "$rootNote$($read.Reason)")
         return $null
     }
     $rodcs = @($read.Rodc)
     if ($rodcs.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            'The domain has no read-only domain controller. ' +
-            "$(Format-MtAnssiAdForestRootNote -Domain $adState.Domain)$($read.ReadNote)")
+            "The domain has no read-only domain controller. $rootNote$($read.ReadNote)")
         return $true
     }
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState
