@@ -8,7 +8,7 @@ BeforeAll {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Row',
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param([string] $Id, [AllowNull()] [string] $Heuristics, [int] $Uac = 512,
-            [object[]] $Row = @())
+            [object[]] $Row = @(), [switch] $NoConfiguration)
         $file = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.$Id.ps1"
         Import-AnssiPackFile -Path $file
         $dc = Get-FixtureObject -Name 'DC1' -Rid '1001' -Extra @{
@@ -26,6 +26,7 @@ BeforeAll {
                 ConfigurationNamingContext = 'CN=Configuration,DC=contoso,DC=com' }
             Configuration               = [PSCustomObject]@{ DsHeuristics = $Heuristics }
         }
+        if ($NoConfiguration) { $script:fixtureState.Configuration = $null }
         $name = [regex]::Match((Get-Content -LiteralPath $file -Raw), 'function (\S+)').Groups[1]
         & (Get-Module -Name Maester) { param($Name) & $Name } $name.Value
     }
@@ -56,6 +57,18 @@ Describe 'The checks of privileged accounts in List Object mode' {
         Assert-Said -On 1 -Unread 0
         Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
             -ParameterFilter { $Categories -contains 'Configuration' }
+    }
+
+    It '<Id> does not pass when Maester did not return the configuration' -ForEach @('008', '009',
+        '015', '018', '021', '032', '034', '050', '051', '052', '062', '063', '073' |
+            ForEach-Object { @{ Id = $_ } }) {
+        Invoke-ListCheck -Id $Id -NoConfiguration | Should -Not -BeTrue
+
+        Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+            -ParameterFilter {
+            $text = "$Result$SkippedCustomReason"
+            [regex]::Matches($text, 'Maester did not return the configuration').Count -eq 1
+        }
     }
 
     It '<Id> says once when dSHeuristics returned no value' -ForEach @('008', '009', '015',

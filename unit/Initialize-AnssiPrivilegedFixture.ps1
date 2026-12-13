@@ -142,9 +142,11 @@ function Use-PrivilegedAd {
             $value = [string]$item.PrimaryGroup
             if ($item.Sid) { $value = ConvertTo-FixtureSidFilter -Sid $item.Sid }
             if (-not $Filter.Contains("($key=$value)")) { continue }
-            $shown = if ($item.Sid) { $item.Sid } else { $value }
+            # A SID comes back as bytes; the filter holds them as \01\05...
+            $shown = @($value)
+            if ($item.Sid) { $shown = @(, [Convert]::FromHexString($value.Replace('\', ''))) }
             [PSCustomObject]@{
-                DistinguishedName = Get-FixtureDn $item.Name; Attribute = @{ $key = @($shown) } }
+                DistinguishedName = Get-FixtureDn $item.Name; Attribute = @{ $key = $shown } }
         }
     }
     $script:sidByDn = @{}
