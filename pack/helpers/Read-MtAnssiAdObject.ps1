@@ -4,31 +4,26 @@ function Read-MtAnssiAdObject {
     Reads directory objects with the pack's own search, or says why they were not read.
 
     .DESCRIPTION
-    Runs Search-MtAnssiAdLdap under each search base, as the identity running Maester, and returns
-    Row (every entry read, or $null), Note (what was read, how many, and as whom:
-    Format-MtAnssiAdReadNote) and Reason, a markdown-safe sentence to skip the test with, $null
-    when the rows can be judged:
+    Runs Search-MtAnssiAdLdap under each search base, as the identity running Maester. Returns Row
+    (the entries, or $null), Hidden, Note (what was read, how many, and as whom) and Reason, a
+    markdown-safe sentence to skip the test with when Maester returned no details of its
+    connection or no RootDSE, the RootDSE did not name the naming context of a search base (it is
+    empty or ends with a comma), a search failed, or RequireRow is set and no entry was found.
 
-    - Maester returned no details of its connection or no RootDSE;
-    - a search base is empty or ends with a comma: the RootDSE did not name its naming context;
-    - a search failed: the error, on one line (Format-MtAnssiAdReadFailure);
-    - with RequireRow, no entry was found: every forest holds such objects, so the identity may
-      lack read access.
-
-    Each reason that follows a read names the identity and ends with the note about a credential
-    Maester was given, if any.
+    With Class, the classes are picked after the search (Split-MtAnssiAdClassRow). Hidden then
+    holds the objects that hide their class: a filter on it would miss them without a trace.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState.
 
     .PARAMETER Subject
-    What is read, in the plural and without article, for example 'display specifiers'.
+    What is read, in the plural and without article.
 
     .PARAMETER SearchBase
     The distinguished names to search under, each one with Subtree scope.
 
     .PARAMETER Filter
-    The LDAP filter.
+    The LDAP filter. The default is true for every object (MS-ADTS 3.1.1.3.1.3.1).
 
     .PARAMETER Attribute
     The attributes to read as text.
@@ -36,12 +31,15 @@ function Read-MtAnssiAdObject {
     .PARAMETER BinaryAttribute
     The attributes to read as bytes.
 
+    .PARAMETER Class
+    The classes to keep. Attribute must hold objectClass then.
+
     .PARAMETER RequireRow
-    No entry at all is a reason not to judge.
+    No entry at all is a reason not to judge: every forest holds such objects.
 
     .EXAMPLE
     $read = Read-MtAnssiAdObject -State $adState -Subject 'display specifiers' -SearchBase $base `
-        -Filter '(objectClass=displaySpecifier)' -Attribute 'name' -RequireRow
+        -Class 'displaySpecifier' -Attribute 'name', 'objectClass' -RequireRow
 
     Returns the display specifiers in $read.Row, or the reason to skip in $read.Reason.
     #>
@@ -57,20 +55,21 @@ function Read-MtAnssiAdObject {
         [Parameter(Mandatory)] [AllowEmptyString()]
         [string[]] $SearchBase,
 
-        [Parameter(Mandatory)]
-        [string] $Filter,
+        [string] $Filter = '(objectClass=*)',
 
         [Parameter(Mandatory)] [AllowEmptyCollection()]
         [string[]] $Attribute,
 
         [string[]] $BinaryAttribute = @(),
 
+        [string[]] $Class = @(),
+
         [switch] $RequireRow
     )
 
-    $result = [pscustomobject]@{ Row = $null; Note = $null; Reason = $null }
-    $result.Reason = Get-MtAnssiAdMissingDataReason -State $State `
-        -Name 'ProtocolEvidence', 'RootDSE'
+    $result = [pscustomobject]@{ Row = $null; Hidden = @(); Note = $null; Reason = $null }
+    $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name 'ProtocolEvidence',
+    'RootDSE'
     if (-not $result.Reason -and @($SearchBase -match '^\s*$|,$').Count -gt 0) {
         $result.Reason = "The RootDSE does not name the naming context to read the $Subject from."
     }
@@ -87,14 +86,15 @@ function Read-MtAnssiAdObject {
                 -SafeIdentity $context.SafeIdentity) + $context.CredentialNote
         return $result
     }
-
-    if ($RequireRow -and $rows.Count -eq 0) {
+    $picked = Split-MtAnssiAdClassRow -Row $rows -Class $Class -SearchBase $SearchBase
+    if ($RequireRow -and $picked.Row.Count -eq 0) {
         $result.Reason = "The pack, reading as $($context.SafeIdentity), found no $Subject. " +
         'Every forest holds them: the identity may lack read access.' + $context.CredentialNote
         return $result
     }
-    $result.Row = $rows
-    $result.Note = Format-MtAnssiAdReadNote -Subject "The $Subject ($($rows.Count))" `
-        -Context $context
+    $result.Row = $picked.Row
+    $result.Hidden = $picked.Hidden
+    $count = $picked.Row.Count
+    $result.Note = Format-MtAnssiAdReadNote -Subject "The $Subject ($count)" -Context $context
     return $result
 }

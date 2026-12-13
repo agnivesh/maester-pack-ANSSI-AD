@@ -90,6 +90,62 @@ Describe 'Read-MtAnssiAdObject' {
         (Read-Object).Reason | Should -BeLike '*cannot use it*'
     }
 
+    Context 'with classes to keep' {
+        BeforeAll {
+            function Read-ByClass {
+                InModuleScope Maester -Parameters @{ State = $script:state } {
+                    param($State)
+                    Read-MtAnssiAdObject -State $State -Subject 'display specifiers' `
+                        -SearchBase 'CN=DisplaySpecifiers,CN=Configuration,DC=x' `
+                        -Class 'displaySpecifier' -Attribute 'name', 'objectClass' -RequireRow
+                }
+            }
+
+            function Get-ClassRow {
+                param([string] $Dn, [string[]] $Class = @())
+                $row = Get-Row -Dn $Dn
+                if ($Class) { $row.Attribute['objectClass'] = $Class }
+                $row
+            }
+        }
+
+        It 'searches for every object and reads the class' {
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { }
+
+            $null = Read-ByClass
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $Filter -eq '(objectClass=*)' -and ($Attribute -join ',') -eq 'name,objectClass'
+            }
+        }
+
+        It 'keeps the classes and gives apart the objects that hide theirs, not the base' {
+            $rows = @(
+                Get-ClassRow -Dn 'cn=displayspecifiers,CN=Configuration,DC=x'
+                Get-ClassRow -Dn 'CN=409,DC=x' -Class 'top', 'container'
+                Get-ClassRow -Dn 'CN=user,DC=x' -Class 'top', 'DISPLAYSPECIFIER'
+                Get-ClassRow -Dn 'CN=hidden,DC=x')
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $rows }.GetNewClosure())
+
+            $result = Read-ByClass
+
+            $result.Reason | Should -BeNullOrEmpty
+            @($result.Row.DistinguishedName) | Should -Be @('CN=user,DC=x')
+            @($result.Hidden.DistinguishedName) | Should -Be @('CN=hidden,DC=x')
+            $result.Note | Should -BeLike 'The display specifiers (1) were read by the pack as *'
+        }
+
+        It 'gives a reason when it must find some and finds only other objects' {
+            $rows = @(
+                Get-ClassRow -Dn 'CN=409,DC=x' -Class 'top', 'container'
+                Get-ClassRow -Dn 'CN=hidden,DC=x')
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $rows }.GetNewClosure())
+
+            (Read-ByClass).Reason | Should -BeLike '*found no display specifiers*'
+        }
+    }
+
     It 'gives a reason without reading when <Name>' -ForEach @(
         @{ Name = 'Maester returned no state'; Kind = 'none'; Base = 'CN=a,DC=x'
             Like = '*ProtocolEvidence, RootDSE not returned*' }
