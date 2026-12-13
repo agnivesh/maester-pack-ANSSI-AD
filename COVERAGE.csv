@@ -22,7 +22,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 021,vuln_password_change_priv,Privileged account passwords age too old,1,MP.ANSSI.021,Privileged accounts should change their password at least every 3 years,Full,
 022,vuln_permissions_adminsdholder,Dangerous permissions on the adminSDHolder object,1/2,MP.ANSSI.022,Only privileged principals should have dangerous rights on AdminSDHolder,Full,
 023,vuln_permissions_dc,Dangerous ACLs expose domain controller objects (attack path),1/2,MP.ANSSI.023,Only privileged principals should control the domain controller objects,Full,
-024,vuln_permissions_dfsr_sysvol,Dangerous ACLs expose DFSR settings objects of the SYSVOL share (attack path),1/2,,,None,"Not in the pack yet. Needs its own LDAP read of the ACLs of the DFSR objects of SYSVOL, and the privileged accounts (recursive membership of the privileged groups)."
+024,vuln_permissions_dfsr_sysvol,Dangerous ACLs expose DFSR settings objects of the SYSVOL share (attack path),1/2,MP.ANSSI.024,Only privileged principals should control the DFSR settings of SYSVOL,Full,
 025,vuln_permissions_dpapi,Dangerous ACLs expose DPAPI key objects (attack path),1/2,MP.ANSSI.025,Only privileged principals should control the DPAPI backup keys,Full,
 026,vuln_permissions_gmsa_keys,Dangerous ACLs expose gMSA key objects (attack path),1/2,MP.ANSSI.026,Only privileged principals should control the KDS root keys,Full,
 027,vuln_permissions_naming_context,Dangerous ACLs expose a naming context root (attack path),1/2,MP.ANSSI.027,Only privileged principals should control the naming context roots,Partial,"Does not judge the roots of application partitions other than DomainDnsZones and ForestDnsZones, or those of other domains of the forest."

@@ -1,0 +1,162 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    . "$PSScriptRoot/Initialize-AnssiPermissionFixture.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.024.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdDfsrSysvolPermission {
+        InModuleScope Maester { Test-MtAnssiAdDfsrSysvolPermission }
+    }
+
+    $script:dc = Get-FixtureController -Name 'DC1' -Rid '1001'
+    $script:rodc = Get-FixtureController -Name 'RODC1' -Rid '1002' -ReadOnly
+
+    $script:groupDn = "CN=Domain System Volume,CN=DFSR-GlobalSettings,CN=System,$script:root"
+
+    # The objects of the replication group, and the settings of a controller, made by its creator.
+    function Get-DfsrObject {
+        param([string] $Dn, [string] $Class, [hashtable[]] $Ace = @(), [string] $Creator,
+            [switch] $HideClass)
+        if (-not $Creator) { $Creator = "$script:domainSid-512" }
+        $made = ConvertFrom-FixtureSddl -RootSid $script:rootSid -Creator $Creator `
+            -Sddl $script:defaultSddl['msDFSR-ReplicationGroup']
+        Get-DirectoryObject -Dn $Dn -Class $(if (-not $HideClass) { $Class }) -Default 'none' `
+            -Owner $Creator -Ace (@($made) + $Ace)
+    }
+
+    function Use-Target {
+        param([hashtable[]] $Ace = @(), [hashtable] $Privileged = @{}, [switch] $NoGroup,
+            [switch] $NoSettings, [switch] $HideClass, [string] $RodcCreator = '1002',
+            [switch] $HideRodc, [hashtable] $State = @{})
+        $given = $Privileged.Clone()
+        $given.Computer = @($script:dc.Computer; if (-not $HideRodc) { $script:rodc.Computer })
+        $more = @{ DomainControllers = @($script:dc.Entry, $script:rodc.Entry) }
+        foreach ($key in $State.Keys) { $more[$key] = $State[$key] }
+        $settings = foreach ($item in $script:dc, $script:rodc) {
+            $dn = "CN=DFSR-LocalSettings,$($item.Computer.DistinguishedName)"
+            $rid = if ($item -eq $script:dc) { '1001' } else { $RodcCreator }
+            Get-DfsrObject -Dn $dn -Class 'msDFSR-LocalSettings' -Creator "$script:domainSid-$rid"
+        }
+        Use-PermissionAd -Privileged $given -State $more -Object @(
+            Get-DirectoryObject -Dn "CN=DFSR-GlobalSettings,CN=System,$script:root" `
+                -Class 'msDFSR-GlobalSettings'
+            $script:dc.Computer, $script:rodc.Computer | ForEach-Object {
+                Get-DirectoryObject -Dn $_.DistinguishedName -Class 'user', 'computer' }
+            if (-not $NoGroup) {
+                Get-DfsrObject -Dn $script:groupDn -Class 'msDFSR-ReplicationGroup'
+                Get-DfsrObject -Dn "CN=Topology,$script:groupDn" -Class 'msDFSR-Topology' `
+                    -Ace $Ace -HideClass:$HideClass
+            }
+            if (-not $NoSettings) { $settings }
+        )
+    }
+}
+
+Describe 'Test-MtAnssiAdDfsrSysvolPermission' {
+    BeforeEach { Initialize-PrivilegedTest }
+
+    It 'passes in a child domain, although the administrators of the root are not collected' {
+        Use-ChildState
+        Use-Target
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $true
+
+        Assert-Detail -Without 'may be incomplete'
+    }
+
+    It 'passes with the default descriptors, each controller having made its own settings' {
+        Use-Target
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $true
+
+        Assert-Detail -Result 'on the 4 DFSR objects of SYSVOL' -Severity 'Critical'
+    }
+
+    It 'fails for <Name> held by an account that is not privileged' -ForEach @(
+        @{ Name = 'full control'; Mask = 0xF01FF; Right = 'GenericAll'; Level = 'Critical' }
+        @{ Name = 'adding a member'; Mask = 0x1; Right = 'CreateChild'; Level = 'High' }
+    ) {
+        Use-Target -Ace (Get-StrangerAce -Mask $Mask)
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+
+        Assert-Detail -Result "\| $Right \| $Level \|" -Severity $Level
+    }
+
+    It 'does not accept a read-only domain controller on the settings of others' {
+        Use-Target -RodcCreator '1500'
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+    }
+
+    It 'does not accept a read-only domain controller on the replication group' {
+        Use-Target -Ace (Get-StrangerAce -Sid "$script:domainSid-1002")
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+    }
+
+    It 'is skipped when <Name>' -ForEach @(
+        @{ Name = 'the replication group is not found'; Set = @{ NoGroup = $true }
+            Like = 'replication group .* was not found' }
+        @{ Name = 'the controllers show no settings'; Set = @{ NoSettings = $true }
+            Like = 'No DFSR settings were found below 2 domain controllers: CN=DC1' }
+        @{ Name = 'the computer object of a controller is hidden'; Set = @{ HideRodc = $true }
+            Like = 'No DFSR settings were found below 1 domain controllers: CN=RODC1' }
+        @{ Name = 'a domain controller entry names no account'
+            Like = '1 domain controller entries .*CN=DC2'
+            Set = @{ State = @{ DomainControllers = @(
+                    @{ ServerReference = 'CN=DC1,OU=Domain Controllers,DC=contoso,DC=com'
+                        DistinguishedName = 'CN=NTDS Settings,CN=DC1,CN=Servers,CN=Paris,' +
+                        'CN=Sites,CN=Configuration,DC=contoso,DC=com' }
+                    @{ ServerReference = ''; DistinguishedName = 'CN=NTDS Settings,CN=DC2' }) } } }
+        @{ Name = 'no domain controller was returned'; Like = 'No DomainControllers returned'
+            Set = @{ State = @{ DomainControllers = @() } } }
+        @{ Name = 'an object hides its class'; Set = @{ HideClass = $true }
+            Like = '1 of 4 DFSR objects' }
+    ) {
+        Use-Target @Set
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped $Like
+    }
+
+    Context 'data that could not be read' {
+        It 'is skipped when the privileged accounts cannot be listed' {
+            Use-PermissionAd -Privileged @{ User = @() }
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped with the error when the directory cannot be read' {
+            Use-Target
+            Mock Search-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith { throw 'Down.' }
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'Down\.'
+        }
+
+        It 'names a right that may be legitimate, and is skipped, with an incomplete list' {
+            $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
+            Use-Target -Ace (
+                Get-StrangerAce -Sid "$script:otherDomain-1105") -Privileged $privileged
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -BeNullOrEmpty
+
+            Assert-Detail `
+                -Skipped "may be legitimate[\s\S]*\| $script:otherDomain-1105 \| GenericAll \|"
+        }
+
+        It 'fails for <Name> even with an incomplete list' -ForEach @(
+            @{ Name = 'everyone'; Sid = 'S-1-5-11' }
+            @{ Name = 'an account of the domain'; Sid = 'S-1-5-21-1-2-3-1500' }
+        ) {
+            $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
+            Use-Target -Ace (Get-StrangerAce -Sid $Sid) -Privileged $privileged
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+        }
+    }
+}
