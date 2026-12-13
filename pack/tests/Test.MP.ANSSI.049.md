@@ -61,14 +61,14 @@ a privileged group is enough for that.
 
 In a child domain, Administrators holds the Enterprise Admins group of the forest root by default.
 A domain controller of the child domain does not hold the members of that group, so they are not
-checked there: every result says so. **Run the pack against the forest root domain too.** Neither
-run judges an account of this domain that is an administrator only through that group: the run
-against the root names it as a member that could not be followed, and does not pass. This one group
-does not prevent a pass. The test recognizes it by its SID (the SID of the forest root followed by
-519), never by its name: the pack reads `member` again with the LDAP control for extended names
-(1.2.840.113556.1.4.529), which returns the SID with each name. If the SID of the group or of the
-root does not come back, the list is incomplete. In the forest root domain, members from child
-domains cannot be followed, and the list is then incomplete too.
+checked there: every pass and every failure says so. **Run the pack against the forest root domain
+too.** Neither run judges an account of this domain that is an administrator only through that
+group: the run against the root names it as a member that could not be followed, and does not pass.
+This one group does not prevent a pass. The test recognizes it by its SID (the SID of the forest
+root followed by 519), never by its name: the pack reads `member` again with the LDAP control for
+extended names (1.2.840.113556.1.4.529), which returns the SID with each name. If the SID of the
+group or of the root does not come back, the list is incomplete. In the forest root domain, members
+from child domains cannot be followed, and the list is then incomplete too.
 
 When a privileged group holds one of these groups, or the Guest account, the accounts in it are
 still judged as ordinary ones, unless they are privileged in another way. The result says which
@@ -89,12 +89,13 @@ Some things are not checked:
 - accounts of the domain that are privileged only through a group of another domain, when nothing
   shows it. In a child domain, an account or group is expected too when its own `memberOf`, or that
   of a security group of this domain above it, names Schema Admins, Enterprise Admins or Enterprise
-  Key Admins of the forest root, compared by SID. A domain controller shows these groups only when
-  it is a global catalog, and never shows the Administrators group of the root. Groups of the root
-  domain are not followed, so an account in Enterprise Admins through a nested group of the root is
-  not recognized. Otherwise the rights of such an account are reported: check in the root domain
-  whether it is an administrator there. When the search for the groups fails, the rights are
-  reported too, and the result says that the groups could not be read;
+  Key Admins of the forest root, compared by SID. Only security groups count on the way up, at most
+  20 in a chain. A domain controller shows these groups only when it is a global catalog, and never
+  shows the Administrators group of the root. Groups of the root domain are not followed, so an
+  account in Enterprise Admins through a nested group of the root is not recognized. Otherwise the
+  rights of such an account are reported: check in the root domain whether it is an administrator
+  there. When the search for the groups fails, the rights are reported too, and the result says
+  that the groups could not be read;
 - conditions: an entry with a condition (a callback entry) is read as if the condition were met,
   and a conditional deny never takes a right away, so the test can report more than needed;
 - deny entries for other groups, which can only make the test report more than needed;

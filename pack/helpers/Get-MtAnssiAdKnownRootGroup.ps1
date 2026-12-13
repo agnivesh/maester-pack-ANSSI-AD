@@ -5,8 +5,8 @@ function Get-MtAnssiAdKnownRootGroup {
 
     .DESCRIPTION
     In a child domain, Administrators holds Enterprise Admins of the forest root by default. Its
-    members cannot be read there, but who they are is known: the group is accepted, and the
-    results name the limit (Format-MtAnssiAdForestRootNote). It is recognised only by its SID, the
+    members cannot be read there, but who they are is known: the group is accepted, and every
+    pass and every failure names the limit (Format-MtAnssiAdForestRootNote). It is recognised only by its SID, the
     SID of the forest root followed by 519, never by its name, which can be changed or imitated.
     The SIDs come from a second read of the member attribute of the groups that hold a member of
     another domain (Read-MtAnssiAdMemberReference). Any other member of another domain stays

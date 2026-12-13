@@ -51,14 +51,15 @@ How the test finds the privileged accounts:
   it is skipped when it finds nothing, and it gives the reason when it fails.
 - In a child domain, Administrators holds the Enterprise Admins group of the forest root by
   default. A domain controller of the child domain does not hold the members of that group, so they
-  are not checked there: every result says so. **Run the pack against the forest root domain too.**
-  Neither run judges an account of this domain that is an administrator only through that group:
-  the run against the root names it as a member that could not be followed, and does not pass. This
-  one group does not make the list incomplete. The test recognizes it by its SID (the SID of the
-  forest root followed by 519), never by its name: the pack reads `member` again with the LDAP
-  control for extended names (1.2.840.113556.1.4.529), which returns the SID with each name. The
-  SID of the root comes from the `nCName` of its cross-reference in the configuration partition. If
-  one of the two SIDs does not come back, the group cannot be followed and the list is incomplete.
+  are not checked there: every pass and every failure says so. **Run the pack against the forest
+  root domain too.** Neither run judges an account of this domain that is an administrator only
+  through that group: the run against the root names it as a member that could not be followed, and
+  does not pass. This one group does not make the list incomplete. The test recognizes it by its
+  SID (the SID of the forest root followed by 519), never by its name: the pack reads `member`
+  again with the LDAP control for extended names (1.2.840.113556.1.4.529), which returns the SID
+  with each name. The SID of the root comes from the `nCName` of its cross-reference in the
+  configuration partition. If one of the two SIDs does not come back, the group cannot be followed
+  and the list is incomplete.
 - In the forest root domain, accounts and groups of child domains in a privileged group, such as
   Enterprise Admins, cannot be followed, and the list is incomplete.
 - Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
