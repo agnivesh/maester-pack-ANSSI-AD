@@ -20,7 +20,8 @@ The test first works out which principals are expected to have such rights:
   Admins and Enterprise Key Admins groups of the domain;
 - Domain Admins, Domain Controllers, Schema Admins, Enterprise Admins, Enterprise Key Admins and
   Enterprise Read-only Domain Controllers of the forest root domain, whose SID is that of the
-  domain itself or comes from the trust with the root. The same groups of another forest are not
+  domain itself, or comes from the trust with the root or from the cross-reference of the root in
+  the configuration partition. The same groups of another forest are not
   expected.
 
 It works out the GPOs that apply to each privileged account from the links (`gPLink`) of:
@@ -56,8 +57,17 @@ are hidden, its own `memberOf` attribute returned at least one group: an empty v
 that the attribute is not readable. Rights of Everyone, Authenticated Users, Anonymous Logon,
 Users, Guests, Pre-Windows 2000 Compatible Access, Domain Users and Domain Computers are findings
 in any case. The list also says which objects this test has to check, so the test does not pass
-while the list may lack some, even when it finds nothing. This is usual in a child domain, whose
-Administrators group holds Enterprise Admins of the forest root.
+while the list may lack some, even when it finds nothing. A member of another domain or forest in a privileged
+group is enough for that.
+
+In a child domain, Administrators holds the Enterprise Admins group of the forest root by default.
+A domain controller of the child domain does not hold the members of that group, so they are not
+checked there: every result says so. **Run the pack against the forest root domain too.** This one
+group does not prevent a pass. The test recognizes it by its SID (the SID of the forest root
+followed by 519), never by its name: the pack reads `member` again with the LDAP control for
+extended names (1.2.840.113556.1.4.529), which returns the SID with each name. If the SID of the
+group or of the root does not come back, the list is incomplete. In the forest root domain, members
+from child domains cannot be followed, and the list is then incomplete too.
 
 When a privileged group holds one of these groups, or the Guest account, the accounts in it are
 still judged as ordinary ones, unless they are privileged in another way. The result says which
@@ -77,9 +87,12 @@ Some things are not checked:
   even when it does not apply in the end;
 - the permissions of the files of the GPO in SYSVOL;
 - the GPOs of the sites of administrator workstations, which depend on their addresses;
-- accounts of the domain that are privileged only through a group of another domain, such as
-  Enterprise Admins of the forest root: the members of that group are not read, so their rights
-  are reported;
+- accounts of the domain that are privileged only through a group of another domain, when nothing
+  shows it. In a child domain, an account or group is expected too when its own `memberOf`, or that
+  of a group above it, names Schema Admins, Enterprise Admins or Enterprise Key Admins of the forest
+  root, compared by SID. A domain controller shows these groups only when it is a global catalog,
+  and never shows the Administrators group of the root. Otherwise the rights of such an account are
+  reported: check in the root domain whether it is an administrator there;
 - conditions: an entry with a condition (a callback entry) is read as if the condition were met,
   and a conditional deny never takes a right away, so the test can report more than needed;
 - deny entries for other groups, which can only make the test report more than needed;

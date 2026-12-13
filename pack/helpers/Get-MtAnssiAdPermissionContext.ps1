@@ -6,7 +6,7 @@ function Get-MtAnssiAdPermissionContext {
     .DESCRIPTION
     Shared by the checks of permissions. Lists the privileged accounts and groups
     (Get-MtAnssiAdPrivilegedAccount), finds the SID of the forest root domain
-    (Get-MtAnssiAdForestRootSid) and builds the trusted set (Get-MtAnssiAdTrustedSid).
+    (Get-MtAnssiAdForestRoot) and builds the trusted set (Get-MtAnssiAdTrustedSid).
 
     Returns Reason, Privileged, TrustedSid, ForestRootSid, DomainSid, NamingContext (from
     Get-MtAnssiAdNamingContextHead), Principal (the collected users, computers and groups, which
@@ -17,8 +17,8 @@ function Get-MtAnssiAdPermissionContext {
     What is not known is kept apart by whom it concerns: TrustGap (Get-MtAnssiAdTrustGap) and
     RootGap, the reason why the forest root domain is not known, decide for each trustee whether
     it may be privileged after all (Get-MtAnssiAdTrusteeDoubt, whose answers are kept in
-    DoubtBySid). ListGap says why the list of privileged accounts may lack some: a check that
-    takes the objects to judge from the list must give it to the verdict as a gap, since some of
+    DoubtBySid). RootAsked holds the SIDs that Add-MtAnssiAdRootTrustee looked up. ListGap says
+    why the list of privileged accounts may lack some: a check that takes the objects to judge from the list must give it to the verdict as a gap, since some of
     them may be missing. BroadNote is the sentence for the result when a privileged group holds a
     group of ordinary accounts.
 
@@ -43,6 +43,7 @@ function Get-MtAnssiAdPermissionContext {
         Reason = $null; Privileged = $null; TrustedSid = $null; ForestRootSid = ''
         DomainSid = ''; NamingContext = $null; TrustGap = $null; RootGap = ''; ListGap = ''
         BroadNote = ''; DoubtBySid = @{}; Principal = @(); Evidence = $State.ProtocolEvidence
+        RootAsked = [System.Collections.Generic.HashSet[string]]::new()
     }
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $State
     $result.Reason = $privileged.Reason
@@ -60,13 +61,11 @@ function Get-MtAnssiAdPermissionContext {
     if ($result.Reason) { return $result }
 
     $result.ListGap = Format-MtAnssiAdUnresolvedNote -Privileged $privileged
-    try {
-        $result.ForestRootSid = Get-MtAnssiAdForestRootSid -Domain $State.Domain `
-            -Trust $State.Trusts
-    } catch {
-        $message = ConvertTo-MtAnssiAdOneLine -Text $_.Exception.Message -MaxLength 300
-        $result.RootGap = "$message The default rights of its administrators cannot be told " +
-        'from others: run the test against the forest root domain too.'
+    $root = Get-MtAnssiAdForestRoot -State $State
+    $result.ForestRootSid = $root.Sid
+    if (-not $root.Sid) {
+        $result.RootGap = "$($root.Reason) The default rights of its administrators cannot be " +
+        'told from others: run the test against the forest root domain too.'
     }
 
     $result.Privileged = $privileged
