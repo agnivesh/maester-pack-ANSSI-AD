@@ -47,7 +47,8 @@ function Write-MtAnssiAdNeverRevealVerdict {
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "The never-reveal lists of all $($Controller.Count) read-only domain controllers " +
-            "hold the default privileged groups. $ReadNote")
+            "hold the default privileged groups. An RODC that neither Maester nor the pack can " +
+            "read would go unnoticed. $ReadNote")
         return $true
     }
 
