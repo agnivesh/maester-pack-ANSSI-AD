@@ -9,7 +9,7 @@ function Get-MtAnssiAdKnownRootGroup {
     results name the limit (Format-MtAnssiAdForestRootNote). It is recognised only by its SID, the
     SID of the forest root followed by 519, never by its name, which can be changed or imitated.
     The SIDs come from a second read of the member attribute of the groups that hold a member of
-    another domain (Search-MtAnssiAdDnReference). Any other member of another domain stays
+    another domain (Read-MtAnssiAdMemberReference). Any other member of another domain stays
     unresolved, and so does this one when its SID, or that of the root, is not known.
 
     Returns DistinguishedName, the names of the group (none in the forest root domain), and Gap,
@@ -38,8 +38,14 @@ function Get-MtAnssiAdKnownRootGroup {
     )
 
     $known = [pscustomobject]@{ DistinguishedName = [string[]]@(); Gap = [string[]]@() }
-    if (-not (Test-MtAnssiAdChildDomain -Domain $State.Domain)) { return $known }
+    $isChild = Test-MtAnssiAdChildDomain -Domain $State.Domain
+    if (-not $isChild -or $Unresolved.Count -eq 0) { return $known }
     $domainDn = [string]$State.ProtocolEvidence.DefaultNamingContext
+    if (-not $domainDn) {
+        $known.Gap = @('the name of the domain is not known, so members of other domains cannot ' +
+            'be told from its own')
+        return $known
+    }
     $outside = @($Unresolved | Where-Object {
             -not (Test-MtAnssiAdDnInDomain -DistinguishedName $_ -DomainDn $domainDn) })
     if ($outside.Count -eq 0) { return $known }
@@ -51,11 +57,8 @@ function Get-MtAnssiAdKnownRootGroup {
         return $known
     }
     try {
-        $member = foreach ($group in $Result.Group) {
-            if (-not @($Result.MemberMap[$group]).Where({ $_ -in $outside }, 'First')) { continue }
-            (Search-MtAnssiAdDnReference -Evidence $State.ProtocolEvidence -SearchBase $group `
-                -Scope Base -Filter '(objectClass=*)' -Attribute 'member').Reference
-        }
+        $member = Read-MtAnssiAdMemberReference -Result $Result -Member $outside `
+            -Evidence $State.ProtocolEvidence
     } catch {
         $message = ConvertTo-MtAnssiAdOneLine -Text $_.Exception.Message -MaxLength 300
         $known.Gap = @("the SIDs of members in other domains could not be read " +

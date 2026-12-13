@@ -101,6 +101,18 @@ Describe 'Get-MtAnssiAdKnownRootGroup' {
         $privileged.Note | Should -Match 'other domains could not be read \(Down\\?\.\)'
     }
 
+    It 'stays incomplete, with the reason, when the name of the domain is not known' {
+        Use-ChildAd
+        $unnamed = $script:evidence.PSObject.Copy()
+        $unnamed.DefaultNamingContext = ''
+        $script:fixtureState.ProtocolEvidence = $unnamed
+
+        $privileged = Get-Privileged
+
+        $privileged.Unresolved.DistinguishedName | Should -Be @($script:enterpriseAdmins)
+        $privileged.Note | Should -Match 'the name of the domain is not known'
+    }
+
     It 'reads SIDs only for a group with a member of another domain' {
         $null = Get-ChildPrivileged 'Domain Admins'
         Should -Invoke Search-MtAnssiAdDnReference -ModuleName Maester -Times 0 -Exactly
