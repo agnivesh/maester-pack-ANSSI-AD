@@ -47,7 +47,7 @@ Describe 'The checks of privileged accounts in List Object mode' {
     BeforeEach { Initialize-PrivilegedTest }
 
     It '<Id> does not pass when the mode is on, and says so once' -ForEach @('008', '009', '015',
-        '018', '021', '032', '034', '050', '051', '062', '063', '073' |
+        '018', '021', '032', '034', '050', '051', '052', '062', '063', '073' |
             ForEach-Object { @{ Id = $_ } }) {
         Invoke-ListCheck -Id $Id -Heuristics '001' | Should -Not -BeTrue
 
@@ -57,7 +57,7 @@ Describe 'The checks of privileged accounts in List Object mode' {
     }
 
     It '<Id> says once when dSHeuristics returned no value' -ForEach @('008', '009', '015',
-        '018', '021', '032', '034', '050', '051', '062', '063', '073' |
+        '018', '021', '032', '034', '050', '051', '052', '062', '063', '073' |
             ForEach-Object { @{ Id = $_ } }) {
         $null = Invoke-ListCheck -Id $Id -Heuristics ''
 
@@ -65,7 +65,7 @@ Describe 'The checks of privileged accounts in List Object mode' {
     }
 
     It '<Id> passes when the mode is "<Heuristics>"' -ForEach @(
-        foreach ($id in '008', '009', '015', '018', '021', '032', '034', '063') {
+        foreach ($id in '008', '009', '015', '018', '021', '032', '034', '052', '063') {
             @{ Id = $id; Heuristics = '' }
             @{ Id = $id; Heuristics = '000' }
         }

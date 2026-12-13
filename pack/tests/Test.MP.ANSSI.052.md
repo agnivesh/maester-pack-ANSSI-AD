@@ -16,7 +16,14 @@ can read as different identities: it is added, unless its `userAccountControl` s
 domain controller, and the result shows its account name, or its distinguished name when the
 account name was not read. A domain passes as having no RODC only when neither found one. The test
 is skipped when the search fails, when the computers or the domain controller entries were not read
-or are empty, or when no domain controller account is found: an RODC could then be hidden.
+or or are empty, or when no domain controller account is found: an RODC could then be hidden.
+
+A domain controller entry of the configuration partition can name a computer account that neither
+returned, or that Maester returned without its `userAccountControl`. That domain controller may be
+an RODC, so it counts as not assessed and the test does not pass. Without such an entry, an RODC
+that neither can read goes unnoticed: the result of a test that passes says so. List Object mode
+(see below) can hide an RODC as well, so the test does not pass when the mode is on, even when no
+RODC is found.
 
 Maester does not collect `msDS-RevealedList`, so the pack reads it with one read-only LDAP search
 limited to the computer accounts with `PARTIAL_SECRETS_ACCOUNT` or the primary group 521, read in
