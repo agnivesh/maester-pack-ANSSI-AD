@@ -10,8 +10,9 @@ function Get-MtAnssiAdListObjectGap {
     Whoever controls one object can then hide that object alone, and a search returns no sign of
     it. An object read by its name is safe from this: it is reported as not found.
 
-    Returns Gap, the sentence that must keep a check from passing when the mode is on, and Note,
-    a sentence for the result when dSHeuristics returned no value: it has none by default, but
+    Returns Gap, the sentence that must keep a check from passing when the mode is on or Maester
+    did not return the configuration, so that the mode is unknown, and Note, a sentence for the
+    result when the configuration holds no value of dSHeuristics: it has none by default, but
     an attribute that the identity cannot read looks the same. Both are empty otherwise.
 
     .PARAMETER State
@@ -30,6 +31,12 @@ function Get-MtAnssiAdListObjectGap {
     )
 
     $result = [pscustomobject]@{ Gap = ''; Note = '' }
+    if ($null -eq $State.Configuration) {
+        $result.Gap = 'Maester did not return the configuration, so List Object mode (third ' +
+        'character of dSHeuristics) may be on. An object can then be hidden from the search ' +
+        'without a trace.'
+        return $result
+    }
     $value = [string]$State.Configuration.DsHeuristics
     if (-not $value) {
         $result.Note = 'The attribute dSHeuristics returned no value, as in a default domain. If ' +
