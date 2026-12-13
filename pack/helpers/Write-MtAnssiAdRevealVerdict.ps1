@@ -8,13 +8,17 @@ function Write-MtAnssiAdRevealVerdict {
     reveal list holds an entry with a RID below 1000, with a table, and gives the number of
     RODCs that could not be fully assessed, an RODC with a finding included. Otherwise skips when
     an RODC was not returned by the read, returned an empty list, or has an entry that could not
-    be resolved, and passes when every RODC was assessed.
+    be resolved, or when Gap is set, and passes when every RODC was assessed.
 
     .PARAMETER Controller
     The objects returned by Get-MtAnssiAdRodcRevealRisk.
 
     .PARAMETER ReadNote
     The sentence that says how the pack read the lists.
+
+    .PARAMETER Gap
+    The sentence of Get-MtAnssiAdListObjectGap that keeps the check from passing, or empty: an RODC
+    may then be hidden. It is named with a finding too.
 
     .EXAMPLE
     Write-MtAnssiAdRevealVerdict -Controller $risks -ReadNote $note
@@ -29,7 +33,10 @@ function Write-MtAnssiAdRevealVerdict {
         [object[]] $Controller,
 
         [Parameter(Mandatory)]
-        [string] $ReadNote
+        [string] $ReadNote,
+
+        [AllowEmptyString()]
+        [string] $Gap = ''
     )
 
     $findings = @($Controller | Where-Object { $_.Risky.Count -gt 0 })
@@ -43,16 +50,19 @@ function Write-MtAnssiAdRevealVerdict {
     "controllers could not be fully assessed. $gapText"
     Write-Verbose "RODCs: $($Controller.Count), with a privileged entry: $($findings.Count)"
 
-    if ($findings.Count -eq 0 -and $unassessed.Count -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$unassessedText $ReadNote")
+    $open = @(if ($unassessed.Count -gt 0) { $unassessedText }; if ($Gap) { $Gap }) -join ' '
+    $tail = "$open $ReadNote".Trim()
+
+    if ($findings.Count -eq 0 -and $open) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $tail
         return $null
     }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "The reveal lists of all $($Controller.Count) read-only domain controllers hold no " +
             'account or group with a RID below 1000, apart from the Allowed RODC Password ' +
-            "Replication Group of the domain (RID 571), which is accepted. $ReadNote")
+            "Replication Group of the domain (RID 571), which is accepted. An RODC that neither " +
+            "Maester nor the pack can read would go unnoticed. $ReadNote")
         return $true
     }
 
@@ -62,9 +72,8 @@ function Write-MtAnssiAdRevealVerdict {
             'Read-only domain controller' = { $_.Name }
             'Privileged entries'          = { $_.Risky -join ', ' }
         })
-    $note = if ($unassessed.Count -gt 0) { " $unassessedText" } else { '' }
     Add-MtTestResultDetail -Result (
         "$($findings.Count) of $($Controller.Count) read-only domain controllers may cache the " +
-        "password of a built-in, usually privileged, account or group.$note $ReadNote`n`n$table")
+        "password of a built-in, usually privileged, account or group. $tail`n`n$table")
     return $false
 }

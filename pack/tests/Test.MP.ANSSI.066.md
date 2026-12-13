@@ -17,14 +17,27 @@ Allow only the accounts of the site of the RODC, through a dedicated group. Then
 The RODCs come from the data Maester collects: a computer account is an RODC when its
 `userAccountControl` has `PARTIAL_SECRETS_ACCOUNT`, when a read-only domain controller entry of the
 configuration partition points to it, or when its primary group is Read-only Domain Controllers
-(521).
+(521). The pack's own search described below can return an RODC that Maester did not, since the two
+can read as different identities: it is added, unless its `userAccountControl` shows a writable
+domain controller, and assessed like the others. The result names the RODCs that only one of the
+two found, up to ten for each. A domain passes as having no RODC only when neither found one.
+
+A domain controller entry of the configuration partition can name a computer account that neither
+returned, or that Maester returned without its `userAccountControl`. That domain controller may be
+an RODC, so it counts as not assessed and the test does not pass. Without such an entry, an RODC
+that neither can read goes unnoticed: the result of a test that passes says so.
+
+In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+controls an object can hide it alone, so the test does not pass. When `dSHeuristics` returns no
+value, as by default, the test can still pass, and the result says that the mode could be on: an
+attribute that is not readable looks the same.
 
 Maester does not collect `msDS-RevealOnDemandGroup`, so the pack reads it with one read-only LDAP
 search under the domain naming context, limited to the computer accounts with
 `PARTIAL_SECRETS_ACCOUNT` or the primary group 521. The search uses the domain controller and the
 TLS mode of Maester's connection and binds with no credential, as the identity that runs Maester;
 the result names that identity. When Maester was given a credential, the pack cannot use it, and
-the result says so. A domain without an RODC passes without this read.
+the result says so.
 
 Each entry of the list is resolved to its SID through the users, computers and groups Maester
 collects (distinguished names compared without regard to case). A foreign security principal,
@@ -42,13 +55,16 @@ The test does not pass on data it could not read:
 - If the domain, its SID, the users, the computers, the groups or the domain controller entries
   were not read, or one of the collections is empty (a domain always holds them), the test is
   skipped.
-- If the pack cannot read the lists, the test is skipped with the error.
+- If no domain controller account is among the computers (a domain always has one), the test is
+  skipped.
+- If the pack's search fails, the test is skipped with the error, also when Maester returned no
+  RODC.
 - An RODC returned with an empty list is not assessed. Windows puts the Allowed RODC Password
   Replication Group in the list when it installs an RODC, and an identity that cannot read
   `msDS-RevealOnDemandGroup` also sees an empty list: the test cannot tell the two apart, so it
   never counts an empty list as compliant. If an administrator emptied the list on purpose, the
   test stays skipped for that RODC.
-- An RODC that the read did not return, an RODC with an empty list, or an entry that cannot be
+- An RODC that the search did not return, an RODC with an empty list, or an entry that cannot be
   resolved to a SID through the collected users, computers and groups (for example an object of
   another domain of the forest, or one whose SID Maester did not return), cannot be fully
   assessed. When the test finds nothing but such cases exist, it is skipped and gives their
