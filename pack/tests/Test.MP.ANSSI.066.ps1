@@ -19,9 +19,9 @@
 
     The test is skipped when the domain, its SID, the users, computers, groups or domain
     controller entries were not read, when no domain controller account is found, when the
-    search fails, or when it finds nothing but an RODC was not returned by the search, returned
-    an empty list, or has an entry that could not be resolved, or List Object mode is on, in
-    which an RODC can be hidden.
+    search fails, or when it finds nothing and one of these holds: an RODC was not returned by
+    the search, returned an empty list, or has an entry that could not be resolved, or List
+    Object mode is on, in which an RODC can be hidden. A finding still fails in that mode.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_reveal.
 

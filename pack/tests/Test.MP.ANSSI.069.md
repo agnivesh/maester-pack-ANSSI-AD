@@ -10,7 +10,7 @@ For each account in the result, confirm that no RODC uses it any more (no RODC a
 
 The user accounts come from the data Maester collects and from the pack's own search described
 below, since the two can read as different identities: an account that only one of them returned is
-assessed too, and the result names it and the source that missed it.
+assessed too. For each source, the result says how many accounts it missed and names up to ten.
 
 A user is an RODC krbtgt account when its `sAMAccountName` is `krbtgt_` followed by digits only,
 without regard to case, as Windows names these accounts. The built-in `krbtgt` account has no suffix and is not evaluated, nor is any other
@@ -38,7 +38,8 @@ test that passes says so.
 
 In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
 controls an object can hide it alone, so the test does not pass. When `dSHeuristics` returns no
-value, as by default, the result says so: an attribute that is not readable looks the same.
+value, as by default, the test can still pass, and the result says that the mode could be on: an
+attribute that is not readable looks the same.
 
 The test does not pass on data it could not read:
 
