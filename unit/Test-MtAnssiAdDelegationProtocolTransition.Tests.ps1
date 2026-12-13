@@ -63,9 +63,13 @@
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param(
             [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture),
-            [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com'))
+            [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com')),
+            [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
+            Configuration     = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             Computers         = $Computer
             DomainControllers = @(
                 [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
@@ -81,6 +85,47 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
         Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
         Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
+    }
+
+    Context 'List Object mode' {
+        It '<Verb> when the mode is on, and says why' -ForEach @(
+            @{ Verb = 'is skipped'; Target = 'cifs/app1.contoso.com'; Expected = $null }
+            @{ Verb = 'fails'; Target = 'ldap/dc1.contoso.com'; Expected = $false }
+        ) {
+            Use-Ad -Row @(Get-Row -Target $Target) -DsHeuristics '001'
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $Expected
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
+            }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Ad -DsHeuristics ''
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics returned no' }
+        }
+
+        It 'reads the mode, and does not mention it when it is off' {
+            Use-Ad
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'dSHeuristics' -and
+                $Result -match 'contents the identity may not list go unnoticed' }
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $Categories -contains 'Configuration' }
+        }
     }
 
     Context 'verdict' {

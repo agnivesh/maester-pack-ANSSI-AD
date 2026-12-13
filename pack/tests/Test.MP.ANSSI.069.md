@@ -37,9 +37,10 @@ link before you delete the account. The test does not check that the RODC still 
 test that passes says so.
 
 In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
-controls an object can hide it alone, so the test does not pass. When `dSHeuristics` returns no
-value, as by default, the test can still pass, and the result says that the mode could be on: an
-attribute that is not readable looks the same.
+controls an object can hide it alone, so the test does not pass. Nor does it pass when Maester did
+not return the configuration, which holds `dSHeuristics`. When `dSHeuristics` returns no value, as
+by default, the test can still pass, and the result says that the mode could be on: an attribute
+that is not readable looks the same.
 
 The test does not pass on data it could not read:
 

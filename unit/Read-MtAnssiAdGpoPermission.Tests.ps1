@@ -11,6 +11,7 @@
         Mock Get-MtAnssiAdPrivilegedGpo -ModuleName Maester -MockWith { $script:found }
         $parameters = @{
             State   = [PSCustomObject]@{ Computers = @(); DomainControllers = @()
+                Configuration    = [PSCustomObject]@{ DsHeuristics = '000' }
                 ProtocolEvidence = [PSCustomObject]@{ ResolvedServer = 'dc1' } }
             Context = [PSCustomObject]@{
                 NamingContext = [PSCustomObject]@{ Domain = $script:root }

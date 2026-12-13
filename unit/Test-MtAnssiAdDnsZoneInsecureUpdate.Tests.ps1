@@ -34,7 +34,7 @@
     function Get-ZoneFixture {
         param([string] $Name, [AllowNull()] [object] $AllowUpdate = 2,
             [string] $Base = $script:domainDns, [AllowNull()] [object] $Type = 1)
-        $attribute = @{ name = @($Name) }
+        $attribute = @{ name = @($Name); objectClass = @('top', 'dnsZone') }
         $property = @()
         if ($null -ne $Type) {
             $property += , (ConvertTo-PropertyValue -Id 1 -Data ([byte[]]([byte]$Type, 0, 0, 0)))
@@ -57,9 +57,13 @@
                 Get-ZoneFixture -Name '_msdcs.contoso.com' -Base $script:forestDns
             ),
             [string[]] $NamingContext = @($script:domainDns, $script:forestDns),
-            [string[]] $Application = @($script:domainDns, $script:forestDns)
+            [string[]] $Application = @($script:domainDns, $script:forestDns),
+            [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
+            Configuration    = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             Domain           = [PSCustomObject]@{ DnsRoot = 'child.contoso.com' }
             RootDSE          = [PSCustomObject]@{
                 DefaultNamingContext       = 'DC=child,DC=contoso,DC=com'
@@ -95,7 +99,10 @@
                         , @($_, 5) })) {
                 [PSCustomObject]@{
                     DistinguishedName = "CN=$($item[0].Length),CN=Partitions,$script:config"
-                    Attribute         = @{ nCName = @($item[0]); systemFlags = @("$($item[1])") }
+                    Attribute         = @{
+                        nCName = @($item[0]); systemFlags = @("$($item[1])")
+                        objectClass = @('top', 'crossRef')
+                    }
                 }
             })
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
@@ -120,6 +127,8 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Should -Invoke @detail -ParameterFilter {
                 $Severity -eq 'Critical' -and
                 $Result -match '^None of the 2 primary DNS zones stored in Active Directory' -and
+                $Result -match ('A zone that hides its class goes unnoticed outside the ' +
+                    'standard MicrosoftDNS containers, or when one of them hides its name\.') -and
                 $Result -match 'were read by the pack as CONTOSO\\\\reader'
             }
         }
@@ -200,7 +209,8 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
                 $SearchBase -eq 'CN=System,DC=child,DC=contoso,DC=com' -and
-                $Filter -eq '(objectClass=dnsZone)' -and $BinaryAttribute -contains 'dNSProperty'
+                $Filter -eq '(|(objectClass=dnsZone)(name=MicrosoftDNS))' -and
+                $BinaryAttribute -contains 'dNSProperty'
             }
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { $SearchBase -eq $script:forestDns }
@@ -321,15 +331,155 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
                 $SearchBase -like 'CN=Partitions,*'
             } -MockWith {
-                [PSCustomObject]@{ DistinguishedName = 'CN=Hidden,CN=Partitions'; Attribute = @{} }
+                [PSCustomObject]@{
+                    DistinguishedName = 'CN=Hidden,CN=Partitions'
+                    Attribute         = @{ objectClass = @('top', 'crossRef') }
+                }
             }
 
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'These crossRef objects .*CN=Hidden,CN=Partitions\. '
+                $SkippedCustomReason -match ('These objects of CN=Partitions ' +
+                    '.*CN=Hidden,CN=Partitions\. ')
             }
+        }
+    }
+
+    Context 'objects that may have been missed' {
+        BeforeAll {
+            # The MicrosoftDNS container of a partition, and what is directly below it.
+            function Use-Container {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+                    'PSReviewUnusedParameter', 'Child',
+                    Justification = 'The mock uses it through GetNewClosure.')]
+                param([object[]] $Zone, [object[]] $Child, [string] $DsHeuristics = '0')
+                $container = [PSCustomObject]@{
+                    DistinguishedName = "CN=MicrosoftDNS,$script:domainDns"
+                    Attribute         = @{
+                        name = @('MicrosoftDNS'); objectClass = @('top', 'container')
+                    }
+                }
+                Use-Ad -Zone (@($Zone) + @($container)) -DsHeuristics $DsHeuristics
+                Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                    $SearchBase -like 'CN=MicrosoftDNS,*'
+                } -MockWith ({ $Child }.GetNewClosure())
+            }
+
+            function Get-HiddenZone {
+                param([string] $Name)
+                [PSCustomObject]@{
+                    DistinguishedName = "DC=$Name,CN=MicrosoftDNS,$script:domainDns"
+                    Attribute         = @{}
+                }
+            }
+        }
+
+        It 'passes when every object below the container shows its class' {
+            $zone = Get-ZoneFixture -Name 'child.contoso.com'
+            Use-Container -Zone $zone -Child $zone
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'The DNS zones \(1\) were read' -and $Result -notmatch 'dSHeuristics'
+            }
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $SearchBase -eq "CN=MicrosoftDNS,$script:domainDns" -and $Scope -eq 'OneLevel' -and
+                $Filter -eq '(objectClass=*)' -and ($Attribute -join ',') -eq 'objectClass'
+            }
+        }
+
+        It '<Verb> when an object there hides its class, and counts it' -ForEach @(
+            @{ Verb = 'is skipped'; AllowUpdate = 2; Expected = $null }
+            @{ Verb = 'fails'; AllowUpdate = 1; Expected = $false }
+        ) {
+            $zone = Get-ZoneFixture -Name 'child.contoso.com' -AllowUpdate $AllowUpdate
+            Use-Container -Zone $zone -Child @($zone, (Get-HiddenZone -Name 'apps.contoso.com'))
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                $text = "$Result$SkippedCustomReason"
+                $text -match 'DNS zones whose class, .* not assessed: 1\. ' -and
+                $text -match 'The DNS zones \(1\) were read'
+            }
+        }
+
+        It 'passes when a deleted zone or a trust anchor hides its class' {
+            $zone = Get-ZoneFixture -Name 'child.contoso.com'
+            Use-Container -Zone $zone -Child @($zone, (Get-HiddenZone -Name '..TrustAnchors'))
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+        }
+
+        It 'searches no other container named MicrosoftDNS' {
+            $other = [PSCustomObject]@{
+                DistinguishedName = "CN=MicrosoftDNS,CN=x,CN=Policies,$script:domainDns"
+                Attribute         = @{ objectClass = @('top', 'container') }
+            }
+            $zone = Get-ZoneFixture -Name 'child.contoso.com'
+            Use-Container -Zone @($zone, $other) -Child $zone
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $SearchBase -like 'CN=MicrosoftDNS,CN=x,*'
+            } -MockWith { Get-HiddenZone -Name 'planted' }
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+                -ParameterFilter { $SearchBase -like 'CN=MicrosoftDNS,CN=x,*' }
+        }
+
+        It '<Verb> with the error when the container cannot be read' -ForEach @(
+            @{ Verb = 'is skipped'; AllowUpdate = 2; Expected = $null }
+            @{ Verb = 'fails'; AllowUpdate = 1; Expected = $false }
+        ) {
+            $zone = Get-ZoneFixture -Name 'child.contoso.com' -AllowUpdate $AllowUpdate
+            Use-Container -Zone $zone -Child @()
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $SearchBase -like 'CN=MicrosoftDNS,*'
+            } -MockWith { throw 'LDAP search failed' }
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match ('The objects of CN=MicrosoftDNS,' +
+                    'DC=DomainDnsZones,.* were not assessed: .*LDAP search failed\. ' +
+                    'The DNS zones \(1\) were read')
+            }
+        }
+
+        It '<Verb> in List Object mode, and says why' -ForEach @(
+            @{ Verb = 'is skipped'; AllowUpdate = 2; Expected = $null }
+            @{ Verb = 'fails'; AllowUpdate = 1; Expected = $false }
+        ) {
+            Use-Ad -DsHeuristics '001' -Zone @(
+                Get-ZoneFixture -Name 'child.contoso.com' -AllowUpdate $AllowUpdate)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'List Object mode is on.* The DNS zones'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
+            }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Ad -DsHeuristics ''
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics returned no' }
         }
     }
 
@@ -359,7 +509,7 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'type or dynamic update setting could not be read'
+                $SkippedCustomReason -match 'class, type or dynamic update setting could not'
             }
         }
 
