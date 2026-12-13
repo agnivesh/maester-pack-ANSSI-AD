@@ -78,7 +78,10 @@
     Write-Verbose "DnsAdmins: $($members.Count) members, $($rights.Count) dangerous rights"
     # An account whose primary group is DnsAdmins is found by a search alone.
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $note = "$($dnsAdmins.Note) $($read.Note) $($listObject.Note)".Trim()
+    # A failed read is a gap, so the note that the permissions were read is left out.
+    $readNote = if ($read.Reason) { '' } else { $read.Note }
+    $note = Join-MtAnssiAdNote -Evidence $context.Evidence `
+        -Note $dnsAdmins.Note, $readNote, $listObject.Note
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding ($members + $rights) `
         -Object $read.Object -Gap $read.Reason, $dnsAdmins.Gap, $listObject.Gap `
         -ReadNote $note -Grade 1 -AllowNone:([bool]$read.Reason) -Text @{

@@ -24,11 +24,12 @@
     function Write-Verdict {
         param(
             [object[]] $Finding = @(), [object[]] $Object = @(Get-Thing), [string[]] $Gap = @(),
-            [string] $Doubt = '', [bool] $Uncertain, [bool] $AllowNone, [string] $Pass
+            [string] $Doubt = '', [bool] $Uncertain, [bool] $AllowNone, [string] $Pass,
+            [string] $MemberNote = 'Members read.', [string] $ReadNote = 'Things read.'
         )
         $context = [PSCustomObject]@{
             DoubtBySid = @{}; BroadNote = 'A broad group is nested.'
-            Privileged = [PSCustomObject]@{ ReadNote = 'Members read.' }
+            Privileged = [PSCustomObject]@{ ReadNote = $MemberNote }; Evidence = $null
             Principal  = @(Get-FixtureObject -Name 'bob_1' -Rid '1500')
         }
         if ($Uncertain) {
@@ -36,12 +37,12 @@
         }
         foreach ($row in $Finding) { $context.DoubtBySid[$row.Sid] = $Doubt }
         $parameters = @{ Context = $context; Finding = $Finding; Object = $Object; Gap = $Gap
-            AllowNone = $AllowNone
+            AllowNone = $AllowNone; ReadNote = $ReadNote
             Text = @{ Scope = 'things'; Risk = 'They matter.'; Pass = $Pass } }
         InModuleScope Maester -Parameters $parameters {
-            param($Context, $Finding, $Object, $Gap, $AllowNone, $Text)
+            param($Context, $Finding, $Object, $Gap, $AllowNone, $ReadNote, $Text)
             Write-MtAnssiAdPermissionVerdict -Context $Context -Finding $Finding -Object $Object `
-                -Gap $Gap -ReadNote 'Things read.' -Grade 1, 2 `
+                -Gap $Gap -ReadNote $ReadNote -Grade 1, 2 `
                 -AllowNone:$AllowNone -Text $Text
         }
     }
@@ -81,6 +82,24 @@ Describe 'Write-MtAnssiAdPermissionVerdict' {
 
         Should -Invoke @detail -ParameterFilter {
             $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -like "*$Like*"
+        }
+    }
+
+    It 'gives the note about the credential of Maester once, verdict: <Want>' -ForEach @(
+        @{ Want = $true; Found = $false }, @{ Want = $false; Found = $true }
+    ) {
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = 'given' } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
+        $credential = InModuleScope Maester {
+            (Get-MtAnssiAdReadContext -State ([PSCustomObject]@{})).CredentialNote }
+        $credential | Should -Match 'credential'
+
+        Write-Verdict -Finding @(if ($Found) { Get-Right }) -ReadNote "Things read.$credential" `
+            -MemberNote "Members read.$credential" | Should -Be $Want
+
+        Should -Invoke @detail -ParameterFilter {
+            [regex]::Matches($Result, 'uses the credential').Count -eq 1 -and
+            $Result -match 'Things read\.' -and $Result -match 'Members read\.'
         }
     }
 

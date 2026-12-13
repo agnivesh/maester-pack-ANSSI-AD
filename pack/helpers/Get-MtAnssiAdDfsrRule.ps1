@@ -14,8 +14,10 @@ function Get-MtAnssiAdDfsrRule {
     have level 2, like adding a member.
 
     The GUIDs are the schemaIDGUIDs of Microsoft's schema (MS-ADA2, and MS-ADA1 for fromServer),
-    and each row names the classes that have the attribute. Sizes, staging, compression, names
-    and the attributes reserved for future use are left out.
+    and each row names the classes that have the attribute. Sizes, staging, compression, names and
+    the attributes reserved for future use are left out. msDFSR-DisablePacketPrivacy is one of
+    these: MS-ADA2 reserves it, and Microsoft's DFS Replication FAQ says that the service always
+    encrypts its traffic and that this cannot be turned off.
 
     .EXAMPLE
     Get-MtAnssiAdDfsrRule
