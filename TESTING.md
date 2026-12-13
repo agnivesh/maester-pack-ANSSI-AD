@@ -264,6 +264,10 @@ result must name the object you changed, and no other check may change its verdi
 | Last: delete the computer account of `RODC01`, keep its `krbtgt_` account | 069 fails |
 | `Set-ADComputer SRV01 -Add @{'msDS-KrbTgtLink'='<DN of the krbtgt_ account>'}` | 069 still fails, and the column Linked by names `SRV01` |
 
+Some weaknesses need a lab that was switched off for a long time: a password older than 3 years (021),
+a domain controller silent for 45 days (019, 020), a server silent for 90 days (046, 059). Note them as
+not tested.
+
 #### Objects that hide from the reader
 
 Whoever controls an object can deny others the right to read its class. Go back to **clean**, make these
@@ -285,10 +289,6 @@ Go back to **clean** and set `dSHeuristics` to `001`. In this mode an object can
 search without a trace. Checks 001, 002, 003, 004, 010, 012, 013, 014, 024, 025, 026, 028, 029, 030,
 049, 057, 058, 065, 066, 069 and 072 must not pass any more, and those that are skipped must name the
 mode.
-
-Some weaknesses need a lab that was switched off for a long time: a password older than 3 years (021),
-a domain controller silent for 45 days (019, 020), a server silent for 90 days (046, 059). Note them as
-not tested.
 
 ### Run J: a large domain
 
@@ -340,7 +340,7 @@ fails too. On Windows Server 2016, 038 fails too.
 | 001 | To be found out | Skip | After an enterprise CA is installed, no documentation says whether its server holds rights on the containers that all CAs share; such a right is a finding. Child: the server of a CA in the root domain is not among the computers Maester collects, so it cannot be recognized. |
 | 002 | Pass | Pass | The default permissions of the templates give no finding. |
 | 003 | Pass | Pass | No default template combines a name from the requester, a logon usage and enrollment by ordinary accounts. |
-| 004 | Pass | Pass | The setup below creates the CA with RSA 2048 and SHA-256. A CA created with SHA-1 fails. |
+| 004 | Pass | Pass | The setup above creates the CA with RSA 2048 and SHA-256. A CA created with SHA-1 fails. |
 | 005 | Pass | Pass | The objects are readable. Child: the result says that Schema Admins and Enterprise Admins were not checked. |
 | 006 | Pass | Pass | `userAccountControl` is 0x82000 on a writable domain controller and 0x5001000 on an RODC. |
 | 007 | Pass | Pass | Windows Server 2019, 2022 and 2025 are supported. Windows Server 2016 fails from 2027-01-13. |
