@@ -35,6 +35,7 @@ BeforeAll {
             Name               = $Name
             UserAccountControl = $Uac
             PrimaryGroupId     = $Group
+            Type               = 'User'
         }
     }
 
@@ -61,7 +62,11 @@ BeforeAll {
             'PSReviewUnusedParameter', 'User',
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $User = @(Get-UserRow))
-        $state = [PSCustomObject]@{ Computers = $Computer; ProtocolEvidence = $script:evidence }
+        $state = [PSCustomObject]@{
+            Computers        = $Computer
+            Configuration    = [PSCustomObject]@{ DsHeuristics = '0000000001' }
+            ProtocolEvidence = $script:evidence
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         Mock Search-MtAnssiAdLdapUser -ModuleName Maester -MockWith ({ $User }.GetNewClosure())
     }
@@ -239,14 +244,15 @@ Describe 'Test-MtAnssiAdPrimaryGroupModified' {
     }
 
     Context 'data requested' {
-        It 'reads the Computers category from Maester and the users with the pack' {
+        It 'reads the computers and the configuration from Maester, the users with the pack' {
             Use-Ad -Computer @(Get-ComputerFixture)
 
             $null = Test-MtAnssiAdPrimaryGroupModified
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 1 -and $Categories -contains 'Computers'
+                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
+                $Categories -contains 'Configuration'
             }
             Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { $Evidence.ResolvedServer -eq 'dc1.contoso.com' }

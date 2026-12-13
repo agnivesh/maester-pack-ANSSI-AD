@@ -78,10 +78,12 @@
     }
 
     function Search-User {
-        param([AllowNull()] [object] $Evidence = $script:evidence)
-        InModuleScope Maester -Parameters @{ Evidence = $Evidence } {
-            param($Evidence)
-            , @(Search-MtAnssiAdLdapUser -Evidence $Evidence)
+        param([AllowNull()] [object] $Evidence = $script:evidence, [switch] $AnyClass)
+        $given = @{ Evidence = $Evidence }
+        if ($AnyClass) { $given['AnyClass'] = $true }
+        InModuleScope Maester -Parameters @{ Given = $given } {
+            param($Given)
+            , @(Search-MtAnssiAdLdapUser @Given)
         }
     }
 }
@@ -130,6 +132,47 @@ Describe 'Search-MtAnssiAdLdapUser' {
             [string]$request.Scope | Should -Be 'Subtree'
             @($request.Attributes) | Should -Be @(
                 'distinguishedName', 'sAMAccountName', 'userAccountControl', 'primaryGroupID')
+        }
+
+        It 'searches also by account type and primary group with AnyClass' {
+            Use-FakeConnection
+
+            $null = Search-User -AnyClass
+
+            $script:connection.Requests.Count | Should -Be 1
+            $request = $script:connection.Requests[0]
+            $request.Filter | Should -Be ('(|(&(objectCategory=person)(objectClass=user))' +
+                '(sAMAccountType=805306368)(primaryGroupID<=512)(primaryGroupID>=516)' +
+                '(&(primaryGroupID=515)(userAccountControl:1.2.840.113556.1.4.804:=67119616))' +
+                '(&(sAMAccountType=805306369)(|(primaryGroupID=513)(primaryGroupID=514))))')
+            @($request.Attributes) | Should -Be @(
+                'distinguishedName', 'sAMAccountName', 'userAccountControl', 'primaryGroupID',
+                'objectClass', 'sAMAccountType')
+        }
+
+        It 'gives the type with AnyClass: <Type> for <Label>' -ForEach @(
+            @{ Label = 'a user'; Type = 'User'; Value = @{ objectClass = 'top', 'user' } }
+            @{ Label = 'a computer'; Type = 'Computer'
+                Value = @{ objectClass = 'top', 'user', 'computer'; sAMAccountType = '805306368' }
+            }
+            @{ Label = 'another class'; Type = 'Other'; Value = @{ objectClass = 'contact' } }
+            @{ Label = 'a normal account'; Type = 'User'
+                Value = @{ sAMAccountType = '805306368' } }
+            @{ Label = 'a trust account'; Type = 'User'
+                Value = @{ sAMAccountType = '805306370' } }
+            @{ Label = 'a machine account'; Type = 'Computer'
+                Value = @{ sAMAccountType = '805306369' } }
+            @{ Label = 'normal account flags'; Type = 'User'
+                Value = @{ userAccountControl = '66050' } }
+            @{ Label = 'workstation flags'; Type = 'Computer'
+                Value = @{ userAccountControl = '4096' } }
+            @{ Label = 'domain controller flags'; Type = 'Computer'
+                Value = @{ userAccountControl = '532480' } }
+            @{ Label = 'nothing read'; Type = 'Unknown'; Value = @{ primaryGroupID = '512' } }
+        ) {
+            Use-FakeConnection -Entry @(New-FakeEntry -Dn 'CN=x,DC=contoso,DC=com' -Value $Value)
+
+            (Search-User -AnyClass)[0].Type | Should -Be $Type
         }
 
         It 'asks for pages of 1000 entries' {

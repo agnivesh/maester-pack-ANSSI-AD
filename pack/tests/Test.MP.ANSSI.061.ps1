@@ -18,7 +18,9 @@
 
     The test is skipped when the computers were not read or are empty. Users that could not be
     read, and accounts whose primary group or type was not read, are not assessed: the test is
-    skipped with the reason when it finds nothing, and gives the reason when it fails.
+    skipped with the reason when it finds nothing, and gives the reason when it fails. Accounts
+    that hide their class are found by their account type or their primary group. The test does
+    not pass in List Object mode, where an account can be hidden without a trace.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_primary_group_id_nochange.
 
@@ -51,7 +53,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdPrimaryGroupModified'
 
-    $adState = Get-MtADDomainState -Categories @('Computers')
+    $adState = Get-MtADDomainState -Categories @('Computers', 'Configuration')
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'Computers'
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
@@ -69,7 +71,7 @@
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "All $($scope.Accounts) have the default primary group of their type. " +
-            $scope.Detail)
+            "$($scope.Limit) $($scope.Detail)")
         return $true
     }
 

@@ -24,6 +24,10 @@ function Get-MtAnssiAdPrimaryGroupAssessment {
     .PARAMETER Computer
     The computer accounts, as collected for the Computers category.
 
+    .PARAMETER UnknownDefault
+    The primary groups that can be right for an account of unknown type. The default is that of
+    the computers; for accounts that may also be users, add 513 and 514.
+
     .EXAMPLE
     Get-MtAnssiAdPrimaryGroupAssessment -Computer $computers | Where-Object IsDeviation
 
@@ -34,14 +38,16 @@ function Get-MtAnssiAdPrimaryGroupAssessment {
     param(
         [AllowNull()]
         [AllowEmptyCollection()]
-        [object[]] $Computer
+        [object[]] $Computer,
+
+        [int[]] $UnknownDefault = @(515, 516, 521)
     )
 
     $expectedByType = [ordered]@{
         Computer                 = @(515)
         DomainController         = @(516)
         ReadOnlyDomainController = @(521)
-        Unknown                  = @(515, 516, 521)
+        Unknown                  = $UnknownDefault
     }
 
     $assessed = [System.Collections.Generic.List[object]]::new()
