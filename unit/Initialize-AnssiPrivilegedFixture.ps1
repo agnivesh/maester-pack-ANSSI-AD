@@ -180,7 +180,7 @@ function ConvertTo-ChildPrivileged {
     $given.Group = @($group | Where-Object { $_.Name -notin 'Schema Admins', 'Enterprise Admins' })
     $given.Member = if ($given.Member) { $given.Member.Clone() } else {
         @{ 'Domain Admins' = @('alice') } }
-    if (-not $given.Member['Administrators']) {
+    if (-not $given.Member.ContainsKey('Administrators')) {
         $given.Member['Administrators'] = @('Domain Admins', $script:enterpriseAdmins)
     }
     $given
