@@ -14,12 +14,14 @@ Set-ADAuthenticationPolicySilo -Identity 'Tier0' -Enforce $true
 
 #### How the test works
 
-The pack reads the silos of the forest with one read-only LDAP search: filter
-`(objectClass=msDS-AuthNPolicySilo)` under `CN=AuthN Silos,CN=AuthN Policy
-Configuration,CN=Services` of the configuration partition, attributes `name`,
-`msDS-AuthNPolicySiloEnforced` and `msDS-AuthNPolicySiloMembers`. It reads
-`msDS-AssignedAuthNPolicySilo` of every privileged account, user or computer, enabled or disabled,
-by distinguished name. For each account the result gives the gap:
+The pack reads the silos of the forest with one read-only LDAP search: every object under `CN=AuthN
+Policy Configuration,CN=Services` of the configuration partition, filter `(objectClass=*)`,
+attributes `name`, `objectClass`, `msDS-AuthNPolicySiloEnforced` and `msDS-AuthNPolicySiloMembers`.
+It picks the silos by their class after the search. An object there that hides its class may be a
+silo, so an account that is in no other silo is then not assessed, and the result gives the number
+of such objects. The pack reads `msDS-AssignedAuthNPolicySilo` of every privileged account, user or
+computer, enabled or disabled, by distinguished name.
+For each account the result gives the gap:
 
 - "Not in an enforced authentication silo": no silo lists the account, also when the forest has no
   silo. The account may still be in a silo that is not enforced and was returned without its
@@ -94,9 +96,18 @@ How the test finds the privileged accounts:
 - The groups, and the accounts that are privileged only through their primary group, are found by
   searches. In List Object mode (third character of `dSHeuristics` is 1, which is not the default),
   whoever controls an object can hide it alone from such a search, and nothing shows that it is
-  missing, so the list is then incomplete. When `dSHeuristics` returns no value, as by default, the
-  test can still pass, and the result says that the mode could be on: an attribute that is not
-  readable looks the same.
+  missing. When the mode is on, or Maester did not return the configuration that holds it, the list
+  is incomplete. When `dSHeuristics` returns no value, as by default, the test can still pass, and
+  the result says that the mode could be on: an attribute that is not readable looks the same.
+- An object can hide its class, and a search by class then misses it. A member of a privileged
+  group, or of a group nested in one, that hides its class cannot be followed, and the list is
+  incomplete. Accounts whose primary group is one of these groups are also searched by
+  `primaryGroupID` alone, and Key Admins and Enterprise Key Admins by their SID when Maester did
+  not return them, so they cannot hide in this way. A group that hides its class and is in no
+  privileged group makes nobody privileged and does not count. Two things go unnoticed: an account
+  that is privileged only through its primary group and hides both its class and its
+  `primaryGroupID`, and objects in a container whose contents the identity may not list, which
+  whoever owns an organizational unit can arrange. The result names the second limit.
 - Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
   for which `memberOf` shows no member either, is empty or unreadable. Administrators and Domain
   Admins are not empty by default, so either of them returned without `member` makes the list
