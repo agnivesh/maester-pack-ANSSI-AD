@@ -54,19 +54,28 @@ The test does not pass on data it could not read:
   older than 7 days whose owner has RID 519 is then not assessed either; the other owners are
   judged.
 - An object older than 7 days that hides its class from the reader, with an owner that is not
-  one of the four, is not assessed either: it may be one of the objects ANSSI judges. Objects
-  whose class Windows hides by default are left out, because they cannot be: those below
-  `CN=System` (except `CN=Policies`), `CN=NTDS Quotas`, `CN=TPM Devices` and
-  `CN=Infrastructure`, and the BitLocker recovery information below a computer. An object with a
-  SID is never left out.
+  one of the four, is not assessed either: it may be one of the objects ANSSI judges.
 
-BitLocker recovery information is told by its place, directly below a computer, and by its name:
-the date, time and time zone of its creation, then a GUID in braces, such as
-`2005-09-30T17:08:23-08:00{063EA4E1-220C-4293-BA01-4754620A96E7}`. The name is no proof: whoever
-controls a group managed service account stored below a computer can give it such a name and hide
-its class and its SID. Every result therefore gives the number of objects left out for this reason.
-It does not change the verdict, since every domain that stores BitLocker keys has such objects. Run
-the test as an administrator to read their class.
+Windows itself hides the class of some objects from ordinary accounts. Counting them as not assessed
+would skip the test for every such account, so they are left out, and each result gives their
+number:
+
+- the objects below `CN=System`, except `CN=Policies`, which holds the GPOs. The schema allows users
+  and groups there, but creating one takes a right on `CN=System` that only administrators have by
+  default;
+- the `CN=NTDS Quotas`, `CN=TPM Devices` and `CN=Infrastructure` objects and what is below them,
+  where the default schema does not allow the classes ANSSI judges;
+- the BitLocker recovery information of a computer, when its owner was not read either. It is told
+  by its place, directly below a computer, and by its name: the date, time and time zone of its
+  creation, then a GUID in braces, such as
+  `2005-09-30T17:08:23-08:00{063EA4E1-220C-4293-BA01-4754620A96E7}`. By default only Domain Admins
+  and SYSTEM can read such an object, so one whose owner could be read is judged like any other
+  object that hides its class.
+
+An object with a SID is never left out. The place or the name is no proof: an administrator can
+create a user below `CN=System`, and whoever controls a group managed service account stored below
+a computer can give it such a name and hide its class, its SID and its owner. Run the test as an
+administrator to read the classes.
 
 An object in a container whose contents the reader may not list is missed without a count: no search
 returns it.

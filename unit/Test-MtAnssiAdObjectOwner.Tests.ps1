@@ -216,7 +216,7 @@ Describe 'Test-MtAnssiAdObjectOwner' {
                 Dn = 'CN=NTDS Quotas,DC=contoso,DC=com' }
             @{ Name = 'it is below the TPM container'; Owner = 'S-1-5-21-1-2-3-1105'
                 Dn = 'CN=t,CN=TPM Devices,DC=contoso,DC=com' }
-            @{ Name = 'it is the BitLocker data of a computer'; Owner = 'S-1-5-21-1-2-3-1105'
+            @{ Name = 'it is the BitLocker data of a computer'; Owner = $null
                 Dn = 'CN=2025-01-02T03:04:05-00:00{0C2F1E6A-3B0E-4C53-8E5C-0F2B5C6D7E8F},' +
                 'CN=pc1,DC=contoso,DC=com' }
         ) {
@@ -227,23 +227,24 @@ Describe 'Test-MtAnssiAdObjectOwner' {
 
             Test-MtAnssiAdObjectOwner | Should -Be $true
 
-            $leftOut = $Dn -match '\{'
+            $leftOut = $Name -ne 'its owner is expected'
             Should -Invoke @detail -ParameterFilter {
                 $Result -notmatch 'not assessed' -and
-                ($Result -match 'Left out: 1 objects below a computer') -eq $leftOut
+                ($Result -match 'Left out: 1 objects that hide their class') -eq $leftOut
             }
         }
 
-        It 'states what was left out as BitLocker data when the test <Verdict>' -ForEach @(
+        It 'states how many objects were left out when the test <Verdict>' -ForEach @(
             @{ Verdict = 'fails'; Expected = $false }, @{ Verdict = 'is skipped'; Expected = $null }
             @{ Verdict = 'finds no class'; Expected = $null }
         ) {
             $stamp = 'CN=2025-01-02T03:04:05\+01:00{0C2F1E6A-3B0E-4C53-8E5C-0F2B5C6D7E8F}'
             $pc = Get-ObjectRow -Name 'pc1' -Class @('top', 'person', 'user', 'computer')
             $rows = @($pc) + @(foreach ($child in $stamp, $stamp.Replace('2025', '2024')) {
-                    Get-ObjectRow -Name 'k' -Owner $script:stranger -Class $null `
+                    Get-ObjectRow -Name 'k' -Owner $null -Class $null `
                         -Dn "$child,$($pc.DistinguishedName)"
-                })
+                }) + @(Get-ObjectRow -Name 's' -Owner $script:stranger -Class $null `
+                    -Dn 'CN=s,CN=System,DC=contoso,DC=com')
             if ($Verdict -eq 'fails') { $rows += Get-ObjectRow -Name 'b' -Owner $script:stranger }
             if ($Verdict -eq 'is skipped') { $rows += Get-ObjectRow -Name 'b' -Owner $null }
             if ($Verdict -eq 'finds no class') { $pc.Attribute['objectClass'] = @('computer') }
@@ -252,8 +253,25 @@ Describe 'Test-MtAnssiAdObjectOwner' {
             Test-MtAnssiAdObjectOwner | Should -Be $Expected
 
             Should -Invoke @detail -ParameterFilter {
-                "$Result$SkippedCustomReason" -match ('Left out: 2 objects below a computer.*' +
-                    'BitLocker')
+                "$Result$SkippedCustomReason" -match ('Left out: 3 objects that hide their ' +
+                    'class.*CN=System.*BitLocker.*no proof')
+            }
+        }
+
+        It '<Verdict> for BitLocker-like data whose owner was read: <Owner>' -ForEach @(
+            @{ Verdict = 'is skipped'; Owner = 'S-1-5-21-1-2-3-1105'; Expected = $null }
+            @{ Verdict = 'passes'; Owner = 'S-1-5-21-1-2-3-512'; Expected = $true }
+        ) {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'pc1' -Class @('top', 'person', 'user', 'computer')
+                Get-ObjectRow -Name 'k' -Owner $Owner -Class $null `
+                    -Dn "CN=2025-01-02T03:04:05-08:00$script:guid,CN=pc1,DC=contoso,DC=com"
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $Expected
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -notmatch 'Left out' -and
+                ($SkippedCustomReason -match '1 hide their class') -eq ($null -eq $Expected)
             }
         }
 

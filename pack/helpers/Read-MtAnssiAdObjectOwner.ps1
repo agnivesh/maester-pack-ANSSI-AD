@@ -10,7 +10,7 @@ function Read-MtAnssiAdObjectOwner {
 
     Note is a markdown-safe sentence for the result: how and as whom the owners were read
     (Format-MtAnssiAdReadNote), after the number of objects not assessed and the number left out
-    as BitLocker data (Format-MtAnssiAdBitLockerNote) when there are any.
+    (Format-MtAnssiAdLeftOutNote) when there are any.
     Reason is a markdown-safe sentence to skip the test with when Object is $null:
 
     - Maester returned no domain or no details of its connection, or the domain SID was not read;
@@ -65,7 +65,7 @@ function Read-MtAnssiAdObjectOwner {
         return $result
     }
     $objects = @($search.Object)
-    $leftOut = Format-MtAnssiAdBitLockerNote -Count $search.BitLockerCount
+    $leftOut = Format-MtAnssiAdLeftOutNote -Count $search.LeftOutCount
     $known = @($objects | Where-Object { -not $_.ClassHidden })
     if ($known.Count -eq 0) {
         $result.Reason = "The pack, reading as $($context.SafeIdentity), found no user, group, " +

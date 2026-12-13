@@ -11,12 +11,11 @@ function Search-MtAnssiAdObjectOwner {
     object that hides its objectClass from the identity that reads (3.1.1.4.3). Such an object is
     returned with ClassHidden set when it may be one of these (Test-MtAnssiAdHiddenClassRelevant).
 
-    Returns Object and BitLockerCount, the number of objects that hide their class and were left
-    out for their name (Select-MtAnssiAdOwnedRow). Each object comes through
-    ConvertFrom-MtAnssiAdSecurityRow -OwnerOnly, with ClassHidden and two more values: Sid
-    (objectSid, so an owner can be named from the objects read) and Created (whenCreated in UTC,
-    $null when it was not read). An object whose owner was not read has a Problem. Throws when the
-    search fails.
+    Returns Object and LeftOutCount, the number of objects that hide their class and were left out
+    (Select-MtAnssiAdOwnedRow). Each object comes through ConvertFrom-MtAnssiAdSecurityRow
+    -OwnerOnly, with ClassHidden and two more values: Sid (objectSid, so an owner can be named
+    from the objects read) and Created (whenCreated in UTC, $null when it was not read). An object
+    whose owner was not read has a Problem. Throws when the search fails.
 
     .PARAMETER Evidence
     The ProtocolEvidence property of the state returned by Get-MtADDomainState.
@@ -55,6 +54,6 @@ function Search-MtAnssiAdObjectOwner {
         $object
     }
     return [pscustomobject]@{
-        Object = @($objects); BitLockerCount = $wanted.BitLockerCount
+        Object = @($objects); LeftOutCount = $wanted.LeftOutCount
     }
 }

@@ -6,12 +6,12 @@ function Select-MtAnssiAdOwnedRow {
     .DESCRIPTION
     Keeps the users (computers and managed service accounts have that class too), groups,
     organizational units and GPOs, and the objects without objectClass that may be one of them
-    (Test-MtAnssiAdHiddenClassRelevant). Returns Row, these objects, and BitLockerCount, the number
-    of objects without objectClass left out because they are named like the BitLocker recovery
-    data of a computer: the name is no proof.
+    (Test-MtAnssiAdHiddenClassRelevant). Returns Row, these objects, and LeftOutCount, the number
+    of the other objects without objectClass.
 
     .PARAMETER Row
-    The objects, as Search-MtAnssiAdLdap returns them with objectClass and objectSid.
+    The objects, as Search-MtAnssiAdLdap returns them with objectClass, objectSid and
+    nTSecurityDescriptor.
 
     .PARAMETER DomainDn
     The distinguished name of the domain root.
@@ -38,7 +38,7 @@ function Select-MtAnssiAdOwnedRow {
     $computer = [System.Collections.Generic.HashSet[string]]::new($ignoreCase)
     $hidden = [System.Collections.Generic.List[object]]::new()
     $kept = [System.Collections.Generic.List[object]]::new()
-    $bitLocker = 0
+    $leftOut = 0
     foreach ($item in $Row) {
         $class = [string[]]@($item.Attribute['objectClass'] | Where-Object { $_ })
         if ($class.Count -eq 0) { $hidden.Add($item); continue }
@@ -47,11 +47,11 @@ function Select-MtAnssiAdOwnedRow {
     }
     foreach ($item in $hidden) {
         $hasSid = $null -ne @($item.Attribute['objectSid'])[0]
+        $hasOwner = $null -ne @($item.Attribute['nTSecurityDescriptor'])[0]
         if (Test-MtAnssiAdHiddenClassRelevant -DistinguishedName $item.DistinguishedName `
-                -DomainDn $DomainDn -ComputerDn $computer -HasSid:$hasSid) {
+                -DomainDn $DomainDn -ComputerDn $computer -HasSid:$hasSid -HasOwner:$hasOwner) {
             $kept.Add($item)
-        } elseif (Test-MtAnssiAdBitLockerName -DistinguishedName $item.DistinguishedName `
-                -ComputerDn $computer) { $bitLocker++ }
+        } else { $leftOut++ }
     }
-    return [pscustomobject]@{ Row = $kept.ToArray(); BitLockerCount = $bitLocker }
+    return [pscustomobject]@{ Row = $kept.ToArray(); LeftOutCount = $leftOut }
 }

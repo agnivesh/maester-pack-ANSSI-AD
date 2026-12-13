@@ -1,23 +1,27 @@
 function Test-MtAnssiAdHiddenClassRelevant {
     <#
     .SYNOPSIS
-    Tells whether an object that hides its class may be a user, group, computer, OU or GPO.
+    Tells whether an object that hides its class must be judged as a possible user, group,
+    computer, OU or GPO.
 
     .DESCRIPTION
     Windows itself hides the class of some objects from ordinary accounts (their default
-    security descriptor grants them nothing). None of these is a user, computer, managed service
-    account, group, organizational unit or GPO, so they are told by their names (an object with
-    a SID is none of them, whatever its name):
+    security descriptor grants them nothing). Counting them as not assessed would skip the test
+    in every domain, so they are told by their place or name and left out:
 
     - everything below CN=System, such as the DPAPI secrets and the password settings, except
-      CN=Policies, which holds the GPOs. Creating or moving an object there takes a right on
-      CN=System that ordinary accounts do not have;
+      CN=Policies, which holds the GPOs. The schema allows users and groups there, but creating
+      or moving one takes a right on CN=System that ordinary accounts do not have by default;
     - the NTDS Quotas, TPM Devices and Infrastructure objects of the domain root and what is
-      below them, where the schema does not allow these classes;
+      below them, where the default schema does not allow these classes;
     - the BitLocker recovery information of a computer, told by its name and place
-      (Test-MtAnssiAdBitLockerName). Any other object below a computer counts, since a group
-      managed service account may be stored there. One that takes such a name and hides its SID
-      as well is missed: Select-MtAnssiAdOwnedRow counts what was left out for this reason.
+      (Test-MtAnssiAdBitLockerName), when its owner was not read either. Its default security
+      descriptor grants access only to Domain Admins and SYSTEM, so an ordinary account that can
+      read the owner does not face real BitLocker data. Any other object below a computer counts,
+      since a group managed service account may be stored there.
+
+    This is no proof: an object among them may still be one of those that ANSSI judges.
+    Select-MtAnssiAdOwnedRow counts what was left out. An object with a SID is never left out.
 
     Any other object without a class may be one of them: returns $true.
 
@@ -32,6 +36,9 @@ function Test-MtAnssiAdHiddenClassRelevant {
 
     .PARAMETER HasSid
     The search returned an objectSid for the object.
+
+    .PARAMETER HasOwner
+    The search returned the security descriptor, with the owner, of the object.
 
     .EXAMPLE
     Test-MtAnssiAdHiddenClassRelevant -DistinguishedName $dn -DomainDn 'DC=x' -ComputerDn $set
@@ -51,7 +58,9 @@ function Test-MtAnssiAdHiddenClassRelevant {
         [AllowEmptyCollection()]
         [System.Collections.Generic.HashSet[string]] $ComputerDn,
 
-        [switch] $HasSid
+        [switch] $HasSid,
+
+        [switch] $HasOwner
     )
 
     if ($HasSid) { return $true }
@@ -65,6 +74,7 @@ function Test-MtAnssiAdHiddenClassRelevant {
                     -DistinguishedName $DistinguishedName)) { return $false }
     }
 
+    if ($HasOwner) { return $true }
     return -not (Test-MtAnssiAdBitLockerName -DistinguishedName $DistinguishedName `
             -ComputerDn $ComputerDn)
 }
