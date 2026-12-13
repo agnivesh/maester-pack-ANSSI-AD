@@ -13,9 +13,9 @@ function Get-MtAnssiAdServerDoubt {
     Managed service accounts are computers by class but no servers: those in ServiceAccount are
     left out.
 
-    Returns Note, the sentences that name these computers and the servers that could not be
-    assessed, starting with a space, or an empty text; and Reason, why the check must be skipped
-    when it has no finding, or an empty text.
+    Returns Note, the sentences that count these computers and name the servers that could not be
+    assessed, starting with a space; Table, all these computers; and Reason, why the check must be
+    skipped when it has no finding, with the table. Each is an empty text when there is nothing.
 
     .PARAMETER Server
     The result of Get-MtAnssiAdServer.
@@ -56,8 +56,7 @@ function Get-MtAnssiAdServerDoubt {
 
         [Parameter(Mandatory)] [datetime] $Cutoff,
 
-        [Parameter(Mandatory)]
-        [int] $EnabledCount,
+        [Parameter(Mandatory)] [int] $EnabledCount,
 
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowNull()]
         [object[]] $ServiceAccount,
@@ -75,14 +74,14 @@ function Get-MtAnssiAdServerDoubt {
     $candidate = @($Server.NoSystem | Where-Object {
             $_.Enabled -ne $false -and -not $managed.Contains([string]$_.DistinguishedName) })
     $possible = @((Get-MtAnssiAdStaleComputer -Computer $candidate -Attribute $Attribute `
-                -Cutoff $Cutoff -NullIsStale -IncludeDisabled).Stale |
-            ForEach-Object { $_.Computer })
+                -Cutoff $Cutoff -NullIsStale -IncludeDisabled).Stale)
+    $what = @{ PasswordLastSet = 'password change'; LastLogonDate = 'logon' }[$Attribute]
+    $table = Format-MtAnssiAdPossibleServer -Stale $possible -DateHeader "Last $what"
     $note = ''
     if ($possible.Count -gt 0) {
-        $what = @{ PasswordLastSet = 'password change'; LastLogonDate = 'logon' }[$Attribute]
         $note = " Not judged: $($possible.Count) computers whose last $what is too old or " +
         'has no date, and whose operatingSystem has no value in the collected data. They may be ' +
-        "servers: $(Format-MtAnssiAdObjectName -InputObject $possible)."
+        'servers: see the table of these computers.'
     }
 
     $reason = ''
@@ -96,5 +95,6 @@ function Get-MtAnssiAdServerDoubt {
     } elseif ($EnabledCount -eq 0) {
         $reason = "No enabled server computer account was found in the collected data.$note"
     }
-    return [pscustomobject]@{ Note = $note; Reason = $reason }
+    if ($reason) { $reason += $table }
+    return [pscustomobject]@{ Note = $note; Table = $table; Reason = $reason }
 }

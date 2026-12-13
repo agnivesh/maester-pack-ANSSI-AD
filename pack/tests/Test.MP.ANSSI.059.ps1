@@ -77,7 +77,7 @@
     if ($inactive.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "All $($found.EnabledCount) enabled servers authenticated within the last " +
-            "$maxAgeDays days.$($doubt.Note)")
+            "$maxAgeDays days.$($doubt.Note)$($doubt.Table)")
         return $true
     }
 
@@ -95,6 +95,6 @@
         "authenticated for more than $maxAgeDays days. Servers must authenticate and change " +
         'their password at least every 30 days: a lack of authentication reveals an ' +
         'out-of-sync machine.'
-    Add-MtTestResultDetail -Result "$result$($doubt.Note)`n`n$table"
+    Add-MtTestResultDetail -Result "$result$($doubt.Note)`n`n$table$($doubt.Table)"
     return $false
 }

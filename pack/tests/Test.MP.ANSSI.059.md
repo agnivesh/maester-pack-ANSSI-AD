@@ -28,11 +28,14 @@ cannot tell them apart. Managed service accounts have no `operatingSystem` eithe
 ones that Maester returned are left out, and ANSSI-AD-048 checks them. A standalone managed service
 account can still be named. When such a computer is not known to be disabled, is neither a domain
 controller nor a cluster account, and its last logon is more than 90 days old or was not read, the
-result gives the number of these computers and the names of at most ten, so that you can check them
-by hand. They do not prevent a pass: a server that hides its operating system is named, not
-reported. The test is skipped for them only when no domain controller shows an `operatingSystem`
-either, because the identity then probably cannot read the attribute and no server can be
-recognized. When a server is reported, the test fails in every case.
+result gives the number of these computers and lists all of them in a table of their own, with the
+date and the enabled state, so that you can check them by hand. The list is not shortened, because
+whoever may create computer accounts could otherwise push a real server out of it. Beyond 10,000
+rows, the table says how many it shows. They do not prevent a pass: a server that hides its
+operating system is listed there, not reported as a finding. The test is skipped for them only when
+no domain controller shows an `operatingSystem` either, because the identity then probably cannot
+read the attribute and no server can be recognized. When a server is reported, the test fails in
+every case.
 
 The test is skipped when the computers or the domain controller entries could not be read, or when
 no enabled server computer account is in the collected data.

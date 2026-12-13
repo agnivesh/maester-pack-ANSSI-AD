@@ -59,7 +59,7 @@ Describe '<Check> and computers without an operating system' -ForEach $script:ch
 
         Invoke-Check -Check $Check -Computer $computer | Should -Be $true
 
-        $script:text | Should -Match '^All 1 enabled servers .* 1 computers .*HID1\$'
+        $script:text | Should -Match '(?s)^All 1 enabled servers .* 1 computers .*HID1\$'
         $script:text | Should -Match 'may be servers'
     }
 
@@ -92,7 +92,7 @@ Describe '<Check> and computers without an operating system' -ForEach $script:ch
 
         Invoke-Check -Check $Check -Computer $computer -ServiceAccount $listed | Should -Be $true
 
-        $script:text | Should -Match ' 1 computers .*HID1\$'
+        $script:text | Should -Match '(?s) 1 computers .*HID1\$'
         $script:text | Should -Not -Match 'GMSA1'
     }
 
@@ -106,13 +106,27 @@ Describe '<Check> and computers without an operating system' -ForEach $script:ch
         $script:text | Should -Match 'GMSA1\$'
     }
 
-    It 'names at most ten, sorted, and gives the number of the others' {
-        $hidden = 21..10 | ForEach-Object { Get-Computer -Name "H$_" -Age 200 }
+    It 'lists every one in a <Verdict> result, oldest first and without a date on top' -ForEach @(
+        @{ Verdict = 'passing'; Age = 1; System = 'Windows Server'; Expected = $true }
+        @{ Verdict = 'failing'; Age = 300; System = 'Windows Server'; Expected = $false }
+        @{ Verdict = 'skipped'; Age = 1; System = ''; Expected = $null }
+    ) {
+        $computer = @(
+            Get-Computer -Name 'SRV9' -System 'Windows Server 2022' -Age $Age
+            1..120 | ForEach-Object { Get-Computer -Name "NEW$_" -Age 100 }
+            Get-Computer -Name 'REAL' -Age 400
+            Get-Computer -Name 'NODATE' -Age $null -Enabled $null
+        )
 
-        Invoke-Check -Check $Check -Computer (@($good) + $hidden) | Should -Be $true
+        Invoke-Check -Check $Check -Computer $computer -ControllerSystem $System |
+            Should -Be $Expected
 
-        $script:text | Should -Match '12 computers .*H10\$, .*H19\$ and 2 more'
-        $script:text | Should -Not -Match 'H20'
+        $script:text | Should -Match 'Not judged: 122 computers '
+        $script:text | Should -Match ('(?s)\n\nComputers that may be servers:\n\n\| Domain \|' +
+            '.*\| NODATE\$ \| Never or not read \| Not read \|' +
+            '.*\| REAL\$ \| \d{4}-\d\d-\d\d \| Yes \|.*\| NEW1\$ \|')
+        $script:text | Should -Match '\| NEW120\$ \|'
+        $script:text | Should -Not -Match 'and \d+ more|Showing the first'
     }
 
     It 'escapes the names' {
@@ -144,7 +158,7 @@ Describe '<Check> and computers without an operating system' -ForEach $script:ch
 
         Invoke-Check -Check $Check -Computer $computer -ControllerSystem '' | Should -Be $false
 
-        $script:text | Should -Match '(?s)may be servers.*HID1\$.*\| OLD1 \|'
+        $script:text | Should -Match '(?s)may be servers.*\| OLD1 \|.*HID1\$ \|'
     }
 
     It 'names them when no enabled server is found' {
@@ -152,7 +166,7 @@ Describe '<Check> and computers without an operating system' -ForEach $script:ch
 
         Invoke-Check -Check $Check -Computer $computer | Should -Be $null
 
-        $script:text | Should -Match '^No enabled server .*HID1\$'
+        $script:text | Should -Match '(?s)^No enabled server .*HID1\$'
     }
 
     It 'names a server whose enabled state was not read, which blocks a pass' {

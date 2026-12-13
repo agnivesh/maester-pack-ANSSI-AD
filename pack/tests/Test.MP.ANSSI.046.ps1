@@ -76,7 +76,7 @@
 
     if ($stale.Count -eq 0) {
         Add-MtTestResultDetail -Result ("All $($found.EnabledCount) enabled servers changed " +
-            "their password within the last $maxAgeDays days.$($doubt.Note)")
+            "their password within the last $maxAgeDays days.$($doubt.Note)$($doubt.Table)")
         return $true
     }
 
@@ -95,6 +95,6 @@
     $result = "$($stale.Count) of $($found.EnabledCount) enabled servers have not changed " +
         "their password for more than $maxAgeDays days, which indicates their secrets are not " +
         'renewed. The cause must be investigated: it may be a sign of compromise.'
-    Add-MtTestResultDetail -Result "$result$($doubt.Note)`n`n$table"
+    Add-MtTestResultDetail -Result "$result$($doubt.Note)`n`n$table$($doubt.Table)"
     return $false
 }
