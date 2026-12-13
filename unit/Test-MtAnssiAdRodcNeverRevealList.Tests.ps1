@@ -398,6 +398,29 @@ Describe 'Test-MtAnssiAdRodcNeverRevealList' {
             }
         }
 
+        It '<Verdict> when a site entry names no computer account, <Label>' -ForEach @(
+            @{ Verdict = 'is skipped'; Label = 'alone'; Expected = $null; Count = '1 of 1' }
+            @{ Verdict = 'is skipped'; Label = 'beside a clean RODC'; Expected = $null
+                Count = '1 of 2'; Known = $true }
+            @{ Verdict = 'fails'; Label = 'beside a finding'; Expected = $false
+                Count = '1 of 2'; Known = $true; Bad = $true }
+        ) {
+            $set = @{ Computer = @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516); Row = @() }
+            if ($Known) { $set = @{ Row = @(Get-Row) } }
+            if ($Bad) { $set = @{ Row = @(Get-Row -List 'Administrators') } }
+            Use-Ad @set -Entry @(
+                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false }
+                [PSCustomObject]@{ ServerReference = $null; IsReadOnly = $false
+                    DistinguishedName = 'CN=NTDS Settings,CN=RO9,CN=Servers,CN=A,CN=Sites' })
+
+            Test-MtAnssiAdRodcNeverRevealList | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                $text = "$Result$SkippedCustomReason"
+                $text -match $Count -and
+                $text -match 'no computer account, so .*CN=NTDS Settings,CN=RO9'
+            }
+        }
+
         It 'is skipped with the error when the read fails' {
             Use-Ad
             Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Timeout.' }

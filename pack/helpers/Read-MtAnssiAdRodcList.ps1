@@ -15,8 +15,9 @@ function Read-MtAnssiAdRodcList {
     each with DistinguishedName and Computer; Row, the rows of the search; ReadNote, how many
     accounts the search returned and as whom the pack read them; Unseen, the domain
     controllers that may be read-only but whose account does not tell (Get-MtAnssiAdUnseenRodc),
-    in the form of Rodc; and SourceNote, the sentences that name these and the RODCs one of the
-    sources missed, empty when there is none.
+    and the domain controller entries that name no account, in the form of Rodc; and SourceNote,
+    the sentences that name these and the RODCs one of the sources missed, empty when there is
+    none.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState.
@@ -89,5 +90,9 @@ function Read-MtAnssiAdRodcList {
             "$($result.Unseen.Count) domain controllers whose account was not returned, or " +
             "only without its flags, and that may be read-only: $($names -join '; ').").Trim()
     }
+    $gap = Format-MtAnssiAdControllerGap -DomainController $State.DomainControllers
+    $result.SourceNote = "$($result.SourceNote) $gap".Trim()
+    $result.Unseen += @(Select-MtAnssiAdUnlinkedController `
+            -DomainController $State.DomainControllers)
     return $result
 }
