@@ -92,7 +92,8 @@ Some things are not checked:
   of a group above it, names Schema Admins, Enterprise Admins or Enterprise Key Admins of the forest
   root, compared by SID. A domain controller shows these groups only when it is a global catalog,
   and never shows the Administrators group of the root. Otherwise the rights of such an account are
-  reported: check in the root domain whether it is an administrator there;
+  reported: check in the root domain whether it is an administrator there. When the search for its
+  groups fails, they are listed as rights that may be legitimate;
 - conditions: an entry with a condition (a callback entry) is read as if the condition were met,
   and a conditional deny never takes a right away, so the test can report more than needed;
 - deny entries for other groups, which can only make the test report more than needed;
