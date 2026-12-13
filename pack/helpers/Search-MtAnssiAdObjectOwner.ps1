@@ -11,10 +11,12 @@ function Search-MtAnssiAdObjectOwner {
     object that hides its objectClass from the identity that reads (3.1.1.4.3). Such an object is
     returned with ClassHidden set when it may be one of these (Test-MtAnssiAdHiddenClassRelevant).
 
-    Returns each object through ConvertFrom-MtAnssiAdSecurityRow -OwnerOnly, with ClassHidden and
-    two more values: Sid (objectSid, so an owner can be named from the objects read) and Created
-    (whenCreated in UTC, $null when it was not read). An object whose owner was not read has a
-    Problem. Throws when the search fails.
+    Returns Object and BitLockerCount, the number of objects that hide their class and were left
+    out for their name (Select-MtAnssiAdOwnedRow). Each object comes through
+    ConvertFrom-MtAnssiAdSecurityRow -OwnerOnly, with ClassHidden and two more values: Sid
+    (objectSid, so an owner can be named from the objects read) and Created (whenCreated in UTC,
+    $null when it was not read). An object whose owner was not read has a Problem. Throws when the
+    search fails.
 
     .PARAMETER Evidence
     The ProtocolEvidence property of the state returned by Get-MtADDomainState.
@@ -22,10 +24,10 @@ function Search-MtAnssiAdObjectOwner {
     .EXAMPLE
     Search-MtAnssiAdObjectOwner -Evidence $adState.ProtocolEvidence
 
-    Returns one object per user, computer, group, organizational unit and GPO.
+    Returns in Object one entry per user, computer, group, organizational unit and GPO.
     #>
     [CmdletBinding()]
-    [OutputType([object[]])]
+    [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)] [AllowNull()]
         [object] $Evidence
@@ -37,7 +39,7 @@ function Search-MtAnssiAdObjectOwner {
     $styles = [System.Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal'
     $invariant = [System.Globalization.CultureInfo]::InvariantCulture
     $wanted = Select-MtAnssiAdOwnedRow -Row @($rows) -DomainDn $Evidence.DefaultNamingContext
-    $objects = foreach ($row in $wanted) {
+    $objects = foreach ($row in $wanted.Row) {
         $object = ConvertFrom-MtAnssiAdSecurityRow -Row $row -OwnerOnly
         $created = $null
         $text = [string]@($row.Attribute['whenCreated'])[0]
@@ -52,5 +54,7 @@ function Search-MtAnssiAdObjectOwner {
             $object.ObjectClass.Count -eq 0)
         $object
     }
-    return @($objects)
+    return [pscustomobject]@{
+        Object = @($objects); BitLockerCount = $wanted.BitLockerCount
+    }
 }

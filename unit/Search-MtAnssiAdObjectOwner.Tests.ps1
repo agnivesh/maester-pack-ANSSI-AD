@@ -7,7 +7,7 @@
     function Search-Owner {
         InModuleScope Maester -Parameters @{ Evidence = $script:evidence } {
             param($Evidence)
-            , @(Search-MtAnssiAdObjectOwner -Evidence $Evidence)
+            , @((Search-MtAnssiAdObjectOwner -Evidence $Evidence).Object)
         }
     }
 }

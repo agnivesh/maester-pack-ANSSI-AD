@@ -9,7 +9,8 @@ function Read-MtAnssiAdObjectOwner {
     judged: Get-MtAnssiAdUnreadOwner), Note and Reason.
 
     Note is a markdown-safe sentence for the result: how and as whom the owners were read
-    (Format-MtAnssiAdReadNote), after the number of objects not assessed when there are any.
+    (Format-MtAnssiAdReadNote), after the number of objects not assessed and the number left out
+    as BitLocker data (Format-MtAnssiAdBitLockerNote) when there are any.
     Reason is a markdown-safe sentence to skip the test with when Object is $null:
 
     - Maester returned no domain or no details of its connection, or the domain SID was not read;
@@ -57,17 +58,19 @@ function Read-MtAnssiAdObjectOwner {
     $context = Get-MtAnssiAdReadContext -State $State
     $subject = 'The users, computers, groups, organizational units and GPOs'
     try {
-        $objects = @(Search-MtAnssiAdObjectOwner -Evidence $State.ProtocolEvidence)
+        $search = Search-MtAnssiAdObjectOwner -Evidence $State.ProtocolEvidence
     } catch {
         $result.Reason = (Format-MtAnssiAdReadFailure -Subject $subject -ErrorRecord $_ `
                 -SafeIdentity $context.SafeIdentity) + $context.CredentialNote
         return $result
     }
+    $objects = @($search.Object)
+    $leftOut = Format-MtAnssiAdBitLockerNote -Count $search.BitLockerCount
     $known = @($objects | Where-Object { -not $_.ClassHidden })
     if ($known.Count -eq 0) {
         $result.Reason = "The pack, reading as $($context.SafeIdentity), found no user, group, " +
         'organizational unit or GPO. Every domain holds them: the identity may lack read access.' +
-        $context.CredentialNote
+        " $leftOut".TrimEnd() + $context.CredentialNote
         return $result
     }
 
@@ -75,7 +78,7 @@ function Read-MtAnssiAdObjectOwner {
     $owner = Get-MtAnssiAdUnreadOwner -State $State -Object $objects -Now $Now
     $result.ForestRootSid = $owner.ForestRootSid
     $result.Unread = $owner.Unread
-    $result.Note = $owner.Note + (Format-MtAnssiAdReadNote -Subject "$subject ($($known.Count))" `
-        -Context $context)
+    $readNote = Format-MtAnssiAdReadNote -Subject "$subject ($($known.Count))" -Context $context
+    $result.Note = $owner.Note + $leftOut + $readNote
     return $result
 }

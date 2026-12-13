@@ -227,14 +227,60 @@ Describe 'Test-MtAnssiAdObjectOwner' {
 
             Test-MtAnssiAdObjectOwner | Should -Be $true
 
-            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'not assessed' }
+            $leftOut = $Dn -match '\{'
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'not assessed' -and
+                ($Result -match 'Left out: 1 objects below a computer') -eq $leftOut
+            }
         }
 
+        It 'states what was left out as BitLocker data when the test <Verdict>' -ForEach @(
+            @{ Verdict = 'fails'; Expected = $false }, @{ Verdict = 'is skipped'; Expected = $null }
+            @{ Verdict = 'finds no class'; Expected = $null }
+        ) {
+            $stamp = 'CN=2025-01-02T03:04:05\+01:00{0C2F1E6A-3B0E-4C53-8E5C-0F2B5C6D7E8F}'
+            $pc = Get-ObjectRow -Name 'pc1' -Class @('top', 'person', 'user', 'computer')
+            $rows = @($pc) + @(foreach ($child in $stamp, $stamp.Replace('2025', '2024')) {
+                    Get-ObjectRow -Name 'k' -Owner $script:stranger -Class $null `
+                        -Dn "$child,$($pc.DistinguishedName)"
+                })
+            if ($Verdict -eq 'fails') { $rows += Get-ObjectRow -Name 'b' -Owner $script:stranger }
+            if ($Verdict -eq 'is skipped') { $rows += Get-ObjectRow -Name 'b' -Owner $null }
+            if ($Verdict -eq 'finds no class') { $pc.Attribute['objectClass'] = @('computer') }
+            Use-Ad -Row $rows
+
+            Test-MtAnssiAdObjectOwner | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match ('Left out: 2 objects below a computer.*' +
+                    'BitLocker')
+            }
+        }
+
+        It 'counts an object below a computer named <Label> as not assessed' -ForEach @(
+            @{ Label = 'with a GUID alone'; Name = '' }
+            @{ Label = 'with a GUID after other text'; Name = 'svc' }
+            @{ Label = 'with a time stamp without zone'; Name = '2025-01-02T03:04:05' }
+            @{ Label = 'with text before the time stamp'; Name = 'x2025-01-02T03:04:05-08:00' }
+        ) {
+            $guid = '{0C2F1E6A-3B0E-4C53-8E5C-0F2B5C6D7E8F}'
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'pc1' -Class @('top', 'person', 'user', 'computer')
+                Get-ObjectRow -Name 'h' -Owner $script:stranger -Class $null `
+                    -Dn "CN=$Name$guid,CN=pc1,DC=contoso,DC=com"
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match '1 hide their class' -and
+                $SkippedCustomReason -notmatch 'Left out'
+            }
+        }
         It 'counts data named like BitLocker data that is not below a computer' {
             Use-Ad -Row @(
                 Get-ObjectRow -Name 'a'
                 Get-ObjectRow -Name 'b' -Owner $script:stranger -Class $null `
-                    -Dn "CN=x$script:guid,OU=Staff,DC=contoso,DC=com"
+                    -Dn "CN=2025-01-02T03:04:05-08:00$script:guid,OU=Staff,DC=contoso,DC=com"
             )
 
             Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty

@@ -60,11 +60,16 @@ The test does not pass on data it could not read:
   `CN=Infrastructure`, and the BitLocker recovery information below a computer. An object with a
   SID is never left out.
 
-Two cases are missed without a count:
+BitLocker recovery information is told by its place, directly below a computer, and by its name:
+the date, time and time zone of its creation, then a GUID in braces, such as
+`2005-09-30T17:08:23-08:00{063EA4E1-220C-4293-BA01-4754620A96E7}`. The name is no proof: whoever
+controls a group managed service account stored below a computer can give it such a name and hide
+its class and its SID. Every result therefore gives the number of objects left out for this reason.
+It does not change the verdict, since every domain that stores BitLocker keys has such objects. Run
+the test as an administrator to read their class.
 
-- an object in a container whose contents the reader may not list, which no search returns;
-- a group managed service account stored below a computer that has a name like that of BitLocker
-  recovery information and hides both its class and its SID.
+An object in a container whose contents the reader may not list is missed without a count: no search
+returns it.
 
 #### Related links
 
