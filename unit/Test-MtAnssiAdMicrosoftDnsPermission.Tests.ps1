@@ -70,6 +70,46 @@ Describe 'Test-MtAnssiAdMicrosoftDnsPermission' {
         Assert-Detail -Without 'members of DnsAdmins may be incomplete'
     }
 
+    It 'doubts a right of <Name> while the SID of DnsAdmins is unknown: <Doubt>' -ForEach @(
+        @{ Name = 'a SID that was not collected'; Sid = 'S-1-5-21-1-2-3-1101'; Doubt = $true }
+        @{ Name = 'a collected account'; Sid = 'S-1-5-21-1-2-3-1102'; Doubt = $false }
+        @{ Name = 'a well-known SID'; Sid = 'S-1-5-20'; Doubt = $false }
+    ) {
+        Use-Target -NoDefault -Ace (Get-StrangerAce -Sid $Sid)
+        $script:fixtureState.Groups.Where({ $_.Name -eq 'DnsAdmins' })[0].Sid = $null
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $(if ($Doubt) { $null } else { $false })
+
+        if ($Doubt) { Assert-Detail -Skipped "\| $Sid \| GenericAll \|.*may be DnsAdmins" }
+    }
+
+    It 'knows the default right of DnsAdmins by the SID that only the pack could read' {
+        Use-Target -DnsMember @('alice')
+        $script:fixtureState.Groups.Where({ $_.Name -eq 'DnsAdmins' })[0].Sid = $null
+        # S-1-5-21-1-2-3-1101
+        $script:own[(Get-FixtureDn 'DnsAdmins')] = @{ objectSid = @(, [byte[]](1, 5, 0, 0, 0, 0, 0,
+                    5, 21, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0x4d, 4, 0, 0)) }
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $true
+    }
+
+    It 'doubts a right of an uncollected SID when DnsAdmins was not found' {
+        Use-Target
+        $script:fixtureState.Groups = @($script:fixtureState.Groups |
+                Where-Object { $_.Name -ne 'DnsAdmins' })
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'may be DnsAdmins'
+    }
+
+    It 'is certain of such a right when DnsAdmins has an ordinary member' {
+        Use-Target -DnsMember @('bob')
+        $script:fixtureState.Groups.Where({ $_.Name -eq 'DnsAdmins' })[0].Sid = $null
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+    }
+
     It 'is skipped when members may be missing and <Name>' -ForEach @(
         @{ Name = 'DnsAdmins holds a right'; Set = @{}; Sid = $true }
         @{ Name = 'its SID is not known'; Set = @{ NoDefault = $true }; Sid = $false }

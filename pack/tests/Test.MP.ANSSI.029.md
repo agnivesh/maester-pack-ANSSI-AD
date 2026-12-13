@@ -95,6 +95,8 @@ The test does not pass on data it could not read:
   on, the test does not pass while DnsAdmins holds a right on the container. When `dSHeuristics`
   returns no value, as by default, the result says so: an attribute that is not readable looks the
   same.
+- While the SID of DnsAdmins is not known, a right of a SID that was not collected may be the
+  default right of this group: it is listed as one that may be legitimate.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
   assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
   When it finds a right anyway, it fails and gives them in the result.
