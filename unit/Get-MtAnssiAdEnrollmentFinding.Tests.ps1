@@ -1,13 +1,16 @@
 ﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
+    $script:place = 'CN=Certificate Templates,CN=Public Key Services,CN=Services,' +
+    'CN=Configuration,DC=x'
+
     function Get-RightFixture {
         param(
             [string] $Name, [string] $Sid = 'S-1-5-21-1-2-3-1105', [string] $Control = 'Enroll',
             [bool] $Inherited = $false
         )
         [PSCustomObject]@{
-            DistinguishedName = "CN=$Name,CN=Certificate Templates"
+            DistinguishedName = "CN=$Name,$script:place"
             Name = $Name; Sid = $Sid; Control = $Control; IsInherited = $Inherited
         }
     }
@@ -15,7 +18,7 @@
     function Get-TemplateFixture {
         param([string] $Name, [bool] $Approval = $false)
         [PSCustomObject]@{
-            DistinguishedName = "CN=$Name,CN=Certificate Templates"
+            DistinguishedName = "CN=$Name,$script:place"
             Name = $Name; ApprovalRequired = $Approval
         }
     }
@@ -42,6 +45,22 @@
 }
 
 Describe 'Get-MtAnssiAdEnrollmentFinding' {
+    It 'does not take an object of that name in <Parent> for the published template' -ForEach @(
+        @{ Parent = 'CN=Other' }, @{ Parent = 'CN=Sub,CN=Certificate Templates' }
+    ) {
+        $dn = "CN=ESC1,$Parent,CN=Public Key Services,CN=Services,CN=Configuration,DC=x"
+        $right = Get-RightFixture -Name 'ESC1'
+        $template = Get-TemplateFixture -Name 'ESC1'
+        $right.DistinguishedName = $template.DistinguishedName = $dn
+
+        $result = Get-Finding -Right @($right) -Template @($template) `
+            -Publication (Get-PublicationFixture -Published 'ESC1' -Trusted 'ESC1')
+
+        $result.Count | Should -Be 1
+        $result[0].Published | Should -Be $false
+        $result[0].Trusted | Should -Be $false
+    }
+
     It 'gives level 1 and says whether a CA trusted for logon publishes the template' -ForEach @(
         @{ Published = @('ESC1'); Trusted = @('ESC1'); IsPublished = $true; IsTrusted = $true }
         @{ Published = @('ESC1'); Trusted = @(); IsPublished = $true; IsTrusted = $false }
@@ -105,7 +124,7 @@ Describe 'Get-MtAnssiAdEnrollmentFinding' {
         $result[0].Control | Should -BeExactly 'GenericAll'
         $result[0].IsInherited | Should -Be $true
         $result[0].Name | Should -BeExactly 'ESC1'
-        $result[0].DistinguishedName | Should -BeExactly 'CN=ESC1,CN=Certificate Templates'
+        $result[0].DistinguishedName | Should -BeExactly "CN=ESC1,$script:place"
     }
 
     It 'returns one finding per right, in order' {

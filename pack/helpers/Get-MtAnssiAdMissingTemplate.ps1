@@ -34,9 +34,8 @@ function Get-MtAnssiAdMissingTemplate {
         [object[]] $Template
     )
 
-    # A CA loads its templates from this container only, and not from containers below it.
-    $place = '^CN=(?:[^,\\]|\\.)+,CN=Certificate Templates,CN=Public Key Services,CN=Services,'
-    $inPlace = @($Template | Where-Object { $_.DistinguishedName -match $place })
+    $inPlace = @($Template | Where-Object {
+            Test-MtAnssiAdTemplatePlace -DistinguishedName ([string]$_.DistinguishedName) })
     $seen = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@($inPlace | ForEach-Object { [string]$_.Name }),
         [System.StringComparer]::OrdinalIgnoreCase)

@@ -8,7 +8,8 @@ function Get-MtAnssiAdEnrollmentFinding {
     on (matched by distinguished name). ANSSI gives this finding level 1 only, so every right has
     level 1. Each row also says whether any CA publishes the template and whether a CA trusted for
     logon does, in which case the attack works today. Template names are compared without regard
-    to case.
+    to case. Only a template where a CA looks for it counts as published
+    (Test-MtAnssiAdTemplatePlace).
 
     .PARAMETER Right
     The rows of Get-MtAnssiAdEnrollmentRight.
@@ -45,7 +46,8 @@ function Get-MtAnssiAdEnrollmentFinding {
     foreach ($row in $Right) {
         $template = $judged[$row.DistinguishedName]
         if ($null -eq $template) { continue }
-        $trusted = $Publication.Trusted.Contains([string]$row.Name)
+        $isInPlace = Test-MtAnssiAdTemplatePlace -DistinguishedName $row.DistinguishedName
+        $trusted = $isInPlace -and $Publication.Trusted.Contains([string]$row.Name)
         [PSCustomObject]@{
             DistinguishedName = $row.DistinguishedName
             Name              = $row.Name
@@ -53,7 +55,8 @@ function Get-MtAnssiAdEnrollmentFinding {
             Control           = $row.Control
             Level             = 1
             IsInherited       = $row.IsInherited
-            Published         = $Publication.Published.Contains([string]$row.Name)
+            Published         = $isInPlace -and
+            $Publication.Published.Contains([string]$row.Name)
             Trusted           = $trusted
             ApprovalRequired  = $template.ApprovalRequired
         }

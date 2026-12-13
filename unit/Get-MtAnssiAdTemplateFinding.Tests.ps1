@@ -1,10 +1,13 @@
 ﻿BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
+    $script:place = 'CN=Certificate Templates,CN=Public Key Services,CN=Services,' +
+    'CN=Configuration,DC=x'
+
     function Get-RowFixture {
         param([string] $Name, [string] $Control = 'GenericAll', [int] $Level = 1)
         [PSCustomObject]@{
-            DistinguishedName = "CN=$Name,CN=Certificate Templates"
+            DistinguishedName = "CN=$Name,$script:place"
             Name              = $Name
             Sid               = 'S-1-5-21-1-2-3-1105'
             Control           = $Control
@@ -28,6 +31,16 @@
 }
 
 Describe 'Get-MtAnssiAdTemplateFinding' {
+    It 'gives level 2 to an object elsewhere with the name of a published template' {
+        $row = Get-RowFixture -Name 'User'
+        $row.DistinguishedName = "CN=User,CN=Sub,$script:place"
+
+        $result = Get-Finding -Row @($row) -Service @(Get-ServiceFixture -Template 'User')
+
+        $result[0].Level | Should -Be 2
+        $result[0].Published | Should -Be $false
+    }
+
     It 'gives level <Want> to a level <Level> right, template published: <Published>' -ForEach @(
         @{ Level = 1; Published = $true; Want = 1 }
         @{ Level = 2; Published = $true; Want = 2 }
@@ -47,7 +60,7 @@ Describe 'Get-MtAnssiAdTemplateFinding' {
     It 'keeps the other fields of the row' {
         $result = Get-Finding -Row @(Get-RowFixture -Name 'User' -Control 'WriteDacl') -Service @()
 
-        $result[0].DistinguishedName | Should -BeExactly 'CN=User,CN=Certificate Templates'
+        $result[0].DistinguishedName | Should -BeExactly "CN=User,$script:place"
         $result[0].Name | Should -BeExactly 'User'
         $result[0].Sid | Should -BeExactly 'S-1-5-21-1-2-3-1105'
         $result[0].Control | Should -BeExactly 'WriteDacl'
