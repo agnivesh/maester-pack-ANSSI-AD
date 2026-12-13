@@ -6,13 +6,14 @@ function Read-MtAnssiAdSiloData {
     .DESCRIPTION
     Reads every object below CN=AuthN Policy Configuration,CN=Services of the configuration
     partition, with name, msDS-AuthNPolicySiloEnforced and msDS-AuthNPolicySiloMembers, and picks
-    the silos by class after the search (Read-MtAnssiAdObject). An object that hides its class may
-    be a silo with any member: it is added without values, so that an account in no other silo is
-    not assessed. Then reads msDS-AssignedAuthNPolicySilo of the accounts by distinguished name.
+    the silos by class after the search (Read-MtAnssiAdObject). A silo can only be below CN=AuthN
+    Silos there: an object that hides its class in that place, or the container itself, may be a
+    silo with any member. It is added without values, so that an account assigned to it is not
+    assessed. Then reads msDS-AssignedAuthNPolicySilo of the accounts by distinguished name.
 
     Returns Reason (the sentence to skip with when the configuration naming context is unknown or
-    a read fails), Silo (ConvertTo-MtAnssiAdSilo), HiddenCount, the number of objects that hide
-    their class, and Row.
+    a read fails), Silo (ConvertTo-MtAnssiAdSilo), HiddenCount, the number of these hidden
+    objects, and Row.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState.
@@ -39,8 +40,9 @@ function Read-MtAnssiAdSiloData {
         'authentication policy silos cannot be read.'
         return $result
     }
+    $base = "CN=AuthN Policy Configuration,CN=Services,$configuration"
     $read = Read-MtAnssiAdObject -State $State -Subject 'authentication policy silos' `
-        -SearchBase "CN=AuthN Policy Configuration,CN=Services,$configuration" `
+        -SearchBase $base `
         -Class 'msDS-AuthNPolicySilo' -Attribute 'name', 'objectClass',
     'msDS-AuthNPolicySiloEnforced', 'msDS-AuthNPolicySiloMembers'
     $result.Reason = $read.Reason
@@ -55,9 +57,11 @@ function Read-MtAnssiAdSiloData {
             -Subject 'The silos assigned to the accounts' -SafeIdentity $context.SafeIdentity
         return $result
     }
-    $result.HiddenCount = @($read.Hidden).Count
-    $hidden = @($read.Hidden | ForEach-Object {
+    $hidden = @($read.Hidden | Where-Object {
+            ",$($_.DistinguishedName)".EndsWith(",CN=AuthN Silos,$base", 'OrdinalIgnoreCase') } |
+            ForEach-Object {
             [pscustomobject]@{ DistinguishedName = $_.DistinguishedName; Attribute = @{} } })
+    $result.HiddenCount = $hidden.Count
     $result.Silo = @(ConvertTo-MtAnssiAdSilo -Row (@($read.Row) + $hidden))
     return $result
 }

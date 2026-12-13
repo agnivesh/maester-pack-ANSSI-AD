@@ -9,11 +9,13 @@ function Get-MtAnssiAdSiloGap {
     is enforced and is the one assigned to it; otherwise the gap as text: 'Not in an enforced
     authentication silo' when no silo lists it (it could still be in an unenforced silo returned
     without its members, so the text claims no more), 'Silo not enforced' when no silo that lists
-    it is enforced, whatever its assignment, or the gap of Get-MtAnssiAdSiloAssignmentGap. A silo
-    returned without its members, unless it is known not to be enforced, could be the enforced
-    silo of the account: the assignment then decides. Returns $null when the gap cannot be judged:
-    the account is in no silo but such a silo was returned without its members, the account row or
-    its assigned silo is unknown, or the members or the enforcement of its silo were not returned.
+    it is enforced, whatever its assignment, or the gap of Get-MtAnssiAdSiloAssignmentGap.
+
+    A silo returned without its members, unless it is known not to be enforced, could be the
+    enforced silo of the account. It protects the account only when it is the one assigned to it,
+    so the assignment then decides: the gap stays when the account has none, or another one.
+    Returns $null when the gap cannot be judged: the account row or its assigned silo is unknown,
+    or the members or the enforcement of its silo were not returned.
 
     .PARAMETER Account
     The privileged account.
@@ -44,8 +46,7 @@ function Get-MtAnssiAdSiloGap {
     $dn = [string]$Account.DistinguishedName
     $unread = @($Silo | Where-Object { $null -eq $_.Member -and $_.Enforced -ne 'FALSE' })
     $listing = @($Silo | Where-Object { $null -ne $_.Member -and $_.Member.Contains($dn) })
-    if ($listing.Count -eq 0) {
-        if ($unread.Count -gt 0) { return $null }
+    if ($listing.Count -eq 0 -and $unread.Count -eq 0) {
         return 'Not in an enforced authentication silo'
     }
     $notOff = @($listing | Where-Object { $_.Enforced -ne 'FALSE' })

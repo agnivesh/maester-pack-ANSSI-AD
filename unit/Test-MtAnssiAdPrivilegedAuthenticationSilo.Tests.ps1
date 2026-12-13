@@ -126,13 +126,15 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $Expected
         }
 
-        It '<Verdict> for an account in no silo when one that is <State> has no member list' `
+        It '<Verdict> for an account in no silo, assigned to <To>, next to a silo without members' `
             -ForEach @(
-            @{ Verdict = 'is skipped'; State = 'TRUE'; Expected = $null }
-            @{ Verdict = 'is skipped'; State = $null; Expected = $null }
-            @{ Verdict = 'fails'; State = 'FALSE'; Expected = $false }
+            @{ Verdict = 'is skipped'; To = 'T1'; State = 'TRUE'; Expected = $null }
+            @{ Verdict = 'is skipped'; To = 'T1'; State = $null; Expected = $null }
+            @{ Verdict = 'fails'; To = 'T1'; State = 'FALSE'; Expected = $false }
+            @{ Verdict = 'fails'; To = 'Tier0'; State = 'TRUE'; Expected = $false }
+            @{ Verdict = 'fails'; To = 'Tier0'; State = $null; Expected = $false }
         ) {
-            Use-Silo -Silo @(
+            Use-Silo -Assigned @{ alice = (Get-SiloDn $To) } -Silo @(
                 (Get-Silo -Member 'bob'), (Get-Silo 'T1' -Enforced $State -Member $null))
 
             Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $Expected
@@ -209,29 +211,51 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             }
         }
 
-        It 'is <Verdict> for a hidden object next to <Label>' -ForEach @(
-            @{ Verdict = 'skipped'; Label = 'no silo that lists the account'; Expected = $null
-                Other = $null }
-            @{ Verdict = 'passed'; Label = 'a silo that is in order'; Expected = $true
-                Other = 'TRUE' }
+        It '<Verdict> for an account in no silo next to a hidden one when it is <Label>' -ForEach @(
+            @{ Verdict = 'is skipped'; Label = 'assigned to the hidden one'; To = 'Hidden'
+                Expected = $null }
+            @{ Verdict = 'is skipped'; Label = 'without an assignment, like all others'; To = $null
+                Other = $null; Expected = $null }
+            @{ Verdict = 'is skipped'; Label = 'not returned'; To = 'NoRow'; Expected = $null }
+            @{ Verdict = 'fails'; Label = 'without an assignment, unlike another'; To = $null
+                Other = 'Tier0'; Expected = $false; Gap = 'Not assigned to a silo' }
+            @{ Verdict = 'fails'; Label = 'assigned to a silo that was read'; To = 'Tier0'
+                Expected = $false; Gap = 'Assigned to a silo that does not protect it' }
         ) {
-            $silo = @(Get-Silo -Name 'Hidden' -Class '')
-            if ($Other) { $silo += Get-Silo -Enforced $Other }
-            Use-Silo -Silo $silo
+            $assigned = @{ alice = if ($To) { Get-SiloDn $To } }
+            if ($To -eq 'NoRow') { $assigned = @{} }
+            if ($Other) { $assigned['bob'] = Get-SiloDn $Other }
+            Use-Silo -Admin 'alice', 'bob' -Assigned $assigned -Silo @(
+                (Get-Silo -Member 'bob'), (Get-Silo -Name 'Hidden' -Class ''))
 
             Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $Expected
+            $script:gap = $Gap
             Should -Invoke @script:detail -ParameterFilter {
-                [bool]$Result -or $SkippedCustomReason -match (
-                    'Not assessed: 1 objects that hide their class .* may be authentication ' +
-                    'policy silos')
+                if ($script:gap) { $Result -match "\| alice \| User \| True \| $script:gap \|" }
+                else {
+                    $SkippedCustomReason -match ('Not assessed: 1 objects that hide their class ' +
+                        '.* may be authentication policy silos')
+                }
             }
         }
 
-        It 'still fails next to a hidden object when the silo of the account is certainly wrong' {
-            Use-Silo -Silo @((Get-Silo), (Get-Silo -Name 'Hidden' -Class '')) `
-                -Assigned @{ alice = (Get-SiloDn 'Other') }
+        It 'passes next to a hidden object when the silo of the account is in order' {
+            Use-Silo -Silo @((Get-Silo), (Get-Silo -Name 'Hidden' -Class ''))
 
-            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $false
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $true
+        }
+
+        It 'counts a hidden object only where a silo can be: <Dn> is <Verdict>' -ForEach @(
+            @{ Dn = 'CN=x,CN=AuthN Silos'; Verdict = 'counted'; Expected = $null }
+            @{ Dn = 'CN=AuthN Silos'; Verdict = 'counted'; Expected = $null }
+            @{ Dn = 'CN=x,CN=AuthN Policies'; Verdict = 'left out'; Expected = $false }
+            @{ Dn = 'CN=x,CN=Not AuthN Silos'; Verdict = 'left out'; Expected = $false }
+        ) {
+            $dn = "$Dn,$script:siloBase"
+            Use-Silo -Assigned @{ alice = $dn } -Silo @(
+                [PSCustomObject]@{ DistinguishedName = $dn; Attribute = @{} })
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $Expected
         }
 
         It 'does not take an object of another class for a silo' {
