@@ -125,8 +125,8 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Should -Invoke @detail -ParameterFilter {
                 $Severity -eq 'Critical' -and
                 $Result -match '^None of the 2 primary DNS zones stored in Active Directory' -and
-                $Result -match ('A zone that hides its class goes unnoticed outside a ' +
-                    'MicrosoftDNS container that the search found\.') -and
+                $Result -match ('A zone that hides its class goes unnoticed outside the ' +
+                    'standard MicrosoftDNS containers, or when one of them hides its name\.') -and
                 $Result -match 'were read by the pack as CONTOSO\\\\reader'
             }
         }
@@ -412,16 +412,39 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
         }
 
-        It 'is skipped with the error when the container cannot be read' {
-            Use-Container -Zone (Get-ZoneFixture -Name 'child.contoso.com') -Child @()
+        It 'searches no other container named MicrosoftDNS' {
+            $other = [PSCustomObject]@{
+                DistinguishedName = "CN=MicrosoftDNS,CN=x,CN=Policies,$script:domainDns"
+                Attribute         = @{ objectClass = @('top', 'container') }
+            }
+            $zone = Get-ZoneFixture -Name 'child.contoso.com'
+            Use-Container -Zone @($zone, $other) -Child $zone
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $SearchBase -like 'CN=MicrosoftDNS,CN=x,*'
+            } -MockWith { Get-HiddenZone -Name 'planted' }
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+                -ParameterFilter { $SearchBase -like 'CN=MicrosoftDNS,CN=x,*' }
+        }
+
+        It '<Verb> with the error when the container cannot be read' -ForEach @(
+            @{ Verb = 'is skipped'; AllowUpdate = 2; Expected = $null }
+            @{ Verb = 'fails'; AllowUpdate = 1; Expected = $false }
+        ) {
+            $zone = Get-ZoneFixture -Name 'child.contoso.com' -AllowUpdate $AllowUpdate
+            Use-Container -Zone $zone -Child @()
             Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
                 $SearchBase -like 'CN=MicrosoftDNS,*'
             } -MockWith { throw 'LDAP search failed' }
 
-            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $Expected
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason -match 'LDAP search failed'
+                "$Result$SkippedCustomReason" -match ('The objects of CN=MicrosoftDNS,' +
+                    'DC=DomainDnsZones,.* were not assessed: .*LDAP search failed\. ' +
+                    'The DNS zones \(1\) were read')
             }
         }
 

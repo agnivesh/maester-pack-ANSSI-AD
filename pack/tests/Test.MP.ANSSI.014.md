@@ -42,10 +42,11 @@ for the `dnsZone` objects, attributes `name`, `objectClass` and `dNSProperty`, u
   the forest.
 
 A filter on the class alone would miss a zone that hides its class: Active Directory treats a value
-the identity cannot read as absent, in the filter too. Windows DNS keeps its zones directly below a
-container named `MicrosoftDNS`, so the searches also find these containers (filter
-`(|(objectClass=dnsZone)(name=MicrosoftDNS))`), and a second search, one level deep, reads the class
-of every object directly below each of them with `(objectClass=*)`, which is true for every object.
+the identity cannot read as absent, in the filter too. Windows DNS keeps its zones directly below
+`CN=MicrosoftDNS` of `CN=System` or of the partition, so the searches also find this container
+(filter `(|(objectClass=dnsZone)(name=MicrosoftDNS))`), and a second search, one level deep, reads
+the class of every object directly below it with `(objectClass=*)`, which is true for every object.
+Containers of that name in other places are not searched.
 The DNS records are not read. The `crossRef` objects are found in the same way: every object of
 `CN=Partitions` is read and the class is checked afterwards.
 
@@ -69,7 +70,7 @@ Some things are not checked:
 - zones that are not stored in Active Directory (file-backed primary or secondary zones on a DNS
   server);
 - the permissions on the zones and their records;
-- a zone that hides its class and is not directly below a `MicrosoftDNS` container, or whose container
+- a zone that hides its class and is not directly below one of these containers, or whose container
   hides its name: no search shows it. Only those who control the container, such as DnsAdmins, can
   hide its name. The passing result states this limit;
 - zones of other domains of the forest stored in their own domain partition;
@@ -86,12 +87,14 @@ The test does not pass on data it could not read:
   fails, the test is skipped and gives the error or the reason.
 - Each custom partition that the domain controller holds is searched on its own. When that search
   fails, the zones of the partition are not assessed, and the error is given.
+- When the search for objects that hide their class below a `MicrosoftDNS` container fails, the zones
+  already found are judged, and the error is given.
 - The DomainDnsZones partition of the domain or the ForestDnsZones partition of the forest cannot
   be read on a domain controller that does not hold it. Run the test against a domain controller
   that is a DNS server for both.
 - A `crossRef` returned without its `nCName`, a mandatory attribute, or an object of `CN=Partitions`
   that hides its class, may stand for a partition that holds DNS zones.
-- An object directly below a `MicrosoftDNS` container that hides its class may be a zone. It is counted
+- An object directly below one of the `MicrosoftDNS` containers that hides its class may be a zone. It is counted
   with the zones that could not be read. By default everyone can read the class of a zone, so a
   default installation has none.
 - A search finds every object of a container on which the identity has the List Contents right. In
@@ -105,7 +108,7 @@ The test does not pass on data it could not read:
 - When no zone is found at all, the identity may lack read access, or DNS may not be stored in
   Active Directory.
 
-In the last seven cases the test is skipped and says what was not assessed, unless it finds a zone
+In the last eight cases the test is skipped and says what was not assessed, unless it finds a zone
 that accepts nonsecure updates: it then fails and says what was not assessed in the result.
 
 Each row of the result table starts with the domain that holds the zone, read from its

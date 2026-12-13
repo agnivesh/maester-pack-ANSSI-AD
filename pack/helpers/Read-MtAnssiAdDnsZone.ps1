@@ -6,12 +6,13 @@ function Read-MtAnssiAdDnsZone {
     .DESCRIPTION
     Reads each place with Search-MtAnssiAdDnsZone. When one of the standard places fails (the
     System container and the standard DNS partitions), nothing can be judged. A failure in a
-    custom partition does not discard the zones found elsewhere.
+    custom partition, or of the search for zones that hide their class, does not discard the zones
+    found.
 
     Returns Row (the dnsZone objects, with name and dNSProperty, the objects that hide their class
     and may be zones, without any attribute, and Partition, the name of the custom partition that
-    holds the zone, for those read from one), Failure (a markdown-safe text that names each custom
-    partition that could not be read, with the error; empty when there is none), Note (how many
+    holds the zone, for those read from one), Failure (a markdown-safe text that names each
+    place that could not be read, with the error; empty when there is none), Note (how many
     zones of known class were read, and as whom) and Reason (a sentence to skip the test with when
     the standard places were not read, $null otherwise).
 
@@ -39,27 +40,29 @@ function Read-MtAnssiAdDnsZone {
     $result = [pscustomobject]@{ Row = @(); Failure = ''; Note = $null; Reason = $null }
     $context = Get-MtAnssiAdReadContext -State $State
     $zone = [System.Collections.Generic.List[object]]::new()
-    try {
-        foreach ($base in $Scope.SearchBase) {
-            $zone.AddRange([object[]]@(Search-MtAnssiAdDnsZone -SearchBase $base `
-                        -Evidence $State.ProtocolEvidence))
-        }
-    } catch {
-        $result.Reason = (Format-MtAnssiAdReadFailure -Subject 'The DNS zones' -ErrorRecord $_ `
-                -SafeIdentity $context.SafeIdentity) + $context.CredentialNote
-        return $result
-    }
-
-    foreach ($base in $Scope.CustomBase) {
+    foreach ($base in @($Scope.SearchBase) + @($Scope.CustomBase)) {
+        $isCustom = $Scope.CustomBase -contains $base
+        $subject = "The objects of CN=MicrosoftDNS,$(Get-MtSafeMarkdown $base)"
         try {
-            $row = @(Search-MtAnssiAdDnsZone -SearchBase $base -Evidence $State.ProtocolEvidence)
-            $row | Add-Member -NotePropertyName 'Partition' -NotePropertyValue $base -Force
+            $found = Search-MtAnssiAdDnsZone -SearchBase $base -Evidence $State.ProtocolEvidence
+            $row = @($found.Row)
+            $failure = $found.Failure
+            if ($isCustom) { $row | Add-Member -NotePropertyName Partition $base -Force }
             $zone.AddRange([object[]]$row)
         } catch {
-            $failure = Format-MtAnssiAdReadFailure -ErrorRecord $_ `
-                -Subject "The DNS zones of the partition $(Get-MtSafeMarkdown $base)" `
+            if (-not $isCustom) {
+                $result.Reason = (Format-MtAnssiAdReadFailure -Subject 'The DNS zones' `
+                        -ErrorRecord $_ -SafeIdentity $context.SafeIdentity) +
+                $context.CredentialNote
+                return $result
+            }
+            $subject = "The DNS zones of the partition $(Get-MtSafeMarkdown $base)"
+            $failure = $_
+        }
+        if ($failure) {
+            $text = Format-MtAnssiAdReadFailure -ErrorRecord $failure -Subject $subject `
                 -SafeIdentity $context.SafeIdentity
-            $result.Failure += $failure.TrimEnd('.') + '. '
+            $result.Failure += $text.TrimEnd('.') + '. '
         }
     }
     $result.Row = $zone.ToArray()
