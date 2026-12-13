@@ -51,11 +51,18 @@ checkpoint fully and 19 in part. `COVERAGE.csv` in the repository says what is m
   or, when it found a problem anyway, fails and gives what it could not assess. Active Directory
   does not always show that something is hidden: the page of each check states these limits.
 - Disabled accounts are reported where ANSSI does not exclude them.
+- An object can be hidden from a search: its owner can deny others the right to read its class, or the
+  forest can be in List Object mode (a `dSHeuristics` setting). The checks that can tell count such
+  objects or name the mode, and do not pass.
 - Maester reads one domain per run. A check that needs the forest root domain says so in another
-  domain of the forest.
+  domain of the forest. In a child domain, the checks of privileged accounts recognize the Enterprise
+  Admins group of the root by its SID and say that its members were not checked there.
+- Read-only domain controllers and their krbtgt accounts come from Maester's data and from the pack's
+  own search, and the result names those that only one of the two found.
 
 ### Pack
 
+- A banner image for the pack index.
 - A guide (prerequisites, connection and run steps) and a report menu with views of the results.
 - Each test links to its documentation page in this repository.
 - The checks have been tested on mocked data only; they have not yet been run against a real
