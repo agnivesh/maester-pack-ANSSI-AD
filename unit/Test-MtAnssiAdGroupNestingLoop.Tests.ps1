@@ -167,6 +167,16 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
             }
         }
 
+        It 'counts the objects that hide their class when no group was returned' {
+            Use-Ad -Row @((Get-Group -Name 'H' -Member 'H' -Class @()))
+
+            Test-MtAnssiAdGroupNestingLoop | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match ('^Not assessed: 1 objects that may be groups: .*' +
+                    'received none whose class is group\.')
+            }
+        }
+
         It 'counts an object that hides its class and holds a group once' {
             Use-Ad -Row @((Get-Group -Name 'H' -Class @()),
                 (Get-Group -Name 'A' -MemberOf 'cn=h,OU=Groups,DC=contoso,DC=com'))

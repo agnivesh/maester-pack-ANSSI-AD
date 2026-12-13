@@ -240,6 +240,17 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
             Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $true
         }
 
+        It 'counts the accounts without AES that hide their class when no user was returned' {
+            Use-Ad -Row @((Get-Row -Name 'h1' -Types $null -Class @()),
+                (Get-Row -Name 'h2' -Types '24' -Class @()))
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match ('^Not assessed: 1 objects that hide their class .*' +
+                    'received none whose class is user\.')
+            }
+        }
+
         It 'is skipped when only objects that are no user were returned' {
             Use-Ad -Row @(Get-Row -Class @('top', 'person', 'user', 'computer'))
 

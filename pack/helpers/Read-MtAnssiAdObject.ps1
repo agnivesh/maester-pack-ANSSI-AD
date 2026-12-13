@@ -66,7 +66,6 @@ function Read-MtAnssiAdObject {
 
         [switch] $RequireRow
     )
-
     $result = [pscustomobject]@{ Row = $null; Hidden = @(); Note = $null; Reason = $null }
     $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name 'ProtocolEvidence',
     'RootDSE'
@@ -74,7 +73,6 @@ function Read-MtAnssiAdObject {
         $result.Reason = "The RootDSE does not name the naming context to read the $Subject from."
     }
     if ($result.Reason) { return $result }
-
     $context = Get-MtAnssiAdReadContext -State $State
     try {
         $rows = @(foreach ($base in $SearchBase) {
@@ -87,13 +85,15 @@ function Read-MtAnssiAdObject {
         return $result
     }
     $picked = Split-MtAnssiAdClassRow -Row $rows -Class $Class -SearchBase $SearchBase
+    $result.Hidden = $picked.Hidden
+    $gap = Format-MtAnssiAdHiddenClassGap -Count $picked.Hidden.Count -Kind $Subject
     if ($RequireRow -and $picked.Row.Count -eq 0) {
-        $result.Reason = "The pack, reading as $($context.SafeIdentity), found no $Subject. " +
-        'Every forest holds them: the identity may lack read access.' + $context.CredentialNote
+        $result.Reason = "${gap}The pack, reading as $($context.SafeIdentity), found no " +
+        "$Subject. Every forest holds them: the identity may lack read access." +
+        $context.CredentialNote
         return $result
     }
     $result.Row = $picked.Row
-    $result.Hidden = $picked.Hidden
     $count = $picked.Row.Count
     $result.Note = Format-MtAnssiAdReadNote -Subject "The $Subject ($count)" -Context $context
     return $result

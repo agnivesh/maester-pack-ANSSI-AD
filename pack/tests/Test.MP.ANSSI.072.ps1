@@ -68,17 +68,17 @@
     }
     $picked = Split-MtAnssiAdClassRow -Row $rows -Class 'group'
     $groups = $picked.Row
+    $hiddenGap = Format-MtAnssiAdHiddenGroupGap -Row $rows -Picked $picked -State $adState
     if ($groups.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "Groups were not assessed: the pack, reading as $($context.SafeIdentity), received " +
-            'none. A domain always holds built-in groups: the identity may lack read access.')
+            "${hiddenGap}Groups were not assessed: the pack, reading as " +
+            "$($context.SafeIdentity), received none whose class is group. A domain always holds " +
+            'built-in groups: the identity may lack read access.')
         return $null
     }
-
     $loops = @(Get-MtAnssiAdGroupLoop -Group $groups)
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $gap = (Format-MtAnssiAdHiddenGroupGap -Row $rows -Picked $picked `
-            -State $adState) + $listObject.Gap
+    $gap = $hiddenGap + $listObject.Gap
     $readNote = Format-MtAnssiAdReadNote -Context $context -Subject "The $($groups.Count) groups"
     $note = "$($gap.Trim()) $(Get-MtAnssiAdListContentsLimit) $readNote $($listObject.Note)".Trim()
     Write-Verbose "Groups: $($groups.Count), nesting loops: $($loops.Count)"

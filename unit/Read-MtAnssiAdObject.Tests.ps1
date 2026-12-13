@@ -142,7 +142,18 @@ Describe 'Read-MtAnssiAdObject' {
                 Get-ClassRow -Dn 'CN=hidden,DC=x')
             Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $rows }.GetNewClosure())
 
-            (Read-ByClass).Reason | Should -BeLike '*found no display specifiers*'
+            $result = Read-ByClass
+
+            $result.Reason | Should -BeLike ('Not assessed: 1 objects that hide their class from ' +
+                'the identity and may be display specifiers. The pack, *found no display ' +
+                'specifiers*')
+            @($result.Hidden.DistinguishedName) | Should -Be @('CN=hidden,DC=x')
+        }
+
+        It 'mentions no hidden object in the reason when there is none' {
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { }
+
+            (Read-ByClass).Reason | Should -BeLike 'The pack, *found no display specifiers*'
         }
     }
 

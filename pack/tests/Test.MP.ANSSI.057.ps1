@@ -76,22 +76,23 @@
     }
     $picked = Split-MtAnssiAdClassRow -Row $rows -Class 'user'
     $users = @($picked.Row | Where-Object { $_.Attribute['objectClass'] -notcontains 'computer' })
+    $hidden = @(Get-MtAnssiAdServiceAccountAesSupport -Row $picked.Hidden |
+            Where-Object { $_.SupportsAes -ne $true })
+    $hiddenGap = Format-MtAnssiAdHiddenClassGap -Count $hidden.Count `
+        -Kind 'user accounts without AES'
     if ($users.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "User accounts with a service principal name were not assessed: the pack, reading as " +
-            "$($context.SafeIdentity), received none. The krbtgt account always has one: the " +
-            'identity may lack read access.')
+            "${hiddenGap}User accounts with a service principal name were not assessed: the " +
+            "pack, reading as $($context.SafeIdentity), received none whose class is user. The " +
+            'krbtgt account always has one: the identity may lack read access.')
         return $null
     }
 
     $accounts = @(Get-MtAnssiAdServiceAccountAesSupport -Row $users)
-    $hidden = @(Get-MtAnssiAdServiceAccountAesSupport -Row $picked.Hidden |
-            Where-Object { $_.SupportsAes -ne $true })
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $gap = (Format-MtAnssiAdHiddenClassGap -Count $hidden.Count `
-            -Kind 'user accounts without AES') + $listObject.Gap
     $note = 'An account whose service principal names the identity cannot read is not found. ' +
     "$(Get-MtAnssiAdListContentsLimit) " + (Format-MtAnssiAdReadNote -Context $context `
             -Subject 'The user accounts with a service principal name') + " $($listObject.Note)"
-    return Write-MtAnssiAdServiceAesVerdict -Account $accounts -Gap $gap -ReadNote $note.Trim()
+    return Write-MtAnssiAdServiceAesVerdict -Account $accounts -ReadNote $note.Trim() `
+        -Gap "$hiddenGap$($listObject.Gap)"
 }
