@@ -40,8 +40,9 @@ finding: the enrollment right, all extended rights, or full control.
 
 A right that an earlier deny entry takes away from the same principal, from Everyone or from
 Authenticated Users is left out. The result says which of the templates a CA trusted for logon
-publishes, so that the attack works today, and which need an approval before a certificate is
-issued. Both kinds are findings in any case, since ANSSI does not exclude them.
+publishes without asking for an approval, so that the attack works today, and which need an
+approval before a certificate is issued. Both kinds are findings in any case, since ANSSI does not
+exclude them.
 
 None of the templates that Windows installs combines a name supplied by the requester, a usage for
 logon and the right of ordinary accounts to enroll.

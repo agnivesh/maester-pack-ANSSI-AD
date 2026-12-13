@@ -111,6 +111,26 @@ Describe 'Test-MtAnssiAdPkiTemplateSuppliedSubject' {
         Assert-Detail -Result 'manager approval.*Web\\_1' -Without 'works today'
     }
 
+    It 'says of a published template that needs an approval only that' {
+        Use-Target -ByUsers -Attribute @{ 'msPKI-Enrollment-Flag' = @('2') }
+
+        Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -Be $false
+
+        Assert-Detail -Result 'manager approval.*Web\\_1' -Without 'works today'
+    }
+
+    It 'says both when one template needs an approval and another does not' {
+        $other = Get-Template -Name 'Vpn' -Set @{ Ace = @(Get-StrangerAce) } -Attribute @{
+            'msPKI-Certificate-Name-Flag' = @('1'); 'msPKI-Enrollment-Flag' = @('2') }
+        Use-Target -ByUsers -Published 'Web_1', 'Vpn' -More $other
+
+        Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -Be $false
+
+        Assert-Detail -Result (
+            'without an approval, so the attack works today: Web\\_1\.\s+' +
+            'Requests for these templates need manager approval.*: Vpn\.')
+    }
+
     It 'names in its notes only templates with a finding, not with a right in doubt' {
         $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
         $other = Get-Template -Name 'Vpn' -Set @{

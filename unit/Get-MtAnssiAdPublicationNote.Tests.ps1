@@ -2,8 +2,8 @@
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     function Get-FindingFixture {
-        param([string] $Name, [bool] $Trusted)
-        [PSCustomObject]@{ Name = $Name; Trusted = $Trusted }
+        param([string] $Name, [bool] $Trusted, [bool] $Approval = $false)
+        [PSCustomObject]@{ Name = $Name; Trusted = $Trusted; ApprovalRequired = $Approval }
     }
 
     function Get-Note {
@@ -32,6 +32,14 @@ Describe 'Get-MtAnssiAdPublicationNote' {
         $note | Should -Match '^\r?\n\r?\nA CA trusted for logon publishes these templates'
         $note | Should -Match 'so the attack works today: Live\.$'
         $note | Should -Not -Match 'Quiet'
+    }
+
+    It 'leaves out a template that still needs an approval' {
+        $held = Get-FindingFixture -Name 'Held' -Trusted $true -Approval $true
+
+        Get-Note -Finding @($held) | Should -BeExactly ''
+        Get-Note -Finding @($held, (Get-FindingFixture -Name 'Live' -Trusted $true)) |
+            Should -Match 'works today: Live\.$'
     }
 
     It 'escapes a template name, which comes from the directory' {
