@@ -57,8 +57,8 @@ are hidden, its own `memberOf` attribute returned at least one group: an empty v
 that the attribute is not readable. Rights of Everyone, Authenticated Users, Anonymous Logon,
 Users, Guests, Pre-Windows 2000 Compatible Access, Domain Users and Domain Computers are findings
 in any case. The list also says which objects this test has to check, so the test does not pass
-while the list may lack some, even when it finds nothing. A member of another domain or forest in a privileged
-group is enough for that.
+while the list may lack some, even when it finds nothing. A member of another domain or forest in
+a privileged group is enough for that.
 
 In a child domain, Administrators holds the Enterprise Admins group of the forest root by default.
 A domain controller of the child domain does not hold the members of that group, so they are not

@@ -18,9 +18,10 @@ function Get-MtAnssiAdPermissionContext {
     RootGap, the reason why the forest root domain is not known, decide for each trustee whether
     it may be privileged after all (Get-MtAnssiAdTrusteeDoubt, whose answers are kept in
     DoubtBySid). RootAsked holds the SIDs that Add-MtAnssiAdRootTrustee looked up. ListGap says
-    why the list of privileged accounts may lack some: a check that takes the objects to judge from the list must give it to the verdict as a gap, since some of
-    them may be missing. BroadNote is the sentence for the result when a privileged group holds a
-    group of ordinary accounts.
+    why the list of privileged accounts may lack some: a check that takes the objects to judge
+    from the list must give it to the verdict as a gap, since some of them may be missing.
+    BroadNote is the sentence for the result when a privileged group holds a group of ordinary
+    accounts.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain, Users, Computers, Groups and

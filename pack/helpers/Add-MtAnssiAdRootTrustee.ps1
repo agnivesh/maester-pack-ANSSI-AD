@@ -29,8 +29,7 @@ function Add-MtAnssiAdRootTrustee {
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowNull()] [string[]] $Sid
     )
 
-    $root = $Context.ForestRootSid
-    if (-not $root -or $root -eq $Context.DomainSid) { return }
+    if ([string]$Context.ForestRootSid -in '', $Context.DomainSid) { return }
     foreach ($value in $Sid | Sort-Object -Unique) {
         $entry = $Context.Privileged.Index.BySid[$value]
         if (-not $entry -or (Test-MtAnssiAdBroadSid -Sid $value)) { continue }

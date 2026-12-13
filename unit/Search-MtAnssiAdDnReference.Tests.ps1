@@ -89,7 +89,8 @@ Describe 'ConvertFrom-MtAnssiAdExtendedDn' {
 Describe 'Search-MtAnssiAdDnReference' {
     It 'asks for extended names with SIDs as text, and returns plain names with their SID' {
         Use-FakeConnection -Response (Get-FakeResponse -Value @{ member = @(
-                    "$script:guid<SID=S-1-5-21-7-8-9-519>;CN=EA,DC=root", "${script:guid}CN=c,DC=x") })
+                    "$script:guid<SID=S-1-5-21-7-8-9-519>;CN=EA,DC=root",
+                    "${script:guid}CN=c,DC=x") })
 
         $row = Search-Reference
 
@@ -106,7 +107,8 @@ Describe 'Search-MtAnssiAdDnReference' {
 
     It 'reads a long list to its end, with the control and the plain name as base' {
         Use-FakeConnection -Response @(
-            (Get-FakeResponse -Value ([ordered]@{ member = @(); 'member;range=0-0' = 'CN=a,DC=x' })),
+            (Get-FakeResponse -Value ([ordered]@{
+                    member = @(); 'member;range=0-0' = 'CN=a,DC=x' })),
             (Get-FakeResponse -Value @{ 'member;range=1-1' = 'CN=b,DC=x' }),
             (Get-FakeResponse -Value @{
                 'member;range=2-*' = "$script:guid<SID=S-1-5-21-7-8-9-519>;CN=EA,DC=root" }))
