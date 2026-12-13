@@ -7,7 +7,7 @@ SYSVOL holds the group policies and logon scripts of the domain, and the domain 
 | Condition | ANSSI level | Maester severity |
 | --- | --- | --- |
 | A principal outside the privileged set owns the object, or has full control, the right to change its permissions or owner, to write all its attributes, all extended rights | 1 | Critical |
-| It has another potentially dangerous right, such as creating child objects, which allows adding a member | 2 | High |
+| It has another potentially dangerous right, such as creating child objects, which allows adding a member, or writing an attribute that controls the replication: which computer, member, folder or content set takes part, whether a subscription is enabled, read-only or authoritative, the filters, the schedule and the source | 2 | High |
 
 A passing result has the most severe level the test can give, Critical.
 
@@ -36,8 +36,9 @@ It reads the owner and the permissions of these objects:
 
 - the replication group named `Domain System Volume` below `CN=System` of the domain, with
   everything below it (topology, members, content);
-- the DFSR settings below the computer account of each domain controller
-  (`CN=DFSR-LocalSettings`).
+- below the computer account of each domain controller, the shared `CN=DFSR-LocalSettings` object
+  and the subscriber of SYSVOL (`CN=Domain System Volume`) with its subscription. Those of other
+  replication groups are left out.
 
 Then it compares each entry that allows something with a fixed list of dangerous rights, since
 ANSSI does not publish its own. An entry that only applies to child objects is left out, and so is
@@ -114,6 +115,7 @@ With its default setup (the shared permissions model), Exchange gives its groups
 
 - [ANSSI Active Directory checkpoints: Dangerous ACLs expose DFSR settings objects of the SYSVOL share](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_permissions_dfsr_sysvol)
 - [Microsoft: MS-ADTS, Checking Object Visibility](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
+- [Microsoft: Force synchronization for DFSR-replicated SYSVOL](https://learn.microsoft.com/troubleshoot/windows-server/group-policy/force-authoritative-non-authoritative-synchronization)
 - [Microsoft: ms-DFSR-ReplicationGroup class, default security descriptor](https://learn.microsoft.com/windows/win32/adschema/c-msdfsr-replicationgroup)
 - [Microsoft: ms-DFSR-LocalSettings class, default security descriptor](https://learn.microsoft.com/windows/win32/adschema/c-msdfsr-localsettings)
 - [Microsoft: Split permissions in Exchange Server](https://learn.microsoft.com/exchange/permissions/split-permissions/split-permissions)

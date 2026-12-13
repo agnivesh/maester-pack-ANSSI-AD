@@ -6,6 +6,7 @@
     $script:dcDn = 'CN=DC1,OU=Domain Controllers,DC=contoso,DC=com'
     $script:groupClass = 'msDFSR-ReplicationGroup'
     $script:settingsDn = "CN=DFSR-LocalSettings,$script:dcDn"
+    $script:volumeDn = "CN=Domain System Volume,$script:settingsDn"
 
     function Get-Row {
         param([string] $Dn, [AllowNull()] [string] $Class)
@@ -24,7 +25,8 @@
             [AllowNull()] [string] $GroupClass = $script:groupClass)
         $group = @(); $members = @()
         if ($null -eq $Below) {
-            $Below = @(Get-Row -Dn $script:settingsDn -Class 'msDFSR-LocalSettings')
+            $Below = @((Get-Row -Dn $script:settingsDn -Class 'msDFSR-LocalSettings'),
+                (Get-Row -Dn $script:volumeDn -Class 'msDFSR-Subscriber'))
         }
         $settings = $Below
         if (-not $NoGroup) {
@@ -70,7 +72,7 @@ Describe 'Get-MtAnssiAdDfsrSysvolObject' {
 
         $result.ReplicationGroupFound | Should -Be $true
         @($result.Object.DistinguishedName) | Should -Be @(
-            $script:groupDn, "CN=Topology,$script:groupDn", $script:settingsDn)
+            $script:groupDn, "CN=Topology,$script:groupDn", $script:settingsDn, $script:volumeDn)
         @($result.ControllerWithoutSettings).Count | Should -Be 0
         Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
             $SearchBase -eq 'CN=System,DC=contoso,DC=com' -and $SecurityDescriptorFlags -eq 7 -and
@@ -111,7 +113,10 @@ Describe 'Get-MtAnssiAdDfsrSysvolObject' {
     It 'keeps a DFSR setting that hides its class, not the other objects of the controller' {
         Use-Directory -Below @(
             Get-Row -Dn $script:settingsDn -Class 'msDFSR-LocalSettings'
-            Get-Row -Dn "CN=SYSVOL,$script:settingsDn"
+            Get-Row -Dn $script:volumeDn -Class 'msDFSR-Subscriber'
+            Get-Row -Dn "CN=SYSVOL Subscription,$script:volumeDn"
+            Get-Row -Dn "CN=Files,$script:settingsDn" -Class 'msDFSR-Subscriber'
+            Get-Row -Dn "CN=Other,$script:settingsDn"
             Get-Row -Dn "CN=key{A},$script:dcDn"
             Get-Row -Dn "CN=RID Set,$script:dcDn" -Class 'rIDSet'
         )
@@ -119,21 +124,25 @@ Describe 'Get-MtAnssiAdDfsrSysvolObject' {
         $found = @((Get-Dfsr).Object | Select-Object -Skip 2)
 
         @($found.DistinguishedName) | Should -Be @(
-            $script:settingsDn, "CN=SYSVOL,$script:settingsDn")
-        $found[1].Problem | Should -BeLike '*objectClass*'
+            $script:settingsDn, $script:volumeDn, "CN=SYSVOL Subscription,$script:volumeDn")
+        $found[2].Problem | Should -BeLike '*objectClass*'
     }
 
     It 'keeps the local settings object that hides its own class' {
-        Use-Directory -Below @(Get-Row -Dn $script:settingsDn)
+        Use-Directory -Below @((Get-Row -Dn $script:settingsDn), (Get-Row -Dn $script:volumeDn))
 
         $result = Get-Dfsr
 
-        @($result.Object.DistinguishedName)[-1] | Should -BeExactly $script:settingsDn
+        @($result.Object.DistinguishedName)[-2] | Should -BeExactly $script:settingsDn
         @($result.ControllerWithoutSettings).Count | Should -Be 0
     }
 
-    It 'names a domain controller below which no DFSR settings were found' {
-        Use-Directory -Below @()
+    It 'names a domain controller without the SYSVOL settings, other settings: <Other>' -ForEach @(
+        @{ Other = $false }, @{ Other = $true }
+    ) {
+        Use-Directory -Below @(if ($Other) {
+                Get-Row -Dn $script:settingsDn -Class 'msDFSR-LocalSettings'
+                Get-Row -Dn "CN=Files,$script:settingsDn" -Class 'msDFSR-Subscriber' })
 
         @((Get-Dfsr).ControllerWithoutSettings) | Should -Be @($script:dcDn)
     }
