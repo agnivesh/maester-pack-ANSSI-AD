@@ -49,7 +49,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdRodcRevealedPrivilegedAccount'
 
     $adState = Get-MtADDomainState -Categories @(
-        'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
+        'Domain', 'Users', 'Computers', 'Groups', 'Configuration',
+        'DomainControllers')
     $rootNote = Format-MtAnssiAdForestRootNote -Domain $adState.Domain
     $read = Read-MtAnssiAdRodcList -State $adState -Attribute 'msDS-RevealedList'
     if ($read.Reason) {

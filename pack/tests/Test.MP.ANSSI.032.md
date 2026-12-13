@@ -73,6 +73,12 @@ How the test finds the privileged accounts:
   not come back, the group cannot be followed and the list is incomplete.
 - In the forest root domain, accounts and groups of child domains in a privileged group, such as
   Enterprise Admins, cannot be followed, and the list is incomplete.
+- The groups, and the accounts that are privileged only through their primary group, are found by
+  searches. In List Object mode (third character of `dSHeuristics` is 1, which is not the default),
+  whoever controls an object can hide it alone from such a search, and nothing shows that it is
+  missing, so the list is then incomplete. When `dSHeuristics` returns no value, as by default, the
+  test can still pass, and the result says that the mode could be on: an attribute that is not
+  readable looks the same.
 - Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
   for which `memberOf` shows no member either, is empty or unreadable. Administrators and Domain
   Admins are not empty by default, so either of them returned without `member` makes the list

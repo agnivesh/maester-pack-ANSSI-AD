@@ -5,11 +5,11 @@ function Format-MtAnssiAdUnresolvedNote {
 
     .DESCRIPTION
     Returns an empty string when the list is complete. Otherwise names the number of members of
-    the privileged groups that could not be followed (objects of another domain or forest,
-    foreign security principals, groups whose members were not read), up to three of them,
-    escaped for markdown, the number of users and computers whose primary group was not read, and
-    what the collected data lacks (Gap). Members found by memberOf are in the list and judged; the
-    note says that accounts missing from the list were not.
+    the privileged groups that could not be followed (objects of another domain or forest, foreign
+    security principals, groups whose members were not read), up to three of them, escaped for
+    markdown, the number of users and computers whose primary group was not read, and what the
+    collected data lacks (Gap) or may hide (ListObjectGap). Members found by memberOf are in the
+    list and judged; the note says that accounts missing from the list were not.
 
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount.
@@ -42,6 +42,8 @@ function Format-MtAnssiAdUnresolvedNote {
             'that was not read')
     }
     foreach ($gap in $Privileged.Gap) { $parts.Add($gap) }
-    return 'The list of privileged accounts may be incomplete: ' + ($parts -join ', and ') +
-    '. Accounts missing from the list were not assessed.'
+    $cause = if ($parts.Count -gt 0) { ": $($parts -join ', and ')" }
+    $sentence = @("The list of privileged accounts may be incomplete$cause.",
+        $Privileged.ListObjectGap, 'Accounts missing from the list were not assessed.')
+    return @($sentence | Where-Object { $_ }) -join ' '
 }

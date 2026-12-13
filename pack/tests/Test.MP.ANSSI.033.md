@@ -111,6 +111,12 @@ The test does not pass on data it could not read:
 - The test is skipped when no domain controller was returned. A writable one whose account was not
   returned is judged by its name in the sites. When an entry of the sites names no account, the
   result says so and the test does not pass.
+- The groups, and the accounts that are privileged only through their primary group, are found by
+  searches. In List Object mode (third character of `dSHeuristics` is 1, which is not the default),
+  whoever controls an object can hide it alone from such a search, and nothing shows that it is
+  missing, so the test then does not pass. When `dSHeuristics` returns no value, as by default, the
+  test can still pass, and the result says that the mode could be on: an attribute that is not
+  readable looks the same.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
   assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
   When it finds a right anyway, it fails and gives them in the result.

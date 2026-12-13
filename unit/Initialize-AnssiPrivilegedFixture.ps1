@@ -106,6 +106,7 @@ function Use-PrivilegedAd {
         Users            = $User
         Computers        = $Computer
         Groups           = $Group
+        Configuration    = [PSCustomObject]@{ DsHeuristics = '000' }
         ProtocolEvidence = $script:evidence
     }
     foreach ($key in $Extra.Keys) { $state[$key] = $Extra[$key] }

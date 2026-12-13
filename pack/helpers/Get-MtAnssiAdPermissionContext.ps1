@@ -20,12 +20,13 @@ function Get-MtAnssiAdPermissionContext {
     DoubtBySid). RootAsked, RootParent and RootLookupNote belong to Add-MtAnssiAdRootTrustee: the
     SIDs looked up, the groups found and the sentence for a failed search. ListGap says why the
     list of privileged accounts may lack some: a check that takes the objects to judge from the
-    list must give it to the verdict as a gap, since some of them may be missing. BroadNote is the
-    sentence for the result when a privileged group holds a group of ordinary accounts.
+    list must give it to the verdict as a gap, since some of them may be missing, and ListNote
+    (ListObjectNote of Privileged) to its note. BroadNote is the sentence for the result when a
+    privileged group holds a group of ordinary accounts.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain, Users, Computers, Groups and
-    Trusts categories.
+    Trusts categories, and Configuration for a check that uses ListGap.
 
     .EXAMPLE
     $context = Get-MtAnssiAdPermissionContext -State $adState
@@ -43,6 +44,7 @@ function Get-MtAnssiAdPermissionContext {
     $result = [pscustomobject]@{
         Reason = $null; Privileged = $null; TrustedSid = $null; ForestRootSid = ''
         DomainSid = ''; NamingContext = $null; TrustGap = $null; RootGap = ''; ListGap = ''
+        ListNote = ''
         BroadNote = ''; DoubtBySid = @{}; Principal = @(); Evidence = $State.ProtocolEvidence
         RootAsked = [System.Collections.Generic.HashSet[string]]::new()
         RootParent = @{}; RootLookupNote = ''
@@ -63,6 +65,7 @@ function Get-MtAnssiAdPermissionContext {
     if ($result.Reason) { return $result }
 
     $result.ListGap = Format-MtAnssiAdUnresolvedNote -Privileged $privileged
+    $result.ListNote = $privileged.ListObjectNote
     $root = Get-MtAnssiAdForestRoot -State $State
     $result.ForestRootSid = $root.Sid
     if (-not $root.Sid) {

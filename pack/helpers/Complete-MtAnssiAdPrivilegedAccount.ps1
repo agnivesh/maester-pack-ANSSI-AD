@@ -70,7 +70,7 @@ function Complete-MtAnssiAdPrivilegedAccount {
     $Result.Gap = @(Get-MtAnssiAdPrivilegedListGap -Result $Result -Domain $State.Domain) +
     $known.Gap
     $Result.Complete = $Result.Unresolved.Count -eq 0 -and $Result.UnknownPrimaryGroup -eq 0 -and
-    $Result.Gap.Count -eq 0
+    $Result.Gap.Count -eq 0 -and -not $Result.ListObjectGap
     Write-Verbose "Privileged accounts: $($Result.Account.Count), complete: $($Result.Complete)"
     return $Result
 }

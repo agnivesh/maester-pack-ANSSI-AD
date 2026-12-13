@@ -76,5 +76,6 @@ function Read-MtAnssiAdResourceDelegation {
     if (-not $result.TargetGap.Contains($privileged.RootNote)) {
         $result.ReadNote = "$($privileged.RootNote)$($result.ReadNote)"
     }
+    $result.ReadNote = "$($result.ReadNote) $($privileged.ListObjectNote)".Trim()
     return $result
 }
