@@ -36,9 +36,10 @@ an RODC, so it counts as not assessed and the test does not pass. Without such a
 that neither can read goes unnoticed: the result of a test that passes says so.
 
 In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
-controls an object can hide it alone, so the test does not pass. Nor does it pass when Maester did not
-return the configuration, which holds `dSHeuristics`. When `dSHeuristics` returns no value, as by default, the test can still pass, and the result says that the mode could be on: an
-attribute that is not readable looks the same.
+controls an object can hide it alone, so the test does not pass. Nor does it pass when Maester did
+not return the configuration, which holds `dSHeuristics`. When `dSHeuristics` returns no value, as
+by default, the test can still pass, and the result says that the mode could be on: an attribute
+that is not readable looks the same.
 
 The required groups are found among the groups Maester collects by their SID, which also works when
 their names are translated.

@@ -96,12 +96,12 @@ The test does not pass on data it could not read:
   taken as empty, as it is by default: a restriction on reading its members would go unnoticed,
   and the result says so.
 - An account whose primary group is DnsAdmins is found by a search, which finds every object of a
-  container on which the identity has the List Contents right. In List Object mode (third
-  character of `dSHeuristics` is 1, which is not the default), whoever controls an object can hide
-  it from an identity without that right, and nothing shows that it is missing. When the mode is
-  on, the test does not pass while DnsAdmins holds a right on the container. When `dSHeuristics`
-  returns no value, as by default, the result says so: an attribute that is not readable looks the
-  same.
+  container on which the identity has the List Contents right. In List Object mode (third character
+  of `dSHeuristics` is 1, which is not the default), whoever controls an object can hide it from an
+  identity without that right, and nothing shows that it is missing. When the mode is on, or Maester
+  did not return the configuration, the test does not pass while DnsAdmins holds a right on the
+  container. When `dSHeuristics` returns no value, as by default, the result says so: an attribute
+  that is not readable looks the same.
 - While the SID of DnsAdmins is not known, a right of a SID that was not collected may be the
   default right of this group: it is listed as one that may be legitimate.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not

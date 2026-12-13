@@ -114,11 +114,12 @@ The test does not pass on data it could not read:
 - The test is skipped when the domain controllers were not returned, or when no GPO was found: the
   default domain policy applies in every domain.
 - An account that is privileged only through its primary group is found by a search, which finds
-  every object of a container on which the identity has the List Contents right. In List Object
-  mode (third character of `dSHeuristics` is 1, which is not the default), whoever controls an
-  object can hide it from an identity without that right, and nothing shows that it is missing.
-  When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as by
-  default, the result says so: an attribute that is not readable looks the same.
+  every object of a container on which the identity has the List Contents right. In List Object mode
+  (third character of `dSHeuristics` is 1, which is not the default), whoever controls an object can
+  hide it from an identity without that right, and nothing shows that it is missing. When the mode
+  is on, or Maester did not return the configuration, the test does not pass. When `dSHeuristics`
+  returns no value, as by default, the result says so: an attribute that is not readable looks the
+  same.
 - The domain root and the Domain Controllers organizational unit link a GPO by default. When the
   directory returns no `gPLink` for one of them, the attribute is probably not readable for the
   identity, and the test does not pass. When a container of a privileged account is not found, the

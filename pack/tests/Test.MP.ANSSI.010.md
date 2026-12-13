@@ -72,8 +72,8 @@ The test does not pass on data it could not read:
   List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
   controls an object can hide it from an identity without that right, and nothing shows that it is
   missing. When the mode is on, or Maester did not return the configuration that holds it, the test
-  does not pass. When `dSHeuristics` returns no value, as
-  by default, the result says so: an attribute that is not readable looks the same.
+  does not pass. When `dSHeuristics` returns no value, as by default, the result says so: an
+  attribute that is not readable looks the same.
 
 Objects in a container whose contents the identity may not list go unnoticed: whoever owns an
 organizational unit can deny that right on it, also outside List Object mode. The result states this.
