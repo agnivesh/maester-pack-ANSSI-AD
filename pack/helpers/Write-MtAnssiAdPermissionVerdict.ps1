@@ -56,7 +56,7 @@ function Write-MtAnssiAdPermissionVerdict {
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Finding,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Object,
         [AllowEmptyCollection()] [string[]] $Gap = @(),
-        [Parameter(Mandatory)] [string] $ReadNote,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $ReadNote,
         [Parameter(Mandatory)] [int[]] $Grade,
         [Parameter(Mandatory)] [hashtable] $Text,
         [switch] $AllowNone
@@ -71,8 +71,8 @@ function Write-MtAnssiAdPermissionVerdict {
     }
     $open = Get-MtAnssiAdVerdictGap -Possible $possible.Count -Object $Object -Gap $Gap `
         -Scope $Text.Scope -AllowNone:$AllowNone
-    $tail = @($open; $Context.BroadNote; $ReadNote; $Context.Privileged.ReadNote).Where({ $_ }) `
-        -join ' '
+    $tail = Join-MtAnssiAdNote -Evidence $Context.Evidence -Note @(
+        $open; $Context.BroadNote; $ReadNote; $Context.Privileged.ReadNote)
     $list = ''
     if ($possible.Count -gt 0) {
         $list = "`n`n" + (Format-MtAnssiAdPossibleRight -Row $possible `
