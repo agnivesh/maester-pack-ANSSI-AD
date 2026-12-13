@@ -405,7 +405,8 @@ Describe 'Test-MtAnssiAdRodcNeverRevealList' {
             @{ Verdict = 'fails'; Label = 'beside a finding'; Expected = $false
                 Count = '1 of 2'; Known = $true; Bad = $true }
         ) {
-            $set = @{ Computer = @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516); Row = @() }
+            $set = @{ Row = @()
+                Computer = @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516) }
             if ($Known) { $set = @{ Row = @(Get-Row) } }
             if ($Bad) { $set = @{ Row = @(Get-Row -List 'Administrators') } }
             Use-Ad @set -Entry @(

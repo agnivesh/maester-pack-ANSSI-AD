@@ -114,8 +114,10 @@ Describe 'Test-MtAnssiAdPkiTemplateSuppliedSubject' {
         $other = Get-Template -Name 'Vpn' -Set @{
             Ace = @(Get-StrangerAce -Sid "$script:domainSid-1102") } -Attribute @{
             'msPKI-Certificate-Name-Flag' = @('1') }
-        Use-Target -More $other -Privileged @{ User = @((Get-FixtureObject -Name 'alice' -Rid '1100'),
-                (Get-FixtureObject -Name 'bob' -Rid '1102')); MemberOf = $MemberOf }
+        $privileged = @{ MemberOf = $MemberOf; User = @(
+                (Get-FixtureObject -Name 'alice' -Rid '1100'),
+                (Get-FixtureObject -Name 'bob' -Rid '1102')) }
+        Use-Target -More $other -Privileged $privileged
         if ($Down) {
             Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
                 $Attribute -eq 'memberOf' } -MockWith { throw 'Down.' }
@@ -124,7 +126,9 @@ Describe 'Test-MtAnssiAdPkiTemplateSuppliedSubject' {
         Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -Be $Expected
 
         if (-not $Expected) { Assert-Detail -Result '\| bob \|' }
-        if ($Down) { Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest' }
+        if ($Down) {
+            Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest'
+        }
     }
 
     It 'fails too for a template that needs an approval, and says so' {

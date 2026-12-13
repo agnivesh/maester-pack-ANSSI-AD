@@ -22,9 +22,9 @@ A domain controller entry of the configuration partition can name a computer acc
 returned, or that Maester returned without its `userAccountControl` and the search did not return.
 That domain controller may be an RODC, so it counts as not assessed and the test does not pass. The
 same holds for an entry that names no computer account, since not even its domain is known; the
-result names it. Without such an entry, an RODC that neither can read goes unnoticed: the result of a test that
-passes says so. List Object mode (see below) can hide an RODC as well, so the test does not pass
-when the mode is on, even when no RODC is found.
+result names it. Without such an entry, an RODC that neither can read goes unnoticed: the result of
+a test that passes says so. List Object mode (see below) can hide an RODC as well, so the test does
+not pass when the mode is on, even when no RODC is found.
 
 Maester does not collect `msDS-RevealedList`, so the pack reads it with one read-only LDAP search
 limited to the computer accounts with `PARTIAL_SECRETS_ACCOUNT` or the primary group 521, read in

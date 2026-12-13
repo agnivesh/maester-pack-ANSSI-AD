@@ -97,8 +97,10 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
             MemberOf = @{}; Down = $true }
     ) {
         Use-ChildState
-        Use-Target -Ace (Get-StrangerAce -Sid "$script:domainSid-1102") -Privileged @{ User = @((Get-FixtureObject -Name 'alice' -Rid '1100'),
-                (Get-FixtureObject -Name 'bob' -Rid '1102')); MemberOf = $MemberOf }
+        $privileged = @{ MemberOf = $MemberOf; User = @(
+                (Get-FixtureObject -Name 'alice' -Rid '1100'),
+                (Get-FixtureObject -Name 'bob' -Rid '1102')) }
+        Use-Target -Ace (Get-StrangerAce -Sid "$script:domainSid-1102") -Privileged $privileged
         if ($Down) {
             Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
                 $Attribute -eq 'memberOf' } -MockWith { throw 'Down.' }
@@ -107,7 +109,9 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
         Test-MtAnssiAdPkiAuthorityControl | Should -Be $Expected
 
         if (-not $Expected) { Assert-Detail -Result '\| bob \| GenericAll \|' }
-        if ($Down) { Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest' }
+        if ($Down) {
+            Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest'
+        }
     }
 
     It 'passes with the rights of an enterprise CA on its own objects, templates left aside' {

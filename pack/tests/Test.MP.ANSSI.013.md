@@ -27,9 +27,10 @@ The test first works out which principals are expected to have such rights:
   the configuration partition. The same groups of another forest are not expected.
 
 It finds the group by its account name, `DnsAdmins`, which Windows does not translate: the group
-has no fixed RID. It follows the members through nested groups and primary groups, and reads the
-owner and the permissions of the group. ANSSI gives this finding one level, so every member and
-every right is reported as Critical.
+has no fixed RID. When Maester returned no such group, the pack searches for the account name
+alone, since a group can hide its class from a search by class. It follows the members through
+nested groups and primary groups, and reads the owner and the permissions of the group. ANSSI gives
+this finding one level, so every member and every right is reported as Critical.
 
 Then it compares each entry that allows something with a fixed list of dangerous rights, since
 ANSSI does not publish its own. An entry that only applies to child objects is left out, and so is
@@ -96,10 +97,15 @@ The test does not pass on data it could not read:
 - The members can also be incomplete when the primary group of an account, or the SID of the group
   or of one nested in it, was not read: the test is then skipped if it finds nothing else. When
   the permissions of the group cannot be read, its members are still judged.
-- When no group named DnsAdmins was returned, the test passes only if the container
+- When only the search for the account name finds DnsAdmins, the test does not pass, and the result
+  names the object: the group may hide its class, which whoever owns it can arrange. Its members,
+  owner and permissions are still judged as those of a group, so a finding fails the test. An
+  object whose class or account type shows something else, such as a user, is not the group.
+- When no group named DnsAdmins is found, the test passes only if the container
   `CN=MicrosoftDNS,CN=System` is not found either, which means that the domain has no Microsoft
-  DNS service; otherwise it is skipped. An identity from which both are hidden would see the same,
-  and the result says so.
+  DNS service; otherwise it is skipped: the group hides its account name too, or was renamed. An
+  identity from which both are hidden would see the same, and the result says so. The test is
+  skipped too when the search for the account name fails.
 - An account whose primary group is DnsAdmins, and the group itself, are found by a search, which
   finds every object of a container on which the identity has the List Contents right. In List
   Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever controls

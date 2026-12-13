@@ -7,8 +7,8 @@ function Read-MtAnssiAdSuppliedSubject {
     Wraps Get-MtAnssiAdSuppliedSubjectAssessment. Returns Object (each template judged, and each
     that could not be, with its Problem), Finding, JudgedCount, Gap, Reason and Note. A template
     that was judged only in part is in Object once, with its Problem. In a child domain, a right
-    of an administrator of the root is left out (Select-MtAnssiAdRowOutsideRoot). Gap is a sentence when List
-    Object mode can hide a template (Get-MtAnssiAdListObjectGap).
+    of an administrator of the root is left out (Select-MtAnssiAdRowOutsideRoot). Gap is a
+    sentence when List Object mode can hide a template (Get-MtAnssiAdListObjectGap).
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Configuration category.

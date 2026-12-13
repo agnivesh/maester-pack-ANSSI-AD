@@ -455,7 +455,8 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             @{ Verdict = 'fails'; Label = 'beside a finding'; Expected = $false
                 Count = '1 of 2'; Known = $true; Bad = $true }
         ) {
-            $set = @{ Computer = @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516); Row = @() }
+            $set = @{ Row = @()
+                Computer = @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516) }
             if ($Known) { $set = @{ Row = @(Get-Row) } }
             if ($Bad) { $set = @{ Row = @(Get-Row -List (Get-Dn 'Domain Admins')) } }
             Use-Ad @set -Entry @(

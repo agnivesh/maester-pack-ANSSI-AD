@@ -9,9 +9,11 @@ function Get-MtAnssiAdDnsAdminsMember {
     groups, with the members that only their memberOf attribute shows
     (Read-MtAnssiAdGroupMemberMap).
 
-    Returns Sid and DistinguishedName of the group (empty when it is not among the groups Maester
-    collected), Member, Gap and Note. Member has one row per member that is not in the trusted
-    set, which in a child domain is completed with the administrators of the forest root
+    When Maester returned no such group, the pack looks for one that hides its class
+    (Find-MtAnssiAdUnseenDnsAdmins); Gap then names it, or says that the search failed.
+
+    Returns Sid and DistinguishedName of the group (empty when it was not found),
+    Member, Gap and Note. Member has one row per member that is not in the trusted set, which in a child domain is completed with the administrators of the forest root
     (Add-MtAnssiAdRootTrustee), with Member (its distinguished name), Sid, Uncertain and Why
     (Get-MtAnssiAdCollectedGroupMember, Get-MtAnssiAdUncollectedGroupMember). A nested group that
     stands for ordinary accounts, such as Domain Users, has one row, and its members have none.
@@ -39,7 +41,11 @@ function Get-MtAnssiAdDnsAdminsMember {
     $group = @($Context.Principal | Where-Object {
             $_.SamAccountName -eq 'DnsAdmins' -and
             $index.ByDn[[string]$_.DistinguishedName].Kind -eq 'Group' })[0]
-    if ($null -eq $group) { return $result }
+    if ($null -eq $group) {
+        $unseen = Find-MtAnssiAdUnseenDnsAdmins -Context $Context
+        $group, $result.Gap = $unseen.Group, $unseen.Gap
+        if ($null -eq $group) { return $result }
+    }
 
     $result.DistinguishedName = [string]$group.DistinguishedName
     # The pack may have read a SID that Maester could not.
@@ -68,8 +74,8 @@ function Get-MtAnssiAdDnsAdminsMember {
         -TrustedSid $Context.TrustedSid
     $result.Member = @(@($broad) + @($known) + @($other) | Where-Object { $_ } |
             Sort-Object -Property Member -Unique)
-    $result.Gap = Format-MtAnssiAdDnsAdminsGap -Privileged $Context.Privileged `
-        -Group $reach.Group
+    $gap = Format-MtAnssiAdDnsAdminsGap -Privileged $Context.Privileged -Group $reach.Group
+    $result.Gap = "$($result.Gap) $gap".Trim()
     if ($Context.Privileged.NoMember.Contains($result.DistinguishedName)) {
         $result.Note = 'DnsAdmins returned no member and was taken as empty, as it is by ' +
         'default: a restriction on reading its members would go unnoticed.'

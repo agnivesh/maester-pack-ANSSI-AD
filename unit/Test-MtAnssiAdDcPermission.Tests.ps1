@@ -126,7 +126,9 @@ Describe 'Test-MtAnssiAdDcPermission' {
         Test-MtAnssiAdDcPermission | Should -Be $Expected
 
         if (-not $Expected) { Assert-Detail -Result '\| bob \| ManagedBy \|' }
-        if ($Down) { Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest' }
+        if ($Down) {
+            Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest'
+        }
     }
 
     It 'accepts a privileged manager' {

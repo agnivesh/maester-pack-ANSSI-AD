@@ -92,7 +92,9 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
         Test-MtAnssiAdDnsAdminsGroup | Should -Be $Expected
 
         if (-not $Expected) { Assert-Detail -Result '\| bob \| Member \|' }
-        if ($Down) { Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest' }
+        if ($Down) {
+            Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest'
+        }
     }
 
     It 'fails for <Right> on the group held by an account that is not privileged' -ForEach @(
@@ -293,6 +295,115 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
         Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
 
         Assert-Detail -Skipped 'DnsAdmins was not found'
+    }
+
+    Context 'a group that Maester did not return' {
+        BeforeAll {
+            # The group as the search by account name finds it; Value replaces its attributes, and
+            # the search by class and Maester do not return it.
+            function Use-HiddenGroup {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+                    'PSReviewUnusedParameter', 'Value',
+                    Justification = 'The mock uses it through a script variable.')]
+                param([hashtable] $Value = @{}, [hashtable] $Target = @{})
+                $script:found = @{ objectSid = @(, [Convert]::FromHexString(
+                            '0105000000000005150000000100000002000000030000004d040000')) }
+                foreach ($key in $Value.Keys) { $script:found[$key] = $Value[$key] }
+                $set = @{ Class = $null; Default = 'group' }
+                if ($Value.objectClass) { $set = @{} }
+                Use-Target -NoGroup -Set $set @Target
+                Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                    $Filter -eq '(sAMAccountName=DnsAdmins)'
+                } -MockWith {
+                    [PSCustomObject]@{
+                        DistinguishedName = 'CN=DnsAdmins,CN=Users,DC=contoso,DC=com'
+                        Attribute         = $script:found }
+                }
+            }
+        }
+
+        It 'is skipped and names it when it hides its class, container: <Container>' -ForEach @(
+            @{ Container = $false }, @{ Container = $true }
+        ) {
+            Use-HiddenGroup -Target @{ NoContainer = -not $Container }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'only by its account name \(CN=DnsAdmins,CN=Users'
+        }
+
+        It 'is skipped when only the search of the pack returns it, with its class' {
+            Use-HiddenGroup -Value @{ objectClass = @('top', 'group') }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'only by its account name' -Without 'hides its class'
+        }
+
+        It 'fails all the same for <Name>' -ForEach @(
+            @{ Name = 'a member that is not privileged'; Like = 'bob \| Member'
+                Value = @{ member = @('CN=bob,CN=Users,DC=contoso,DC=com') } }
+            @{ Name = 'a nested member'; Like = 'bob \| Member'
+                Value = @{ member = @('CN=Ops,CN=Users,DC=contoso,DC=com') } }
+            @{ Name = 'a member that only memberOf shows'; Like = 'bob \| Member'
+                Target = @{ MemberOf = @{ bob = @('DnsAdmins') } } }
+            @{ Name = 'a member through its primary group'; Like = 'bob \| Member'
+                Target = @{ Privileged = @{ PrimaryGroup = @{ bob = 1101 } } } }
+            @{ Name = 'a right on it'; Like = 'GenericAll'
+                Target = @{ Ace = @(@{ Type = 0; Flags = 0; Mask = 0xF01FF
+                            Sid = 'S-1-5-21-1-2-3-1500' }) } }
+            @{ Name = 'its owner, who can hide the class'; Like = 'Owner'
+                Owner = 'S-1-5-21-1-2-3-1500' }
+        ) {
+            if (-not $Value) { $Value = @{} }
+            if (-not $Target) { $Target = @{} }
+            Use-HiddenGroup -Value $Value -Target $Target
+            if ($Owner) {
+                $script:directory = @(Get-DirectoryObject -Class $null -Default 'group' `
+                        -Dn "CN=DnsAdmins,CN=Users,$script:root" -Owner $Owner)
+            }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result "\| $Like \| Critical \|"
+            Assert-Detail -Result 'only by its account name'
+        }
+
+        It 'does not take <Name> for the group' -ForEach @(
+            @{ Name = 'a user with that name'; Value = @{ objectClass = @('top', 'user') } }
+            @{ Name = 'a user that hides its class'; Value = @{ sAMAccountType = @('805306368') } }
+        ) {
+            Use-HiddenGroup -Value $Value -Target @{ NoContainer = $true }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+
+            Assert-Detail -Result 'no group named DnsAdmins'
+        }
+
+        It 'is skipped with the error when the search for it fails' {
+            Use-HiddenGroup -Target @{ NoContainer = $true }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -eq '(sAMAccountName=DnsAdmins)'
+            } -MockWith { throw 'Down.' }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'DnsAdmins.*Down'
+        }
+
+        It 'does not change the members kept for the other checks of the run' {
+            Use-HiddenGroup -Value @{ member = @('CN=bob,CN=Users,DC=contoso,DC=com') }
+
+            $null = Test-MtAnssiAdDnsAdminsGroup
+
+            InModuleScope Maester {
+                $data = $script:MtAnssiAdMemberCache.Data
+                $name = 'CN=DnsAdmins,CN=Users,DC=contoso,DC=com'
+                $data.Member.ContainsKey($name) | Should -BeFalse
+                $data.HiddenCount.ContainsKey($name) | Should -BeFalse
+                $data.NoMember.Contains($name) | Should -BeFalse
+            }
+        }
     }
 
     Context 'List Object mode' {
