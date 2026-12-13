@@ -56,19 +56,13 @@ function Read-MtAnssiAdGpoPermission {
     }
 
     $result.Object = @($read.Gpo)
+    $result.Gap += @(Format-MtAnssiAdGpoLinkGap -Read $read)
     if ($read.OutsideGpoCount -gt 0) {
         $result.Gap += "$($read.OutsideGpoCount) GPOs of another domain were not assessed."
     }
     if ($read.OutsideAccount.Count -gt 0) {
         $result.Gap += "The GPOs of $($read.OutsideAccount.Count) accounts of another domain " +
         'were not assessed.'
-    }
-    if ($read.UnreadLink.Count -gt 0) {
-        $shown = foreach ($dn in ($read.UnreadLink | Select-Object -First 3)) {
-            Get-MtSafeMarkdown $dn
-        }
-        $result.Gap += "The gPLink of $($read.UnreadLink.Count) containers or sites was not read " +
-        "to its end, so more GPOs may apply: $($shown -join '; ')."
     }
     return $result
 }
