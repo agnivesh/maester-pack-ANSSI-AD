@@ -67,7 +67,7 @@ Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
     It 'in a child domain, <Name>' -ForEach @(
         @{ Name = 'accepts a right of a group that the root makes privileged'; Want = $true
             MemberOf = @{ stranger = @('CN=Enterprise Admins,CN=Users,DC=root,DC=com') }
-            Like = '' }
+            Like = 'Enterprise Admins of the forest root domain.*not checked' }
         @{ Name = 'reports it with the limit when nothing shows that membership'; Want = $false
             MemberOf = @{}; Like = 'Enterprise Admins of the forest root domain.*not checked' }
     ) {
@@ -79,6 +79,19 @@ Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
         Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $Want
 
         Assert-Detail -Result $Like
+    }
+
+    It 'still fails in a child domain when the groups of the account cannot be read' {
+        Use-ChildState
+        Use-Target -Ace (Get-StrangerAce)
+        $script:fixtureState.Groups += Get-FixtureObject -Name 'stranger' -Rid '1500'
+        Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+            $Attribute -eq 'memberOf' } -MockWith { throw 'Down.' }
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $false
+
+        Assert-Detail -Result 'may be an administrator through a group of the forest root' `
+            -Without 'may be legitimate'
     }
 
     It 'passes with the permissions of AdminSDHolder, and judges accounts and groups' {

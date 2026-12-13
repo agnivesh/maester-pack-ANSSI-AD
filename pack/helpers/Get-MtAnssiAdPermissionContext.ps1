@@ -17,11 +17,11 @@ function Get-MtAnssiAdPermissionContext {
     What is not known is kept apart by whom it concerns: TrustGap (Get-MtAnssiAdTrustGap) and
     RootGap, the reason why the forest root domain is not known, decide for each trustee whether
     it may be privileged after all (Get-MtAnssiAdTrusteeDoubt, whose answers are kept in
-    DoubtBySid). RootAsked holds the SIDs that Add-MtAnssiAdRootTrustee looked up. ListGap says
-    why the list of privileged accounts may lack some: a check that takes the objects to judge
-    from the list must give it to the verdict as a gap, since some of them may be missing.
-    BroadNote is the sentence for the result when a privileged group holds a group of ordinary
-    accounts.
+    DoubtBySid). RootAsked, RootParent and RootLookupNote belong to Add-MtAnssiAdRootTrustee: the
+    SIDs looked up, the groups found and the sentence for a failed search. ListGap says why the
+    list of privileged accounts may lack some: a check that takes the objects to judge from the
+    list must give it to the verdict as a gap, since some of them may be missing. BroadNote is the
+    sentence for the result when a privileged group holds a group of ordinary accounts.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain, Users, Computers, Groups and
@@ -45,6 +45,7 @@ function Get-MtAnssiAdPermissionContext {
         DomainSid = ''; NamingContext = $null; TrustGap = $null; RootGap = ''; ListGap = ''
         BroadNote = ''; DoubtBySid = @{}; Principal = @(); Evidence = $State.ProtocolEvidence
         RootAsked = [System.Collections.Generic.HashSet[string]]::new()
+        RootParent = @{}; RootLookupNote = ''
     }
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $State
     $result.Reason = $privileged.Reason

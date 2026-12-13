@@ -142,16 +142,22 @@ function Use-PrivilegedAd {
 
 # Answers a search for references as a domain controller does: each name with its SID, which
 # $script:outsideSid gives for an object of another domain. The cross-reference of the root gives
-# $script:partitionSid.
+# $script:partitionSid. An object outside the search base is not found; without a base, that is
+# any object of another domain.
 function Search-FixtureReference {
     param([string] $Attribute, [string] $SearchBase, [string] $Filter)
+    $base = if ($SearchBase) { $SearchBase } else { $script:evidence.DefaultNamingContext }
     $found = switch ($Attribute) {
-        'nCName' { @{ 'CN=ROOT' = @('DC=root,DC=com') } }
+        'nCName' {
+            if ($base -like 'CN=Partitions,CN=Configuration,DC=*') {
+                @{ 'CN=ROOT' = @('DC=root,DC=com') }
+            }
+        }
         'member' { @{ $SearchBase = $script:memberByDn[$SearchBase] } }
         'memberOf' {
             $shown = @{}
             foreach ($dn in $script:memberOfDn.Keys) {
-                if ($Filter.Contains("(distinguishedName=$dn)")) {
+                if ($dn -like "*,$base" -and $Filter.Contains("(distinguishedName=$dn)")) {
                     $shown[$dn] = $script:memberOfDn[$dn]
                 }
             }

@@ -87,7 +87,7 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
     It 'in a child domain, <Name>' -ForEach @(
         @{ Name = 'accepts a right of a group that the root makes privileged'; Want = $true
             MemberOf = @{ stranger = @('CN=Enterprise Admins,CN=Users,DC=root,DC=com') }
-            Like = '' }
+            Like = 'Enterprise Admins of the forest root domain.*not checked' }
         @{ Name = 'reports it with the limit when nothing shows that membership'; Want = $false
             MemberOf = @{}; Like = 'Enterprise Admins of the forest root domain.*not checked' }
     ) {
