@@ -281,14 +281,16 @@ changes as `LAB\Administrator`, and run the pack as `LAB\t-reader`. Replace the 
 | The first command on the zone `DC=lab.local,CN=MicrosoftDNS,DC=DomainDnsZones,DC=lab,DC=local` | 014 is skipped and counts the object |
 | The first command on a new user with a service principal name | 057 is skipped and counts the account |
 | The first command on a new group that has a member | 072 is skipped and counts the group |
-| `dsacls "CN=RODC01,OU=Domain Controllers,DC=lab,DC=local" /D "LAB\t-reader:RP"`: only the sites still show the RODC | 065 and 066 are skipped, and 069 does not pass |
+| `dsacls "CN=RODC01,OU=Domain Controllers,DC=lab,DC=local" /D "LAB\t-reader:RP"`: only the sites still show the RODC | 052, 065 and 066 are skipped, and 069 does not pass |
+| The first command on a new member of Domain Admins | 018, 021, 030, 032, 033, 034, 049, 051, 052 and 063 are skipped: the list of privileged accounts is incomplete |
+| Put another member of Domain Admins in an enforced silo and assign it, as above, then use the first command on the silo | 073 fails for the other accounts and counts this one as not assessed |
 
 #### List Object mode
 
 Go back to **clean** and set `dSHeuristics` to `001`. In this mode an object can be hidden from a
-search without a trace. Checks 001, 002, 003, 004, 010, 012, 013, 014, 024, 025, 026, 028, 029, 030,
-049, 057, 058, 065, 066, 069 and 072 must not pass any more, and those that are skipped must name the
-mode.
+search without a trace. Checks 001, 002, 003, 004, 008, 009, 010, 012, 013, 014, 015, 018, 021, 024,
+025, 026, 028, 029, 030, 032, 033, 034, 049, 050, 051, 052, 057, 058, 062, 063, 065, 066, 069, 072 and
+073 must not pass any more, and those that are skipped must name the mode.
 
 ### Run J: a large domain
 
