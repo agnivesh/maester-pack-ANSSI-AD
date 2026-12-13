@@ -99,7 +99,7 @@ page of the test.
 | MP.ANSSI.055 | Trust account passwords should be changed at least once a year | 2 | Full |
 | MP.ANSSI.056 | Pre-Windows 2000 Compatible Access should only include Authenticated Users | 3 | Full |
 | MP.ANSSI.057 | Service accounts should declare support for Kerberos AES encryption | 3 | Full |
-| MP.ANSSI.058 | Objects should be owned only by the domain administrators or SYSTEM | 3 | Partial |
+| MP.ANSSI.058 | Objects should be owned only by the domain administrators or SYSTEM | 3 | Full |
 | MP.ANSSI.059 | Servers should authenticate at least every 90 days | 3 | Full |
 | MP.ANSSI.060 | Server passwords should be changed at least every 45 days | 3 | Full |
 | MP.ANSSI.061 | No account should have a modified primary group | 3 | Full |
@@ -109,7 +109,7 @@ page of the test.
 | MP.ANSSI.065 | Each RODC never-reveal list should hold the default privileged groups | 3 | Full |
 | MP.ANSSI.066 | The reveal list of an RODC should not hold privileged accounts or groups | 3 | Full |
 | MP.ANSSI.067 | The Allowed RODC Password Replication Group should be empty | 3 | Full |
-| MP.ANSSI.068 | The Denied RODC Password Replication Group should keep its default members | 3 | Partial |
+| MP.ANSSI.068 | The Denied RODC Password Replication Group should keep its default members | 3 | Full |
 | MP.ANSSI.069 | Every RODC krbtgt account should be linked to a domain controller | 3 | Full |
 | MP.ANSSI.070 | Users, computers and groups should not have a SID history | 3 | Full |
 | MP.ANSSI.071 | Inbound trust relationships should not allow Kerberos delegation | 3 | Full |

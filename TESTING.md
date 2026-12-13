@@ -282,6 +282,8 @@ changes as `LAB\Administrator`, and run the pack as `LAB\t-reader`. Replace the 
 | The first command on a new user with a service principal name | 057 is skipped and counts the account |
 | The first command on a new group that has a member | 072 is skipped and counts the group |
 | `dsacls "CN=RODC01,OU=Domain Controllers,DC=lab,DC=local" /D "LAB\t-reader:RP"`: only the sites still show the RODC | 052, 065 and 066 are skipped, and 069 does not pass |
+| The first command on the group DnsAdmins | 013 is skipped and names the group |
+| Create the user `t-hide`, run `Add-ADGroupMember 'Domain Admins' -Members t-hide` and `Set-ADUser t-hide -Replace @{primaryGroupID=512}`, then the first command on `t-hide` | 031 and 061 fail and name `t-hide` |
 | The first command on a new member of Domain Admins | 018, 021, 030, 032, 033, 034, 049, 051, 052 and 063 are skipped: the list of privileged accounts is incomplete |
 | Put another member of Domain Admins in an enforced silo and assign it, as above, then use the first command on the silo | 073 fails for the other accounts and counts this one as not assessed |
 
@@ -289,8 +291,8 @@ changes as `LAB\Administrator`, and run the pack as `LAB\t-reader`. Replace the 
 
 Go back to **clean** and set `dSHeuristics` to `001`. In this mode an object can be hidden from a
 search without a trace. Checks 001, 002, 003, 004, 008, 009, 010, 012, 013, 014, 015, 018, 021, 024,
-025, 026, 028, 029, 030, 032, 033, 034, 049, 050, 051, 052, 057, 058, 062, 063, 065, 066, 069, 072 and
-073 must not pass any more, and those that are skipped must name the mode.
+025, 026, 028, 029, 030, 031, 032, 033, 034, 049, 050, 051, 052, 057, 058, 061, 062, 063, 065, 066,
+069, 072 and 073 must not pass any more, and those that are skipped must name the mode.
 
 ### Run J: a large domain
 
@@ -406,7 +408,7 @@ fails too. On Windows Server 2016, 038 fails too.
 | 065 | Pass | Pass | RODC setup denies Administrators, the Server, Account and Backup Operators and the Denied RODC group. Child: no RODC. |
 | 066 | Pass | Pass | RODC setup allows only the Allowed RODC group, which is accepted. Child: no RODC. |
 | 067 | Pass | Pass | The group is empty by default. |
-| 068 | Pass | Pass | The group has its default members. Child: the result says that Schema Admins and Enterprise Admins were not checked. |
+| 068 | Pass | Pass | The group has its default members. Child: they include Schema Admins and Enterprise Admins of the root, which the lab must confirm. |
 | 069 | Pass | Pass | The RODC links to its `krbtgt_` account. Child: no such account. |
 | 070 | Pass | Pass | No SID history. |
 | 071 | Pass | Pass | Delegation is not explicitly allowed on the trust inside the forest. |
@@ -417,8 +419,7 @@ fails too. On Windows Server 2016, 038 fails too.
 
 In a child domain, the pack recognizes the Enterprise Admins of the root by their SID. When the domain
 controller does not return that SID, the list of privileged accounts is incomplete, and 018, 021, 030,
-032, 033, 034, 049, 051 and 063 are skipped instead. In a domain that is not directly below the root, 058
-does not judge the objects that Enterprise Admins own.
+032, 033, 034, 049, 051 and 063 are skipped instead.
 
 ## Questions only the lab can answer
 
@@ -440,6 +441,10 @@ Note the answer to each, also when the check gave the expected result.
 - 050 and 052: do `msDS-ResultantPSO` and `msDS-RevealedList` come back from a search of the domain
   with a filter, as the pack reads them? Also when the revealed list is long?
 - 056: is the CA server also in the group of the child domain?
+- 068: does the Denied RODC Password Replication Group of the child domain hold Schema Admins and
+  Enterprise Admins of the root by default? Microsoft lists both as default members, but does not name
+  child domains.
+- 013: does a search for `(sAMAccountName=DnsAdmins)` return the group when it hides its class?
 - 057 and 072: how long do they take in run J? 057 reads every account with a service principal name,
   computers included, and 072 searches for `(member=*)`. A request stops after two minutes.
 - 058 and 072: does a search for `(!(objectClass=top))` return the objects that hide their class? It
