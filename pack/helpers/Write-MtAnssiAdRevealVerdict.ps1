@@ -52,7 +52,8 @@ function Write-MtAnssiAdRevealVerdict {
         Add-MtTestResultDetail -Result (
             "The reveal lists of all $($Controller.Count) read-only domain controllers hold no " +
             'account or group with a RID below 1000, apart from the Allowed RODC Password ' +
-            "Replication Group of the domain (RID 571), which is accepted. $ReadNote")
+            "Replication Group of the domain (RID 571), which is accepted. An RODC that neither " +
+            "Maester nor the pack can read would go unnoticed. $ReadNote")
         return $true
     }
 

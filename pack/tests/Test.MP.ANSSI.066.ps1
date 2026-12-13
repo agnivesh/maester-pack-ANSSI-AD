@@ -8,17 +8,19 @@
     account or group whose RID is lower than 1000, the range of the built-in and usually
     privileged accounts and groups. Their passwords could then be cached on the RODC. The
     Allowed RODC Password Replication Group, the default entry of the list, is accepted:
-    ANSSI-AD-067 checks its members. A domain without an RODC passes.
+    ANSSI-AD-067 checks its members. A domain in which neither Maester nor the pack's own
+    search finds an RODC passes.
 
-    The RODCs, users, computers and groups come from Maester. Maester does not collect
-    msDS-RevealOnDemandGroup, so the pack reads it from the RODC accounts itself, on the domain
-    controller and with the TLS mode of Maester's connection, as the identity running Maester;
-    the result names that identity.
+    The users, computers and groups come from Maester, and the RODCs from Maester and the pack's
+    own search together. Maester does not collect msDS-RevealOnDemandGroup, so that search reads
+    it, on the domain controller and with the TLS mode of Maester's connection, as the identity
+    running Maester; the result names that identity and the RODCs that one of the two did not
+    find.
 
     The test is skipped when the domain, its SID, the users, computers, groups or domain
-    controller entries were not read, when the read fails, or when it finds nothing but an RODC
-    was not returned by the read, returned an empty list, or has an entry that could not be
-    resolved.
+    controller entries were not read, when no domain controller account is found, when the
+    search fails, or when it finds nothing but an RODC was not returned by the search, returned
+    an empty list, or has an entry that could not be resolved.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_reveal.
 
@@ -59,29 +61,23 @@
         return $null
     }
 
-    $rodcs = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
-            -DomainController $adState.DomainControllers | Where-Object { $_.Type -eq 'ReadOnly' })
-    if ($rodcs.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'The domain has no read-only domain controller.'
-        return $true
-    }
-
-    $context = Get-MtAnssiAdReadContext -State $adState
-    try {
-        $rows = @(Search-MtAnssiAdRodc -Evidence $adState.ProtocolEvidence `
-                -Attribute 'msDS-RevealOnDemandGroup')
-    } catch {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            Format-MtAnssiAdReadFailure -Subject 'The reveal lists of the RODCs' `
-                -ErrorRecord $_ -SafeIdentity $context.SafeIdentity)
+    $read = Read-MtAnssiAdRodcList -State $adState -Attribute 'msDS-RevealOnDemandGroup'
+    if ($read.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
+    }
+    $rodcs = @($read.Rodc) + @($read.Unseen)
+    if ($rodcs.Count -eq 0) {
+        Add-MtTestResultDetail -Result (
+            "Maester and the pack's own search found no read-only domain controller. One that " +
+            "neither Maester nor the pack can read would go unnoticed. $($read.ReadNote)")
+        return $true
     }
 
     $lookup = Get-MtAnssiAdSidByDn -User $adState.Users -Computer $adState.Computers `
         -Group $adState.Groups
-    $risks = @(Get-MtAnssiAdRodcRevealRisk -Controller $rodcs -Row $rows -Lookup $lookup `
+    $risks = @(Get-MtAnssiAdRodcRevealRisk -Controller $rodcs -Row $read.Row -Lookup $lookup `
             -DomainSid ([string]$adState.Domain.DomainSID.Value))
-    $note = Format-MtAnssiAdReadNote -Context $context `
-        -Subject 'The reveal lists of the read-only domain controllers'
+    $note = "$($read.SourceNote) $($read.ReadNote)".Trim()
     return Write-MtAnssiAdRevealVerdict -Controller $risks -ReadNote $note
 }
