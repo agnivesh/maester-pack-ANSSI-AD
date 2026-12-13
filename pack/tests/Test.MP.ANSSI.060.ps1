@@ -48,7 +48,7 @@
     $maxAgeDays = 45
     $now = (Get-Date).ToUniversalTime()
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories 'Computers', 'DomainControllers', 'ServiceAccounts'
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
@@ -66,8 +66,8 @@
     $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $servers -Property 'Enabled')
     $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
         -Attribute PasswordLastSet -EnabledCount $found.EnabledCount `
-        -Unread $unread -UnreadText 'the domain controller did not return their userAccountControl'
-
+        -ServiceAccount $adState.ServiceAccounts -Unread $unread `
+        -UnreadText 'the domain controller did not return their userAccountControl'
     if ($stale.Count -eq 0 -and $doubt.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason
         return $null

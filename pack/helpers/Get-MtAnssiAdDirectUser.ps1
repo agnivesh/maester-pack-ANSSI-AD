@@ -11,9 +11,10 @@
 
     Returns User, Other, Identity and Note. User holds the rows read, or $null when the users were
     not read: the read failed, or returned no account (a domain always holds some, so an empty
-    answer points to missing read access). Note is a markdown-safe sentence for the result: how and as
-    whom the users were read, or why they were not assessed, with the error on one line. Other
-    holds the computers and the accounts of unknown type that the search returned with them.
+    answer points to missing read access). Note is a markdown-safe sentence for the result: how
+    and as whom the users were read, or why they were not assessed, with the error on one line.
+    Other holds the computers and the accounts of unknown type that the search returned with
+    them.
 
     When Maester was given a credential (Get-MtSession shows ADCredential), the pack cannot use
     it: it reads anyway as the current identity and the note says so.

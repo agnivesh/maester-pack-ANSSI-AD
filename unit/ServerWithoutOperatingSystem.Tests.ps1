@@ -27,13 +27,15 @@ BeforeAll {
     }
 
     function Invoke-Check {
-        param([string] $Check, [object[]] $Computer, [string] $ControllerSystem = 'Windows Server')
+        param([string] $Check, [object[]] $Computer, [string] $ControllerSystem = 'Windows Server',
+            [AllowNull()] [object[]] $ServiceAccount = @())
         $state = [PSCustomObject]@{
             Computers = @(
                 Get-Computer -Name 'DC1' -System $ControllerSystem -Group 516 -Age 500
                 $Computer
             )
             DomainControllers = @()
+            ServiceAccounts = $ServiceAccount
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         InModuleScope Maester -Parameters @{ Check = $Check } { param($Check) & $Check }
@@ -81,6 +83,27 @@ Describe '<Check> and computers without an operating system' -ForEach $script:ch
         Invoke-Check -Check $Check -Computer $computer | Should -Be $true
 
         $script:text | Should -Match '^All 1 enabled servers [^.]*\.$'
+    }
+
+    It 'leaves out a managed service account, whatever the case of its name' {
+        $computer = @($good, (Get-Computer -Name 'HID1' -Age 200),
+            (Get-Computer -Name 'GMSA1' -Age 200))
+        $listed = [PSCustomObject]@{ DistinguishedName = 'cn=gmsa1,ou=any,dc=CONTOSO,dc=com' }
+
+        Invoke-Check -Check $Check -Computer $computer -ServiceAccount $listed | Should -Be $true
+
+        $script:text | Should -Match ' 1 computers .*HID1\$'
+        $script:text | Should -Not -Match 'GMSA1'
+    }
+
+    It 'leaves nobody out when the service accounts are <Label>' -ForEach @(
+        @{ Label = 'not returned'; Listed = $null }, @{ Label = 'none'; Listed = @() }
+    ) {
+        $computer = @($good, (Get-Computer -Name 'GMSA1' -Age 200))
+
+        Invoke-Check -Check $Check -Computer $computer -ServiceAccount $Listed | Should -Be $true
+
+        $script:text | Should -Match 'GMSA1\$'
     }
 
     It 'names at most ten, sorted, and gives the number of the others' {

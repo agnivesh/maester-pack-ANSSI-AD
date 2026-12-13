@@ -30,12 +30,13 @@ gives the number of servers it could not assess and the names of at most ten; ot
 skipped and gives the same.
 
 A computer account without an `operatingSystem` value may be a server whose value the identity that
-runs Maester cannot read, or a device that never fills the attribute, such as an appliance; managed
-service accounts have none either. The test cannot tell them apart. When such a computer is not
-known to be disabled, is neither a domain controller nor a cluster account, and its password is more than 45 days old or
-was never set,
-the result gives the number of these computers and the names of at most ten, so that you can check
-them by hand. They do not prevent a pass: a server that hides its operating system is named, not
+runs Maester cannot read, or a device that never fills the attribute, such as an appliance. The test
+cannot tell them apart. Managed service accounts have no `operatingSystem` either; the group managed
+ones that Maester returned are left out, and ANSSI-AD-048 checks them. A standalone managed service
+account can still be named. When such a computer is not known to be disabled, is neither a domain
+controller nor a cluster account, and its password is more than 45 days old or was never set, the
+result gives the number of these computers and the names of at most ten, so that you can check them
+by hand. They do not prevent a pass: a server that hides its operating system is named, not
 reported. The test is skipped for them only when no domain controller shows an `operatingSystem`
 either, because the identity then probably cannot read the attribute and no server can be
 recognized. When a server is reported, the test fails in every case.

@@ -10,6 +10,8 @@ function Get-MtAnssiAdServerDoubt {
     absent), may be a server. Such computers do not prevent a pass, because some devices never
     fill the attribute; the result names them. They prevent it only when no domain controller
     shows an operating system either: the identity then probably cannot read the attribute.
+    Managed service accounts are computers by class but no servers: those in ServiceAccount are
+    left out.
 
     Returns Note, the sentences that name these computers and the servers that could not be
     assessed, starting with a space, or an empty text; and Reason, why the check must be skipped
@@ -27,6 +29,9 @@ function Get-MtAnssiAdServerDoubt {
     .PARAMETER EnabledCount
     The number of enabled servers that the check found.
 
+    .PARAMETER ServiceAccount
+    The accounts collected for the ServiceAccounts category. Null or empty leaves nobody out.
+
     .PARAMETER Unread
     The servers that the check could not assess. They prevent a pass.
 
@@ -35,25 +40,27 @@ function Get-MtAnssiAdServerDoubt {
 
     .EXAMPLE
     Get-MtAnssiAdServerDoubt -Server $found -Attribute LastLogonDate -Cutoff $date -EnabledCount 3 `
-        -Unread @() -UnreadText 'their userAccountControl was not read'
+        -ServiceAccount $adState.ServiceAccounts -Unread @() `
+        -UnreadText 'their userAccountControl was not read'
 
     Returns empty texts in Note and Reason when every computer shows its operating system.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory)]
-        [object] $Server,
+        [Parameter(Mandatory)] [object] $Server,
 
         [Parameter(Mandatory)]
         [ValidateSet('PasswordLastSet', 'LastLogonDate')]
         [string] $Attribute,
 
-        [Parameter(Mandatory)]
-        [datetime] $Cutoff,
+        [Parameter(Mandatory)] [datetime] $Cutoff,
 
         [Parameter(Mandatory)]
         [int] $EnabledCount,
+
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowNull()]
+        [object[]] $ServiceAccount,
 
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowNull()]
         [object[]] $Unread,
@@ -62,7 +69,11 @@ function Get-MtAnssiAdServerDoubt {
         [string] $UnreadText
     )
 
-    $candidate = @($Server.NoSystem | Where-Object { $_.Enabled -ne $false })
+    $managed = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($ServiceAccount.DistinguishedName | Where-Object { $_ }),
+        [System.StringComparer]::OrdinalIgnoreCase)
+    $candidate = @($Server.NoSystem | Where-Object {
+            $_.Enabled -ne $false -and -not $managed.Contains([string]$_.DistinguishedName) })
     $possible = @((Get-MtAnssiAdStaleComputer -Computer $candidate -Attribute $Attribute `
                 -Cutoff $Cutoff -NullIsStale -IncludeDisabled).Stale |
             ForEach-Object { $_.Computer })

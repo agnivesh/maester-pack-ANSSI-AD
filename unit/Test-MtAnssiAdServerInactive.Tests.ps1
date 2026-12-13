@@ -190,7 +190,8 @@ Describe 'Test-MtAnssiAdServerInactive' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
+                @($Categories).Count -eq 3 -and $Categories -contains 'Computers' -and
+                $Categories -contains 'ServiceAccounts' -and
                 $Categories -contains 'DomainControllers'
             }
         }

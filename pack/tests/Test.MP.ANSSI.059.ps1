@@ -48,7 +48,7 @@
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories 'Computers', 'DomainControllers', 'ServiceAccounts'
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
@@ -67,8 +67,8 @@
             -Property 'Enabled', 'LastLogonDate' | Where-Object { $_.Enabled -ne $false })
     $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
         -Attribute LastLogonDate -EnabledCount $found.EnabledCount `
-        -Unread $unread -UnreadText 'their userAccountControl or lastLogonTimestamp has no value'
-
+        -ServiceAccount $adState.ServiceAccounts -Unread $unread `
+        -UnreadText 'their userAccountControl or lastLogonTimestamp has no value'
     if ($inactive.Count -eq 0 -and $doubt.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason
         return $null
