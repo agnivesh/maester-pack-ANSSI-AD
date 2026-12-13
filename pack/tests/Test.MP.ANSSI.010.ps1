@@ -19,7 +19,8 @@
     empty, when no domain controller is found, when the read fails, or when it finds nothing but
     the flags of an account that delegates to a privileged service were not read, or the read
     returned an account without its msDS-AllowedToDelegateTo values, unless its flags show that
-    it has no protocol transition.
+    it has no protocol transition. It is skipped too when it finds nothing in List Object mode,
+    which can hide accounts from the search.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_delegation_t2a4d.
 
@@ -52,7 +53,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDelegationProtocolTransition'
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers', 'Configuration')
     $read = Get-MtAnssiAdDcDelegation -State $adState -ProtocolTransitionOnly
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
@@ -68,18 +69,20 @@
         'domain controller or to krbtgt could not be assessed: their userAccountControl was ' +
         'not read.'
     }
-    $gapText = @($gaps | Where-Object { $_ }) -join ' '
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $gapText = @(@($gaps) + $listObject.Gap | Where-Object { $_ }) -join ' '
+    $readNote = "$($read.ReadNote) $($listObject.Note)".Trim()
     Write-Verbose "Accounts with protocol transition to a privileged service: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and $gapText) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$gapText $($read.ReadNote)")
+            "$gapText $readNote")
         return $null
     }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             'No account has constrained delegation with protocol transition to a domain ' +
-            "controller or to krbtgt. $($read.ReadNote)")
+            "controller or to krbtgt. $readNote")
         return $true
     }
 
@@ -88,6 +91,6 @@
     Add-MtTestResultDetail -Result (
         "$($findings.Count) accounts have constrained delegation with protocol transition to a " +
         'domain controller or to krbtgt. They can obtain tickets to a domain controller on ' +
-        "behalf of any user and take over the domain.$note $($read.ReadNote)`n`n$table")
+        "behalf of any user and take over the domain.$note $readNote`n`n$table")
     return $false
 }
