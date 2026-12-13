@@ -74,9 +74,16 @@
         param(
             [AllowNull()] [object[]] $User = @((Get-UserFixture -Name 'krbtgt'), (Get-UserFixture)),
             [AllowNull()] [object[]] $Link = @(Get-LinkRow),
-            [AllowNull()] [object[]] $Found = @(Get-AccountRow)
+            [AllowNull()] [object[]] $Found = @(Get-AccountRow),
+            [AllowNull()] [object] $Heuristics = '000',
+            [switch] $NoConfiguration
         )
-        $state = [PSCustomObject]@{ Users = $User; ProtocolEvidence = $script:evidence }
+        $state = [PSCustomObject]@{
+            Users             = $User
+            ProtocolEvidence  = $script:evidence
+            Configuration     = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $Heuristics } }
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith (
             { @($Link) + @($Found) }.GetNewClosure())
@@ -251,6 +258,57 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
         }
     }
 
+    Context 'List Object mode' {
+        It 'is skipped in the mode when <Label>' -ForEach @(
+            @{ Label = 'all is compliant'; Empty = $false }
+            @{ Label = 'neither source finds anything'; Empty = $true }
+        ) {
+            if ($Empty) { Use-Ad -Heuristics '001' -User @(
+                    Get-UserFixture -Name 'krbtgt') -Link @() -Found @() }
+            else { Use-Ad -Heuristics '001' }
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^List Object mode is on' -and
+                $SkippedCustomReason -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Configuration' }
+        }
+
+        It 'fails for a finding all the same, and names the mode' {
+            Use-Ad -Heuristics '001' -Link @()
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'List Object mode is on'
+            }
+        }
+
+        It 'passes when dSHeuristics is "<Value>", unread: <Unread>' -ForEach @(
+            @{ Value = '000'; Unread = $false }, @{ Value = '10'; Unread = $false }
+            @{ Value = ''; Unread = $true }, @{ Value = $null; Unread = $true }
+        ) {
+            Use-Ad -Heuristics $Value
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                ($Result -match 'dSHeuristics returned no value') -eq $Unread -and
+                $Result -notmatch 'List Object mode is on'
+            }
+        }
+
+        It 'passes with the same note when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'dSHeuristics returned no value'
+            }
+        }
+    }
+
     Context 'result text' {
         It 'counts the linked accounts and names the identity that read the links' {
             Use-Ad
@@ -284,7 +342,7 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             Test-MtAnssiAdRodcOrphanKrbtgt
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
-                ($Categories -join ',') -eq 'Users'
+                ($Categories -join ',') -eq 'Users,Configuration'
             }
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {

@@ -25,8 +25,11 @@ two found. A domain passes as having no RODC only when neither found one.
 An RODC whose computer account neither can read counts as not assessed when a read-only domain
 controller entry of the configuration partition names that account. Without such an entry, or when
 Maester could not read that the entry is a read-only one, the RODC goes unnoticed: the result of a
-test that passes says so. This can also happen in List Object mode (third character of the forest's
-`dSHeuristics`), where whoever controls an object can hide it alone.
+test that passes says so.
+
+In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+controls an object can hide it alone, so the test does not pass. When `dSHeuristics` returns no
+value, as by default, the result says so: an attribute that is not readable looks the same.
 
 Maester does not collect `msDS-RevealOnDemandGroup`, so the pack reads it with one read-only LDAP
 search under the domain naming context, limited to the computer accounts with

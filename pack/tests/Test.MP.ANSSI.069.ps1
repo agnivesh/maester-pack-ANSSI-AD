@@ -16,7 +16,8 @@
     that identity and the accounts that one of the two did not find.
 
     The test is skipped when the users were not read or are empty, when the search fails, or when
-    it finds no orphan but some user names were not read.
+    it finds no orphan but some user names were not read or List Object mode is on, in which an
+    account can be hidden.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_orphan_krbtgt.
 
@@ -49,7 +50,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdRodcOrphanKrbtgt'
 
-    $adState = Get-MtADDomainState -Categories @('Users')
+    $adState = Get-MtADDomainState -Categories @('Users', 'Configuration')
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'Users'
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
@@ -61,8 +62,9 @@
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
-    $note = "$($read.SourceNote) $($read.ReadNote)".Trim()
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = (@($read.SourceNote, $read.ReadNote, $listObject.Note) -ne '') -join ' '
     return Write-MtAnssiAdKrbtgtVerdict -Account $read.Account -Unread $read.Unread `
         -UnreadText ("$($read.Unread) of $(@($adState.Users).Count) user accounts could not be " +
-            'assessed: their account name was not read.') -ReadNote $note
+            'assessed: their account name was not read.') -ReadNote $note -Gap $listObject.Gap
 }

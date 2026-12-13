@@ -20,7 +20,8 @@
     The test is skipped when the domain, its SID, the users, computers, groups or domain
     controller entries were not read, when no domain controller account is found, when the
     search fails, or when it finds nothing but an RODC was not returned by the search, returned
-    an empty list, or has an entry that could not be resolved.
+    an empty list, or has an entry that could not be resolved, or List Object mode is on, in
+    which an RODC can be hidden.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_rodc_reveal.
 
@@ -54,7 +55,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdRodcRevealList'
 
     $categories = @('Users', 'Computers', 'Groups', 'DomainControllers')
-    $adState = Get-MtADDomainState -Categories (@('Domain') + $categories)
+    $adState = Get-MtADDomainState -Categories (
+        @('Domain') + $categories + 'Configuration')
     $reason = Get-MtAnssiAdRodcStateReason -State $adState -Name $categories
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
@@ -66,11 +68,13 @@
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = (@($read.SourceNote, $read.ReadNote, $listObject.Note) -ne '') -join ' '
     $rodcs = @($read.Rodc) + @($read.Unseen)
-    if ($rodcs.Count -eq 0) {
+    if ($rodcs.Count -eq 0 -and -not $listObject.Gap) {
         Add-MtTestResultDetail -Result (
             "Maester and the pack's own search found no read-only domain controller. One that " +
-            "neither Maester nor the pack can read would go unnoticed. $($read.ReadNote)")
+            "neither Maester nor the pack can read would go unnoticed. $note")
         return $true
     }
 
@@ -78,6 +82,5 @@
         -Group $adState.Groups
     $risks = @(Get-MtAnssiAdRodcRevealRisk -Controller $rodcs -Row $read.Row -Lookup $lookup `
             -DomainSid ([string]$adState.Domain.DomainSID.Value))
-    $note = "$($read.SourceNote) $($read.ReadNote)".Trim()
-    return Write-MtAnssiAdRevealVerdict -Controller $risks -ReadNote $note
+    return Write-MtAnssiAdRevealVerdict -Controller $risks -ReadNote $note -Gap $listObject.Gap
 }

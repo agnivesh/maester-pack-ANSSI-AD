@@ -91,7 +91,9 @@
             [AllowNull()] [object[]] $Row = @(Get-Row),
             [AllowNull()] [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid },
             [object[]] $Entry = @(
-                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false }),
+            [AllowNull()] [object] $Heuristics = '000',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
             Domain            = [PSCustomObject]@{ DomainSID = $DomainSid }
@@ -99,6 +101,8 @@
             Computers         = $Computer
             Groups            = $Group
             DomainControllers = $Entry
+            Configuration     = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $Heuristics } }
             ProtocolEvidence  = $script:evidence
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -307,6 +311,57 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
                 $Result -match '1 read-only domain controllers were not returned by the read' -and
                 $Result -match '1 of 2 read-only domain controllers could not be fully ' +
                 'assessed' -and $Result -notmatch 'resolved'
+            }
+        }
+    }
+
+    Context 'List Object mode' {
+        It 'is skipped in the mode when <Label>' -ForEach @(
+            @{ Label = 'all is compliant'; Empty = $false }
+            @{ Label = 'neither source finds anything'; Empty = $true }
+        ) {
+            if ($Empty) { Use-Ad -Heuristics '001' -Computer @(
+                    Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516) -Row @() }
+            else { Use-Ad -Heuristics '001' }
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^List Object mode is on' -and
+                $SkippedCustomReason -match 'read by the pack as CONTOSO\\\\scanner'
+            }
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Configuration' }
+        }
+
+        It 'fails for a finding all the same, and names the mode' {
+            Use-Ad -Heuristics '001' -Row @(Get-Row -List @(Get-Dn 'Domain Admins'))
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'List Object mode is on'
+            }
+        }
+
+        It 'passes when dSHeuristics is "<Value>", unread: <Unread>' -ForEach @(
+            @{ Value = '000'; Unread = $false }, @{ Value = '10'; Unread = $false }
+            @{ Value = ''; Unread = $true }, @{ Value = $null; Unread = $true }
+        ) {
+            Use-Ad -Heuristics $Value
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                ($Result -match 'dSHeuristics returned no value') -eq $Unread -and
+                $Result -notmatch 'List Object mode is on'
+            }
+        }
+
+        It 'passes with the same note when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'dSHeuristics returned no value'
             }
         }
     }

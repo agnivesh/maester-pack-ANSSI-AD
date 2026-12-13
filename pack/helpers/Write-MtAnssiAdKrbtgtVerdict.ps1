@@ -5,8 +5,8 @@ function Write-MtAnssiAdKrbtgtVerdict {
 
     .DESCRIPTION
     Fails when an account of Get-MtAnssiAdRodcKrbtgt is an orphan, with a table of the orphans.
-    Otherwise skips when some user names were not read, since one of them could be an orphan,
-    and passes when none was left unread.
+    Otherwise skips when some user names were not read, since one of them could be an orphan, or
+    when Gap is set, and passes when none was left unread.
 
     .PARAMETER Account
     The krbtgt_ accounts of Read-MtAnssiAdRodcKrbtgt.
@@ -19,6 +19,10 @@ function Write-MtAnssiAdKrbtgtVerdict {
 
     .PARAMETER ReadNote
     The sentences that say which source missed an account, and how the pack read.
+
+    .PARAMETER Gap
+    The sentence of Get-MtAnssiAdListObjectGap that keeps the check from passing, or empty: an
+    account may then be hidden. It is named with a finding too.
 
     .EXAMPLE
     Write-MtAnssiAdKrbtgtVerdict -Account $accounts -Unread 0 -UnreadText $text -ReadNote $note
@@ -39,15 +43,19 @@ function Write-MtAnssiAdKrbtgtVerdict {
         [string] $UnreadText,
 
         [Parameter(Mandatory)]
-        [string] $ReadNote
+        [string] $ReadNote,
+
+        [AllowEmptyString()]
+        [string] $Gap = ''
     )
 
     $orphans = @($Account | Where-Object { $_.IsOrphan })
     Write-Verbose "RODC krbtgt accounts: $($Account.Count), orphans: $($orphans.Count)"
-    $unreadNote = if ($Unread -gt 0) { " $UnreadText" } else { '' }
+    $open = @(if ($Unread -gt 0) { $UnreadText }; if ($Gap) { $Gap }) -join ' '
+    $tail = "$open $ReadNote".Trim()
 
-    if ($orphans.Count -eq 0 -and $Unread -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "$UnreadText $ReadNote"
+    if ($orphans.Count -eq 0 -and $open) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $tail
         return $null
     }
     if ($orphans.Count -eq 0) {
@@ -74,6 +82,6 @@ function Write-MtAnssiAdKrbtgtVerdict {
     Add-MtTestResultDetail -Result (
         "$($orphans.Count) of $($Account.Count) krbtgt_ accounts are not linked to a computer " +
         'account. They are left over from read-only domain controllers that were removed and ' +
-        "can be deleted after a check.$unreadNote $ReadNote`n`n$table")
+        "can be deleted after a check. $tail`n`n$table")
     return $false
 }

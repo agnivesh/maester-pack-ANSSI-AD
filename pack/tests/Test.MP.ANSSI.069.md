@@ -30,8 +30,11 @@ given a credential, the pack cannot use it, and the result says so. A domain pas
 An account is reported when no `msDS-KrbTgtLink` value names its distinguished name (compared
 without regard to case). The test does not check that the object that holds the link is still a
 working RODC. An account that neither Maester nor the pack can read goes unnoticed: the result of a
-test that passes says so. This can also happen in List Object mode (third character of the forest's
-`dSHeuristics`), where whoever controls an object can hide it alone.
+test that passes says so.
+
+In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+controls an object can hide it alone, so the test does not pass. When `dSHeuristics` returns no
+value, as by default, the result says so: an attribute that is not readable looks the same.
 
 The test does not pass on data it could not read:
 
