@@ -11,9 +11,11 @@ Entries that point to SYSVOL or NETLOGON do not fail the test, but each should s
 #### How the test works
 
 Maester does not collect display specifiers, so the pack reads them itself with one read-only LDAP
-search: filter `(objectClass=displaySpecifier)` under `CN=DisplaySpecifiers` of the configuration
-partition (every language container), attributes `name`, `adminContextMenu` and
-`shellContextMenu`. A static entry has the form `<order>,<menu text>,<command>`. The test fails for
+search: filter `(objectClass=*)` under `CN=DisplaySpecifiers` of the configuration partition (every
+language container), attributes `name`, `adminContextMenu`, `shellContextMenu` and `objectClass`.
+It keeps the objects of the class `displaySpecifier`. A filter on the class would miss an object
+that hides its class: Active Directory treats a value the identity cannot read as absent, in the
+filter too, while `(objectClass=*)` is true for every object. A static entry has the form `<order>,<menu text>,<command>`. The test fails for
 each entry whose command holds a network path (`\\server\share\...` or `//server/share/...`)
 on a share other than SYSVOL or NETLOGON, wherever the path stands: alone, in quotes, or as the
 argument of an interpreter such as `wscript.exe`, `cmd /c` or `powershell -File`. Microsoft says
@@ -59,12 +61,26 @@ read (every domain has some), or the search fails, or finds no display specifier
 holds them, so an empty answer points to missing read access), the test is skipped and gives the
 error or the reason.
 
+Two more cases prevent a pass. The test is skipped when it finds nothing else; when it finds an entry
+anyway, it fails and gives them in the result:
+
+- An object below `CN=DisplaySpecifiers` that hides its class may be a display specifier. It is
+  counted, not judged. By default every authenticated user can read the display specifiers, so a
+  default installation has none.
+- A search finds every object of a container on which the identity has the List Contents right. In
+  List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+  controls an object can hide it from an identity without that right, and nothing shows that it is
+  missing. When `dSHeuristics` returns no value, as by default, the result says so: an attribute
+  that is not readable looks the same.
+
 Each row of the result table starts with the domain that holds the object, read from its distinguished name.
 
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Dangerous Display Specifiers](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_display_specifier)
 - [Microsoft Learn: Display specifiers](https://learn.microsoft.com/windows/win32/ad/display-specifiers)
+- [Microsoft Learn: MS-ADTS, Access Checks](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/8271b44d-a755-4872-a762-1ac57152099d)
+- [Microsoft Learn: MS-ADTS, Checking Object Visibility](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
 - [Microsoft Learn: MS-FSCC, Share name](https://learn.microsoft.com/openspecs/windows_protocols/ms-fscc/dc9978d7-6299-4c5a-a22d-a039cdc716ea)
 - [Microsoft Learn: Registering a static context menu item](https://learn.microsoft.com/windows/win32/ad/registering-a-static-context-menu-item)
 
