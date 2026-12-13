@@ -55,7 +55,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdPrivilegedAdminCount'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Users', 'Computers', 'Groups')
+    $adState = Get-MtADDomainState `
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Configuration')
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState
     if ($privileged.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $privileged.Reason

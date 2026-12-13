@@ -77,6 +77,13 @@ The test does not pass on data it could not read:
   nothing but an account delegates to another service, it is skipped with the reason. When it
   finds one anyway, it fails and gives the reason in the result. When no account has constrained
   delegation, the list is not needed and the test passes.
+- The privileged accounts and the accounts with a delegation are found by searches. In List Object
+  mode (third character of `dSHeuristics` is 1, which is not the default), whoever controls an
+  object can hide it alone from an identity that lacks the List Contents right on its container, and
+  nothing shows that it is missing. When the mode is on, or Maester did not return the configuration
+  that holds it, the test does not pass, even when it finds none. When `dSHeuristics` returns no
+  value, as by default, the test can still pass, and the result says that the mode could be on: an
+  attribute that is not readable looks the same.
 - If the read of the computers or the domain controller entries fails or returns none, or no
   domain controller account is found (a domain always has one), the test is skipped.
 - If the pack cannot read the delegations, the test is skipped with the error. An identity that

@@ -144,13 +144,13 @@ Describe 'Test-MtAnssiAdPrivilegedNeverExpiringPassword' {
     }
 
     Context 'data requested' {
-        It 'asks Maester for the domain, users, computers and groups' {
+        It 'asks Maester for the domain, accounts, groups and configuration' {
             Use-PrivilegedAd
 
             Test-MtAnssiAdPrivilegedNeverExpiringPassword
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
-                ($Categories -join ',') -eq 'Domain,Users,Computers,Groups'
+                ($Categories -join ',') -eq 'Domain,Users,Computers,Groups,Configuration'
             }
         }
     }

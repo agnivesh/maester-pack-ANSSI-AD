@@ -50,7 +50,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdDcResourceDelegation'
 
     $adState = Get-MtADDomainState -Categories @(
-        'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
+        'Domain', 'Users', 'Computers', 'Groups', 'Configuration',
+        'DomainControllers')
     $read = Read-MtAnssiAdResourceDelegation -State $adState
     if ($read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason

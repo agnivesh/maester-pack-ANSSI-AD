@@ -48,7 +48,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdPrivilegedMemberCount'
 
     $adState = Get-MtADDomainState -Categories @(
-        'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers', 'Forest')
+        'Domain', 'Users', 'Computers', 'Groups', 'Configuration',
+        'DomainControllers', 'Forest')
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState
     $reason = $privileged.Reason
     if (-not $reason) {

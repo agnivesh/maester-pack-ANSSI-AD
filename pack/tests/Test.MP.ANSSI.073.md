@@ -14,20 +14,29 @@ Set-ADAuthenticationPolicySilo -Identity 'Tier0' -Enforce $true
 
 #### How the test works
 
-The pack reads the silos of the forest with one read-only LDAP search: filter
-`(objectClass=msDS-AuthNPolicySilo)` under `CN=AuthN Silos,CN=AuthN Policy
-Configuration,CN=Services` of the configuration partition, attributes `name`,
-`msDS-AuthNPolicySiloEnforced` and `msDS-AuthNPolicySiloMembers`. It reads
-`msDS-AssignedAuthNPolicySilo` of every privileged account, user or computer, enabled or disabled,
-by distinguished name. For each account the result gives the gap:
+The pack reads the silos of the forest with one read-only LDAP search: every object under `CN=AuthN
+Policy Configuration,CN=Services` of the configuration partition, filter `(objectClass=*)`,
+attributes `name`, `objectClass`, `msDS-AuthNPolicySiloEnforced` and `msDS-AuthNPolicySiloMembers`.
+It picks the silos by their class after the search. Silos can only be below `CN=AuthN Silos` there.
+An object in that place that hides its class may be a silo, so an account that is assigned to it is
+not assessed, and when the test is skipped the result gives the number of such objects. The pack
+reads `msDS-AssignedAuthNPolicySilo` of every privileged account, user or computer, enabled or
+disabled, by distinguished name.
+
+For each account the result gives the gap:
 
 - "Not in an enforced authentication silo": no silo lists the account, also when the forest has no
   silo. The account may still be in a silo that is not enforced and was returned without its
   members, which is a gap too;
 - "Silo not enforced": none of the silos that list the account is enforced, or the one it is
   assigned to is not;
-- "Not assigned to a silo": a silo lists the account, but the account has no assigned silo;
-- "Assigned to another silo": a silo lists the account, but the account is assigned to another one.
+- "Not assigned to a silo": the account has no assigned silo, although a silo lists it, or may list
+  it (one returned without its members or its class);
+- "Assigned to another silo": a silo lists the account, but the account is assigned to another one;
+- "Assigned to a silo that does not protect it": no silo is known to list the account, and the one
+  it is assigned to does not list it or is not enforced. Another silo, returned without its members
+  or its class, may list the account, but a silo protects only the accounts that are assigned to
+  it.
 
 Active Directory leaves out an attribute the identity cannot read, so an unset value looks like an
 unreadable one. An account returned without `msDS-AssignedAuthNPolicySilo` is reported as not
@@ -40,13 +49,11 @@ whether the domain functional level allows silos.
 
 An account cannot be assessed when the read does not return it, returns it without
 `msDS-AssignedAuthNPolicySilo` while it returned that attribute for no other account, or returns
-the silo assigned to it without `msDS-AuthNPolicySiloEnforced` or `msDS-AuthNPolicySiloMembers`;
-or, for an account in no silo, when a silo is returned without `msDS-AuthNPolicySiloMembers`,
-unless that silo is known not to be enforced: being in it would not be enough. When no silo that
-lists the account is enforced, its assignment matters only if another silo, not known to be
-unenforced, was returned without its members: that silo could be the enforced one. The test is
-skipped when the configuration naming context is unknown or a read fails, for example in a forest
-whose schema has no silos.
+the silo assigned to it without `msDS-AuthNPolicySiloEnforced`, `msDS-AuthNPolicySiloMembers` or
+its class. The assignment does not matter, and the account is reported, when every silo was
+returned with its members, or is known not to be enforced, and none that is enforced lists the
+account. The test is skipped when the configuration naming context is unknown or a read fails, for
+example in a forest whose schema has no silos.
 
 How the test finds the privileged accounts:
 
@@ -91,6 +98,22 @@ How the test finds the privileged accounts:
   and the list is incomplete.
 - In the forest root domain, accounts and groups of child domains in a privileged group, such as
   Enterprise Admins, cannot be followed, and the list is incomplete.
+- The groups, and the accounts that are privileged only through their primary group, are found by
+  searches. In List Object mode (third character of `dSHeuristics` is 1, which is not the default),
+  whoever controls an object can hide it alone from an identity that lacks the List Contents right
+  on its container, and nothing shows that it is missing. When the mode is on, or Maester did not
+  return the configuration that holds it, the list is incomplete. When `dSHeuristics` returns no
+  value, as by default, the test can still pass, and the result says that the mode could be on: an
+  attribute that is not readable looks the same.
+- An object can hide its class, and a search by class then misses it. A member of a privileged
+  group, or of a group nested in one, that hides its class cannot be followed, and the list is
+  incomplete. Accounts whose primary group is one of these groups are also searched by
+  `primaryGroupID` alone, and Key Admins and Enterprise Key Admins by their SID when Maester did not
+  return them, so they cannot hide in this way. A group that hides its class and is in no privileged
+  group makes nobody privileged and does not count. Two things go unnoticed, and the test can still
+  pass: an account that is privileged only through its primary group and hides both its class and
+  its `primaryGroupID`, and objects in a container whose contents the identity may not list, which
+  whoever owns an organizational unit can arrange. The result names the second limit.
 - Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
   for which `memberOf` shows no member either, is empty or unreadable. Administrators and Domain
   Admins are not empty by default, so either of them returned without `member` makes the list

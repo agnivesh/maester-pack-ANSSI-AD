@@ -69,8 +69,8 @@ function Complete-MtAnssiAdPrivilegedAccount {
     $Result.ReadNote = "$($Result.RootNote)$($Result.EmptyNote)$($Result.ReadNote)"
     $Result.Gap = @(Get-MtAnssiAdPrivilegedListGap -Result $Result -Domain $State.Domain) +
     $known.Gap
-    $Result.Complete = $Result.Unresolved.Count -eq 0 -and $Result.UnknownPrimaryGroup -eq 0 -and
-    $Result.Gap.Count -eq 0
+    $open = @($Result.Unresolved) + @($Result.Gap) + $Result.ListObjectGap -ne ''
+    $Result.Complete = $open.Count -eq 0 -and $Result.UnknownPrimaryGroup -eq 0
     Write-Verbose "Privileged accounts: $($Result.Account.Count), complete: $($Result.Complete)"
     return $Result
 }

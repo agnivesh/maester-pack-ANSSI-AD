@@ -57,7 +57,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdDelegationToPrivilegedService'
 
     $adState = Get-MtADDomainState -Categories @(
-        'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
+        'Domain', 'Users', 'Computers', 'Groups', 'Configuration',
+        'DomainControllers')
     $read = Get-MtAnssiAdDcDelegation -State $adState `
         -Privileged (Get-MtAnssiAdPrivilegedAccount -State $adState)
     if ($read.Reason) {

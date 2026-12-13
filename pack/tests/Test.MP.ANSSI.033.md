@@ -111,6 +111,22 @@ The test does not pass on data it could not read:
 - The test is skipped when no domain controller was returned. A writable one whose account was not
   returned is judged by its name in the sites. When an entry of the sites names no account, the
   result says so and the test does not pass.
+- The groups, and the accounts that are privileged only through their primary group, are found by
+  searches. In List Object mode (third character of `dSHeuristics` is 1, which is not the default),
+  whoever controls an object can hide it alone from an identity that lacks the List Contents right
+  on its container, and nothing shows that it is missing. When the mode is on, or Maester did not
+  return the configuration that holds it, the test does not pass. When `dSHeuristics` returns no
+  value, as by default, the test can still pass, and the result says that the mode could be on: an
+  attribute that is not readable looks the same.
+- An object can hide its class, and a search by class then misses it. A member of a privileged
+  group, or of a group nested in one, that hides its class cannot be followed, and the test does not
+  pass. Accounts whose primary group is one of these groups are also searched by `primaryGroupID`
+  alone, and Key Admins and Enterprise Key Admins by their SID when Maester did not return them, so
+  they cannot hide in this way. A group that hides its class and is in no privileged group makes
+  nobody privileged and does not count. Two things go unnoticed, and the test can still pass: an
+  account that is privileged only through its primary group and hides both its class and its
+  `primaryGroupID`, and objects in a container whose contents the identity may not list, which
+  whoever owns an organizational unit can arrange. The result names the second limit.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
   assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
   When it finds a right anyway, it fails and gives them in the result.

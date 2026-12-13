@@ -63,6 +63,14 @@ function Get-FixtureGroup {
     }
 }
 
+function ConvertTo-FixtureSidFilter {
+    param([string] $Sid)
+    InModuleScope Maester -Parameters @{ Sid = $Sid } {
+        param($Sid)
+        ConvertTo-MtAnssiAdSidFilter -Sid $Sid
+    }
+}
+
 # Mocks Get-MtADDomainState and the pack's reads of members and primary groups.
 # Member maps a group name to member names or distinguished names; PrimaryGroup maps a user
 # name to its primaryGroupID. MemberOf maps a member name to the names of the groups its memberOf
@@ -106,6 +114,7 @@ function Use-PrivilegedAd {
         Users            = $User
         Computers        = $Computer
         Groups           = $Group
+        Configuration    = [PSCustomObject]@{ DsHeuristics = '000' }
         ProtocolEvidence = $script:evidence
     }
     foreach ($key in $Extra.Keys) { $state[$key] = $Extra[$key] }
@@ -123,6 +132,23 @@ function Use-PrivilegedAd {
         $Filter -like '(|(memberOf=*'
     } -MockWith ({ $memberRows }.GetNewClosure())
     Mock Search-MtAnssiAdLdapUser -ModuleName Maester -MockWith ({ $userRows }.GetNewClosure())
+    # What the searches without a class find: Unseen, a list of objects with Name and either
+    # PrimaryGroup or Sid, which no search by class returns.
+    Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+        $Filter -like '(|(primaryGroupID=*' -or $Filter -like '(|(objectSid=*'
+    } -MockWith {
+        foreach ($item in $script:unseen) {
+            $key = if ($item.Sid) { 'objectSid' } else { 'primaryGroupID' }
+            $value = [string]$item.PrimaryGroup
+            if ($item.Sid) { $value = ConvertTo-FixtureSidFilter -Sid $item.Sid }
+            if (-not $Filter.Contains("($key=$value)")) { continue }
+            # A SID comes back as bytes; the filter holds them as \01\05...
+            $shown = @($value)
+            if ($item.Sid) { $shown = @(, [Convert]::FromHexString($value.Replace('\', ''))) }
+            [PSCustomObject]@{
+                DistinguishedName = Get-FixtureDn $item.Name; Attribute = @{ $key = $shown } }
+        }
+    }
     $script:sidByDn = @{}
     foreach ($item in @($User) + @($Computer) + @($Group)) {
         if ($item) { $script:sidByDn[$item.DistinguishedName] = [string]$item.Sid.Value }
@@ -207,6 +233,7 @@ function Initialize-PrivilegedTest {
     InModuleScope Maester { $script:MtAnssiAdMemberCache = $null }
     $script:outsideSid = @{ $script:enterpriseAdmins = "$script:forestSid-519" }
     $script:partitionSid = $script:forestSid
+    $script:unseen = @()
     Mock Add-MtTestResultDetail -ModuleName Maester { }
     Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
     Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }

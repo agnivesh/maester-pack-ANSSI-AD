@@ -8,7 +8,7 @@ function Get-MtAnssiAdAbsentPrivilegedGroup {
     holds Schema Admins and Enterprise Admins. The members of a group that was not returned are
     not known. Administrators and Domain Admins are not looked for here: without them the
     privileged accounts are not listed at all. Key Admins and Enterprise Key Admins do not exist
-    in older domains.
+    in older domains: they count when only a search by their SID found them (KeyAdmin).
 
     .PARAMETER Result
     The result object of Get-MtAnssiAdPrivilegedAccount, with Index and DomainSid.
@@ -32,5 +32,9 @@ function Get-MtAnssiAdAbsentPrivilegedGroup {
         "$($Result.DomainSid)-516")
     $isChild = Test-MtAnssiAdChildDomain -Domain $Domain
     if (-not $isChild) { $expected += "$($Result.DomainSid)-518", "$($Result.DomainSid)-519" }
+    # These two need not exist, but a search without the class found them.
+    $expected += @($Result.KeyAdmin | Where-Object {
+            $_ -and -not $Result.Index.ByDn.ContainsKey($_.DistinguishedName) } |
+            ForEach-Object { $_.Sid })
     $expected | Where-Object { $null -eq $Result.Index.BySid[$_] }
 }

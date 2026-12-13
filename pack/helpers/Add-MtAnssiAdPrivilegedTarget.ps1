@@ -51,5 +51,6 @@ function Add-MtAnssiAdPrivilegedTarget {
     if (-not $gap.Contains($Privileged.RootNote)) {
         $Result.ReadNote = "$($Privileged.RootNote)$($Result.ReadNote)"
     }
+    $Result.ReadNote = "$($Result.ReadNote) $($Privileged.SearchNote)".Trim()
     return $Result | Add-Member -NotePropertyName TargetGap -NotePropertyValue $gap -PassThru
 }

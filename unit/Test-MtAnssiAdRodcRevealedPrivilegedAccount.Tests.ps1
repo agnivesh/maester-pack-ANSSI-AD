@@ -247,6 +247,37 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
             Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -BeNullOrEmpty
         }
 
+        It '<Verdict> when only a site entry shows a controller, <Label>' -ForEach @(
+            @{ Verdict = 'is skipped'; Label = 'alone'; Known = $false; List = @('RO1')
+                Expected = $null; Count = '1 of 1' }
+            @{ Verdict = 'is skipped'; Label = 'beside a clean RODC'; Known = $true
+                List = @('RO1'); Expected = $null; Count = '1 of 2' }
+            @{ Verdict = 'fails'; Label = 'beside a finding'; Known = $true
+                List = @('RO1', 'alice'); Expected = $false; Count = '1 of 2' }
+        ) {
+            $set = @{ Rodc = @(); Revealed = @{} }
+            if ($Known) { $set = @{ Revealed = @{ RO1 = $List } } }
+            Use-Revealed @set
+            $script:fixtureState.DomainControllers = $script:entries + [PSCustomObject]@{
+                ServerReference = 'CN=RO9,OU=Domain Controllers,DC=contoso,DC=com'
+                IsReadOnly      = $true }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                $text = "$Result$SkippedCustomReason"
+                $text -match "$Count read-only domain controllers could not be assessed" -and
+                $text -match 'may be read-only: CN=RO9,OU'
+            }
+        }
+
+        It 'names the RODC that only the pack found when it passes' {
+            Use-Revealed -Rodc @() -Revealed @{ RO2 = @('RO2') }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'RO2' -and $Result -match 'would go unnoticed' }
+        }
+
         It 'fails beside an RODC that could not be assessed' {
             Use-Revealed -Rodc @((Get-Rodc), (Get-Rodc -Name 'RO2')) -Revealed @{
                 RO1 = @('RO1', 'alice'); RO2 = $null }

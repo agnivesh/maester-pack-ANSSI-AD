@@ -50,7 +50,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdPrivilegedPasswordPolicy'
 
     $adState = Get-MtADDomainState -Categories @(
-        'Domain', 'Users', 'Computers', 'Groups', 'FineGrainedPasswordPolicies')
+        'Domain', 'Users', 'Computers', 'Groups', 'Configuration',
+        'FineGrainedPasswordPolicies')
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState
     $reason = $privileged.Reason
     if (-not $reason) {

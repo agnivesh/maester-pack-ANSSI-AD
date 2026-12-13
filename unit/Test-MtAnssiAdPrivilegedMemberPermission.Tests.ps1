@@ -221,4 +221,23 @@ Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
             Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $false
         }
     }
+
+    It 'speaks once of List Object mode: "<Value>" gives <Want>' -ForEach @(
+        @{ Value = '001'; Want = $null; Like = 'List Object mode is on' }
+        @{ Value = ''; Want = $true; Like = 'dSHeuristics returned no value' }
+    ) {
+        Use-Target
+        $script:fixtureState.Configuration = [PSCustomObject]@{ DsHeuristics = $Value }
+        $script:like = $Like
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $Want
+
+        Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+            -ParameterFilter {
+            $text = "$Result$SkippedCustomReason"
+            [regex]::Matches($text, $script:like).Count -eq 1 -and
+            [regex]::Matches($text, 'contents the identity may not list').Count -eq 1 }
+        Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
+            -ParameterFilter { $Categories -contains 'Configuration' }
+    }
 }
