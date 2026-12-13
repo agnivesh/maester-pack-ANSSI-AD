@@ -81,6 +81,18 @@ Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
         Assert-Detail -Result $Like
     }
 
+    It 'in a child domain, says that the domain controllers were <Name>' -ForEach @(
+        @{ Name = 'not returned'; Controller = $null; Like = 'DomainControllers not returned' }
+        @{ Name = 'returned empty'; Controller = @(); Like = 'No DomainControllers returned' }
+    ) {
+        Use-ChildState
+        Use-Target -Controller $Controller
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped $Like
+    }
+
     It 'still fails in a child domain when the groups of the account cannot be read' {
         Use-ChildState
         Use-Target -Ace (Get-StrangerAce)

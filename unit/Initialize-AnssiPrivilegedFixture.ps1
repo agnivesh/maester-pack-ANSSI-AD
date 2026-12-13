@@ -176,8 +176,11 @@ function Search-FixtureReference {
 function ConvertTo-ChildPrivileged {
     param([hashtable] $Privileged = @{})
     $given = $Privileged.Clone()
-    $group = if ($given.Group) { $given.Group } else { Get-FixtureGroup }
-    $given.Group = @($group | Where-Object { $_.Name -notin 'Schema Admins', 'Enterprise Admins' })
+    if (-not $given.ContainsKey('Group')) { $given.Group = Get-FixtureGroup }
+    if ($null -ne $given.Group) {
+        $given.Group = @($given.Group | Where-Object {
+                $_.Name -notin 'Schema Admins', 'Enterprise Admins' })
+    }
     $given.Member = if ($given.Member) { $given.Member.Clone() } else {
         @{ 'Domain Admins' = @('alice') } }
     if (-not $given.Member.ContainsKey('Administrators')) {

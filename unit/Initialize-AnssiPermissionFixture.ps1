@@ -103,7 +103,9 @@ function ConvertTo-ChildRootDse {
     foreach ($name in 'ConfigurationNamingContext', 'SchemaNamingContext') {
         $copy.$name = ConvertTo-ChildDn -Dn $copy.$name
     }
-    $copy.NamingContexts = @($copy.NamingContexts | ForEach-Object { ConvertTo-ChildDn -Dn $_ })
+    if ($null -ne $copy.NamingContexts) {
+        $copy.NamingContexts = @($copy.NamingContexts | ForEach-Object { ConvertTo-ChildDn -Dn $_ })
+    }
     $copy
 }
 
@@ -130,7 +132,10 @@ function Use-PermissionAd {
         if (-not $State.ContainsKey('Trusts')) { $extra.Trusts = @([PSCustomObject]@{
                 TrustPartner = 'root.com'; TrustAttributes = 0x20; Sid = $script:rootSid }) }
         $extra.RootDSE = ConvertTo-ChildRootDse -RootDse $extra.RootDSE
-        $extra.DomainControllers = @(ConvertTo-ChildItem -Item $extra.DomainControllers)
+        # A category that was not returned ($null) is not the same as an empty one.
+        if ($null -ne $extra.DomainControllers) {
+            $extra.DomainControllers = @(ConvertTo-ChildItem -Item $extra.DomainControllers)
+        }
         $Object = @(ConvertTo-ChildItem -Item $Object)
     }
     $script:directory = @($Object | Where-Object { $_ })
