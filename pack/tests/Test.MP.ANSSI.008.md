@@ -63,6 +63,8 @@ What the test does not check:
 - The host parts of the SPNs of the krbtgt accounts. Their only SPN by default,
   `kadmin/changepw`, names no server; the krbtgt service itself is matched by its class.
 - Domain controllers of other domains of the forest.
+- In a child domain, the members of Enterprise Admins of the forest root, who administer the domain
+  too. Every result says so: run the pack against the forest root domain too.
 - Resource-based constrained delegation, which ANSSI-AD-009 checks, and unconstrained
   delegation, which ANSSI-AD-011 checks.
 

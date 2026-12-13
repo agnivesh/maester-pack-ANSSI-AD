@@ -46,14 +46,23 @@ How the test finds the privileged accounts:
   attribute of the group is hidden. When it finds one that the group does not list, others may be
   hidden, and the list is incomplete.
 - The list is incomplete when a member of a privileged group cannot be followed: an object of
-  another domain or forest (a foreign security principal, or Enterprise Admins of the forest root
-  seen from a child domain), or a group whose members were not read; or when the primary group of a
+  another domain or forest, or a group whose members were not read; or when the primary group of a
   user or computer was not read, or the pack read a user with a privileged primary group that
   Maester did not return. It is incomplete too when a privileged group that the domain always holds
   is missing (the operator groups and Domain Controllers; in the forest root domain also Schema
   Admins and Enterprise Admins), when a group was returned without its SID, or when no user account
   is privileged, since the built-in Administrator is one by default. The test then does not pass:
   it is skipped when it finds nothing, and it gives the reason when it fails.
+- In a child domain, Administrators holds the Enterprise Admins group of the forest root by default.
+  A domain controller of the child domain does not hold the members of that group, so they are not
+  checked there: every result says so. **Run the pack against the forest root domain too.** This one
+  group does not make the list incomplete. The test recognizes it by its SID (the SID of the forest
+  root followed by 519), never by its name: the pack reads `member` again with the LDAP control for
+  extended names (1.2.840.113556.1.4.529), which returns the SID with each name. The SID of the
+  root comes from the `nCName` of its cross-reference in the configuration partition. If one of the
+  two SIDs does not come back, the group cannot be followed and the list is incomplete.
+- In the forest root domain, accounts and groups of child domains in a privileged group, such as
+  Enterprise Admins, cannot be followed, and the list is incomplete.
 - Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
   for which `memberOf` shows no member either, is empty or unreadable. Administrators and Domain
   Admins are not empty by default, so either of them returned without `member` makes the list

@@ -19,7 +19,8 @@
     # Count privileged users admin1..adminN in Domain Admins, plus the built-in Administrator
     # and a domain controller, in a forest of the given number of domains.
     function Use-Count {
-        param([int] $Count, [AllowNull()] [object] $Domains = 1, [hashtable] $ExtraMember = @{})
+        param([int] $Count, [AllowNull()] [object] $Domains = 1, [hashtable] $ExtraMember = @{},
+            [switch] $Child)
         $users = @(Get-FixtureObject -Name 'Administrator' -Rid '500') +
         @(foreach ($n in 1..$Count) {
                 Get-FixtureObject -Name "admin$n" -Rid ([string](1100 + $n))
@@ -33,9 +34,12 @@
             [PSCustomObject]@{ Domains = [string[]]@(1..$Domains | ForEach-Object { "d$_.com" }) }
         }
         $entry = [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false }
-        Use-PrivilegedAd -User $users -Computer @($dc) -Member $member `
-            -Group (Get-FixtureGroup -Also 'Domain Controllers') `
-            -Extra @{ Forest = $forest; DomainControllers = @($entry) }
+        $set = @{
+            User = $users; Computer = @($dc); Member = $member
+            Group = @(Get-FixtureGroup -Also 'Domain Controllers')
+            Extra = @{ Forest = $forest; DomainControllers = @($entry) }
+        }
+        if ($Child) { Use-ChildAd -Privileged $set } else { Use-PrivilegedAd @set }
     }
 }
 
@@ -47,6 +51,27 @@ Describe 'Test-MtAnssiAdPrivilegedMemberCount' {
             Use-Count -Count 50
 
             Test-MtAnssiAdPrivilegedMemberCount | Should -Be $true
+        }
+
+        It 'is <Want> with <Count> accounts in a child domain, and says who is missing' -ForEach @(
+            @{ Count = 50; Want = $true }, @{ Count = 51; Want = $false }
+        ) {
+            Use-Count -Count $Count -Child
+
+            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $Want
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'count leaves out the Enterprise Admins of the forest root' -and
+                $Result -match 'run the pack against the root domain too'
+            }
+        }
+
+        It 'does not mention the forest root in the root domain' {
+            Use-Count -Count 50
+
+            $null = Test-MtAnssiAdPrivilegedMemberCount
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'forest root' }
         }
 
         It 'fails with 51 privileged accounts' {

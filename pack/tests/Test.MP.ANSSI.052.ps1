@@ -58,7 +58,8 @@
     $rodcs = @($read.Rodc)
     if ($rodcs.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            "The domain has no read-only domain controller. $($read.ReadNote)")
+            'The domain has no read-only domain controller. ' +
+            "$(Format-MtAnssiAdForestRootNote -Domain $adState.Domain)$($read.ReadNote)")
         return $true
     }
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState

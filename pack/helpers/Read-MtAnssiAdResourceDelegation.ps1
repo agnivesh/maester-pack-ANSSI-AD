@@ -13,7 +13,7 @@ function Read-MtAnssiAdResourceDelegation {
     entries are missing or empty, no domain controller is found, or the read fails. Account holds
     the objects of Get-MtAnssiAdDcResourceDelegation. TargetGap says why other objects may be
     privileged too (Format-MtAnssiAdPrivilegedTargetGap); it is also put before ReadNote, which
-    says how the pack read them.
+    says how the pack read them and, in a child domain, starts with RootNote of Privileged.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain, Users, Computers, Groups and
@@ -72,5 +72,6 @@ function Read-MtAnssiAdResourceDelegation {
         -Subject "The $($rows.Count) objects with $attribute"
     $result.ReadNote = "$($result.TargetGap) $note".Trim()
     if ($rows.Count -gt 0) { $result.ReadNote = "$($privileged.EmptyNote)$($result.ReadNote)" }
+    $result.ReadNote = "$($privileged.RootNote)$($result.ReadNote)"
     return $result
 }
