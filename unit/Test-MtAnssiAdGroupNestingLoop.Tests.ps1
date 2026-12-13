@@ -45,11 +45,13 @@
             [AllowNull()] [object[]] $Row = @(
                 (Get-Group -Name 'A' -Member 'B'), (Get-Group -Name 'B' -Member 'alice')),
             [AllowNull()] [object] $Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' },
-            [string] $DsHeuristics = '0'
+            [string] $DsHeuristics = '0',
+            [string] $ConfigurationDn = 'CN=Configuration,DC=contoso,DC=com'
         )
         $state = [PSCustomObject]@{
             Domain        = $Domain; ProtocolEvidence = $script:evidence
             Configuration = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+            RootDSE       = [PSCustomObject]@{ ConfigurationNamingContext = $ConfigurationDn }
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
@@ -148,6 +150,19 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
             Use-Ad -Row @(Get-Group -Name 'A' -MemberOf $Dn)
 
             Test-MtAnssiAdGroupNestingLoop | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped when the holder is in a container named Configuration and <Name>' -ForEach @(
+            @{ Name = 'the domain is a child'; Dn = 'CN=Configuration,DC=root,DC=com' }
+            @{ Name = 'the RootDSE does not name the configuration partition'; Dn = '' }
+        ) {
+            $holder = 'CN=H,CN=Configuration,DC=contoso,DC=com'
+            Use-Ad -Row @(Get-Group -Name 'A' -MemberOf $holder) -ConfigurationDn $Dn
+
+            Test-MtAnssiAdGroupNestingLoop | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Not assessed: 1 objects that may be groups'
+            }
         }
 
         It 'counts an object that hides its class and holds a group once' {

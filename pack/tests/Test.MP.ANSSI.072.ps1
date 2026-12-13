@@ -78,7 +78,7 @@
     $loops = @(Get-MtAnssiAdGroupLoop -Group $groups)
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
     $gap = (Format-MtAnssiAdHiddenGroupGap -Row $rows -Picked $picked `
-            -DomainDn $adState.ProtocolEvidence.DefaultNamingContext) + $listObject.Gap
+            -State $adState) + $listObject.Gap
     $readNote = Format-MtAnssiAdReadNote -Context $context -Subject "The $($groups.Count) groups"
     $note = "$($gap.Trim()) $(Get-MtAnssiAdListContentsLimit) $readNote $($listObject.Note)".Trim()
     Write-Verbose "Groups: $($groups.Count), nesting loops: $($loops.Count)"

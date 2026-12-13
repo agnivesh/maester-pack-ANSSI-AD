@@ -13,11 +13,12 @@ function Format-MtAnssiAdHiddenGroupGap {
     .PARAMETER Picked
     The result of Split-MtAnssiAdClassRow for the class group.
 
-    .PARAMETER DomainDn
-    The distinguished name of the domain root.
+    .PARAMETER State
+    The state returned by Get-MtADDomainState, whose ProtocolEvidence names the domain partition
+    and whose RootDSE names the configuration partition.
 
     .EXAMPLE
-    Format-MtAnssiAdHiddenGroupGap -Row $rows -Picked $picked -DomainDn 'DC=contoso,DC=com'
+    Format-MtAnssiAdHiddenGroupGap -Row $rows -Picked $picked -State $adState
 
     Returns '' when every group of the domain was read.
     #>
@@ -31,11 +32,12 @@ function Format-MtAnssiAdHiddenGroupGap {
         [object] $Picked,
 
         [Parameter(Mandatory)]
-        [string] $DomainDn
+        [object] $State
     )
 
     $count = @(Get-MtAnssiAdHiddenGroupDn -Row $Row -Group $Picked.Row -Hidden $Picked.Hidden `
-            -DomainDn $DomainDn).Count
+            -DomainDn $State.ProtocolEvidence.DefaultNamingContext `
+            -ConfigurationDn ([string]$State.RootDSE.ConfigurationNamingContext)).Count
     if ($count -eq 0) { return '' }
     return "Not assessed: $count objects that may be groups: they hide their class, or a group " +
     'is a member of them but they were not returned. '

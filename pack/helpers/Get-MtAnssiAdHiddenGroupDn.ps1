@@ -14,7 +14,8 @@ function Get-MtAnssiAdHiddenGroupDn {
     Objects of other naming contexts, which memberOf can name too, are left out: the search reads
     the domain alone. Their names can end with that of the domain: a child domain and the DNS
     partitions add a DC component in front of it, and the configuration partition, which holds the
-    schema, is CN=Configuration of the forest root domain.
+    schema, is below the forest root domain. A container of another domain that is only named
+    Configuration belongs to that domain, so the partition is compared by its full name.
 
     .PARAMETER Row
     Every row of the search, as Search-MtAnssiAdLdap returns them with memberOf.
@@ -28,8 +29,13 @@ function Get-MtAnssiAdHiddenGroupDn {
     .PARAMETER DomainDn
     The distinguished name of the domain root.
 
+    .PARAMETER ConfigurationDn
+    The distinguished name of the configuration partition. When it is empty, its objects count as
+    objects of the domain.
+
     .EXAMPLE
-    Get-MtAnssiAdHiddenGroupDn -Row $rows -Group $groups -Hidden $hidden -DomainDn 'DC=x'
+    Get-MtAnssiAdHiddenGroupDn -Row $rows -Group $groups -Hidden $hidden -DomainDn 'DC=x' `
+        -ConfigurationDn 'CN=Configuration,DC=x'
 
     Returns nothing when every group of the domain was read.
     #>
@@ -46,7 +52,10 @@ function Get-MtAnssiAdHiddenGroupDn {
         [object[]] $Hidden,
 
         [Parameter(Mandatory)]
-        [string] $DomainDn
+        [string] $DomainDn,
+
+        [Parameter(Mandatory)] [AllowEmptyString()]
+        [string] $ConfigurationDn
     )
 
     $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
@@ -54,8 +63,9 @@ function Get-MtAnssiAdHiddenGroupDn {
     foreach ($item in $Row) { $null = $seen.Add([string]$item.DistinguishedName) }
     foreach ($item in $Hidden) { [string]$item.DistinguishedName }
 
-    $suffix = [regex]::Escape($DomainDn) + '$'
-    $otherContext = "(?i)(?:^|(?<=[^\\](?:\\\\)*),)(?:DC=[^,]+|CN=Configuration),$suffix"
+    $other = @("DC=[^,]+,$([regex]::Escape($DomainDn))"; [regex]::Escape($ConfigurationDn)) -ne ''
+    $other = $other -join '|'
+    $otherContext = "(?i)(?:^|(?<=[^\\](?:\\\\)*),)(?:$other)$"
     foreach ($item in $Group) {
         foreach ($holder in $item.Attribute['memberOf']) {
             if ($seen.Add($holder) -and $holder -notmatch $otherContext -and
