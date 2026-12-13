@@ -63,7 +63,9 @@ How the test finds the privileged accounts:
 - In a child domain, Administrators holds the Enterprise Admins group of the forest root by
   default. A domain controller of the child domain does not hold the members of that group, so they
   are not checked there: every result says so, and that the count leaves them out. **Run the pack
-  against the forest root domain too.** This one group does not make the list incomplete. The test
+  against the forest root domain too.** Neither run judges an account of this domain that is an
+  administrator only through that group: the run against the root names it as a member that could
+  not be followed, and does not pass. This one group does not make the list incomplete. The test
   recognizes it by its SID (the SID of the forest root followed by 519), never by its name: the
   pack reads `member` again with the LDAP control for extended names (1.2.840.113556.1.4.529),
   which returns the SID with each name. The SID of the root comes from the `nCName` of its

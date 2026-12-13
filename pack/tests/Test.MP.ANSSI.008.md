@@ -64,7 +64,9 @@ What the test does not check:
   `kadmin/changepw`, names no server; the krbtgt service itself is matched by its class.
 - Domain controllers of other domains of the forest.
 - In a child domain, the members of Enterprise Admins of the forest root, who administer the domain
-  too. Every result says so: run the pack against the forest root domain too.
+  too. Every result says so: run the pack against the forest root domain too. Neither run judges an
+  account of this domain that is an administrator only through that group: the run against the root
+  names it as a member that could not be followed, and does not pass.
 - Resource-based constrained delegation, which ANSSI-AD-009 checks, and unconstrained
   delegation, which ANSSI-AD-011 checks.
 

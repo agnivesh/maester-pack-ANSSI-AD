@@ -72,11 +72,13 @@ Some things are not checked:
 - the configuration of the DNS servers;
 - accounts of the domain that are privileged only through a group of another domain, when nothing
   shows it. In a child domain, an account or group is expected too when its own `memberOf`, or that
-  of a group above it, names Schema Admins, Enterprise Admins or Enterprise Key Admins of the forest
-  root, compared by SID. A domain controller shows these groups only when it is a global catalog,
-  and never shows the Administrators group of the root. Otherwise the rights of such an account are
-  reported: check in the root domain whether it is an administrator there. When the search for its
-  groups fails, they are listed as rights that may be legitimate. This holds for the rights on
+  of a security group of this domain above it, names Schema Admins, Enterprise Admins or Enterprise
+  Key Admins of the forest root, compared by SID. A domain controller shows these groups only when
+  it is a global catalog, and never shows the Administrators group of the root. Groups of the root
+  domain are not followed, so an account in Enterprise Admins through a nested group of the root is
+  not recognized. Otherwise the rights of such an account are reported: check in the root domain
+  whether it is an administrator there. When the search for the groups fails, the rights are
+  reported too, and the result says that the groups could not be read. This holds for the rights on
   DnsAdmins only: such an account that is a member of DnsAdmins is reported as a member;
 - conditions: an entry with a condition (a callback entry) is read as if the condition were met,
   and a conditional deny never takes a right away, so the test can report more than needed;
