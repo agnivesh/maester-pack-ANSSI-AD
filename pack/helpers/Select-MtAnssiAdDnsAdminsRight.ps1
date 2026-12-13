@@ -10,7 +10,8 @@ function Select-MtAnssiAdDnsAdminsRight {
     every such member may be privileged after all, or when members may be hidden. Without such a
     member nobody uses the right, and the rows of the group are left out. While the SID of
     DnsAdmins is not known, a right of any SID of the domain that was not collected may be that of
-    DnsAdmins and is treated in the same way. Rows of other principals are returned as they are.
+    DnsAdmins: it is always uncertain, whoever the members are. Rows of other principals are
+    returned as they are.
 
     .PARAMETER Row
     The rows of Get-MtAnssiAdUntrustedRight.
@@ -40,7 +41,9 @@ function Select-MtAnssiAdDnsAdminsRight {
         [object] $Context
     )
 
-    $isCertain = @($DnsAdmins.Member | Where-Object { -not $_.Uncertain }).Count -gt 0
+    # While the SID is not known, a row may as well be that of an account the pack cannot judge.
+    $isCertain = $DnsAdmins.Sid -and
+    @($DnsAdmins.Member | Where-Object { -not $_.Uncertain }).Count -gt 0
     $isPossible = -not $DnsAdmins.Sid -or $DnsAdmins.Member.Count -gt 0 -or $DnsAdmins.Gap
     $why = 'The members of DnsAdmins may be privileged, or some of them may be hidden.'
     if (-not $DnsAdmins.Sid) {

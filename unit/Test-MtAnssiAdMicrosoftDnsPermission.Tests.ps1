@@ -103,11 +103,13 @@ Describe 'Test-MtAnssiAdMicrosoftDnsPermission' {
         Assert-Detail -Skipped 'may be DnsAdmins'
     }
 
-    It 'is certain of such a right when DnsAdmins has an ordinary member' {
+    It 'doubts such a right although DnsAdmins has an ordinary member' {
         Use-Target -DnsMember @('bob')
         $script:fixtureState.Groups.Where({ $_.Name -eq 'DnsAdmins' })[0].Sid = $null
 
-        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'may be DnsAdmins'
     }
 
     It 'is skipped when members may be missing and <Name>' -ForEach @(
