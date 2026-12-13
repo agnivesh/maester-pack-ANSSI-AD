@@ -1,0 +1,344 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.058.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdObjectOwner {
+        InModuleScope Maester { Test-MtAnssiAdObjectOwner }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+    . "$PSScriptRoot/AnssiDescriptorFixture.ps1"
+
+    # An object as the search returns it: its owner, its age in days and its own SID.
+    function Get-ObjectRow {
+        param(
+            [string] $Name,
+            [AllowNull()] [string] $Owner = 'S-1-5-21-1-2-3-512',
+            [int] $Age = 30,
+            [string] $Sid = '',
+            [AllowNull()] [string[]] $Class = @('top', 'person', 'user'),
+            [string] $Dn = "CN=$Name,DC=contoso,DC=com"
+        )
+        $attribute = @{
+            name        = @($Name)
+            whenCreated = @(
+                (Get-Date).ToUniversalTime().AddDays(-$Age).ToString('yyyyMMddHHmmss.0Z'))
+        }
+        if ($Class) { $attribute['objectClass'] = $Class }
+        if ($Owner) {
+            $attribute['nTSecurityDescriptor'] = @(, (ConvertTo-BinaryDescriptor -Owner $Owner))
+        }
+        if ($Sid) { $attribute['objectSid'] = @(, (ConvertTo-BinarySid -Sid $Sid)) }
+        [PSCustomObject]@{
+            DistinguishedName = $Dn; Attribute = $attribute
+        }
+    }
+
+    function Use-Ad {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Row',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param(
+            [object[]] $Row = @(Get-ObjectRow -Name 'alice'),
+            [object] $DomainSid = 'S-1-5-21-1-2-3',
+            [string] $Forest = 'contoso.com',
+            [object[]] $Trust = @()
+        )
+        $state = [PSCustomObject]@{
+            Domain           = [PSCustomObject]@{
+                DomainSID = [PSCustomObject]@{ Value = $DomainSid }
+                DnsRoot   = 'contoso.com'; Forest = $Forest
+            }
+            Trusts           = $Trust
+            ProtocolEvidence = [PSCustomObject]@{
+                ResolvedServer = 'dc1.contoso.com'; TlsMode = 'Ldaps'
+                DefaultNamingContext = 'DC=contoso,DC=com'
+            }
+        }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
+    }
+}
+
+Describe 'Test-MtAnssiAdObjectOwner' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+    }
+
+    Context 'verdict' {
+        It 'passes when every object is owned by an expected owner' {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'a'
+                Get-ObjectRow -Name 'b' -Owner 'S-1-5-32-544'
+                Get-ObjectRow -Name 'c' -Owner 'S-1-5-18'
+                Get-ObjectRow -Name 'd' -Owner 'S-1-5-21-1-2-3-519'
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'were read by the pack as CONTOSO\\\\reader'
+            }
+        }
+
+        It 'in a child domain, accepts Enterprise Admins of the forest root domain only' {
+            $trust = [PSCustomObject]@{
+                TrustPartner = 'root.com'; TrustAttributes = 0x20; Sid = 'S-1-5-21-7-8-9'
+            }
+            Use-Ad -Forest 'root.com' -Trust @($trust) -Row @(
+                Get-ObjectRow -Name 'good' -Owner 'S-1-5-21-7-8-9-519'
+                Get-ObjectRow -Name 'bad' -Owner 'S-1-5-21-9-9-9-519'
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match '\| S-1-5-21-9-9-9-519 \| 1 \| bad \|' -and
+                $Result -notmatch 'good'
+            }
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Trusts'
+            }
+        }
+
+        It 'passes without the SID of the forest root domain when no owner needs it' {
+            Use-Ad -Forest 'root.com'
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+        }
+
+        It 'fails for an object owned by an ordinary account, and names the owner' {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'alice' -Owner 'S-1-5-21-1-2-3-1105'
+                Get-ObjectRow -Name 'helpdesk' -Sid 'S-1-5-21-1-2-3-1105'
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match
+                '\| helpdesk \| S-1-5-21-1-2-3-1105 \| 1 \| alice \|'
+            }
+        }
+
+        It 'passes for an object created in the last 7 days' {
+            Use-Ad -Row @(Get-ObjectRow -Name 'new' -Owner 'S-1-5-21-1-2-3-1105' -Age 2)
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+        }
+
+        It 'passes when only an object created in the last 7 days hides its owner' {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'alice'
+                Get-ObjectRow -Name 'new' -Owner $null -Age 2
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'not assessed' }
+        }
+
+        It 'fails and gives the objects not assessed when it finds one anyway' {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'alice' -Owner 'S-1-5-21-1-2-3-1105'
+                Get-ObjectRow -Name 'hidden' -Owner $null
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'owner could not be read or judged were not assessed: 1\.'
+            }
+        }
+    }
+
+    Context 'an object that hides its class' {
+        BeforeAll {
+            $script:stranger = 'S-1-5-21-1-2-3-1105'
+            $script:guid = '{0C2F1E6A-3B0E-4C53-8E5C-0F2B5C6D7E8F}'
+        }
+
+        It 'is not assessed when <Name>: the test is skipped with the number' -ForEach @(
+            @{ Name = 'it is below an ordinary container'; Owner = 'S-1-5-21-1-2-3-1105'
+                Dn = 'CN=hidden,OU=Staff,DC=contoso,DC=com' }
+            @{ Name = 'its owner is hidden too'; Owner = $null
+                Dn = 'CN=hidden,OU=Staff,DC=contoso,DC=com' }
+            @{ Name = 'it is where GPOs are'; Owner = 'S-1-5-21-1-2-3-1105'
+                Dn = 'CN={A},CN=Policies,CN=System,DC=contoso,DC=com' }
+            @{ Name = 'it is below a computer, like a gMSA can be'; Owner = 'S-1-5-21-1-2-3-1105'
+                Dn = 'CN=gmsa,CN=pc1,DC=contoso,DC=com' }
+            @{ Name = 'its name only looks like one below CN=System'; Owner = 'S-1-5-21-1-2-3-1105'
+                Dn = 'CN=a\,CN=System,DC=contoso,DC=com' }
+            @{ Name = 'it is below a GPO'; Owner = 'S-1-5-21-1-2-3-1105'
+                Dn = 'CN=User,CN={A},CN=Policies,CN=System,DC=contoso,DC=com' }
+            @{ Name = 'it has a SID, whatever its name says'; Owner = 'S-1-5-21-1-2-3-1105'
+                Sid = 'S-1-5-21-1-2-3-1300'
+                Dn = 'CN=g{0C2F1E6A-3B0E-4C53-8E5C-0F2B5C6D7E8F},CN=pc1,DC=contoso,DC=com' }
+        ) {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'pc1' -Class @('top', 'person', 'user', 'computer')
+                Get-ObjectRow -Name 'hidden' -Dn $Dn -Owner $Owner -Class $null `
+                    -Sid ([string]$Sid)
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'not assessed: 1\. Of these, 1 hide their class'
+            }
+        }
+
+        It 'is skipped when the class of no object was read, even with expected owners' {
+            Use-Ad -Row @(Get-ObjectRow -Name 'a' -Class $null)
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'found no user'
+            }
+        }
+
+        It 'does not change the verdict when <Name>' -ForEach @(
+            @{ Name = 'its owner is expected'; Owner = 'S-1-5-21-1-2-3-512'
+                Dn = 'CN=hidden,OU=Staff,DC=contoso,DC=com' }
+            @{ Name = 'it is a secret of the system container'; Owner = $null
+                Dn = 'CN=BCKUPKEY_P Secret,CN=System,DC=contoso,DC=com' }
+            @{ Name = 'it is the quota container'; Owner = $null
+                Dn = 'CN=NTDS Quotas,DC=contoso,DC=com' }
+            @{ Name = 'it is below the TPM container'; Owner = 'S-1-5-21-1-2-3-1105'
+                Dn = 'CN=t,CN=TPM Devices,DC=contoso,DC=com' }
+            @{ Name = 'it is the BitLocker data of a computer'; Owner = 'S-1-5-21-1-2-3-1105'
+                Dn = 'CN=2025-01-02T03:04:05-00:00{0C2F1E6A-3B0E-4C53-8E5C-0F2B5C6D7E8F},' +
+                'CN=pc1,DC=contoso,DC=com' }
+        ) {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'pc1' -Class @('top', 'person', 'user', 'computer')
+                Get-ObjectRow -Name 'hidden' -Dn $Dn -Owner $Owner -Class $null
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'not assessed' }
+        }
+
+        It 'counts data named like BitLocker data that is not below a computer' {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'a'
+                Get-ObjectRow -Name 'b' -Owner $script:stranger -Class $null `
+                    -Dn "CN=x$script:guid,OU=Staff,DC=contoso,DC=com"
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+        }
+
+        It 'is counted beside a finding, which still fails the test' {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'alice' -Owner $script:stranger
+                Get-ObjectRow -Name 'hidden' -Owner $script:stranger -Class $null
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 objects older' -and $Result -match '1 hide their class' -and
+                $Result -notmatch 'hidden'
+            }
+        }
+
+        It 'is left out when it was created in the last 7 days' {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'a'
+                Get-ObjectRow -Name 'hidden' -Owner $script:stranger -Class $null -Age 2
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+        }
+    }
+
+    It 'does not judge an object of another class' {
+        Use-Ad -Row @(
+            Get-ObjectRow -Name 'a'
+            Get-ObjectRow -Name 'c' -Owner 'S-1-5-21-1-2-3-1105' -Class @('top', 'contact')
+        )
+
+        Test-MtAnssiAdObjectOwner | Should -Be $true
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when the owner of an object could not be read' {
+            Use-Ad -Row @((Get-ObjectRow -Name 'a'), (Get-ObjectRow -Name 'hidden' -Owner $null))
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'read or judged were not assessed: 1\.'
+            }
+        }
+
+        It 'is skipped when an owner may be Enterprise Admins but the root SID is unknown' {
+            Use-Ad -Forest 'root.com' -Row @(
+                Get-ObjectRow -Name 'a'
+                Get-ObjectRow -Name 'b' -Owner 'S-1-5-21-7-8-9-519'
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'not assessed: 1\.' -and
+                $SkippedCustomReason -match 'forest root domain.* was not found among the trusts'
+            }
+        }
+
+        It 'is skipped when no object is found' {
+            Use-Ad -Row @()
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'found no user' -and
+                $SkippedCustomReason -match 'CONTOSO\\\\reader'
+            }
+        }
+
+        It 'is skipped with the error when the owners cannot be read' {
+            Use-Ad
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'Server down.' }
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Server down'
+            }
+        }
+
+        It 'is skipped when the SID of the domain was not read' {
+            Use-Ad -DomainSid 'S-1-5-32'
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'SID of the domain'
+            }
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+        }
+
+        It 'is skipped when Maester is not connected' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+    }
+}
