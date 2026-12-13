@@ -21,6 +21,7 @@
     }
     $script:groupDn = 'CN=Denied RODC Password Replication Group,CN=Users,DC=contoso,DC=com'
     $script:domainSid = 'S-1-5-21-1-2-3'
+    $script:rootSid = 'S-1-5-21-7-8-9'
     $script:rid = @(516, 521, 520, 512, 517, 502, 518, 519)
     $script:fsp = 'CN={0},CN=ForeignSecurityPrincipals,DC=contoso,DC=com'
 
@@ -61,13 +62,20 @@
             [object[]] $Member = @(Get-DefaultMember),
             [switch] $NoGroup,
             [object] $DomainSid = [PSCustomObject]@{ Value = $script:domainSid },
-            [string] $Root = 'DC=contoso,DC=com'
+            [string] $Root = 'DC=contoso,DC=com',
+            [AllowNull()] [object[]] $Trust = @([PSCustomObject]@{
+                    TrustPartner = 'root.com'; TrustAttributes = 0x20; Sid = $script:rootSid })
         )
         $state = [PSCustomObject]@{
-            Domain           = [PSCustomObject]@{ DomainSID = $DomainSid }
+            Domain           = [PSCustomObject]@{
+                DomainSID = $DomainSid; DnsRoot = 'contoso.com'
+                Forest    = $Root -replace '^DC=' -replace ',DC=', '.'
+            }
+            Trusts           = $Trust
             RootDSE          = [PSCustomObject]@{
-                DefaultNamingContext    = 'DC=contoso,DC=com'
-                RootDomainNamingContext = $Root
+                DefaultNamingContext       = 'DC=contoso,DC=com'
+                RootDomainNamingContext    = $Root
+                ConfigurationNamingContext = "CN=Configuration,$Root"
             }
             ProtocolEvidence = $script:evidence
         }
@@ -91,6 +99,29 @@
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
             $Filter -like '(memberOf=*'
         } -MockWith ({ $rows }.GetNewClosure())
+    }
+
+    # Schema Admins and Enterprise Admins of root.com as members of the group. The search with
+    # extended names gives Sid for them, by RID, and no SID for one that is not there.
+    function Use-ChildAd {
+        param([hashtable] $Sid = @{ 518 = "$script:rootSid-518"; 519 = "$script:rootSid-519" },
+            [object[]] $Member = @(Get-DefaultMember -Without 518, 519), [hashtable] $Set = @{})
+        $script:outside = @(foreach ($value in $Sid.Keys) {
+                [PSCustomObject]@{ DistinguishedName = "CN=R$value,CN=Users,DC=root,DC=com"
+                    Sid = $Sid[$value] } })
+        Use-Ad -Root 'DC=root,DC=com' @Set -Member ($Member + @(foreach ($item in $script:outside) {
+                    Get-MemberFixture -Dn $item.DistinguishedName -Unread }))
+        Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+            $Attribute -eq 'member' -and $SearchBase -eq $script:groupDn -and $Scope -eq 'Base'
+        } -MockWith {
+            [PSCustomObject]@{ DistinguishedName = $script:groupDn; Reference = $script:outside }
+        }
+        Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+            $Attribute -eq 'nCName'
+        } -MockWith {
+            [PSCustomObject]@{ DistinguishedName = 'CN=ROOT'; Reference = @([PSCustomObject]@{
+                        DistinguishedName = 'DC=root,DC=com'; Sid = $script:rootSid }) }
+        }
     }
 
     # The built-in Users group, read only when the group of the test shows no member.
@@ -194,14 +225,82 @@ Describe 'Test-MtAnssiAdRodcDeniedGroupMember' {
             Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $false
         }
 
-        It 'does not require Schema Admins and Enterprise Admins outside the forest root' {
-            Use-Ad -Member @(Get-DefaultMember -Without 518, 519) -Root 'DC=root,DC=com'
+        It 'passes in a child domain with the two groups of the forest root, <Name>' -ForEach @(
+            @{ Name = 'known by the trust'; Set = @{} }
+            @{ Name = 'known by the cross-reference, deeper in the forest'; Set = @{ Trust = @() } }
+        ) {
+            Use-ChildAd -Set $Set
 
             Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $true
 
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'not checked' }
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Trusts' }
+        }
+
+        It 'fails in a child domain when Enterprise Admins of the root is <Name>' -ForEach @(
+            @{ Name = 'missing'; Sid = @{ 518 = 'S-1-5-21-7-8-9-518' } }
+            @{ Name = 'replaced by that of another domain'; Sid = @{
+                    518 = 'S-1-5-21-7-8-9-518'; 519 = 'S-1-5-21-4-5-6-519' } }
+        ) {
+            Use-ChildAd -Sid $Sid
+
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $false
+
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'Schema Admins \(518\) and Enterprise Admins \(519\).*not checked'
+                ($Result -replace '\\') -match
+                '(?s)missing 1 default.*\| Enterprise Admins \| S-1-5-21-7-8-9-519 \|'
             }
+        }
+
+        It 'is skipped in a child domain when <Name>' -ForEach @(
+            @{ Name = 'the SID of a member of the root did not come back'; Unread = $true
+                Like = 'members of other domains.*1 .*not read' }
+            @{ Name = 'the search for these SIDs fails'; Down = $true; Like = 'Down' }
+            @{ Name = 'the SID of the root is not known'; NoRoot = $true
+                Like = 'forest root domain.*not found among the trusts' }
+        ) {
+            $sid = @{ 518 = 'S-1-5-21-7-8-9-518'; 519 = 'S-1-5-21-7-8-9-519' }
+            if ($Unread) { $sid[519] = '' }
+            Use-ChildAd -Sid $sid -Set $(if ($NoRoot) { @{ Trust = @() } } else { @{} })
+            if ($Down) {
+                Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+                    $Attribute -eq 'member' } -MockWith { throw 'Down.' }
+            }
+            if ($NoRoot) {
+                Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+                    $Attribute -eq 'nCName' } -MockWith { }
+            }
+
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter { $SkippedCustomReason -match $Like }
+        }
+
+        It 'fails in a child domain for a missing group of the domain although <Name>' -ForEach @(
+            @{ Name = 'the members of the root have no SID'; Set = @{}
+                Sid = @{ 518 = ''; 519 = '' }; Like = 'at least 1;' }
+            @{ Name = 'the root is not known'; Set = @{ Trust = @() }; Sid = @{}
+                Like = 'not found among the trusts' }
+        ) {
+            Use-ChildAd -Sid $Sid -Set $Set -Member @(Get-DefaultMember -Without 512, 518, 519)
+            if ($Set.Count) {
+                Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+                    $Attribute -eq 'nCName' } -MockWith { }
+            }
+
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| Domain Admins \|' -and $Result -match $Like }
+        }
+
+        It 'does not read the SIDs of members of other domains in the forest root' {
+            Use-Ad -Member (@(Get-DefaultMember) +
+                @(Get-MemberFixture -Dn 'CN=x,DC=other,DC=com' -Unread))
+            Mock Search-MtAnssiAdDnReference -ModuleName Maester -MockWith { throw 'Not needed.' }
+
+            Test-MtAnssiAdRodcDeniedGroupMember | Should -Be $true
         }
 
         It 'fails when more default members are missing than members could not be read' {
