@@ -151,6 +151,15 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
         Assert-Detail -Result 'of the CA CA\\_1 was not accepted'
     }
 
+    It 'fails for an account of another domain on the store that all CAs share' {
+        Use-Target -HostName 'ca9.other.com' -HostSid "$script:otherDomain-1300" `
+            -On 'CN=NTAuthCertificates' -Ace (Get-StrangerAce -Sid "$script:otherDomain-1300")
+
+        Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+
+        Assert-Detail -Result '^1 dangerous rights[\s\S]*CN=NTAuthCertificates'
+    }
+
     It 'fails for an account of the scanned domain beside such a host' {
         Use-Target -HostName 'ca_9.other.com' -HostSid "$script:otherDomain-1300" `
             -Ace (Get-StrangerAce)
@@ -192,13 +201,29 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
             Mock Search-MtAnssiAdCaCertificate -ModuleName Maester -MockWith { throw 'Down.' }
         }
 
-        It 'is skipped, and doubts the rights of computers, which may be CA hosts' {
+        It 'is skipped, and doubts the rights of the host on the objects of its CA' {
             Use-Target
 
             Test-MtAnssiAdPkiAuthorityControl | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped (
+            Assert-Detail -Without 'shares no certificate' -Skipped (
                 'certificates of the CAs .*Down\.[\s\S]*\| CA1\$ \| GenericAll \| Critical \|')
+        }
+
+        It 'fails for a right of <Who> on <On>' -ForEach @(
+            @{ Who = 'the host'; Sid = 'S-1-5-21-1-2-3-1300'; On = 'CN=NTAuthCertificates' }
+            @{ Who = 'the host'; Sid = 'S-1-5-21-1-2-3-1300'; On = 'CN=AIA' }
+            @{ Who = 'the host'; Sid = 'S-1-5-21-1-2-3-1300'; On = 'CN=CDP' }
+            @{ Who = 'another computer'; Sid = 'S-1-5-21-1-2-3-1301'; On = 'CN=CA1,CN=AIA' }
+            @{ Who = 'another domain'; Sid = 'S-1-5-21-7-8-9-1300'; On = 'CN=CA1,CN=AIA' }
+        ) {
+            Use-Target -On $On -Ace (Get-StrangerAce -Sid $Sid)
+            $script:fixtureState.Computers += Get-FixtureObject -Name 'PC1' -Rid '1301' -Extra @{
+                DnsHostName = 'pc1.contoso.com'; PrimaryGroupId = 515 }
+
+            Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+
+            Assert-Detail -Result '^1 dangerous rights'
         }
 
         It 'fails for an account of the domain all the same' {

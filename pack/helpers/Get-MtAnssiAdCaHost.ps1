@@ -32,6 +32,10 @@ function Get-MtAnssiAdCaHost {
     The collected computers, with DnsHostName, SamAccountName and Sid. A CA server of another
     domain is not among them.
 
+    .PARAMETER CertificateUnread
+    The certificates could not be read: no host is accepted, and CandidateSid holds the SID of the
+    computer with the host name of the service, whose rights cannot be judged.
+
     .EXAMPLE
     Get-MtAnssiAdCaHost -Object $objects -CaCertificate $certificates -Computer $computers
 
@@ -50,7 +54,9 @@ function Get-MtAnssiAdCaHost {
 
         [AllowNull()]
         [AllowEmptyCollection()]
-        [object[]] $Computer
+        [object[]] $Computer,
+
+        [switch] $CertificateUnread
     )
 
     $service = @($Object | Where-Object { $_.ObjectClass -contains 'pKIEnrollmentService' })
@@ -61,27 +67,24 @@ function Get-MtAnssiAdCaHost {
         $name = "^$([regex]::Escape($rdn))(\(\d+\))?,"
         $pks = ',CN=Public Key Services,'
         $match = Resolve-MtAnssiAdCaHostSid -HostName $hostName -Computer $Computer
-        $short = [regex]::Escape($match.AccountName)
+        # The name of a host that was not found is not known: any object of the CA may be its own.
+        $short = if ($match.AccountName) { [regex]::Escape($match.AccountName) } else { '[^,]+' }
         $aia = @($Object.DistinguishedName -match "${name}CN=AIA$pks")
         $cdp = @($Object.DistinguishedName -match "${name}CN=$short,CN=CDP$pks")
         $other = @($Object.DistinguishedName -match
             "${name}CN=(Certification Authorities|KRA)$pks")
 
-        $reason = $match.Reason
         $shares = Test-MtAnssiAdSharedCertificate -CaCertificate $CaCertificate `
             -First $item.DistinguishedName -Second $aia
-        if (-not $reason -and -not $shares) {
-            $reason = 'The enrollment service shares no certificate with the AIA object of the CA.'
-        }
-        if (-not $reason -and $cdp.Count -eq 0) {
-            $reason = 'The CA has no object in the CDP container under the name of this host.'
-        }
+        $reason = Get-MtAnssiAdCaHostReason -Match $match -Shared $shares -CdpCount $cdp.Count `
+            -CertificateUnread:$CertificateUnread
         [PSCustomObject]@{
-            CaName   = $item.Name
-            HostName = $hostName
-            Sid      = if ($reason) { $null } else { $match.Sid }
-            Reason   = $reason
-            OwnDn    = [string[]]@(@($item.DistinguishedName) + $aia + $cdp + $other)
+            CaName       = $item.Name
+            HostName     = $hostName
+            Sid          = if ($reason) { $null } else { $match.Sid }
+            CandidateSid = if ($CertificateUnread) { $match.Sid } else { $null }
+            Reason       = $reason
+            OwnDn        = [string[]]@(@($item.DistinguishedName) + $aia + $cdp + $other)
         }
     }
 }

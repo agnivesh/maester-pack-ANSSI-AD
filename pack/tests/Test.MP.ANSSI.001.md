@@ -92,9 +92,9 @@ The test does not pass on data it could not read:
 
 - The server of a CA in another domain of the forest is not among the computers that Maester
   collects, so its SID is not known. The result names the server, and rights of accounts of other
-  domains are then named as ones that may be legitimate: the test does not pass. The same holds
-  for a server that cannot be tied to its CA, for example after a move to a new server; its own
-  rights are then findings.
+  domains on the objects of that CA are then named as ones that may be legitimate: the test does
+  not pass. Nor does it when a server cannot be tied to its CA, for example after a move to a new
+  server; its own rights are then findings.
 - The test is skipped when the container of the PKI objects is not found or holds no object.
 - A search finds every object of a container on which the identity has the List Contents right. In
   List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
@@ -102,8 +102,9 @@ The test does not pass on data it could not read:
   missing. When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as
   by default, the result says so: an attribute that is not readable looks the same.
 - When the certificates of the CAs cannot be read, no server can be recognised as that of a CA.
-  The rights of computers are then listed as ones that may be legitimate, and the test does not
-  pass. Rights of other accounts are still findings.
+  The rights of the computer that an enrollment service names, on the objects of that CA, are then
+  listed as ones that may be legitimate, and the test does not pass. Other rights are still
+  findings.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
   assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
   When it finds a right anyway, it fails and gives them in the result.

@@ -21,7 +21,7 @@ function Get-MtAnssiAdPkiContainerAssessment {
     in another domain, whose SID is not known. Throws when the SID of the domain or the naming
     contexts were not read, or a search fails. CertificateFailure is the error when the
     certificates of the CAs could not be read: no host is then accepted, and the caller must not
-    take a right of a computer for a certain finding.
+    take a right of the CandidateSid of a host on the objects of its CA for a certain finding.
 
     .PARAMETER AdState
     The collected state, with Domain, RootDSE, Computers and ProtocolEvidence.
@@ -67,7 +67,7 @@ function Get-MtAnssiAdPkiContainerAssessment {
     $certificates = Read-MtAnssiAdCaCertificate -Evidence $AdState.ProtocolEvidence `
         -ConfigurationNamingContext $configuration
     $caHost = @(Get-MtAnssiAdCaHost -Object $objects -CaCertificate $certificates.Object `
-            -Computer $AdState.Computers)
+            -Computer $AdState.Computers -CertificateUnread:($null -ne $certificates.Failure))
 
     $readable = @($objects | Where-Object { $null -ne $_.Ace })
     $rights = @(Get-MtAnssiAdAceControl -Object $readable -TrustedSid $expected `
