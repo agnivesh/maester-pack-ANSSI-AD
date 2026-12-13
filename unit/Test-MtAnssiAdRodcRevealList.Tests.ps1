@@ -223,18 +223,33 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             }
         }
 
-        It 'does not pass when only the sites show an RODC' {
+        It 'does not pass when only the sites show a domain controller, which may be an RODC' {
             Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516) -Row @() `
                 -Entry @([PSCustomObject]@{
+                    # Maester reads IsReadOnly from the hidden account, so it stays false.
                     ServerReference = 'CN=RO_9,OU=Domain Controllers,DC=contoso,DC=com'
-                    IsReadOnly      = $true
+                    IsReadOnly      = $false
                 })
 
             Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match '1 of 1 read-only domain controllers could not' -and
-                $SkippedCustomReason -match 'The sites show 1 read-only domain controllers' -and
+                $SkippedCustomReason -match ('The sites show 1 domain controllers whose account ' +
+                    'was not returned, or only without its flags, and that may be read-only') -and
                 $SkippedCustomReason -match 'CN=RO\\_9'
+            }
+        }
+
+        It 'does not pass when the flags of a domain controller were not read' {
+            $hidden = Get-ComputerFixture -Name 'RO9' -Uac 0
+            Use-Ad -Row @() -Computer @(
+                (Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516), $hidden) -Entry @(
+                [PSCustomObject]@{
+                    ServerReference = $hidden.DistinguishedName; IsReadOnly = $false })
+
+            Test-MtAnssiAdRodcRevealList | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'may be read-only: CN=RO9'
             }
         }
 
@@ -243,13 +258,15 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
                 Domain = 'DC=contoso,DC=com'; Pack = $false }
             @{ Label = 'of an RODC that only the pack returned'; Pack = $true
                 Dn = 'cn=ro1,OU=Domain Controllers,'; Domain = 'DC=contoso,DC=com' }
+            @{ Label = 'of a writable domain controller'; Dn = 'CN=DC1,OU=Domain Controllers,'
+                Domain = 'DC=contoso,DC=com'; Pack = $false }
             @{ Label = 'of another domain'; Dn = 'CN=RO9,OU=Domain Controllers,'
                 Domain = 'DC=child,DC=contoso,DC=com'; Pack = $false }
         ) {
             $computers = @(Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516)
             if (-not $Pack) { $computers += Get-ComputerFixture }
             Use-Ad -Computer $computers -Entry @(
-                [PSCustomObject]@{ ServerReference = "$Dn$Domain"; IsReadOnly = $true })
+                [PSCustomObject]@{ ServerReference = "$Dn$Domain"; IsReadOnly = $false })
 
             Test-MtAnssiAdRodcRevealList | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter { $Result -notmatch 'The sites show' }

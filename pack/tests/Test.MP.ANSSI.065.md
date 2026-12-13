@@ -30,10 +30,10 @@ can read as different identities: it is added, unless its `userAccountControl` s
 domain controller, and assessed like the others. The result names the RODCs that only one of the
 two found. A domain passes as having no RODC only when neither found one.
 
-An RODC whose computer account neither can read counts as not assessed when a read-only domain
-controller entry of the configuration partition names that account. Without such an entry, or when
-Maester could not read that the entry is a read-only one, the RODC goes unnoticed: the result of a
-test that passes says so.
+A domain controller entry of the configuration partition can name a computer account that neither
+returned, or that Maester returned without its `userAccountControl`. That domain controller may be
+an RODC, so it counts as not assessed and the test does not pass. Without such an entry, an RODC
+that neither can read goes unnoticed: the result of a test that passes says so.
 
 In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
 controls an object can hide it alone, so the test does not pass. When `dSHeuristics` returns no

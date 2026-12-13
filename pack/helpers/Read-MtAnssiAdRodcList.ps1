@@ -13,9 +13,10 @@ function Read-MtAnssiAdRodcList {
     Returns Reason, the sentence to skip with when one of the two collections is missing or empty,
     no domain controller account is found (a domain always has one), or the search fails; Rodc,
     each with DistinguishedName and Computer; Row, the rows of the search; ReadNote, how many
-    accounts the search returned and as whom the pack read them; Unseen, the RODCs of which only
-    the sites show the existence (Get-MtAnssiAdUnseenRodc), in the form of Rodc; and SourceNote,
-    the sentences that name the RODCs one of the sources missed, empty when there is none.
+    accounts the search returned and as whom the pack read them; Unseen, the domain
+    controllers that may be read-only but whose account does not tell (Get-MtAnssiAdUnseenRodc),
+    in the form of Rodc; and SourceNote, the sentences that name these and the RODCs one of the
+    sources missed, empty when there is none.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState.
@@ -72,19 +73,21 @@ function Read-MtAnssiAdRodcList {
         -Subject ("The $($result.Row.Count) accounts that the search for read-only domain " +
             'controllers returned')
 
-    $rowDn = @($result.Row | ForEach-Object { [string]$_.DistinguishedName })
-    $missed = @($known | Where-Object { [string]$_.DistinguishedName -notin $rowDn })
+    $rowDn = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($result.Row | ForEach-Object { $_.DistinguishedName }),
+        [System.StringComparer]::OrdinalIgnoreCase)
+    $missed = @($known | Where-Object { -not $rowDn.Contains([string]$_.DistinguishedName) })
     $result.SourceNote = Format-MtAnssiAdSourceGap -Kind 'read-only domain controllers' `
         -OnlyPack @($added | ForEach-Object { $_.Computer.Name }) `
         -OnlyMaester @($missed | ForEach-Object { $_.Computer.Name })
     $result.Unseen = @(Get-MtAnssiAdUnseenRodc -State $State `
-            -Known @($result.Rodc | ForEach-Object { [string]$_.DistinguishedName }))
+            -Known (@($known | ForEach-Object { $_.DistinguishedName }) + @($rowDn)))
     if ($result.Unseen.Count -gt 0) {
         $names = @($result.Unseen | Select-Object -First 10 |
                 ForEach-Object { Get-MtSafeMarkdown $_.DistinguishedName })
         $result.SourceNote = ("$($result.SourceNote) The sites show " +
-            "$($result.Unseen.Count) read-only domain controllers whose computer account " +
-            "neither Maester nor the pack's own search returned: $($names -join '; ').").Trim()
+            "$($result.Unseen.Count) domain controllers whose account was not returned, or " +
+            "only without its flags, and that may be read-only: $($names -join '; ').").Trim()
     }
     return $result
 }
