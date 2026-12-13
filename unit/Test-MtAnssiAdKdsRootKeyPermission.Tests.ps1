@@ -115,6 +115,43 @@ Describe 'Test-MtAnssiAdKdsRootKeyPermission' {
         Assert-Detail -Skipped 'Not found by the identity that read'
     }
 
+    Context 'List Object mode' {
+        It 'is skipped when dSHeuristics is <Value>, which turns the mode on' -ForEach @(
+            @{ Value = '001' }, @{ Value = '0010000001000000000200000001130' }
+        ) {
+            Use-Target
+            $script:fixtureState.Configuration.DsHeuristics = $Value
+
+            Test-MtAnssiAdKdsRootKeyPermission | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'List Object mode is on'
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Configuration' }
+        }
+
+        It 'passes when dSHeuristics is "<Value>", unread: <Unread>' -ForEach @(
+            @{ Value = '000'; Unread = $false }, @{ Value = '10'; Unread = $false }
+            @{ Value = ''; Unread = $true }, @{ Value = $null; Unread = $true }
+        ) {
+            Use-Target
+            $script:fixtureState.Configuration.DsHeuristics = $Value
+
+            Test-MtAnssiAdKdsRootKeyPermission | Should -Be $true
+
+            if ($Unread) { Assert-Detail -Result 'dSHeuristics returned no value' }
+            else { Assert-Detail -Without 'dSHeuristics|List Object' }
+        }
+
+        It 'fails for a right all the same' {
+            Use-Target -Ace (Get-StrangerAce)
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            Test-MtAnssiAdKdsRootKeyPermission | Should -Be $false
+
+            Assert-Detail -Result 'List Object mode is on'
+        }
+    }
+
     Context 'data that could not be read' {
         It 'is skipped when the privileged accounts cannot be listed' {
             Use-PermissionAd -Privileged @{ User = @() }

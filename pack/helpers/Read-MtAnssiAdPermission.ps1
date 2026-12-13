@@ -6,7 +6,9 @@ function Read-MtAnssiAdPermission {
     .DESCRIPTION
     Reads the objects named (Get-MtAnssiAdObjectSecurity), or every object of a search
     (Search-MtAnssiAdObjectSecurity) with the filter (objectClass=*), so that an object that
-    hides its class is returned too (MS-ADTS 3.1.1.3.1.3.1). Returns Object, Reason and Note.
+    hides its class is returned too (MS-ADTS 3.1.1.3.1.3.1). Returns Object, Reason, Note
+    and Gap. After a search, Gap is a sentence when objects can hide from it
+    (Get-MtAnssiAdListObjectGap): the check must give it to its verdict.
 
     An object that is not found, and the base of a search that is missing or hidden, is
     returned with a Problem and without Ace: the check counts it as not assessed. Reason is the
@@ -14,7 +16,7 @@ function Read-MtAnssiAdPermission {
     and as whom the objects were read.
 
     .PARAMETER State
-    The state returned by Get-MtADDomainState.
+    The state returned by Get-MtADDomainState, for a search with the Configuration category.
 
     .PARAMETER Subject
     What is read, as the start of a sentence, such as 'The permissions of the schema objects'.
@@ -62,8 +64,13 @@ function Read-MtAnssiAdPermission {
 
     $context = Get-MtAnssiAdReadContext -State $State
     $result = [pscustomobject]@{
-        Object = @(); Reason = $null
+        Object = @(); Reason = $null; Gap = ''
         Note   = Format-MtAnssiAdReadNote -Subject $Subject -Context $context
+    }
+    if ($PSCmdlet.ParameterSetName -eq 'Search') {
+        $listObject = Get-MtAnssiAdListObjectGap -State $State
+        $result.Gap = $listObject.Gap
+        $result.Note = "$($result.Note) $($listObject.Note)".Trim()
     }
     try {
         if ($PSCmdlet.ParameterSetName -eq 'Name') {

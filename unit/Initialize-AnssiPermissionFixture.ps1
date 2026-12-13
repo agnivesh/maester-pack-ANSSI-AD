@@ -102,6 +102,7 @@ function Use-PermissionAd {
             NamingContexts             = @($script:root, $script:configuration)
         }
         Trusts  = @()
+        Configuration = [PSCustomObject]@{ DsHeuristics = '000' }
     }
     $isChild = $script:rootSid -ne $script:domainSid
     if ($isChild) {

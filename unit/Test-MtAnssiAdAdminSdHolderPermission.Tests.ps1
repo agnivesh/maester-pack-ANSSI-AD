@@ -100,6 +100,15 @@ Describe 'Test-MtAnssiAdAdminSdHolderPermission' {
         Assert-Detail -Skipped 'Not found by the identity that read'
     }
 
+    It 'does not depend on List Object mode, since it reads the object by its name' {
+        Use-Target
+        $script:fixtureState.Configuration.DsHeuristics = '001'
+
+        Test-MtAnssiAdAdminSdHolderPermission | Should -Be $true
+
+        Assert-Detail -Without 'List Object|dSHeuristics'
+    }
+
     It 'accepts an inherited right that a deny on AdminSDHolder itself takes away' {
         $allow = Get-StrangerAce -Mask 0x40000
         $allow.Flags = 2

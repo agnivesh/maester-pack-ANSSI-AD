@@ -88,6 +88,11 @@ Some things are not checked:
 
 The test does not pass on data it could not read:
 
+- A search finds every object of a container on which the identity has the List Contents right. In
+  List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+  controls an object can hide it from an identity without that right, and nothing shows that it is
+  missing. When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as
+  by default, the result says so: an attribute that is not readable looks the same.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
   assessed. When the test finds nothing else, it is skipped and gives the number and the reasons.
   When it finds a right anyway, it fails and gives them in the result.
@@ -102,6 +107,7 @@ With its default setup (the shared permissions model), Exchange gives its groups
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Dangerous ACLs expose schema objects](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_permissions_schema)
+- [Microsoft: MS-ADTS, Checking Object Visibility](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
 - [Microsoft: DMD class, default security descriptor](https://learn.microsoft.com/windows/win32/adschema/c-dmd)
 - [Microsoft: Default-Security-Descriptor attribute](https://learn.microsoft.com/windows/win32/adschema/a-defaultsecuritydescriptor)
 - [Microsoft: Split permissions in Exchange Server](https://learn.microsoft.com/exchange/permissions/split-permissions/split-permissions)

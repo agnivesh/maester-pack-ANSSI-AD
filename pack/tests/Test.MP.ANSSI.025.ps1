@@ -49,7 +49,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDpapiBackupKeyPermission'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts')
+    $adState = Get-MtADDomainState `
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason
@@ -70,7 +71,7 @@
             -Rule @(Get-MtAnssiAdObjectRule))
     Write-Verbose "DPAPI backup keys: $($keys.Count), dangerous rights: $($findings.Count)"
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
-        -Object $keys -ReadNote $read.Note -Grade 1, 2 -Text @{
+        -Object $keys -Gap $read.Gap -ReadNote $read.Note -Grade 1, 2 -Text @{
             Scope = 'DPAPI backup keys'
             Risk  = 'The keys decrypt what every user of the domain protects with DPAPI.'
         }

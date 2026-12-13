@@ -50,7 +50,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdSchemaPermission'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts')
+    $adState = Get-MtADDomainState `
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason
@@ -72,7 +73,7 @@
     $findings = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object -Rule $rule)
     Write-Verbose "Schema objects: $($read.Object.Count), dangerous rights: $($findings.Count)"
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
-        -Object $read.Object -ReadNote $read.Note -Grade 1, 2 -Text @{
+        -Object $read.Object -Gap $read.Gap -ReadNote $read.Note -Grade 1, 2 -Text @{
             Scope = 'schema objects'
             Risk  = 'A change of the schema reaches every domain of the forest.'
         }

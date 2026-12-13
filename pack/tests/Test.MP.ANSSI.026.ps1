@@ -51,7 +51,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdKdsRootKeyPermission'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts')
+    $adState = Get-MtADDomainState `
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason
@@ -75,7 +76,7 @@
     $findings = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object -Rule $rule)
     Write-Verbose "KDS objects: $($read.Object.Count), dangerous rights: $($findings.Count)"
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
-        -Object $read.Object -ReadNote $read.Note -Grade 1, 2 -Text @{
+        -Object $read.Object -Gap $read.Gap -ReadNote $read.Note -Grade 1, 2 -Text @{
             Scope = 'KDS root keys and their container'
             Risk  = 'The passwords of the gMSAs of the forest are derived from these keys.'
         }
