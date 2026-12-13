@@ -23,9 +23,11 @@ domain controller, and assessed like the others. The result names the RODCs that
 two found, up to ten for each. A domain passes as having no RODC only when neither found one.
 
 A domain controller entry of the configuration partition can name a computer account that neither
-returned, or that Maester returned without its `userAccountControl`. That domain controller may be
-an RODC, so it counts as not assessed and the test does not pass. Without such an entry, an RODC
-that neither can read goes unnoticed: the result of a test that passes says so.
+returned, or that Maester returned without its `userAccountControl` and the search did not return.
+That domain controller may be an RODC, so it counts as not assessed and the test does not pass. The
+same holds for an entry that names no computer account, since not even its domain is known; the
+result names it. Without such an entry, an RODC that neither can read goes unnoticed: the result of
+a test that passes says so.
 
 In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
 controls an object can hide it alone, so the test does not pass. Nor does it pass when Maester did

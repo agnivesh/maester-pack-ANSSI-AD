@@ -30,8 +30,9 @@ it reads as the identity that runs Maester, whose read access can differ, and th
 
 Some things are not checked:
 
-- Schema Admins and Enterprise Admins from a child domain: they live in the forest root domain,
-  whose SID the pack does not read; the result says so;
+- Schema Admins and Enterprise Admins from a child domain: they are objects of the forest root
+  domain, and a domain controller of another domain does not return them or their permissions to
+  these searches. The result says so. **Run the pack against the forest root domain too**;
 - other attributes of these objects, such as group members;
 - the audit part of the descriptors (SACL).
 

@@ -15,9 +15,10 @@
     controller and with the TLS mode of Maester's connection, as the identity running Maester;
     the result names that identity. The group is found by its SID, and each member is judged by
     the SID the directory holds for it. Schema Admins and Enterprise Admins exist only in the
-    forest root domain; in another domain they are not checked, and the result says so.
+    forest root domain; in another domain, those of the root are required.
 
-    The test is skipped when the domain, its SID or the forest root was not read, when the group
+    The test is skipped when the domain or its SID was not read, when it finds no member missing
+    but the SID of the forest root is not known, when the group
     cannot be read or is not found, and when the default members that seem missing could be among
     the members that could not be read (no SID, or not listed by the group to the identity). A
     group that shows no member fails when the same identity sees the members Users (545) lists.
@@ -53,7 +54,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdRodcDeniedGroupMember'
 
-    $adState = Get-MtADDomainState -Categories @('Domain')
+    $adState = Get-MtADDomainState -Categories @('Domain', 'Trusts')
     $scope = Get-MtAnssiAdDeniedGroupScope -State $adState
     if ($scope.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $scope.Reason
@@ -66,35 +67,8 @@
         return $null
     }
 
-    $missing = @(Get-MtAnssiAdDeniedGroupGap -MemberSid @($read.Group.Member.Sid) `
-            -DomainSid $scope.DomainSid -IsForestRoot:$scope.IsForestRoot)
-    $note = "$($scope.Note)$($read.Note)"
-    Write-Verbose "Missing default members: $($missing.Count), unread: $($read.Unread.Count)"
-
-    if ($missing.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
-            "The Denied RODC Password Replication Group holds all the default members. $note")
-        return $true
-    }
-    $names = Get-MtSafeMarkdown (@($missing.Name) -join ', ')
-    if ($missing.Count -le $read.Unread.Count -or $read.Group.HiddenCount -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "These default members were not found among the members read: $names. They may be " +
-            "among the members that could not be read. $note")
-        return $null
-    }
-
-    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $missing -Column ([ordered]@{
-            'Default member not found' = { $_.Name }
-            'SID'                      = { $_.Sid }
-        })
-    $gap = "$($missing.Count) default members."
-    if ($read.Unread.Count -gt 0) {
-        $gap = "default members, at least $($missing.Count - $read.Unread.Count); the members " +
-        'listed may include members whose SID could not be read.'
-    }
-    Add-MtTestResultDetail -Result (
-        "The Denied RODC Password Replication Group is missing $gap Read-only domain " +
-        "controllers may cache their passwords. $note`n`n$table")
-    return $false
+    $fact = Get-MtAnssiAdDeniedGroupFact -Read $read -Scope $scope `
+        -Evidence $adState.ProtocolEvidence
+    return Write-MtAnssiAdDeniedGroupVerdict -Fact $fact -RootGap $scope.Gap `
+        -ReadNote "$($fact.Note)$($read.Note)" -IsPartial:($read.Group.HiddenCount -gt 0)
 }

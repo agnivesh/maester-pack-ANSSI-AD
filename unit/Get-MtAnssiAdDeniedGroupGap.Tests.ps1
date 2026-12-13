@@ -6,11 +6,12 @@
     $script:root = @($script:child) + @('S-1-5-21-1-2-3-518', 'S-1-5-21-1-2-3-519')
 
     function Get-Gap {
-        param([AllowNull()] [string[]] $Sid, [switch] $Root)
-        $parameters = @{ Sid = $Sid; DomainSid = $script:domainSid; Root = [bool]$Root }
+        param([AllowNull()] [string[]] $Sid, [switch] $Root, [string] $RootSid)
+        if ($Root) { $RootSid = $script:domainSid }
+        $parameters = @{ Sid = $Sid; DomainSid = $script:domainSid; Root = $RootSid }
         InModuleScope Maester -Parameters $parameters {
             param($Sid, $DomainSid, $Root)
-            Get-MtAnssiAdDeniedGroupGap -MemberSid $Sid -DomainSid $DomainSid -IsForestRoot:$Root
+            Get-MtAnssiAdDeniedGroupGap -MemberSid $Sid -DomainSid $DomainSid -ForestRootSid $Root
         } | ForEach-Object Name
     }
 }
@@ -39,7 +40,16 @@ Describe 'Get-MtAnssiAdDeniedGroupGap' {
         @(Get-Gap -Sid $sids -Root) | Should -Be @($Name)
     }
 
-    It 'does not require Schema Admins and Enterprise Admins outside the root domain' {
+    It 'requires Schema Admins and Enterprise Admins of the root domain in a child domain' {
+        $own = $root
+        $outside = 'S-1-5-21-7-8-9-518', 'S-1-5-21-7-8-9-519'
+
+        @(Get-Gap -Sid $own -RootSid 'S-1-5-21-7-8-9') -join ',' |
+            Should -BeExactly 'Schema Admins,Enterprise Admins'
+        @(Get-Gap -Sid ($child + $outside) -RootSid 'S-1-5-21-7-8-9').Count | Should -Be 0
+    }
+
+    It 'leaves out Schema Admins and Enterprise Admins when the root domain is not known' {
         @(Get-Gap -Sid $child).Count | Should -Be 0
         @(Get-Gap -Sid $child -Root) -join ',' | Should -BeExactly 'Schema Admins,Enterprise Admins'
     }
@@ -59,7 +69,8 @@ Describe 'Get-MtAnssiAdDeniedGroupGap' {
 
         $result = InModuleScope Maester -Parameters @{ Sid = $sids } {
             param($Sid)
-            Get-MtAnssiAdDeniedGroupGap -MemberSid $Sid -DomainSid 'S-1-5-21-1-2-3' -IsForestRoot
+            Get-MtAnssiAdDeniedGroupGap -MemberSid $Sid -DomainSid 'S-1-5-21-1-2-3' `
+                -ForestRootSid 'S-1-5-21-1-2-3'
         }
 
         $result.Name | Should -BeExactly 'krbtgt'

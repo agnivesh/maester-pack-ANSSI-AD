@@ -8,8 +8,8 @@ function Get-MtAnssiAdDeniedGroupGap {
     Controllers (516), Read-only Domain Controllers (521), Group Policy Creator Owners (520),
     Domain Admins (512), Cert Publishers (517), the krbtgt account (502), Schema Admins (518) and
     Enterprise Admins (519). Schema Admins and Enterprise Admins exist only in the forest root
-    domain: in another domain their SID starts with the SID of the root domain, which the pack
-    does not read, so they are checked only in the root domain.
+    domain, so their SID starts with the SID of that domain. They are left out when it is not
+    known.
 
     Returns one object with Name, Rid and Sid for each expected member whose SID is not among
     the given member SIDs, in the order above.
@@ -20,11 +20,11 @@ function Get-MtAnssiAdDeniedGroupGap {
     .PARAMETER DomainSid
     The SID of the domain.
 
-    .PARAMETER IsForestRoot
-    The domain is the forest root domain.
+    .PARAMETER ForestRootSid
+    The SID of the forest root domain, or empty when it is not known.
 
     .EXAMPLE
-    Get-MtAnssiAdDeniedGroupGap -MemberSid $sids -DomainSid $domainSid -IsForestRoot
+    Get-MtAnssiAdDeniedGroupGap -MemberSid $sids -DomainSid $sid -ForestRootSid $rootSid
 
     Returns the missing default members.
     #>
@@ -37,7 +37,8 @@ function Get-MtAnssiAdDeniedGroupGap {
         [Parameter(Mandatory)]
         [string] $DomainSid,
 
-        [switch] $IsForestRoot
+        [Parameter(Mandatory)] [AllowEmptyString()]
+        [string] $ForestRootSid
     )
 
     $expected = [System.Collections.Generic.List[object]]::new()
@@ -47,13 +48,14 @@ function Get-MtAnssiAdDeniedGroupGap {
     $expected.Add(@{ Rid = 512; Name = 'Domain Admins' })
     $expected.Add(@{ Rid = 517; Name = 'Cert Publishers' })
     $expected.Add(@{ Rid = 502; Name = 'krbtgt' })
-    if ($IsForestRoot) {
-        $expected.Add(@{ Rid = 518; Name = 'Schema Admins' })
-        $expected.Add(@{ Rid = 519; Name = 'Enterprise Admins' })
+    if ($ForestRootSid) {
+        $expected.Add(@{ Rid = 518; Name = 'Schema Admins'; Domain = $ForestRootSid })
+        $expected.Add(@{ Rid = 519; Name = 'Enterprise Admins'; Domain = $ForestRootSid })
     }
 
     $missing = foreach ($item in $expected) {
-        $sid = "$DomainSid-$($item.Rid)"
+        $domain = if ($item.Domain) { $item.Domain } else { $DomainSid }
+        $sid = "$domain-$($item.Rid)"
         if ($MemberSid -notcontains $sid) {
             [pscustomobject]@{ Name = $item.Name; Rid = $item.Rid; Sid = $sid }
         }

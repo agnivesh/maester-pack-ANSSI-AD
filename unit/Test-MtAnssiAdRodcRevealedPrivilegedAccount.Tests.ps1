@@ -270,6 +270,28 @@ Describe 'Test-MtAnssiAdRodcRevealedPrivilegedAccount' {
             }
         }
 
+        It '<Verdict> when a site entry names no computer account, <Label>' -ForEach @(
+            @{ Verdict = 'is skipped'; Label = 'alone'; Set = @{ Rodc = @(); Revealed = @{} }
+                Expected = $null; Count = '1 of 1' }
+            @{ Verdict = 'is skipped'; Label = 'beside a clean RODC'; Set = @{}
+                Expected = $null; Count = '1 of 2' }
+            @{ Verdict = 'fails'; Label = 'beside a finding'
+                Set = @{ Revealed = @{ RO1 = @('RO1', 'alice') } }
+                Expected = $false; Count = '1 of 2' }
+        ) {
+            Use-Revealed @Set
+            $script:fixtureState.DomainControllers = $script:entries + [PSCustomObject]@{
+                ServerReference = $null; IsReadOnly = $false
+                DistinguishedName = 'CN=NTDS Settings,CN=RO9,CN=Servers,CN=A,CN=Sites' }
+
+            Test-MtAnssiAdRodcRevealedPrivilegedAccount | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                $text = "$Result$SkippedCustomReason"
+                $text -match "$Count read-only domain controllers could not be assessed" -and
+                $text -match 'no computer account, so .*CN=NTDS Settings,CN=RO9'
+            }
+        }
+
         It 'names the RODC that only the pack found when it passes' {
             Use-Revealed -Rodc @() -Revealed @{ RO2 = @('RO2') }
 

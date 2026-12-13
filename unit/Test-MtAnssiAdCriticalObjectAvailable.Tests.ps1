@@ -146,7 +146,8 @@ Describe 'Test-MtAnssiAdCriticalObjectAvailable' {
             Test-MtAnssiAdCriticalObjectAvailable | Should -Be $true
 
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 4 -Exactly
-            Should -Invoke @detail -ParameterFilter { $Result -match 'not checked' }
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'not checked.*run the pack against the forest root domain too' }
         }
     }
 

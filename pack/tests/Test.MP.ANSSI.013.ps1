@@ -62,7 +62,8 @@
     $domainDn = $context.NamingContext.Domain
     $dnsAdmins = Get-MtAnssiAdDnsAdminsMember -Context $context
     if (-not $dnsAdmins.DistinguishedName) {
-        return Write-MtAnssiAdNoDnsAdminsVerdict -State $adState -DomainDn $domainDn
+        return Write-MtAnssiAdNoDnsAdminsVerdict -State $adState -DomainDn $domainDn `
+            -Gap $dnsAdmins.Gap
     }
 
     $read = Read-MtAnssiAdPermission -State $adState -Subject 'The permissions of DnsAdmins' `
@@ -74,7 +75,8 @@
                 Why = $item.Why
             }
         })
-    $rights = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object -Level 1)
+    $known = @(ConvertTo-MtAnssiAdGroupSecurity -Object $read.Object)
+    $rights = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $known -Level 1)
     Write-Verbose "DnsAdmins: $($members.Count) members, $($rights.Count) dangerous rights"
     # An account whose primary group is DnsAdmins is found by a search alone.
     $listObject = Get-MtAnssiAdListObjectGap -State $adState

@@ -21,21 +21,28 @@
 }
 
 Describe 'Get-MtAnssiAdDeniedGroupScope' {
-    It 'finds the forest root domain, with no note' {
+    It 'finds the forest root domain, with no gap' {
         $scope = Get-Scope -Root 'dc=CONTOSO,dc=com'
 
         $scope.Reason | Should -BeNullOrEmpty
         $scope.DomainSid | Should -BeExactly 'S-1-5-21-1-2-3'
-        $scope.IsForestRoot | Should -Be $true
-        $scope.Note | Should -BeExactly ''
+        $scope.ForestRootSid | Should -BeExactly 'S-1-5-21-1-2-3'
+        $scope.Gap | Should -BeExactly ''
     }
 
-    It 'says that Schema Admins and Enterprise Admins are not checked in a child domain' {
+    It 'gives the SID of the forest root in a child domain, or says why it is not known' -ForEach @(
+        @{ Sid = 'S-1-5-21-7-8-9'; Why = ''; Like = '' }
+        @{ Sid = ''; Why = 'No trust.'; Like = 'Schema Admins (518) and Enterprise Admins (519) ' +
+            'belong to the forest root domain and were not checked. No trust*' }
+    ) {
+        $script:answer = [PSCustomObject]@{ Sid = $Sid; Reason = $Why }
+        Mock Get-MtAnssiAdForestRoot -ModuleName Maester -MockWith { $script:answer }
+
         $scope = Get-Scope -Default 'DC=child,DC=contoso,DC=com'
 
-        $scope.IsForestRoot | Should -Be $false
-        $scope.Note | Should -BeLike ('Schema Admins (518) and Enterprise Admins (519) belong to ' +
-            'the forest root domain and were not checked. ')
+        $scope.Reason | Should -BeNullOrEmpty
+        $scope.ForestRootSid | Should -BeExactly $Sid
+        $scope.Gap | Should -BeLike $Like
     }
 
     It 'gives a reason when <Name>' -ForEach @(

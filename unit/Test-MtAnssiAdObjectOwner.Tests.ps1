@@ -51,6 +51,7 @@
             [string] $Forest = 'contoso.com',
             [object[]] $Trust = @(),
             [string] $DsHeuristics = '0',
+            [object] $RootDse,
             [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
@@ -61,6 +62,7 @@
                 DnsRoot   = 'contoso.com'; Forest = $Forest
             }
             Trusts           = $Trust
+            RootDSE          = $RootDse
             ProtocolEvidence = [PSCustomObject]@{
                 ResolvedServer = 'dc1.contoso.com'; TlsMode = 'Ldaps'
                 DefaultNamingContext = 'DC=contoso,DC=com'
@@ -152,6 +154,26 @@ Describe 'Test-MtAnssiAdObjectOwner' {
             }
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
                 $Categories -contains 'Trusts'
+            }
+        }
+
+        It 'knows Enterprise Admins of the root in a domain deeper in the forest' {
+            Use-Ad -Forest 'root.com' -RootDse ([PSCustomObject]@{
+                    RootDomainNamingContext    = 'DC=root,DC=com'
+                    ConfigurationNamingContext = 'CN=Configuration,DC=root,DC=com' }) -Row @(
+                Get-ObjectRow -Name 'good' -Owner 'S-1-5-21-7-8-9-519'
+                Get-ObjectRow -Name 'bad' -Owner 'S-1-5-21-9-9-9-519'
+            )
+            Mock Search-MtAnssiAdDnReference -ModuleName Maester -MockWith {
+                [PSCustomObject]@{ DistinguishedName = 'CN=ROOT'; Reference = @([PSCustomObject]@{
+                            DistinguishedName = 'DC=root,DC=com'; Sid = 'S-1-5-21-7-8-9' }) }
+            }
+
+            Test-MtAnssiAdObjectOwner | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match '\| S-1-5-21-9-9-9-519 \| 1 \| bad \|' -and
+                $Result -notmatch 'good|not assessed'
             }
         }
 
