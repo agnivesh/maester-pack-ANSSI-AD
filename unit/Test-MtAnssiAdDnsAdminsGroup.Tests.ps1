@@ -218,8 +218,20 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
 
         Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
 
-        Assert-Detail -Result '\| bob \| Member \|' -Without 'No DnsAdmins groups'
+        Assert-Detail -Result '\| bob \| Member \|' `
+            -Without 'No DnsAdmins groups|The permissions of DnsAdmins were read'
         Assert-Detail -Result 'Down\.'
+    }
+
+    It 'names a group without account name and SID by its other name' {
+        Use-Target -DnsMember @('Ops') -Privileged @{ Member = @{ Ops = @('alice') } }
+        $group = $script:fixtureState.Groups.Where({ $_.Name -eq 'Ops' })[0]
+        $group.Sid = $null
+        $group.SamAccountName = $null
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'SID of 1 groups was not read \(Ops\)'
     }
 
     It 'names a nested group that returned no member' {
