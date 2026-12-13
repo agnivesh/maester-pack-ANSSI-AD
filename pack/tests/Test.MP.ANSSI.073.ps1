@@ -79,8 +79,8 @@
         Pass   = "All $($accounts.Count) privileged accounts are assigned to an enforced " +
         'authentication policy silo that lists them.'
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) privileged accounts are not " +
-        'in an enforced authentication policy silo they are assigned to. The forest has ' +
-        "$(@($read.Silo).Count - $read.HiddenCount) silos.$inferred"
+        'in an enforced authentication policy silo they are assigned to. The pack sees ' +
+        "$(@($read.Silo).Count - $read.HiddenCount) silos in the forest.$inferred"
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding @($split.Finding) `
         -Unassessed $split.Unassessed -Total $accounts.Count -Text $text -Column ([ordered]@{

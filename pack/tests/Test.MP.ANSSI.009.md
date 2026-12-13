@@ -60,10 +60,11 @@ The test does not pass on data it could not read:
   is not needed and the test passes.
 - The privileged accounts and the objects with the attribute are found by searches. In List Object
   mode (third character of `dSHeuristics` is 1, which is not the default), whoever controls an
-  object can hide it alone from such a search, and nothing shows that it is missing. When the mode
-  is on, or Maester did not return the configuration that holds it, the test does not pass, even
-  when it finds none. When `dSHeuristics` returns no value, as by default, the test can still pass,
-  and the result says that the mode could be on: an attribute that is not readable looks the same.
+  object can hide it alone from an identity that lacks the List Contents right on its container, and
+  nothing shows that it is missing. When the mode is on, or Maester did not return the configuration
+  that holds it, the test does not pass, even when it finds none. When `dSHeuristics` returns no
+  value, as by default, the test can still pass, and the result says that the mode could be on: an
+  attribute that is not readable looks the same.
 - If the read of the computers or the domain controller entries fails or returns none, or no
   domain controller account is found (a domain always has one), the test is skipped.
 - If the pack cannot read the attribute, the test is skipped with the error. An identity that
