@@ -27,6 +27,7 @@
   "Support": "https://github.com/agnivesh/maester-pack-ANSSI-AD/issues",
   "SecurityContact": "https://github.com/agnivesh/maester-pack-ANSSI-AD/security/advisories/new",
   "Guide": "maester-pack.guide.json",
+  "Banner": "assets/banner.png",
   "Categories": [
     "Active Directory",
     "Identity",
