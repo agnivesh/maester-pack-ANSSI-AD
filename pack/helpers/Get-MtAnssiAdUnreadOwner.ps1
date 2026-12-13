@@ -5,15 +5,15 @@ function Get-MtAnssiAdUnreadOwner {
 
     .DESCRIPTION
     Enterprise Admins (RID 519) is a group of the forest root domain, so an owner with that RID
-    is expected only with the SID of that domain (Get-MtAnssiAdForestRootSid). Outside the
-    domain next to the root, that SID is not among the trusts: an owner with RID 519 can then be
-    neither accepted nor reported. An object that hides its class (ClassHidden) may be one that
+    is expected only with the SID of that domain (Get-MtAnssiAdForestRoot). When that SID is not
+    known, an owner with RID 519 can be neither accepted nor reported. An object that hides its
+    class (ClassHidden) may be one that
     ANSSI judges: it counts unless its owner is expected, in which case its class does not
     matter. An object created in the last 7 days is left out, because ANSSI does not judge it;
     one without a creation date is kept.
 
-    Returns ForestRootSid ($null when it is not known), Unread (the objects whose owner was not
-    read, or has RID 519 while ForestRootSid is $null, or is not expected while the class is
+    Returns ForestRootSid (empty when it is not known), Unread (the objects whose owner was not
+    read, or has RID 519 while ForestRootSid is empty, or is not expected while the class is
     hidden) and Note: markdown-safe sentences with their number, how many hide their class and,
     when the root SID was needed, why it is not known; empty for none.
 
@@ -44,19 +44,14 @@ function Get-MtAnssiAdUnreadOwner {
         [datetime] $Now
     )
 
-    $result = [pscustomobject]@{ ForestRootSid = $null; Unread = @(); Note = '' }
-    $rootProblem = ''
-    try {
-        $result.ForestRootSid = Get-MtAnssiAdForestRootSid -Domain $State.Domain `
-            -Trust $State.Trusts
-    } catch {
-        $message = ConvertTo-MtAnssiAdOneLine -Text $_.Exception.Message -MaxLength 300
-        $rootProblem = Get-MtSafeMarkdown $message
-    }
+    $result = [pscustomobject]@{ ForestRootSid = ''; Unread = @(); Note = '' }
+    $root = Get-MtAnssiAdForestRoot -State $State
+    $result.ForestRootSid = $root.Sid
+    $rootProblem = Get-MtSafeMarkdown $root.Reason
 
     $cutoff = $Now.AddDays(-7)
     $old = @($Object | Where-Object { -not ($_.Created -gt $cutoff) })
-    $expected = Get-MtAnssiAdExpectedOwnerPattern -ForestRootSid ([string]$result.ForestRootSid) `
+    $expected = Get-MtAnssiAdExpectedOwnerPattern -ForestRootSid $result.ForestRootSid `
         -DomainSid (Get-MtAnssiAdDomainSid -Domain $State.Domain)
     $unknown = @()
     if ($rootProblem) { $unknown = @($old | Where-Object { $_.OwnerSid -like 'S-1-5-21-*-519' }) }
