@@ -25,6 +25,10 @@ function ConvertTo-MtAnssiAdMarkdownTable {
     column is read from. Use it when the finding wraps the object, for example
     { $_.Item.DistinguishedName }. By default the DistinguishedName of the finding is used.
 
+    .PARAMETER DomainText
+    A script block that receives the finding as $_ and returns the text of its Domain column, for
+    an object that is in no domain. When it returns nothing, the distinguished name is read.
+
     .PARAMETER DefaultDomain
     The domain shown for a finding that has no DistinguishedName. When omitted, the scanned
     domain is used.
@@ -50,6 +54,8 @@ function ConvertTo-MtAnssiAdMarkdownTable {
 
         [scriptblock] $DomainSource = { $_.DistinguishedName },
 
+        [scriptblock] $DomainText = { },
+
         [string] $DefaultDomain,
 
         [ValidateRange(1, 10000)]
@@ -67,13 +73,14 @@ function ConvertTo-MtAnssiAdMarkdownTable {
 
     foreach ($item in ($InputObject | Select-Object -First $MaxRow)) {
         $dn = @($item | ForEach-Object -Process $DomainSource)[0]
-        $domain = Get-MtAnssiAdDnDomain -DistinguishedName ([string]$dn)
+        $text = @($item | ForEach-Object -Process $DomainText)[0]
+        $domain = @($text, (Get-MtAnssiAdDnDomain -DistinguishedName ([string]$dn))) |
+            Where-Object { $_ } | Select-Object -First 1
         if ([string]::IsNullOrEmpty($domain) -and -not $fallbackLoaded) {
             $fallbackDomain = Get-MtAnssiAdScannedDomain
             $fallbackLoaded = $true
         }
-        if ([string]::IsNullOrEmpty($domain)) { $domain = $fallbackDomain }
-        if ([string]::IsNullOrEmpty($domain)) { $domain = '-' }
+        $domain = @($domain, $fallbackDomain, '-') | Where-Object { $_ } | Select-Object -First 1
 
         $cells = @(Get-MtSafeMarkdown $domain)
         foreach ($name in $Column.Keys) {

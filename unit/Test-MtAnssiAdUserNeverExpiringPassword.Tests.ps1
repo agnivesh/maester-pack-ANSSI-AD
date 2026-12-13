@@ -4,11 +4,7 @@ BeforeAll {
     # A native test is not part of the module: define its function in the module scope so that
     # the mocks of the internal helpers apply, and call it through a proxy of the same name.
     $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.041.ps1"
-    InModuleScope Maester -Parameters @{ Path = $script:testFile; Name = 'Test-MtAnssiAdUserNeverExpiringPassword' } {
-        param($Path, $Name)
-        $text = (Get-Content -LiteralPath $Path -Raw) -replace "function $Name", "function script:$Name"
-        Invoke-Expression $text
-    }
+    Import-AnssiPackFile -Path $script:testFile
 
     function Test-MtAnssiAdUserNeverExpiringPassword {
         InModuleScope Maester { Test-MtAnssiAdUserNeverExpiringPassword }
@@ -58,7 +54,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
     }
 
-    Context 'threshold of 10% of the enabled accounts' {
+    Context 'threshold of 10% of the user accounts' {
         It '<Name>' -ForEach @(
             @{ Name = 'passes with no never-expiring password'
                 Normal = 100; Never = 0; Expected = $true }
@@ -80,18 +76,36 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $Expected
         }
 
-        It 'ignores disabled accounts in the count' {
+        It 'counts disabled accounts in the count' {
+            # 5 of 105 enabled accounts is under 10%; 55 of 155 accounts is not.
             $users = @(Get-Population -Normal 100 -NeverExpiring 5) +
                 @(Get-Population -Normal 0 -NeverExpiring 50 -Enabled $false)
             $state = [PSCustomObject]@{ Users = $users }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
-            Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $true
+            Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '55 of 155 user accounts \(35\.5%\)'
+            }
         }
 
-        It 'ignores disabled accounts in the total' {
+        It 'counts disabled accounts in the total' {
+            # 9 of 80 enabled accounts is above 10%; 9 of 180 accounts is not.
             $users = @(Get-Population -Normal 71 -NeverExpiring 9) +
                 @(Get-Population -Normal 100 -NeverExpiring 0 -Enabled $false)
+            $state = [PSCustomObject]@{ Users = $users }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '9 of 180 user accounts \(5%\)'
+            }
+        }
+
+        It 'fails when only disabled accounts were collected and they never expire' {
+            $users = @(Get-Population -Normal 0 -NeverExpiring 3 -Enabled $false)
             $state = [PSCustomObject]@{ Users = $users }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
@@ -117,7 +131,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             $null = Test-MtAnssiAdUserNeverExpiringPassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '1 of 12 enabled user accounts \(8\.3%\)' -and
+                $Result -match '1 of 12 user accounts \(8\.3%\)' -and
                 $Result -notmatch '\| Account \|'
             }
         }
@@ -159,6 +173,29 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             }
         }
 
+        It 'shows the enabled state of each account listed' {
+            $state = [PSCustomObject]@{
+                Users = @(
+                    Get-UserFixture -Name 'ON' -NeverExpires $true
+                    Get-UserFixture -Name 'OFF' -Enabled $false -NeverExpires $true
+                    Get-UserFixture -Name 'UNKNOWN' -Enabled $null -NeverExpires $true
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdUserNeverExpiringPassword
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '3 of 3 user accounts' -and
+                $Result -match '1 of them disabled' -and
+                $Result -match '\| Account \| Enabled \|' -and
+                $Result -match '\| ON \| True \|' -and
+                $Result -match '\| OFF \| False \|' -and
+                $Result -match '\| UNKNOWN \|  \|' -and
+                $Result -notmatch 'could not be assessed'
+            }
+        }
+
         It 'does not list accounts whose password can expire' {
             $state = [PSCustomObject]@{ Users = @(Get-Population -Normal 5 -NeverExpiring 5) }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -171,32 +208,26 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
         }
     }
 
-    Context 'no enabled user account' {
-        It 'is skipped when <Name>' -ForEach @(
-            @{ Name = 'only disabled accounts were collected'; Disabled = 3 }
-            @{ Name = 'the user list is empty'; Disabled = 0 }
-        ) {
-            $state = [PSCustomObject]@{
-                Users = @(Get-Population -Normal 0 -NeverExpiring $Disabled -Enabled $false)
-            }
+    Context 'no user account' {
+        It 'is skipped when the user list is empty' {
+            $state = [PSCustomObject]@{ Users = @() }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'No enabled user account was collected'
+                $SkippedCustomReason -match 'No user account was collected'
             }
         }
     }
 
     Context 'accounts that cannot be assessed' {
-        It 'is skipped when an account has no <Property> and the limit is not exceeded' -ForEach @(
-            @{ Property = 'Enabled' }
-            @{ Property = 'PasswordNeverExpires' }
+        It 'is skipped when <Kind> account has no flag and the limit is not exceeded' -ForEach @(
+            @{ Kind = 'an enabled'; Enabled = $true }
+            @{ Kind = 'a disabled'; Enabled = $false }
         ) {
-            $user = Get-UserFixture -Name 'unread'
-            $user.$Property = $null
+            $user = Get-UserFixture -Name 'unread' -Enabled $Enabled -NeverExpires $null
             $state = [PSCustomObject]@{
                 Users = @(Get-Population -Normal 95 -NeverExpiring 5) + @($user)
             }
@@ -249,13 +280,9 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
         }
 
-        It 'fails and counts them when the limit is exceeded anyway (<Property>)' -ForEach @(
-            @{ Property = 'Enabled' }
-            @{ Property = 'PasswordNeverExpires' }
-        ) {
-            # 2 of 11 is above 10% even with the unread account enabled and expiring.
-            $user = Get-UserFixture -Name 'unread'
-            $user.$Property = $null
+        It 'fails and counts them when the limit is exceeded anyway' {
+            # 2 of 11 is above 10% even with the unread account expiring.
+            $user = Get-UserFixture -Name 'unread' -NeverExpires $null
             $state = [PSCustomObject]@{
                 Users = @(Get-Population -Normal 8 -NeverExpiring 2) + @($user)
             }
@@ -264,20 +291,22 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '2 of 10 enabled user accounts' -and
+                $Result -match '2 of 10 user accounts' -and
                 $Result -match '1 of 11 user accounts could not be assessed' -and
                 $Result -notmatch 'unread'
             }
         }
 
-        It 'ignores a disabled account whose flag was not returned' {
+        It 'does not need the enabled state to pass' {
             $state = [PSCustomObject]@{
-                Users = @(Get-Population -Normal 10) +
-                    @(Get-UserFixture -Name 'off' -Enabled $false -NeverExpires $null)
+                Users = @(Get-Population -Normal 95 -NeverExpiring 5) +
+                    @(Get-UserFixture -Name 'unknown' -Enabled $null)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match '5 of 101 user accounts' }
         }
     }
 

@@ -17,7 +17,8 @@
     Get-MtAnssiAdMissingDataReason alone for those.
 
     .PARAMETER State
-    The state returned by Get-MtADDomainState.
+    The state returned by Get-MtADDomainState. A null state means that every collection is
+    missing.
 
     .PARAMETER Name
     The names of the collections that must hold at least one object, for example Users.
@@ -32,6 +33,7 @@
     [OutputType([string])]
     param(
         [Parameter(Mandatory)]
+        [AllowNull()]
         [object] $State,
 
         [Parameter(Mandatory)]

@@ -4,20 +4,21 @@
     ANSSI-AD-043: User accounts should not be restricted to Kerberos DES encryption.
 
     .DESCRIPTION
-    Reports the enabled user accounts that are restricted to the DES encryption types for
-    Kerberos keys (USE_DES_KEY_ONLY, 0x200000). Disabled accounts are ignored: the key
-    distribution center does not issue tickets for them.
+    Reports the user accounts, enabled or disabled, that are restricted to the DES encryption
+    types for Kerberos keys (USE_DES_KEY_ONLY, 0x200000). A disabled account is reported too: the
+    flag stays on it and applies again as soon as the account is enabled. The result table shows
+    the enabled state of each account.
 
-    The test is skipped when no enabled user account is in the collected data. A user account
-    whose enabled state or flag was not returned cannot be assessed: the test fails when another
-    account is reported, and is skipped otherwise.
+    The test is skipped when no user account is in the collected data. A user account whose flag
+    was not returned cannot be assessed: the test fails when another account is reported, and is
+    skipped otherwise. The enabled state is not needed for the verdict.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_kerberos_properties_deskey.
 
     .EXAMPLE
     Test-MtAnssiAdUserKerberosDesKeyOnly
 
-    Returns $true when no enabled account is restricted to DES, $false when at least one is, and
+    Returns $true when no user account is restricted to DES, $false when at least one is, and
     $null when the test is skipped.
 
     .LINK
@@ -52,37 +53,39 @@
     }
 
     $users = @($adState.Users)
-    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $users `
-            -Property 'Enabled', 'UseDESKeyOnly' | Where-Object { $_.Enabled -ne $false })
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $users -Property 'UseDESKeyOnly')
     $unreadNote = "$($unread.Count) of $($users.Count) user accounts could not be assessed: the " +
         'domain controller did not return their userAccountControl.'
-    $enabledUsers = @($users | Where-Object -Property Enabled -EQ -Value $true)
-    $desOnly = @($enabledUsers | Where-Object -Property UseDESKeyOnly -EQ -Value $true)
-    Write-Verbose "Enabled accounts restricted to DES: $($desOnly.Count), unread: $($unread.Count)"
+    $desOnly = @($users | Where-Object -Property UseDESKeyOnly -EQ -Value $true)
+    $disabled = @($desOnly | Where-Object -Property Enabled -EQ -Value $false)
+    Write-Verbose "Accounts restricted to DES: $($desOnly.Count), unread: $($unread.Count)"
 
     if ($desOnly.Count -eq 0) {
         if ($unread.Count -gt 0) {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
             return $null
         }
-        if ($enabledUsers.Count -eq 0) {
+        if ($users.Count -eq 0) {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-                'No enabled user account was collected: Maester may lack read access.')
+                'No user account was collected: Maester may lack read access.')
             return $null
         }
-        $summary = 'No enabled account is restricted to Kerberos DES encryption.'
+        $summary = 'No user account is restricted to Kerberos DES encryption.'
         Add-MtTestResultDetail -Result $summary
         return $true
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $desOnly -Column ([ordered]@{
             'Account'           = { $_.SamAccountName }
+            'Enabled'           = { $_.Enabled }
             'Password last set' = { Format-MtAnssiAdDate $_.PasswordLastSet }
             'Last logon'        = { Format-MtAnssiAdDate $_.LastLogonDate }
         })
 
-    $result = "Found $($desOnly.Count) enabled account(s) restricted to Kerberos DES encryption. " +
-        'DES is a weak algorithm: tickets issued for these accounts are much easier to crack.'
+    $result = "Found $($desOnly.Count) user account(s) restricted to Kerberos DES encryption, " +
+        "$($disabled.Count) of them disabled. DES is a weak algorithm: tickets issued for these " +
+        'accounts are much easier to crack. A disabled account keeps the flag when it is enabled ' +
+        'again.'
     if ($unread.Count -gt 0) { $result += " $unreadNote" }
     $result += "`n`n$table"
 

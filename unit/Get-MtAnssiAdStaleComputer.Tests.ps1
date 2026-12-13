@@ -22,13 +22,19 @@ BeforeAll {
     }
 
     function Find-Stale {
-        param([object[]] $Computer, [string] $Attribute, [switch] $NullIsStale)
+        param(
+            [object[]] $Computer,
+            [string] $Attribute,
+            [switch] $NullIsStale,
+            [switch] $IncludeDisabled
+        )
         InModuleScope Maester -Parameters @{
             Computer = $Computer; Attribute = $Attribute; NullIsStale = $NullIsStale
+            IncludeDisabled = $IncludeDisabled
         } {
             $cutoff = (Get-Date).ToUniversalTime().AddDays(-45)
             Get-MtAnssiAdStaleComputer -Computer $Computer -Attribute $Attribute `
-                -Cutoff $cutoff -NullIsStale:$NullIsStale
+                -Cutoff $cutoff -NullIsStale:$NullIsStale -IncludeDisabled:$IncludeDisabled
         }
     }
 }
@@ -126,6 +132,34 @@ Describe 'Get-MtAnssiAdStaleComputer' {
         $lenient.UnknownCount | Should -Be 1
         $lenient.EnabledCount | Should -Be 2
         $strict.UnknownCount | Should -Be 0
+    }
+
+    Context 'with IncludeDisabled' {
+        It 'checks disabled computers and computers without a state' {
+            $result = Find-Stale -Attribute PasswordLastSet -IncludeDisabled -Computer @(
+                Get-ComputerFixture -Name 'OFF' -Enabled $false -PasswordDaysAgo 100
+                Get-ComputerFixture -Name 'UNKNOWN' -Enabled $null -PasswordDaysAgo 100
+                Get-ComputerFixture -Name 'OFFNEW' -Enabled $false -PasswordDaysAgo 1
+                Get-ComputerFixture -Name 'ON' -PasswordDaysAgo 1
+            )
+
+            $result.UnknownCount | Should -Be 0
+            $result.EnabledCount | Should -Be 1
+            @($result.Stale.Computer.Name) | Should -Be @('OFF', 'UNKNOWN')
+        }
+
+        It 'counts as unknown a disabled computer without a date when NullIsStale is not set' {
+            $computer = Get-ComputerFixture -Name 'OFF' -Enabled $false -LogonDaysAgo $null
+
+            $lenient = Find-Stale -Attribute LastLogonDate -IncludeDisabled -Computer @($computer)
+            $strict = Find-Stale -Attribute LastLogonDate -IncludeDisabled -NullIsStale `
+                -Computer @($computer)
+
+            $lenient.UnknownCount | Should -Be 1
+            @($lenient.Stale).Count | Should -Be 0
+            $strict.UnknownCount | Should -Be 0
+            $strict.Stale[0].Computer.Name | Should -Be 'OFF'
+        }
     }
 
     It 'returns nothing for an empty list' {

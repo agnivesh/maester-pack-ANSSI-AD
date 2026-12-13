@@ -9,6 +9,9 @@
     }
 
     function New-Account {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
         param([AllowNull()] [object] $Uac)
         [PSCustomObject]@{ Name = 'PC1'; UserAccountControl = $Uac }
     }

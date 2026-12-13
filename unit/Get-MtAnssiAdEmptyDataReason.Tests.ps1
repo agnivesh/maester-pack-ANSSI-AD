@@ -10,6 +10,12 @@
 }
 
 Describe 'Get-MtAnssiAdEmptyDataReason' {
+    It 'gives the missing-data reason naming every collection when the state is null' {
+        Get-Reason -State $null -Name 'Users', 'Computers' | Should -Be (
+            'The directory data could not be read: Users, Computers not returned by the domain ' +
+            'controller.')
+    }
+
     It 'returns nothing when every collection holds an object' {
         $state = [PSCustomObject]@{ Users = @([PSCustomObject]@{ Name = 'a' }); Computers = @(1) }
 

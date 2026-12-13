@@ -4,11 +4,7 @@ BeforeAll {
     # A native test is not part of the module: define its function in the module scope so that
     # the mocks of the internal helpers apply, and call it through a proxy of the same name.
     $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.006.ps1"
-    InModuleScope Maester -Parameters @{ Path = $script:testFile; Name = 'Test-MtAnssiAdDcInconsistentAttribute' } {
-        param($Path, $Name)
-        $text = (Get-Content -LiteralPath $Path -Raw) -replace "function $Name", "function script:$Name"
-        Invoke-Expression $text
-    }
+    Import-AnssiPackFile -Path $script:testFile
 
     function Test-MtAnssiAdDcInconsistentAttribute {
         InModuleScope Maester { Test-MtAnssiAdDcInconsistentAttribute }
@@ -187,6 +183,17 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
     }
 
     Context 'test cannot run' {
+        It 'is skipped, not thrown, when Maester returns no state' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { $null }
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $null
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Computers, DomainControllers not returned'
+            }
+        }
+
         It 'is skipped when no domain controller computer account is found' {
             Use-Ad -Computer @(Get-ComputerFixture -Flags 4096 -PrimaryGroupId 515)
 
