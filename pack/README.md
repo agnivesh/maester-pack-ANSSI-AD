@@ -28,8 +28,10 @@ are skipped: by default it cannot read the permissions of the DPAPI backup keys 
 the KDS root keys (MP.ANSSI.026), or the fine-grained password policies (MP.ANSSI.050). The KDS root
 keys are readable only for Enterprise Admins and for Domain Admins of the forest root domain.
 
-Maester reads one domain per run. Run the pack against every domain of the forest: some tests assess
-the forest root domain only, and others name what they could not check from a child domain.
+Maester reads one domain per run. Run the pack against every domain of the forest. Some tests assess
+the forest root domain only. In a child domain, the tests of privileged accounts cannot see who is in
+the Enterprise Admins group of the root, and the result says so. The run against the root judges the
+members that belong to the root; a member from a child domain is named there and prevents a pass.
 
 ## Tests (75)
 
