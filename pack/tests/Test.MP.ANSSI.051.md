@@ -79,6 +79,22 @@ How the test finds the privileged accounts:
   and the list is incomplete.
 - In the forest root domain, accounts and groups of child domains in a privileged group, such as
   Enterprise Admins, cannot be followed, and the list is incomplete.
+- The groups, and the accounts that are privileged only through their primary group, are found by
+  searches. In List Object mode (third character of `dSHeuristics` is 1, which is not the default),
+  whoever controls an object can hide it alone from an identity that lacks the List Contents right
+  on its container, and nothing shows that it is missing. When the mode is on, or Maester did not
+  return the configuration that holds it, the list is incomplete. When `dSHeuristics` returns no
+  value, as by default, the test can still pass, and the result says that the mode could be on: an
+  attribute that is not readable looks the same.
+- An object can hide its class, and a search by class then misses it. A member of a privileged
+  group, or of a group nested in one, that hides its class cannot be followed, and the list is
+  incomplete. Accounts whose primary group is one of these groups are also searched by
+  `primaryGroupID` alone, and Key Admins and Enterprise Key Admins by their SID when Maester did not
+  return them, so they cannot hide in this way. A group that hides its class and is in no privileged
+  group makes nobody privileged and does not count. Two things go unnoticed, and the test can still
+  pass: an account that is privileged only through its primary group and hides both its class and
+  its `primaryGroupID`, and objects in a container whose contents the identity may not list, which
+  whoever owns an organizational unit can arrange. The result names the second limit.
 - Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
   for which `memberOf` shows no member either, is empty or unreadable. Administrators and Domain
   Admins are not empty by default, so either of them returned without `member` makes the list

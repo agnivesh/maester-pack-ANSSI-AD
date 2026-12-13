@@ -36,11 +36,10 @@ function Read-MtAnssiAdGpoPermission {
     $result = [pscustomobject]@{
         Object = @(); Reason = $null; Gap = @(); Note = ''
     }
-    $listObject = Get-MtAnssiAdListObjectGap -State $State
     $note = Format-MtAnssiAdReadNote -Subject $subject -Context $reader
-    $result.Note = "$note $($listObject.Note)".Trim()
+    $result.Note = "$note $($Context.ListNote)".Trim()
     $lost = Format-MtAnssiAdControllerGap -NeedSite -DomainController $State.DomainControllers
-    $result.Gap = @($lost, $listObject.Gap | Where-Object { $_ })
+    $result.Gap = @($lost | Where-Object { $_ })
     $domainDn = $Context.NamingContext.Domain
     $account = @($Context.Privileged.Account | ForEach-Object { [string]$_.DistinguishedName }) +
     @(Get-MtAnssiAdUnseenController -State $State -DomainDn $domainDn)

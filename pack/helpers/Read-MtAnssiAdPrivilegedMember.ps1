@@ -43,6 +43,7 @@ function Read-MtAnssiAdPrivilegedMember {
     $Result.NoMember = $map.NoMember
     $Result.HiddenCount = $map.HiddenCount
     $Result.PrimaryGroup = $map.PrimaryGroup
+    $Result.KeyAdmin = $map.KeyAdmin
     $Result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject 'The members of the groups and the primary groups of the users'
     return Complete-MtAnssiAdPrivilegedAccount -Result $Result -State $State

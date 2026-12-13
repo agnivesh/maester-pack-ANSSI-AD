@@ -87,10 +87,9 @@
             -Level 2)
     Write-Verbose "Units: $($unit.Count), sites: $($site.Count), rights: $($findings.Count)"
     $gap = Format-MtAnssiAdControllerGap -NeedSite -DomainController $adState.DomainControllers
-    $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $note = "$($read.Note) $($listObject.Note)".Trim()
+    $note = "$($read.Note) $($context.ListNote)".Trim()
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
-        -Object $read.Object -Gap $context.ListGap, $gap, $listObject.Gap `
+        -Object $read.Object -Gap $context.ListGap, $gap `
         -ReadNote $note -Grade 2 -Text @{
             Scope = 'organizational units and sites of privileged accounts'
             Risk  = 'A GPO linked there can run code as these accounts.'

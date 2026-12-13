@@ -11,6 +11,13 @@ function Read-MtAnssiAdGroupMemberMap {
     Protected Users (Get-MtAnssiAdWalkRoot) and every group nested in them, it adds the members
     that only a search for memberOf finds (Expand-MtAnssiAdGroupMember).
 
+    A search by class misses an object that hides its class. A hidden member of a privileged group
+    is still named by the group and stays unresolved; a hidden group that no such group names
+    makes nobody privileged. Two cases would leave no trace, and are searched without the class:
+    the accounts whose primary group is one of these groups (Search-MtAnssiAdPrimaryMember, added
+    to PrimaryGroup), and Key Admins and Enterprise Key Admins (Search-MtAnssiAdKeyAdminGroup, in
+    KeyAdmin).
+
     Returns Member, a hashtable from the distinguished name of each group to its members (an
     empty list for a group without members), and PrimaryGroup, a hashtable from the
     distinguished name of each user to its primaryGroupID ($null when it was not read), and
@@ -65,9 +72,15 @@ function Read-MtAnssiAdGroupMemberMap {
         if ($null -ne $row) { $primaryGroup[[string]$row.DistinguishedName] = $row.PrimaryGroupId }
     }
 
+    $walked = [string[]]@($hidden.Keys)
+    foreach ($row in Search-MtAnssiAdPrimaryMember -State $State -GroupDn $walked) {
+        $dn = $row.DistinguishedName
+        if ($null -eq $primaryGroup[$dn]) { $primaryGroup[$dn] = $row.PrimaryGroupId }
+    }
+
     $data = [pscustomobject]@{
         Member = $member; PrimaryGroup = $primaryGroup; NoMember = $noMember
-        HiddenCount = $hidden
+        HiddenCount = $hidden; KeyAdmin = @(Search-MtAnssiAdKeyAdminGroup -State $State)
     }
     $script:MtAnssiAdMemberCache = [pscustomobject]@{ Evidence = $evidence; Data = $data }
     Write-Verbose "Read the members of $($member.Count) groups and $($primaryGroup.Count) users."

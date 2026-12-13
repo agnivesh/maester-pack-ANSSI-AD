@@ -7,7 +7,8 @@
     Fails when a privileged account, enabled or disabled, user or computer, is listed in the
     msDS-RevealedList attribute of a read-only domain controller (RODC): its secrets are cached
     there, and whoever takes over the RODC can take over the account. A domain in which neither
-    Maester nor the pack's own search finds an RODC passes.
+    Maester nor the pack's own search finds an RODC passes, unless the sites show a domain
+    controller that may be one, or List Object mode is on and could hide one.
 
     A privileged account is a member, direct, nested or through its primary group, of a
     privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount). The pack reads the members of
@@ -49,7 +50,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdRodcRevealedPrivilegedAccount'
 
     $adState = Get-MtADDomainState -Categories @(
-        'Domain', 'Users', 'Computers', 'Groups', 'DomainControllers')
+        'Domain', 'Users', 'Computers', 'Groups', 'Configuration',
+        'DomainControllers')
     $rootNote = Format-MtAnssiAdForestRootNote -Domain $adState.Domain
     $read = Read-MtAnssiAdRodcList -State $adState -Attribute 'msDS-RevealedList'
     if ($read.Reason) {
@@ -57,10 +59,13 @@
             "$rootNote$($read.Reason)")
         return $null
     }
-    $rodcs = @($read.Rodc)
-    if ($rodcs.Count -eq 0) {
+    $rodcs = @($read.Rodc) + @($read.Unseen)
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $limit = 'An RODC that neither Maester nor the pack can read would go unnoticed.'
+    if ($rodcs.Count -eq 0 -and -not $listObject.Gap) {
+        $note = "$rootNote$($read.ReadNote) $($listObject.Note)".TrimEnd()
         Add-MtTestResultDetail -Result (
-            "The domain has no read-only domain controller. $rootNote$($read.ReadNote)")
+            "Maester and the pack's own search found no read-only domain controller. $limit $note")
         return $true
     }
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState
@@ -69,6 +74,9 @@
         return $null
     }
 
+    if ($read.SourceNote) {
+        $privileged.ReadNote = "$($read.SourceNote) $($privileged.ReadNote)"
+    }
     $accounts = @($privileged.Account)
     $split = Select-MtAnssiAdRodcRevealedAccount -Controller $rodcs -Row $read.Row `
         -Account $accounts
@@ -77,7 +85,7 @@
         Unread = 'the read did not return them with msDS-RevealedList, which normally names ' +
         'the RODC itself and its krbtgt account, or with a value of an unknown form'
         Pass   = "None of the $($accounts.Count) privileged accounts is revealed on the " +
-        "$($rodcs.Count) read-only domain controllers."
+        "$($rodcs.Count) read-only domain controllers. $limit"
         Fail   = "$(@($split.Finding).Count) privileged accounts are revealed on read-only " +
         'domain controllers: their secrets are cached there, and whoever takes over the RODC ' +
         'can take over the account.'

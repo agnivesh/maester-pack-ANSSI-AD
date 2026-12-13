@@ -18,6 +18,13 @@ account name was not read. A domain passes as having no RODC only when neither f
 is skipped when the search fails, when the computers or the domain controller entries were not read
 or are empty, or when no domain controller account is found: an RODC could then be hidden.
 
+A domain controller entry of the configuration partition can name a computer account that neither
+returned, or that Maester returned without its `userAccountControl` and the search did not return.
+That domain controller may be an RODC, so it counts as not assessed and the test does not pass.
+Without such an entry, an RODC that neither can read goes unnoticed: the result of a test that
+passes says so. List Object mode (see below) can hide an RODC as well, so the test does not pass
+when the mode is on, even when no RODC is found.
+
 Maester does not collect `msDS-RevealedList`, so the pack reads it with one read-only LDAP search
 limited to the computer accounts with `PARTIAL_SECRETS_ACCOUNT` or the primary group 521, read in
 ranges to the end of long lists. Each value names a secret attribute and the account it belongs to.
@@ -76,6 +83,22 @@ How the test finds the privileged accounts:
   and the list is incomplete.
 - In the forest root domain, accounts and groups of child domains in a privileged group, such as
   Enterprise Admins, cannot be followed, and the list is incomplete.
+- The groups, and the accounts that are privileged only through their primary group, are found by
+  searches. In List Object mode (third character of `dSHeuristics` is 1, which is not the default),
+  whoever controls an object can hide it alone from an identity that lacks the List Contents right
+  on its container, and nothing shows that it is missing. When the mode is on, or Maester did not
+  return the configuration that holds it, the list is incomplete. When `dSHeuristics` returns no
+  value, as by default, the test can still pass, and the result says that the mode could be on: an
+  attribute that is not readable looks the same.
+- An object can hide its class, and a search by class then misses it. A member of a privileged
+  group, or of a group nested in one, that hides its class cannot be followed, and the list is
+  incomplete. Accounts whose primary group is one of these groups are also searched by
+  `primaryGroupID` alone, and Key Admins and Enterprise Key Admins by their SID when Maester did not
+  return them, so they cannot hide in this way. A group that hides its class and is in no privileged
+  group makes nobody privileged and does not count. Two things go unnoticed, and the test can still
+  pass: an account that is privileged only through its primary group and hides both its class and
+  its `primaryGroupID`, and objects in a container whose contents the identity may not list, which
+  whoever owns an organizational unit can arrange. The result names the second limit.
 - Active Directory leaves out an attribute the identity cannot read, so a group without `member`,
   for which `memberOf` shows no member either, is empty or unreadable. Administrators and Domain
   Admins are not empty by default, so either of them returned without `member` makes the list

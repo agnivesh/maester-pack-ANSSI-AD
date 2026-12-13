@@ -50,7 +50,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdPrivilegedMemberPermission'
 
     $adState = Get-MtADDomainState `
-        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'DomainControllers')
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'DomainControllers',
+        'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason
@@ -78,8 +79,9 @@
     Write-Verbose "Privileged objects: $($read.Object.Count), rights: $($findings.Count)"
     $writable = @($adState.DomainControllers | Where-Object { $_.IsReadOnly -ne $true })
     $gap = Format-MtAnssiAdControllerGap -DomainController $writable
+    $note = "$($read.Note) $($context.ListNote)".Trim()
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
-        -Object $read.Object -Gap $context.ListGap, $gap -ReadNote $read.Note -Grade 1, 2 -Text @{
+        -Object $read.Object -Gap $context.ListGap, $gap -ReadNote $note -Grade 1, 2 -Text @{
             Scope = 'privileged accounts and groups'
             Risk  = 'Such a right gives control of an administrator of the domain.'
         }

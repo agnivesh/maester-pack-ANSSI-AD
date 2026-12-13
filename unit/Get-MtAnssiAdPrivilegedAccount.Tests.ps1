@@ -76,6 +76,7 @@
             Users            = $User
             Computers        = $Computer
             Groups           = $Group
+            Configuration    = [PSCustomObject]@{ DsHeuristics = '000' }
             ProtocolEvidence = $script:evidence
         }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $rows }.GetNewClosure())
