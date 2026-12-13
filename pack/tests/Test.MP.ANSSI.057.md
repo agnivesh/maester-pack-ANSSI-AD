@@ -81,7 +81,8 @@ The test does not pass on data it could not read:
 - A search finds every object of a container on which the identity has the List Contents right. In
   List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
   controls an object can hide it from an identity without that right, and nothing shows that it is
-  missing. When the mode is on, the test does not pass. When `dSHeuristics` returns no value, as
+  missing. When the mode is on, or Maester did not return the configuration that holds it, the test
+  does not pass. When `dSHeuristics` returns no value, as
   by default, the result says so: an attribute that is not readable looks the same.
 
 Limit: an account whose `servicePrincipalName` the identity cannot read is not found, and nothing

@@ -28,8 +28,8 @@ an RODC, so it counts as not assessed and the test does not pass. Without such a
 that neither can read goes unnoticed: the result of a test that passes says so.
 
 In List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
-controls an object can hide it alone, so the test does not pass. When `dSHeuristics` returns no
-value, as by default, the test can still pass, and the result says that the mode could be on: an
+controls an object can hide it alone, so the test does not pass. Nor does it pass when Maester did not
+return the configuration, which holds `dSHeuristics`. When `dSHeuristics` returns no value, as by default, the test can still pass, and the result says that the mode could be on: an
 attribute that is not readable looks the same.
 
 Maester does not collect `msDS-RevealOnDemandGroup`, so the pack reads it with one read-only LDAP

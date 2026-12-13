@@ -93,7 +93,8 @@ found anyway, it fails and gives them in the result:
 - A search finds every object of a container on which the identity has the List Contents right. In
   List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
   controls an object can hide it from an identity without that right, and nothing shows that it is
-  missing. When `dSHeuristics` returns no value, as by default, the result says so: an attribute
+  missing. The mode is unknown when Maester did not return the configuration, which prevents a pass
+  too. When `dSHeuristics` returns no value, as by default, the result says so: an attribute
   that is not readable looks the same.
 
 Limit: an object that hides its class in another place below `CN=Services` goes unnoticed. So does one

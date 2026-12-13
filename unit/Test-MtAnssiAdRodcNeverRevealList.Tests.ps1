@@ -318,12 +318,12 @@ Describe 'Test-MtAnssiAdRodcNeverRevealList' {
             }
         }
 
-        It 'passes with the same note when Maester did not return the configuration' {
+        It 'is skipped when Maester did not return the configuration' {
             Use-Ad -NoConfiguration
 
-            Test-MtAnssiAdRodcNeverRevealList | Should -Be $true
+            Test-MtAnssiAdRodcNeverRevealList | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'dSHeuristics returned no value'
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
     }
