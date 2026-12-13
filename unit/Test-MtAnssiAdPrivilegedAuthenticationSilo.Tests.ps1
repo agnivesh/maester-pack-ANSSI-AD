@@ -16,18 +16,20 @@
         Exactly     = $true
     }
     $script:config = 'CN=Configuration,DC=contoso,DC=com'
-    $script:siloBase = "CN=AuthN Silos,CN=AuthN Policy Configuration,CN=Services,$script:config"
+    $script:siloBase = "CN=AuthN Policy Configuration,CN=Services,$script:config"
 
     function Get-SiloDn {
         param([string] $Name = 'Tier0')
-        "CN=$Name,$script:siloBase"
+        "CN=$Name,CN=AuthN Silos,$script:siloBase"
     }
 
     # A silo row: Enforced 'TRUE', 'FALSE' or $null (left out); Member a list of account names,
     # or $null to leave the attribute out.
     function Get-Silo {
-        param([string] $Name = 'Tier0', [object] $Enforced = 'TRUE', [object] $Member = @('alice'))
+        param([string] $Name = 'Tier0', [object] $Enforced = 'TRUE', [object] $Member = @('alice'),
+            [string] $Class = 'msDS-AuthNPolicySilo')
         $attribute = @{ name = @($Name) }
+        if ($Class) { $attribute['objectClass'] = @('top', $Class) }
         if ($null -ne $Enforced) { $attribute['msDS-AuthNPolicySiloEnforced'] = @($Enforced) }
         if ($null -ne $Member) {
             $attribute['msDS-AuthNPolicySiloMembers'] = @(
@@ -56,7 +58,7 @@
             [PSCustomObject]@{ DistinguishedName = Get-FixtureDn $name; Attribute = $attribute }
         }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
-            $Filter -eq '(objectClass=msDS-AuthNPolicySilo)'
+            $Filter -eq '(objectClass=*)' -and $SearchBase -eq $script:siloBase
         } -MockWith ({ $Silo }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
             $Filter -like '(|(distinguishedName=*'
@@ -181,7 +183,7 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
 
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                $Filter -eq '(objectClass=msDS-AuthNPolicySilo)' -and
+                $Filter -eq '(objectClass=*)' -and
                 $SearchBase -eq $script:siloBase
             }
         }
@@ -207,10 +209,41 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             }
         }
 
+        It 'is <Verdict> for a hidden object next to <Label>' -ForEach @(
+            @{ Verdict = 'skipped'; Label = 'no silo that lists the account'; Expected = $null
+                Other = $null }
+            @{ Verdict = 'passed'; Label = 'a silo that is in order'; Expected = $true
+                Other = 'TRUE' }
+        ) {
+            $silo = @(Get-Silo -Name 'Hidden' -Class '')
+            if ($Other) { $silo += Get-Silo -Enforced $Other }
+            Use-Silo -Silo $silo
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $Expected
+            Should -Invoke @script:detail -ParameterFilter {
+                [bool]$Result -or $SkippedCustomReason -match (
+                    'Not assessed: 1 objects that hide their class .* may be authentication ' +
+                    'policy silos')
+            }
+        }
+
+        It 'still fails next to a hidden object when the silo of the account is certainly wrong' {
+            Use-Silo -Silo @((Get-Silo), (Get-Silo -Name 'Hidden' -Class '')) `
+                -Assigned @{ alice = (Get-SiloDn 'Other') }
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $false
+        }
+
+        It 'does not take an object of another class for a silo' {
+            Use-Silo -Silo @(Get-Silo -Class 'msDS-AuthNPolicy')
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $false
+        }
+
         It 'is skipped with the error when the silos cannot be read' {
             Use-Silo
             Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
-                $Filter -eq '(objectClass=msDS-AuthNPolicySilo)'
+                $Filter -eq '(objectClass=*)'
             } -MockWith { throw 'No access.' }
 
             Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -BeNullOrEmpty

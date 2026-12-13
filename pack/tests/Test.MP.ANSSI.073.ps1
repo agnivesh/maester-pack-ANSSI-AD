@@ -74,11 +74,13 @@
     $text = @{
         Scope  = 'privileged accounts'
         Unread = 'their assigned silo, or the enforcement or members of a silo, was not returned'
+        Skip   = (Format-MtAnssiAdHiddenClassGap -Count $read.HiddenCount `
+                -Kind 'authentication policy silos').Trim()
         Pass   = "All $($accounts.Count) privileged accounts are assigned to an enforced " +
         'authentication policy silo that lists them.'
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) privileged accounts are not " +
         'in an enforced authentication policy silo they are assigned to. The forest has ' +
-        "$(@($read.Silo).Count) silos.$inferred"
+        "$(@($read.Silo).Count - $read.HiddenCount) silos.$inferred"
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding @($split.Finding) `
         -Unassessed $split.Unassessed -Total $accounts.Count -Text $text -Column ([ordered]@{
