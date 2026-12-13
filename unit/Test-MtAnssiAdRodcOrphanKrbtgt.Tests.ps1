@@ -357,12 +357,12 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             }
         }
 
-        It 'passes with the same note when Maester did not return the configuration' {
+        It 'is skipped when Maester did not return the configuration' {
             Use-Ad -NoConfiguration
 
-            Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
+            Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'dSHeuristics returned no value'
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
     }

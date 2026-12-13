@@ -20,7 +20,8 @@
 
     The test is skipped when the domain was not returned, when the read fails or returns no
     account (the krbtgt account always has a service principal name), or when it finds nothing
-    but some values are not a number.
+    but some values are not a number, an account that does not declare AES hides its class, or
+    List Object mode is on.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_kerberos_properties_encryption.
 
@@ -53,7 +54,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdServiceAccountEncryptionType'
 
-    $adState = Get-MtADDomainState -Categories @('Domain')
+    $adState = Get-MtADDomainState -Categories @('Domain', 'Configuration')
     $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Domain'
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
@@ -63,8 +64,8 @@
     $context = Get-MtAnssiAdReadContext -State $adState
     try {
         $rows = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence `
-                -Filter '(&(objectClass=user)(!(objectClass=computer))(servicePrincipalName=*))' `
-                -Attribute 'sAMAccountName', 'servicePrincipalName',
+                -Filter '(servicePrincipalName=*)' `
+                -Attribute 'objectClass', 'sAMAccountName', 'servicePrincipalName',
                 'msDS-SupportedEncryptionTypes', 'userAccountControl',
                 'msDS-SecondaryKrbTgtNumber')
     } catch {
@@ -73,16 +74,25 @@
                 -ErrorRecord $_ -SafeIdentity $context.SafeIdentity)
         return $null
     }
-    if ($rows.Count -eq 0) {
+    $picked = Split-MtAnssiAdClassRow -Row $rows -Class 'user'
+    $users = @($picked.Row | Where-Object { $_.Attribute['objectClass'] -notcontains 'computer' })
+    $hidden = @(Get-MtAnssiAdServiceAccountAesSupport -Row $picked.Hidden |
+            Where-Object { $_.SupportsAes -ne $true })
+    $hiddenGap = Format-MtAnssiAdHiddenClassGap -Count $hidden.Count `
+        -Kind 'user accounts without AES'
+    if ($users.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "User accounts with a service principal name were not assessed: the pack, reading as " +
-            "$($context.SafeIdentity), received none. The krbtgt account always has one: the " +
-            'identity may lack read access.')
+            "${hiddenGap}User accounts with a service principal name were not assessed: the " +
+            "pack, reading as $($context.SafeIdentity), received none whose class is user. The " +
+            'krbtgt account always has one: the identity may lack read access.')
         return $null
     }
 
-    $accounts = @(Get-MtAnssiAdServiceAccountAesSupport -Row $rows)
-    $note = Format-MtAnssiAdReadNote -Context $context `
-        -Subject 'The user accounts with a service principal name'
-    return Write-MtAnssiAdServiceAesVerdict -Account $accounts -ReadNote $note
+    $accounts = @(Get-MtAnssiAdServiceAccountAesSupport -Row $users)
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = 'An account whose service principal names the identity cannot read is not found. ' +
+    "$(Get-MtAnssiAdListContentsLimit) " + (Format-MtAnssiAdReadNote -Context $context `
+            -Subject 'The user accounts with a service principal name') + " $($listObject.Note)"
+    return Write-MtAnssiAdServiceAesVerdict -Account $accounts -ReadNote $note.Trim() `
+        -Gap "$hiddenGap$($listObject.Gap)"
 }

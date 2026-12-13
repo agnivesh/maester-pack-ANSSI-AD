@@ -18,10 +18,21 @@
     # A display specifier as the pack's search returns it.
     function Get-Specifier {
         param([string] $Name = 'user-Display', [string[]] $Admin = @())
-        $attribute = @{ name = @($Name) }
+        $attribute = @{ name = @($Name); objectClass = @('top', 'displaySpecifier') }
         if ($Admin.Count -gt 0) { $attribute['adminContextMenu'] = $Admin }
         [PSCustomObject]@{
             DistinguishedName = "CN=$Name,CN=409,CN=DisplaySpecifiers,CN=Configuration,DC=x"
+            Attribute         = $attribute
+        }
+    }
+
+    # An object below CN=DisplaySpecifiers that is no display specifier, or hides its class.
+    function Get-OtherObject {
+        param([string[]] $Class = @())
+        $attribute = @{ name = @('409') }
+        if ($Class) { $attribute['objectClass'] = $Class }
+        [PSCustomObject]@{
+            DistinguishedName = 'CN=409,CN=DisplaySpecifiers,CN=Configuration,DC=x'
             Attribute         = $attribute
         }
     }
@@ -30,13 +41,16 @@
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
             'PSReviewUnusedParameter', 'Specifier',
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
-        param([object[]] $Specifier = @(Get-Specifier))
+        param([object[]] $Specifier = @(Get-Specifier), [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration)
         $state = [PSCustomObject]@{
             Domain            = [PSCustomObject]@{
                 DnsRoot = 'contoso.com'; Forest = 'contoso.com'; NetBIOSName = 'CONTOSO'
             }
             DomainControllers = @(
                 [PSCustomObject]@{ Name = 'DC1'; DnsHostName = 'dc1.contoso.com' })
+            Configuration     = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             RootDSE           = [PSCustomObject]@{
                 ConfigurationNamingContext = 'CN=Configuration,DC=x'
             }
@@ -120,7 +134,9 @@ Describe 'Test-MtAnssiAdDisplaySpecifierScript' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                $Categories -contains 'Domain' -and $Categories -contains 'DomainControllers'
+                $Categories -contains 'Domain' -and
+                $Categories -contains 'DomainControllers' -and
+                $Categories -contains 'Configuration'
             }
         }
     }
@@ -155,6 +171,63 @@ Describe 'Test-MtAnssiAdDisplaySpecifierScript' {
         }
     }
 
+    Context 'objects that may have been missed' {
+        It 'passes and does not count the language containers' {
+            Use-Ad -Specifier @((Get-OtherObject -Class 'top', 'container'), (Get-Specifier))
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^None of the 1 display specifiers' -and
+                $Result -notmatch 'Not assessed' -and $Result -notmatch 'dSHeuristics'
+            }
+        }
+
+        It '<Verb> when an object hides its class, and counts it' -ForEach @(
+            @{ Verb = 'is skipped'; Menu = @(); Expected = $null }
+            @{ Verb = 'fails'; Menu = @('1,&A,\\fs1\tools\a.vbs'); Expected = $false }
+        ) {
+            Use-Ad -Specifier @((Get-OtherObject), (Get-Specifier -Admin $Menu))
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match ('Not assessed: 1 objects that hide their ' +
+                    'class from the identity and may be display specifiers\. The display')
+            }
+        }
+
+        It '<Verb> in List Object mode, and says why' -ForEach @(
+            @{ Verb = 'is skipped'; Menu = @(); Expected = $null }
+            @{ Verb = 'fails'; Menu = @('1,&A,\\fs1\tools\a.vbs'); Expected = $false }
+        ) {
+            Use-Ad -Specifier @(Get-Specifier -Admin $Menu) -DsHeuristics '001'
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -Be $Expected
+
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
+            }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Ad -DsHeuristics ''
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics returned no' }
+        }
+    }
+
     Context 'data read' {
         It 'reads the display specifiers of the configuration partition' {
             Use-Ad
@@ -164,7 +237,7 @@ Describe 'Test-MtAnssiAdDisplaySpecifierScript' {
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
                 $SearchBase -eq 'CN=DisplaySpecifiers,CN=Configuration,DC=x' -and
-                $Filter -eq '(objectClass=displaySpecifier)' -and
+                $Filter -eq '(objectClass=*)' -and $Attribute -contains 'objectClass' -and
                 $Attribute -contains 'adminContextMenu' -and
                 $Attribute -contains 'shellContextMenu' -and $Attribute -contains 'name'
             }

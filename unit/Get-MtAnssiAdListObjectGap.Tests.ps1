@@ -28,10 +28,10 @@ Describe 'Get-MtAnssiAdListObjectGap' {
         [bool]$result.Note | Should -Be $Unread
     }
 
-    It 'says that the value was not read when the configuration was not returned' {
+    It 'gives a gap when the configuration was not returned' {
         $result = Get-Gap -Configuration $null
 
-        $result.Gap | Should -BeNullOrEmpty
-        $result.Note | Should -Match 'returned no value'
+        $result.Gap | Should -Match 'did not return the configuration, so List Object mode'
+        $result.Note | Should -BeNullOrEmpty
     }
 }

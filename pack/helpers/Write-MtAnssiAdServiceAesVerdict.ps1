@@ -5,11 +5,14 @@ function Write-MtAnssiAdServiceAesVerdict {
 
     .DESCRIPTION
     Fails when an account of Get-MtAnssiAdServiceAccountAesSupport does not declare AES, with a
-    table of those accounts. Otherwise skips when some values are not a number, and passes when
-    every account declares AES or there is no service account.
+    table of those accounts. Otherwise skips when some values are not a number or Gap is not
+    empty, and passes when every account declares AES or there is no service account.
 
     .PARAMETER Account
     The objects returned by Get-MtAnssiAdServiceAccountAesSupport.
+
+    .PARAMETER Gap
+    What else was not assessed, as text for the result. It must keep the test from passing.
 
     .PARAMETER ReadNote
     The sentence that says how the pack read the accounts.
@@ -26,19 +29,24 @@ function Write-MtAnssiAdServiceAesVerdict {
         [AllowEmptyCollection()]
         [object[]] $Account,
 
+        [string] $Gap = '',
+
         [Parameter(Mandatory)]
         [string] $ReadNote
     )
 
     $findings = @($Account | Where-Object { $_.SupportsAes -eq $false })
     $unassessed = @($Account | Where-Object { $null -eq $_.SupportsAes }).Count
-    $unassessedText = "$unassessed of $($Account.Count) service accounts could not be " +
-    'assessed: their msDS-SupportedEncryptionTypes value is not a number.'
+    $gapText = $Gap.Trim()
+    if ($unassessed -gt 0) {
+        $gapText = ("$unassessed of $($Account.Count) service accounts could not be assessed: " +
+            "their msDS-SupportedEncryptionTypes value is not a number. $gapText").Trim()
+    }
     Write-Verbose "Service accounts: $($Account.Count), without AES: $($findings.Count)"
 
-    if ($findings.Count -eq 0 -and $unassessed -gt 0) {
+    if ($findings.Count -eq 0 -and $gapText) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$unassessedText $ReadNote")
+            "$gapText $ReadNote")
         return $null
     }
     if ($findings.Count -eq 0) {
@@ -60,7 +68,7 @@ function Write-MtAnssiAdServiceAesVerdict {
             'Service principal names' = { $_.ServicePrincipalName -join ', ' }
             'Encryption types'        = { ConvertTo-MtAnssiAdEncryptionTypeText $_.Types }
         })
-    $note = if ($unassessed -gt 0) { " $unassessedText" } else { '' }
+    $note = if ($gapText) { " $gapText" } else { '' }
     Add-MtTestResultDetail -Result (
         "$($findings.Count) of $($Account.Count) user accounts with a service principal name do " +
         'not declare support for Kerberos AES encryption. The tickets issued to their services ' +

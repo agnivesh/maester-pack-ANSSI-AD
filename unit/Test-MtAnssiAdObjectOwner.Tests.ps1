@@ -49,9 +49,13 @@
             [object[]] $Row = @(Get-ObjectRow -Name 'alice'),
             [object] $DomainSid = 'S-1-5-21-1-2-3',
             [string] $Forest = 'contoso.com',
-            [object[]] $Trust = @()
+            [object[]] $Trust = @(),
+            [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
+            Configuration    = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             Domain           = [PSCustomObject]@{
                 DomainSID = [PSCustomObject]@{ Value = $DomainSid }
                 DnsRoot   = 'contoso.com'; Forest = $Forest
@@ -72,6 +76,47 @@ Describe 'Test-MtAnssiAdObjectOwner' {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
         Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
         Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+    }
+
+    Context 'List Object mode' {
+        It '<Verb> when the mode is on, and says why' -ForEach @(
+            @{ Verb = 'is skipped'; Owner = 'S-1-5-18'; Expected = $null }
+            @{ Verb = 'fails'; Owner = 'S-1-5-21-1-2-3-1105'; Expected = $false }
+        ) {
+            Use-Ad -Row @(Get-ObjectRow -Name 'a' -Owner $Owner) -DsHeuristics '001'
+
+            Test-MtAnssiAdObjectOwner | Should -Be $Expected
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
+            }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Ad -DsHeuristics ''
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics returned no' }
+        }
+
+        It 'reads the mode, and does not mention it when it is off' {
+            Use-Ad
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch 'dSHeuristics' -and
+                $Result -match 'contents the identity may not list go unnoticed' }
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $Categories -contains 'Configuration' }
+        }
     }
 
     Context 'verdict' {

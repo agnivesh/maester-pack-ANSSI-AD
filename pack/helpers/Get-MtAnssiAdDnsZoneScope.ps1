@@ -20,7 +20,8 @@ function Get-MtAnssiAdDnsZoneScope {
     - CustomBase: the custom partitions it holds;
     - Unhosted: the standard DNS partitions (DomainDnsZones, ForestDnsZones) it does not hold,
       whose zones were not assessed;
-    - UnreadCrossRef: the crossRefs returned without their nCName;
+    - UnreadCrossRef: the crossRefs returned without their nCName, and the objects of
+      CN=Partitions that hide their class: each may stand for a partition;
     - Note: the custom partitions it does not hold (Format-MtAnssiAdUncheckedPartition). They may
       hold no DNS zone, so they do not prevent a verdict;
     - DnsRoot: the DNS name of the domain;
@@ -61,7 +62,7 @@ function Get-MtAnssiAdDnsZoneScope {
     $rootDse = $State.RootDSE
     $read = Read-MtAnssiAdObject -State $State -Subject 'partitions of the forest' `
         -SearchBase "CN=Partitions,$($rootDse.ConfigurationNamingContext)" `
-        -Filter '(objectClass=crossRef)' -Attribute 'nCName', 'systemFlags', 'Enabled' `
+        -Class 'crossRef' -Attribute 'nCName', 'systemFlags', 'Enabled', 'objectClass' `
         -RequireRow
     if ($read.Reason) {
         $scope.Reason = $read.Reason
@@ -80,7 +81,8 @@ function Get-MtAnssiAdDnsZoneScope {
     $scope.SearchBase = @("CN=System,$($rootDse.DefaultNamingContext)") + $hosted
     $scope.Unhosted = @($standard | Where-Object { $hosted -notcontains $_ })
     $scope.CustomBase = @($rootDse.NamingContexts | Where-Object { $custom -contains $_ })
-    $scope.UnreadCrossRef = $application.Unread
+    $scope.UnreadCrossRef = @($application.Unread) +
+    @($read.Hidden | ForEach-Object { $_.DistinguishedName })
     $unchecked = @($custom | Where-Object { $scope.CustomBase -notcontains $_ })
     $scope.Note = Format-MtAnssiAdUncheckedPartition `
         -Custom @($unchecked | Where-Object { $application.Untyped -notcontains $_ }) `

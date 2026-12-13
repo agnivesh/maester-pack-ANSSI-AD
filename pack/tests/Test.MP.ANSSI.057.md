@@ -29,9 +29,11 @@ A registry value that an administrator set still applies after these updates. If
 
 Maester does not collect `msDS-SupportedEncryptionTypes`, so the pack reads the user accounts
 that have a service principal name with one read-only LDAP search: filter
-`(&(objectClass=user)(!(objectClass=computer))(servicePrincipalName=*))` under the domain naming
-context, attributes `sAMAccountName`, `servicePrincipalName`, `msDS-SupportedEncryptionTypes`,
-`userAccountControl` and `msDS-SecondaryKrbTgtNumber`. The search uses the domain controller and the
+`(servicePrincipalName=*)` under the domain naming context, attributes `objectClass`,
+`sAMAccountName`, `servicePrincipalName`, `msDS-SupportedEncryptionTypes`, `userAccountControl` and
+`msDS-SecondaryKrbTgtNumber`. It returns the computer accounts too, and the test leaves them out
+afterwards. A filter on the class would miss an account that hides its class: Active Directory
+treats a value the identity cannot read as absent, in the filter too. The search uses the domain controller and the
 TLS mode of Maester's connection and binds with no credential, as the identity that runs Maester;
 the result names that identity. When Maester was given a credential, the pack cannot use it, and the
 result says so.
@@ -72,9 +74,28 @@ The test does not pass on data it could not read:
   exist, it is skipped and gives their number. When it finds an account anyway, it fails and gives
   their number in the result.
 
+- An account that hides its class may be a user account. When it does not declare AES either, it is
+  counted, not judged: the test is skipped when it finds nothing else. By default every
+  authenticated user can read the class and the service principal names of the accounts, so a
+  default installation has none.
+- A search finds every object of a container on which the identity has the List Contents right. In
+  List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+  controls an object can hide it from an identity without that right, and nothing shows that it is
+  missing. When the mode is on, or Maester did not return the configuration that holds it, the test
+  does not pass. When `dSHeuristics` returns no value, as
+  by default, the result says so: an attribute that is not readable looks the same.
+
+Limit: an account whose `servicePrincipalName` the identity cannot read is not found, and nothing
+shows that it is missing. The passing result states this.
+
+Objects in a container whose contents the identity may not list go unnoticed: whoever owns an
+organizational unit can deny that right on it, also outside List Object mode. The result states this.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Service accounts supported encryption algorithms](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_kerberos_properties_encryption)
+- [Microsoft: Access checks on search (MS-ADTS 3.1.1.4.3)](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/8271b44d-a755-4872-a762-1ac57152099d)
+- [Microsoft: Checking Object Visibility (MS-ADTS 5.1.3.3.6)](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
 - [Microsoft: krbtgt_##### accounts of read-only domain controllers](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/kdc-service-on-rodc-cant-start-error-1450)
 - [Microsoft: ms-DS-Secondary-KrbTgt-Number attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-secondarykrbtgtnumber)
 - [Microsoft: KB5021131, how to manage the Kerberos protocol changes related to CVE-2022-37966](https://support.microsoft.com/topic/kb5021131-how-to-manage-the-kerberos-protocol-changes-related-to-cve-2022-37966-fd837ac3-cdec-4e76-a6ec-86e67501407d)

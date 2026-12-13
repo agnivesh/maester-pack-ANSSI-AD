@@ -55,6 +55,12 @@ The test does not pass on data it could not read:
   judged.
 - An object older than 7 days that hides its class from the reader, with an owner that is not
   one of the four, is not assessed either: it may be one of the objects ANSSI judges.
+- A search finds every object of a container on which the identity has the List Contents right. In
+  List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+  controls an object can hide it from an identity without that right, and nothing shows that it is
+  missing. When the mode is on, or Maester did not return the configuration that holds it, the test
+  does not pass. When `dSHeuristics` returns no value, as
+  by default, the result says so: an attribute that is not readable looks the same.
 
 Windows itself hides the class of some objects from ordinary accounts. Counting them as not assessed
 would skip the test for every such account, so they are left out, and each result gives their
@@ -77,13 +83,14 @@ create a user below `CN=System`, and whoever controls a group managed service ac
 a computer can give it such a name and hide its class, its SID and its owner. Run the test as an
 administrator to read the classes.
 
-An object in a container whose contents the reader may not list is missed without a count: no search
-returns it.
+Objects in a container whose contents the identity may not list go unnoticed: whoever owns an
+organizational unit can deny that right on it, also outside List Object mode. The result states this.
 
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Incorrect object owners](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_owner)
 - [Microsoft: MS-ADTS, LDAP_SERVER_SD_FLAGS_OID](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/3888c2b7-35b9-45b7-afeb-b772aa932dd0)
+- [Microsoft: Checking Object Visibility (MS-ADTS 5.1.3.3.6)](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
 - [Microsoft: Active Directory security groups](https://learn.microsoft.com/windows-server/identity/ad-ds/manage/understand-security-groups)
 
 <!--- Results --->
