@@ -7,21 +7,56 @@ version, which is the `Version` in `pack/maester-pack.json`.
 
 First release (not published yet).
 
-- 29 checks (`MP.ANSSI.<n>`) from the ANSSI and CERT-FR checklist "Points de contrôle Active
-  Directory" (CERTFR-2020-DUR-001). `COVERAGE.csv` in the repository lists every checkpoint of
-  the checklist and how far the pack covers it.
-- The checks read the data that Maester's `Get-MtADDomainState` collects. MP.ANSSI.031 and 061
-  also read the primary group of the user accounts, which Maester does not collect, with one
-  read-only LDAP search: same domain controller and TLS mode as Maester's connection, no
-  credential, as the identity that runs Maester. The result names that identity.
-- A check never passes on data it could not read. It is skipped and says why, or, when it found a
-  problem anyway, fails and gives the number of objects it could not assess.
-- Disabled accounts are reported where ANSSI does not exclude them: MP.ANSSI.011, 019, 020, 041,
-  043 and 044. MP.ANSSI.044 also reports computer accounts.
-- MP.ANSSI.036 is assessed in the forest root domain only, which holds the trusts with other
-  forests; in another domain it is skipped and names the root domain.
-- A pack guide (prerequisites, connection and run steps) and a report menu with views of the
-  results.
+75 checks (`MP.ANSSI.001` to `MP.ANSSI.075`), one for each numbered checkpoint of the ANSSI and
+CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 56 cover their
+checkpoint fully and 19 in part. `COVERAGE.csv` in the repository says what is missing.
+
+### Checks
+
+- Privileged accounts and groups: how many there are, the age of their passwords and the policy
+  that applies to them, Kerberos preauthentication, service principal names, reversible encryption,
+  `adminCount`, Protected Users and authentication policy silos, and who controls them
+  (015, 018, 021, 032, 033, 034, 050, 051, 062, 063, 073).
+- Permissions and owners: AdminSDHolder, the domain controllers, the DFSR settings of SYSVOL,
+  the DPAPI backup keys, the KDS root keys, the partition roots, the schema, the group policies of
+  privileged accounts and the right to link them, the owners of objects, and whether the critical
+  objects can be read at all (005, 022 to 028, 030, 049, 058).
+- Certificates: the certification authority objects, the certificate templates, enrollment in
+  the name of somebody else, and weak CA certificates (001 to 004).
+- DNS: the DnsAdmins group, the zones that accept nonsecure updates, and the permissions of the
+  DNS container (013, 014, 029).
+- Domain controllers: consistent attributes, supported operating system, password age, last
+  logon, Kerberos encryption types and SYSVOL replication (006, 007, 019, 020, 040, 054).
+- Read-only domain controllers: password replication lists and groups, privileged accounts
+  already cached, and krbtgt accounts left behind (052, 065 to 069).
+- Delegation and Kerberos: unconstrained, constrained and resource-based delegation, accounts
+  limited to DES, preauthentication, the age of the krbtgt password, and AES for service accounts
+  (008 to 011, 043, 044, 045, 057).
+- Trusts: SID filtering, SID history across forest trusts, delegation, and the age of trust
+  passwords (035, 036, 055, 071).
+- Accounts, computers and groups: dormant accounts, passwords that never expire, Guest, primary
+  groups, SID history, the Pre-Windows 2000 Compatible Access group, group loops, and the passwords
+  and activity of servers, clusters and managed service accounts
+  (031, 037, 039, 041, 042, 046, 047, 048, 053, 056, 059, 060, 061, 070, 072).
+- Domain and forest settings: `dSHeuristics`, functional level, domain preparation, display
+  specifiers, reversible encryption, smart card password rotation and the right to join computers
+  (012, 016, 017, 038, 064, 074, 075).
+
+### How the checks work
+
+- 27 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 48 also read
+  the directory with LDAP searches of the pack: same domain controller and TLS mode as Maester's
+  connection, no credential, as the identity that runs Maester. The result names that identity.
+- A check does not pass when it knows that data it needs was not read. It is skipped and says why,
+  or, when it found a problem anyway, fails and gives what it could not assess. Active Directory
+  does not always show that something is hidden: the page of each check states these limits.
+- Disabled accounts are reported where ANSSI does not exclude them.
+- Maester reads one domain per run. A check that needs the forest root domain says so in another
+  domain of the forest.
+
+### Pack
+
+- A guide (prerequisites, connection and run steps) and a report menu with views of the results.
 - Each test links to its documentation page in this repository.
 - The checks have been tested on mocked data only; they have not yet been run against a real
-  directory.
+  directory. `TESTING.md` describes the lab run that comes before the release.
