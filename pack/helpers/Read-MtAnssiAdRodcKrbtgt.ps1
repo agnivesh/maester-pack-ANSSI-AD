@@ -50,15 +50,18 @@ function Read-MtAnssiAdRodcKrbtgt {
     $maester = @(Get-MtAnssiAdRodcKrbtgt -User $State.Users -LinkedDn $links)
     $pack = @(Get-MtAnssiAdRodcKrbtgt -User @(ConvertFrom-MtAnssiAdKrbtgtRow -Row $rows) `
             -LinkedDn $links)
-    $maesterDn = @($maester | ForEach-Object { [string]$_.DistinguishedName })
-    $packDn = @($pack | ForEach-Object { [string]$_.DistinguishedName })
-    $added = @($pack | Where-Object { $_.DistinguishedName -notin $maesterDn })
-    $missed = @($maester | Where-Object { [string]$_.DistinguishedName -notin $packDn })
+    $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
+    $maesterDn = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($maester | ForEach-Object { $_.DistinguishedName }), $ignoreCase)
+    $packDn = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($pack | ForEach-Object { $_.DistinguishedName }), $ignoreCase)
+    $added = @($pack | Where-Object { -not $maesterDn.Contains($_.DistinguishedName) })
+    $missed = @($maester | Where-Object { -not $packDn.Contains([string]$_.DistinguishedName) })
 
     $result.Account = $maester + $added
     $result.Unread = @($State.Users | Where-Object {
             [string]::IsNullOrEmpty([string]$_.SamAccountName) -and
-            [string]$_.DistinguishedName -notin $packDn }).Count
+            -not $packDn.Contains([string]$_.DistinguishedName) }).Count
     $result.SourceNote = Format-MtAnssiAdSourceGap -Kind 'krbtgt_ accounts' `
         -OnlyPack @($added | ForEach-Object { $_.Name }) `
         -OnlyMaester @($missed | ForEach-Object { $_.Name })

@@ -32,9 +32,11 @@ function Select-MtAnssiAdUncollectedRodc {
         [string[]] $Known
     )
 
+    $seen = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($Known), [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($item in $Row) {
         $dn = [string]$item.DistinguishedName
-        if ($dn -in $Known) { continue }
+        if ($seen.Contains($dn)) { continue }
         $type = Get-MtAnssiAdDomainControllerType -Entry $null -Computer ([pscustomobject]@{
                 UserAccountControl = @($item.Attribute['userAccountControl'])[0]
                 PrimaryGroupId     = @($item.Attribute['primaryGroupID'])[0]
