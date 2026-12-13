@@ -50,7 +50,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdPkiTemplateSuppliedSubject'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts')
+    $adState = Get-MtADDomainState `
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason
@@ -70,7 +71,7 @@
     $note = (Get-MtAnssiAdPublicationNote -Finding $certain) +
     (Get-MtAnssiAdApprovalNote -Finding $certain)
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings -AllowNone `
-        -Object $read.Object -ReadNote $read.Note -Grade 1 -Text @{
+        -Object $read.Object -Gap $read.Gap -ReadNote $read.Note -Grade 1 -Text @{
             Scope = 'certificate templates that let the requester name a logon certificate'
             Risk  = "They allow requesting a certificate in the name of any user.$note`n`n"
             Pass  = 'No principal outside the privileged set may enroll in the ' +

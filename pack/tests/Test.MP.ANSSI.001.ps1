@@ -50,7 +50,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdPkiAuthorityControl'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts')
+    $adState = Get-MtADDomainState `
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason

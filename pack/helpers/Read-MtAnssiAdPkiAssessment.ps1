@@ -15,7 +15,7 @@ function Read-MtAnssiAdPkiAssessment {
     scanned domain is a finding.
 
     .PARAMETER State
-    The state returned by Get-MtADDomainState with the Computers category.
+    The state returned by Get-MtADDomainState with the Computers and Configuration categories.
 
     .PARAMETER Context
     The result of Get-MtAnssiAdPermissionContext.
@@ -38,9 +38,11 @@ function Read-MtAnssiAdPkiAssessment {
     $reader = Get-MtAnssiAdReadContext -State $State
     $subject = 'The permissions of the certificate containers and CA objects'
     $result = [pscustomobject]@{
-        Object = @(); Finding = @(); Gap = @(); Reason = $null
-        Note   = Format-MtAnssiAdReadNote -Subject $subject -Context $reader
+        Object = @(); Finding = @(); Gap = @(); Reason = $null; Note = ''
     }
+    $listObject = Get-MtAnssiAdListObjectGap -State $State
+    $note = Format-MtAnssiAdReadNote -Subject $subject -Context $reader
+    $result.Note = "$note $($listObject.Note)".Trim()
     $trusted = [System.Collections.Generic.HashSet[string]]::new($Context.TrustedSid,
         [System.StringComparer]::OrdinalIgnoreCase)
     if ($Context.ForestRootSid) { $null = $trusted.Add("$($Context.ForestRootSid)-517") }
@@ -57,7 +59,7 @@ function Read-MtAnssiAdPkiAssessment {
             "The host $(Get-MtSafeMarkdown $item.HostName) of the CA " +
             "$(Get-MtSafeMarkdown $item.CaName) was not accepted on the objects of its CA. " +
             $item.Reason
-        })
+        }) + @($listObject.Gap | Where-Object { $_ })
     $own = '^' + [regex]::Escape($Context.DomainSid) + '-'
     $result.Finding = @(foreach ($row in $read.Finding) {
             $isOther = $row.Sid -like 'S-1-5-21-*' -and $row.Sid -notmatch $own

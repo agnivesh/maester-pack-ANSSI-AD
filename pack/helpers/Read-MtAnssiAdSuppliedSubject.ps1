@@ -5,11 +5,12 @@ function Read-MtAnssiAdSuppliedSubject {
 
     .DESCRIPTION
     Wraps Get-MtAnssiAdSuppliedSubjectAssessment. Returns Object (each template judged, and each
-    that could not be, with its Problem), Finding, JudgedCount, Reason and Note. A template that
-    was judged only in part is in Object once, with its Problem.
+    that could not be, with its Problem), Finding, JudgedCount, Gap, Reason and Note. A template
+    that was judged only in part is in Object once, with its Problem. Gap is a sentence when List
+    Object mode can hide a template (Get-MtAnssiAdListObjectGap).
 
     .PARAMETER State
-    The state returned by Get-MtADDomainState.
+    The state returned by Get-MtADDomainState with the Configuration category.
 
     .PARAMETER Context
     The result of Get-MtAnssiAdPermissionContext.
@@ -32,9 +33,12 @@ function Read-MtAnssiAdSuppliedSubject {
     $reader = Get-MtAnssiAdReadContext -State $State
     $subject = 'The certificate templates and their permissions'
     $result = [pscustomobject]@{
-        Object = @(); Finding = @(); JudgedCount = 0; Reason = $null
-        Note   = Format-MtAnssiAdReadNote -Subject $subject -Context $reader
+        Object = @(); Finding = @(); JudgedCount = 0; Gap = ''; Reason = $null; Note = ''
     }
+    $listObject = Get-MtAnssiAdListObjectGap -State $State
+    $result.Gap = $listObject.Gap
+    $note = Format-MtAnssiAdReadNote -Subject $subject -Context $reader
+    $result.Note = "$note $($listObject.Note)".Trim()
     try {
         $read = Get-MtAnssiAdSuppliedSubjectAssessment -AdState $State `
             -TrustedSid $Context.TrustedSid

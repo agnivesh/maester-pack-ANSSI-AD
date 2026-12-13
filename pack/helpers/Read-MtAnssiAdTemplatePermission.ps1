@@ -11,7 +11,7 @@ function Read-MtAnssiAdTemplatePermission {
     When the container itself was not found, Object holds it with its Problem.
 
     .PARAMETER State
-    The state returned by Get-MtADDomainState.
+    The state returned by Get-MtADDomainState with the Configuration category.
 
     .PARAMETER ConfigurationDn
     The distinguished name of the Configuration partition.
@@ -35,7 +35,8 @@ function Read-MtAnssiAdTemplatePermission {
     $read = Read-MtAnssiAdPermission -State $State -SearchBase $pks `
         -Subject 'The permissions of the certificate templates' -Attribute 'certificateTemplates'
     $result = [pscustomobject]@{
-        Object = @(); EnrollmentService = @(); Gap = @(); Reason = $read.Reason; Note = $read.Note
+        Object = @(); EnrollmentService = @(); Reason = $read.Reason; Note = $read.Note
+        Gap    = @($read.Gap | Where-Object { $_ })
     }
     $result.Object = @($read.Object | Where-Object { $_.DistinguishedName -eq $pks -and
             $_.Problem -and $null -eq $_.Attribute })
@@ -51,8 +52,8 @@ function Read-MtAnssiAdTemplatePermission {
         $shown = foreach ($item in ($missing | Select-Object -First 5)) {
             Get-MtSafeMarkdown $item.Name
         }
-        $result.Gap = @("$($missing.Count) templates that a CA publishes were not found: " +
-            "$($shown -join ', ').")
+        $result.Gap += "$($missing.Count) templates that a CA publishes were not found: " +
+        "$($shown -join ', ')."
     }
     return $result
 }
