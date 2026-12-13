@@ -7,10 +7,11 @@ function Write-MtAnssiAdNoDnsAdminsVerdict {
     The DNS service creates both the group and the MicrosoftDNS container below CN=System. When
     the container is not found either, no Microsoft DNS service was set up in the domain and the
     test passes. When the container is there, the group must be too: it is hidden or was
-    renamed, and the test is skipped, as it is when the container cannot be read.
+    renamed, and the test is skipped, as it is when the container cannot be read or
+    List Object mode can hide the group (Get-MtAnssiAdListObjectGap).
 
     .PARAMETER State
-    The state returned by Get-MtADDomainState.
+    The state returned by Get-MtADDomainState with the Configuration category.
 
     .PARAMETER DomainDn
     The distinguished name of the domain root.
@@ -37,6 +38,7 @@ function Write-MtAnssiAdNoDnsAdminsVerdict {
         $reason = 'The group DnsAdmins was not found, although the DNS service has its ' +
         "container in the domain: the group is hidden or was renamed. $($read.Note)"
     }
+    if (-not $reason) { $reason = (Get-MtAnssiAdListObjectGap -State $State).Gap }
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null

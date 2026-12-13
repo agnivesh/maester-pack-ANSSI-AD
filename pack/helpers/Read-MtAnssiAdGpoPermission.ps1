@@ -34,11 +34,13 @@ function Read-MtAnssiAdGpoPermission {
     $reader = Get-MtAnssiAdReadContext -State $State
     $subject = 'The permissions of the GPOs that apply to privileged accounts'
     $result = [pscustomobject]@{
-        Object = @(); Reason = $null; Gap = @()
-        Note   = Format-MtAnssiAdReadNote -Subject $subject -Context $reader
+        Object = @(); Reason = $null; Gap = @(); Note = ''
     }
+    $listObject = Get-MtAnssiAdListObjectGap -State $State
+    $note = Format-MtAnssiAdReadNote -Subject $subject -Context $reader
+    $result.Note = "$note $($listObject.Note)".Trim()
     $lost = Format-MtAnssiAdControllerGap -NeedSite -DomainController $State.DomainControllers
-    if ($lost) { $result.Gap += $lost }
+    $result.Gap = @($lost, $listObject.Gap | Where-Object { $_ })
     $domainDn = $Context.NamingContext.Domain
     $account = @($Context.Privileged.Account | ForEach-Object { [string]$_.DistinguishedName }) +
     @(Get-MtAnssiAdUnseenController -State $State -DomainDn $domainDn)

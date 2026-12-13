@@ -50,7 +50,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdMicrosoftDnsPermission'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts')
+    $adState = Get-MtADDomainState `
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason
@@ -78,7 +79,12 @@
     }
     # Members that may be missing matter only for a right of DnsAdmins.
     $isHeld = -not $dnsAdmins.Sid -or $dnsAdmins.Sid -in $rights.Sid
-    $gap = if ($isHeld) { $dnsAdmins.Gap } else { '' }
+    $gap = @()
+    if ($isHeld) {
+        $listObject = Get-MtAnssiAdListObjectGap -State $adState
+        $gap = $dnsAdmins.Gap, $listObject.Gap
+        $note = "$note $($listObject.Note)".Trim()
+    }
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
         -Object $read.Object -Gap $gap -ReadNote $note -Grade 1 -Text @{
             Scope = 'MicrosoftDNS containers'

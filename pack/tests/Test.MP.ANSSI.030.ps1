@@ -52,7 +52,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdPrivilegedGpoPermission'
 
     $adState = Get-MtADDomainState `
-        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'DomainControllers')
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'DomainControllers',
+        'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason

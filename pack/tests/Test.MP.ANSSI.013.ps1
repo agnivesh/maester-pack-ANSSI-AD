@@ -51,7 +51,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDnsAdminsGroup'
 
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts')
+    $adState = Get-MtADDomainState `
+        -Categories @('Domain', 'Users', 'Computers', 'Groups', 'Trusts', 'Configuration')
     $context = Get-MtAnssiAdPermissionContext -State $adState
     if ($context.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $context.Reason
@@ -80,9 +81,11 @@
         })
     $rights = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object -Level 1)
     Write-Verbose "DnsAdmins: $($members.Count) members, $($rights.Count) dangerous rights"
-    $note = "$($dnsAdmins.Note) $($read.Note)".Trim()
+    # An account whose primary group is DnsAdmins is found by a search alone.
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = "$($dnsAdmins.Note) $($read.Note) $($listObject.Note)".Trim()
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding ($members + $rights) `
-        -Object $read.Object -Gap $dnsAdmins.Gap -ReadNote $note -Grade 1 -Text @{
+        -Object $read.Object -Gap $dnsAdmins.Gap, $listObject.Gap -ReadNote $note -Grade 1 -Text @{
             Scope = 'DnsAdmins groups'
             Risk  = 'A row with the right Member is a member of the group. Members can make the ' +
             'DNS service, usually on domain controllers, run code of their choice.'

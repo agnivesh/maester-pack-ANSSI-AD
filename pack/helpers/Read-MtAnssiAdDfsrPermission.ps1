@@ -7,12 +7,13 @@ function Read-MtAnssiAdDfsrPermission {
     Wraps Get-MtAnssiAdDfsrSysvolObject. Returns Object, Gap, Reason and Note. Gap has a sentence
     when the replication group of SYSVOL was not found, and one that names the domain
     controllers below which no DFSR setting was found: SYSVOL is then not replicated with DFSR,
-    or the objects are hidden from the identity. Reason is the sentence to skip with when a
+    or the objects are hidden from the identity. When List Object mode can hide single objects
+    (Get-MtAnssiAdListObjectGap), Gap says so too. Reason is the sentence to skip with when a
     search failed. Names are escaped for markdown.
 
     .PARAMETER State
-    The state returned by Get-MtADDomainState with the Computers and DomainControllers
-    categories.
+    The state returned by Get-MtADDomainState with the Computers, DomainControllers and
+    Configuration categories.
 
     .PARAMETER DomainDn
     The distinguished name of the domain root.
@@ -35,11 +36,13 @@ function Read-MtAnssiAdDfsrPermission {
     $context = Get-MtAnssiAdReadContext -State $State
     $subject = 'The permissions of the DFSR objects of SYSVOL'
     $result = [pscustomobject]@{
-        Object = @(); Reason = $null
-        Gap    = @(Format-MtAnssiAdControllerGap -DomainController $State.DomainControllers |
-                Where-Object { $_ })
-        Note   = Format-MtAnssiAdReadNote -Subject $subject -Context $context
+        Object = @(); Reason = $null; Gap = @(); Note = ''
     }
+    $listObject = Get-MtAnssiAdListObjectGap -State $State
+    $note = Format-MtAnssiAdReadNote -Subject $subject -Context $context
+    $result.Note = "$note $($listObject.Note)".Trim()
+    $lost = Format-MtAnssiAdControllerGap -DomainController $State.DomainControllers
+    $result.Gap = @($lost, $listObject.Gap | Where-Object { $_ })
     try {
         $read = Get-MtAnssiAdDfsrSysvolObject -DomainDn $DomainDn -Computer $State.Computers `
             -DomainController $State.DomainControllers -Evidence $State.ProtocolEvidence

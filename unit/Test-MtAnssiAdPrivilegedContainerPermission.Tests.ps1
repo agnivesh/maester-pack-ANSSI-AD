@@ -136,6 +136,37 @@ Describe 'Test-MtAnssiAdPrivilegedContainerPermission' {
         Assert-Detail -Skipped $Like
     }
 
+    Context 'List Object mode' {
+        It 'is skipped when dSHeuristics turns the mode on' {
+            Use-Target
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            Test-MtAnssiAdPrivilegedContainerPermission | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'List Object mode is on'
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Configuration' }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Target
+            $script:fixtureState.Configuration.DsHeuristics = $null
+
+            Test-MtAnssiAdPrivilegedContainerPermission | Should -Be $true
+
+            Assert-Detail -Result 'dSHeuristics returned no value'
+        }
+
+        It 'fails for a right all the same' {
+            Use-Target -Ace (Get-StrangerAce)
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            Test-MtAnssiAdPrivilegedContainerPermission | Should -Be $false
+
+            Assert-Detail -Result 'List Object mode is on'
+        }
+    }
+
     Context 'data that could not be read' {
         It 'is skipped when the privileged accounts cannot be listed' {
             Use-PermissionAd -Privileged @{ User = @() }

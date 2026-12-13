@@ -232,6 +232,46 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
         Assert-Detail -Skipped 'DnsAdmins was not found'
     }
 
+    Context 'List Object mode' {
+        It 'is skipped when dSHeuristics turns the mode on' {
+            Use-Target
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'List Object mode is on'
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Configuration' }
+        }
+
+        It 'passes and says so when dSHeuristics returned no value' {
+            Use-Target
+            $script:fixtureState.Configuration.DsHeuristics = $null
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+
+            Assert-Detail -Result 'dSHeuristics returned no value'
+        }
+
+        It 'does not take a missing group for a domain without DNS when the mode is on' {
+            Use-Target -NoGroup -NoContainer
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'List Object mode is on'
+        }
+
+        It 'fails for a right all the same' {
+            Use-Target -Ace (Get-StrangerAce)
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result 'List Object mode is on'
+        }
+    }
+
     Context 'data that could not be read' {
         It 'is skipped when the privileged accounts cannot be listed' {
             Use-PermissionAd -Privileged @{ User = @() }
