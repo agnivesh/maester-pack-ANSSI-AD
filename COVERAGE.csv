@@ -3,7 +3,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 002,vuln_adcs_template_control,Dangerous ACLs expose certificate template objects (attack path),1/2,,,None,"Not in the pack yet. Needs its own LDAP read of the ACLs of the certificate templates, and the privileged accounts (recursive membership of the privileged groups)."
 003,vuln_adcs_template_auth_enroll_with_name,Dangerous enrollment permission on authentication certificate templates,1,,,None,"Not in the pack yet. Needs its own LDAP read of the certificate templates and who may enroll, and the privileged accounts (recursive membership of the privileged groups)."
 004,vuln_certificates_vuln,Weak or vulnerable certificates,1/2/3,MP.ANSSI.004,CA certificates in Active Directory should use strong keys and signatures,Partial,"Reads the cACertificate values under CN=Services of the configuration partition only: certificates in other attributes, such as userCertificate, are not judged. Elliptic curve keys are judged by their signature only."
-005,vuln_critical_objects,Critical objects unavailable,1,,,None,Not in the pack yet. Needs its own LDAP read of the critical objects of the domain (well-known containers and objects).
+005,vuln_critical_objects,Critical objects unavailable,1,MP.ANSSI.005,The objects that every analysis of the domain needs should be readable,Partial,Schema Admins and Enterprise Admins are checked only when the scanned domain is the forest root domain: the pack does not read the SID of the root domain from another domain.
 006,vuln_dc_inconsistent_uac,Domain controllers in inconsistent state,1,MP.ANSSI.006,Domain controller computer accounts should have consistent attributes,Partial,"Does not check that a read-only domain controller has its nTDSDSARO entry, and does not read msDS-Behavior-Version."
 007,vuln_dc_obsolete,DC/RODC with an obsolete operating system,1,MP.ANSSI.007,Domain controllers should not run an obsolete operating system,Full,
 008,vuln_delegation_a2d2,Constrained authentication delegation to privileged service,1,MP.ANSSI.008,No account should have constrained delegation to a privileged service,Partial,"Does not recognize domain controllers of other domains of the forest, or targets that name a server by an IP address or an unregistered alias."
@@ -36,7 +36,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 035,vuln_trusts_domain_notfiltered,Unfiltered outbound domain trust relationship,1,MP.ANSSI.035,Outbound domain trust relationships should be filtered (quarantined),Full,
 036,vuln_trusts_forest_sidhistory,Outbound forest trust relationships with sID History enabled,1,MP.ANSSI.036,Outbound forest trust relationships should not have SID history enabled,Full,
 037,vuln_user_accounts_dormant,Dormant accounts,1,MP.ANSSI.037,No more than 25% of enabled accounts should be dormant,Partial,The 25% is computed over the scanned domain; ANSSI computes it over all accounts of the forest.
-038,vuln_adupdate_bad,Bad Active Directory versions,2,,,None,Not in the pack yet. Needs its own LDAP read of the forest and domain update revision objects.
+038,vuln_adupdate_bad,Bad Active Directory versions,2,MP.ANSSI.038,The domain preparation should not be at revision 15,Full,
 039,vuln_compatible_2000_anonymous,"The ""Pre-Windows 2000 Compatible Access"" group includes ""Anonymous""",2,MP.ANSSI.039,The Pre-Windows 2000 Compatible Access group should not include Anonymous Logon,Full,
 040,vuln_dc_crypto,DC/RODC supported encryption algorithms,2/3/4,MP.ANSSI.040,Domain controllers should only support AES for Kerberos,Full,
 041,vuln_dont_expire,Accounts with never-expiring passwords,2,MP.ANSSI.041,No more than 10% of accounts should have a never-expiring password,Full,
@@ -56,7 +56,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 055,vuln_trusts_accounts,Trust account passwords unchanged for more than a year,2,MP.ANSSI.055,Trust account passwords should be changed at least once a year,Full,
 056,vuln_compatible_2000_not_default,"Use of the ""Pre-Windows 2000 Compatible Access"" group",3,MP.ANSSI.056,Pre-Windows 2000 Compatible Access should only include Authenticated Users,Full,
 057,vuln_kerberos_properties_encryption,Service accounts supported encryption algorithms,3,MP.ANSSI.057,Service accounts should declare support for Kerberos AES encryption,Full,
-058,vuln_owner,Incorrect object owners,3,,,None,Not in the pack yet. Needs its own LDAP read of the owners of the directory objects.
+058,vuln_owner,Incorrect object owners,3,MP.ANSSI.058,Objects should be owned only by the domain administrators or SYSTEM,Partial,"In a domain that is neither the forest root nor right below it, an owner with RID 519 is not assessed: no trust gives the SID of the forest root domain."
 059,vuln_password_change_inactive_servers,Inactive servers,3,MP.ANSSI.059,Servers should authenticate at least every 90 days,Full,
 060,vuln_password_change_server_no_change_45,Servers with passwords unchanged for more than 45 days,3,MP.ANSSI.060,Server passwords should be changed at least every 45 days,Full,
 061,vuln_primary_group_id_nochange,Accounts with modified PrimaryGroupID,3,MP.ANSSI.061,No account should have a modified primary group,Full,

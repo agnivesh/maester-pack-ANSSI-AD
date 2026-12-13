@@ -1,17 +1,16 @@
 function Search-MtAnssiAdLdap {
     <#
     .SYNOPSIS
-    Searches the directory over the pack's own LDAP connection, on the domain controller and with
-    the TLS mode of Maester's connection.
+    Searches the directory over the pack's own LDAP connection (Maester's DC and TLS mode).
 
     .DESCRIPTION
     Opens a connection with Open-MtAnssiAdLdapConnection, as the identity running Maester, and
-    runs one paged search (pages of 1000). Each entry becomes an object with its
+    runs one paged search (Get-MtAnssiAdSearchRequest). Each entry becomes an object with its
     DistinguishedName and an Attribute table from ConvertFrom-MtAnssiAdLdapEntry, which reads
     ranged attributes to their end. The connection is always disposed.
 
     It throws when the connection details are not usable, the bind or a request fails, or a page
-    or a range does not end with Success, so a caller never works on part of the data.
+    or a range does not end with Success: a caller never works on part of the data.
 
     .PARAMETER Evidence
     The ProtocolEvidence property of the state returned by Get-MtADDomainState.
@@ -31,13 +30,17 @@ function Search-MtAnssiAdLdap {
     .PARAMETER Scope
     Base, OneLevel or Subtree (the default).
 
+    .PARAMETER SecurityDescriptorFlags
+    The parts of nTSecurityDescriptor to read through BinaryAttribute: 1 owner, 2 group, 4 DACL,
+    added. The SACL (8) is refused: it needs a right the identity running Maester usually lacks.
+
     .EXAMPLE
     Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence -Filter '(objectClass=group)' `
         -Attribute member
 
     Returns every group of the domain with all its members.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(PositionalBinding = $false)]
     [OutputType([pscustomobject[]])]
     param(
         [Parameter(Mandatory)] [AllowNull()]
@@ -55,26 +58,23 @@ function Search-MtAnssiAdLdap {
         [string] $SearchBase,
 
         [ValidateSet('Base', 'OneLevel', 'Subtree')]
-        [string] $Scope = 'Subtree'
+        [string] $Scope = 'Subtree',
+
+        [ValidateRange(1, 7)]
+        [int] $SecurityDescriptorFlags = 0
     )
 
     $endpoint = Get-MtAnssiAdLdapEndpoint -Evidence $Evidence
     if (-not $SearchBase) { $SearchBase = $endpoint.SearchBase }
     $names = [string[]]@(@($Attribute) + @($BinaryAttribute))
+    $sdFlags = $SecurityDescriptorFlags
     $rows = [System.Collections.Generic.List[object]]::new()
     $connection = Open-MtAnssiAdLdapConnection -Endpoint $endpoint
     try {
         $cookie = [byte[]]@()
         do {
-            $request = New-Object -TypeName System.DirectoryServices.Protocols.SearchRequest `
-                -ArgumentList @($SearchBase, $Filter,
-                [System.DirectoryServices.Protocols.SearchScope]$Scope, $names)
-            $paging = New-Object `
-                -TypeName System.DirectoryServices.Protocols.PageResultRequestControl `
-                -ArgumentList 1000
-            $paging.Cookie = $cookie
-            [void]$request.Controls.Add($paging)
-
+            $request = Get-MtAnssiAdSearchRequest -SearchBase $SearchBase -Filter $Filter `
+                -Scope $Scope -Name $names -Cookie $cookie -SecurityDescriptorFlags $sdFlags
             $response = Send-MtAnssiAdLdapRequest -Connection $connection -Request $request
             foreach ($entry in $response.Entries) {
                 $rows.Add([pscustomobject]@{
