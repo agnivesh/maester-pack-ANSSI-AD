@@ -54,11 +54,13 @@
         param(
             [AllowNull()] [object[]] $Row = @((Get-Krbtgt), (Get-Row)),
             [AllowNull()] [object] $Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' },
-            [string] $DsHeuristics = '0'
+            [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
             Domain        = $Domain; ProtocolEvidence = $script:evidence
-            Configuration = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+            Configuration = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
@@ -256,6 +258,15 @@ Describe 'Test-MtAnssiAdServiceAccountEncryptionType' {
             Test-MtAnssiAdServiceAccountEncryptionType | Should -Be $Expected
             Should -Invoke @script:detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdServiceAccountEncryptionType | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
 

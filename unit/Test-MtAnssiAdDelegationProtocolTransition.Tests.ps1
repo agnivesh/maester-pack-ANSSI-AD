@@ -64,10 +64,12 @@
         param(
             [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture),
             [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com')),
-            [string] $DsHeuristics = '0'
+            [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
-            Configuration     = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+            Configuration     = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             Computers         = $Computer
             DomainControllers = @(
                 [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
@@ -95,6 +97,15 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
             Test-MtAnssiAdDelegationProtocolTransition | Should -Be $Expected
             Should -Invoke @detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
 

@@ -50,10 +50,12 @@
             [object] $DomainSid = 'S-1-5-21-1-2-3',
             [string] $Forest = 'contoso.com',
             [object[]] $Trust = @(),
-            [string] $DsHeuristics = '0'
+            [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
-            Configuration    = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+            Configuration    = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             Domain           = [PSCustomObject]@{
                 DomainSID = [PSCustomObject]@{ Value = $DomainSid }
                 DnsRoot   = 'contoso.com'; Forest = $Forest
@@ -86,6 +88,15 @@ Describe 'Test-MtAnssiAdObjectOwner' {
             Test-MtAnssiAdObjectOwner | Should -Be $Expected
             Should -Invoke @detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
 

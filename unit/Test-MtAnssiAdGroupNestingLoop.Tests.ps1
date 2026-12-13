@@ -46,11 +46,13 @@
                 (Get-Group -Name 'A' -Member 'B'), (Get-Group -Name 'B' -Member 'alice')),
             [AllowNull()] [object] $Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' },
             [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration,
             [string] $ConfigurationDn = 'CN=Configuration,DC=contoso,DC=com'
         )
         $state = [PSCustomObject]@{
             Domain        = $Domain; ProtocolEvidence = $script:evidence
-            Configuration = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+            Configuration = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             RootDSE       = [PSCustomObject]@{ ConfigurationNamingContext = $ConfigurationDn }
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -213,6 +215,15 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
             Test-MtAnssiAdGroupNestingLoop | Should -Be $Expected
             Should -Invoke @script:detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdGroupNestingLoop | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
 

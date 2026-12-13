@@ -41,14 +41,16 @@
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
             'PSReviewUnusedParameter', 'Specifier',
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
-        param([object[]] $Specifier = @(Get-Specifier), [string] $DsHeuristics = '0')
+        param([object[]] $Specifier = @(Get-Specifier), [string] $DsHeuristics = '0',
+            [switch] $NoConfiguration)
         $state = [PSCustomObject]@{
             Domain            = [PSCustomObject]@{
                 DnsRoot = 'contoso.com'; Forest = 'contoso.com'; NetBIOSName = 'CONTOSO'
             }
             DomainControllers = @(
                 [PSCustomObject]@{ Name = 'DC1'; DnsHostName = 'dc1.contoso.com' })
-            Configuration     = [PSCustomObject]@{ DsHeuristics = $DsHeuristics }
+            Configuration     = if (-not $NoConfiguration) {
+                [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             RootDSE           = [PSCustomObject]@{
                 ConfigurationNamingContext = 'CN=Configuration,DC=x'
             }
@@ -205,6 +207,15 @@ Describe 'Test-MtAnssiAdDisplaySpecifierScript' {
 
             Should -Invoke @detail -ParameterFilter {
                 "$Result$SkippedCustomReason" -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Maester did not return the configuration' {
+            Use-Ad -NoConfiguration
+
+            Test-MtAnssiAdDisplaySpecifierScript | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'Maester did not return the configuration'
             }
         }
 
