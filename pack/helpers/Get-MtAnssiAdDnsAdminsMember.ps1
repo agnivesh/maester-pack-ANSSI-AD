@@ -41,7 +41,8 @@ function Get-MtAnssiAdDnsAdminsMember {
     if ($null -eq $group) { return $result }
 
     $result.DistinguishedName = [string]$group.DistinguishedName
-    $result.Sid = [string](ConvertFrom-MtAnssiAdSidValue -Value $group.Sid)
+    # The pack may have read a SID that Maester could not.
+    $result.Sid = [string]$index.ByDn[$result.DistinguishedName].Sid
     $reach = Get-MtAnssiAdGroupReach -GroupDn $result.DistinguishedName -Index $index `
         -MemberMap (Get-MtAnssiAdNarrowMemberMap -Privileged $Context.Privileged)
     $known = foreach ($entry in $reach.Account.Entry) {
@@ -65,7 +66,7 @@ function Get-MtAnssiAdDnsAdminsMember {
     $result.Member = @(@($broad) + @($known) + @($other) | Where-Object { $_ } |
             Sort-Object -Property Member -Unique)
     $result.Gap = Format-MtAnssiAdDnsAdminsGap -Privileged $Context.Privileged `
-        -Group $reach.Group -Sid $result.Sid
+        -Group $reach.Group
     if ($Context.Privileged.NoMember.Contains($result.DistinguishedName)) {
         $result.Note = 'DnsAdmins returned no member and was taken as empty, as it is by ' +
         'default: a restriction on reading its members would go unnoticed.'

@@ -86,8 +86,9 @@ The test does not pass on data it could not read:
 - A member that was not collected, such as an account of another domain, may be privileged: it is
   named and the test is skipped. Everyone, Authenticated Users and other groups of ordinary
   accounts are findings as members.
-- The members can also be incomplete when the primary group of an account or the SID of the group
-  was not read: the test is then skipped if it finds nothing else.
+- The members can also be incomplete when the primary group of an account, or the SID of the group
+  or of one nested in it, was not read: the test is then skipped if it finds nothing else. When
+  the permissions of the group cannot be read, its members are still judged.
 - When no group named DnsAdmins was returned, the test passes only if the container
   `CN=MicrosoftDNS,CN=System` is not found either, which means that the domain has no Microsoft
   DNS service; otherwise it is skipped. An identity from which both are hidden would see the same,

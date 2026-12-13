@@ -67,11 +67,6 @@
 
     $read = Read-MtAnssiAdPermission -State $adState -Subject 'The permissions of DnsAdmins' `
         -DistinguishedName $dnsAdmins.DistinguishedName
-    if ($read.Reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
-        return $null
-    }
-
     $members = @(foreach ($item in $dnsAdmins.Member) {
             [PSCustomObject]@{
                 DistinguishedName = $dnsAdmins.DistinguishedName; Sid = $item.Sid
@@ -85,7 +80,8 @@
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
     $note = "$($dnsAdmins.Note) $($read.Note) $($listObject.Note)".Trim()
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding ($members + $rights) `
-        -Object $read.Object -Gap $dnsAdmins.Gap, $listObject.Gap -ReadNote $note -Grade 1 -Text @{
+        -Object $read.Object -Gap $read.Reason, $dnsAdmins.Gap, $listObject.Gap `
+        -ReadNote $note -Grade 1 -AllowNone:([bool]$read.Reason) -Text @{
             Scope = 'DnsAdmins groups'
             Risk  = 'A row with the right Member is a member of the group. Members can make the ' +
             'DNS service, usually on domain controllers, run code of their choice.'

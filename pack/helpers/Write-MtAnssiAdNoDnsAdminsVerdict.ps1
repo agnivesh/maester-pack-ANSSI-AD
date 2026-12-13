@@ -38,7 +38,8 @@ function Write-MtAnssiAdNoDnsAdminsVerdict {
         $reason = 'The group DnsAdmins was not found, although the DNS service has its ' +
         "container in the domain: the group is hidden or was renamed. $($read.Note)"
     }
-    if (-not $reason) { $reason = (Get-MtAnssiAdListObjectGap -State $State).Gap }
+    $listObject = Get-MtAnssiAdListObjectGap -State $State
+    if (-not $reason) { $reason = $listObject.Gap }
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
@@ -46,6 +47,6 @@ function Write-MtAnssiAdNoDnsAdminsVerdict {
     Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade 1) -Result (
         'The domain has no group named DnsAdmins, and no MicrosoftDNS container of the DNS ' +
         'service was found, so it has no Microsoft DNS service, unless both are hidden from ' +
-        "the identity that read. $($read.Note)")
+        "the identity that read. $($read.Note) $($listObject.Note)".Trim())
     return $true
 }
