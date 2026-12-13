@@ -18,19 +18,6 @@ $script:rootSid = $script:domainSid
 # of the root, which Maester does not collect.
 function Use-ChildState { $script:rootSid = $script:otherDomain }
 
-# The privileged accounts of a child domain, from those given to Use-PermissionAd.
-function ConvertTo-ChildPrivileged {
-    param([hashtable] $Privileged)
-    $given = $Privileged.Clone()
-    $group = if ($given.Group) { $given.Group } else { Get-FixtureGroup }
-    $given.Group = @($group | Where-Object { $_.Name -notin 'Schema Admins', 'Enterprise Admins' })
-    $given.Member = if ($given.Member) { $given.Member.Clone() } else {
-        @{ 'Domain Admins' = @('alice') } }
-    $given.Member['Administrators'] = @('Domain Admins',
-        'CN=Enterprise Admins,CN=Users,DC=root,DC=com')
-    $given
-}
-
 # An object of the directory. Its DACL is the documented default of its class (or Default, another
 # key of $defaultSddl), then the entries of Ace.
 function Get-DirectoryObject {
@@ -109,6 +96,7 @@ function Use-PermissionAd {
         $Privileged = ConvertTo-ChildPrivileged -Privileged $Privileged
         $extra.Trusts = @([PSCustomObject]@{
                 TrustPartner = 'root.com'; TrustAttributes = 0x20; Sid = $script:rootSid })
+        $extra.RootDSE.RootDomainNamingContext = 'DC=root,DC=com'
     }
     foreach ($key in $State.Keys) { $extra[$key] = $State[$key] }
     $script:directory = @($Object | Where-Object { $_ })

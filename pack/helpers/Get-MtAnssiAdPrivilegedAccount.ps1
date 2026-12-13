@@ -18,7 +18,9 @@ function Get-MtAnssiAdPrivilegedAccount {
     then empty. Complete is false when a member could not be followed, a primary group was not
     read, or the collected data lacks a privileged group or account that the domain holds (Gap,
     from Get-MtAnssiAdPrivilegedListGap): the list may then miss accounts, and a check must not
-    pass on it.
+    pass on it. In a child domain, the Enterprise Admins group of the forest root does not make
+    the list incomplete (Get-MtAnssiAdKnownRootGroup); RootNote, part of ReadNote too, says that
+    its members were not checked. It is empty in the forest root domain.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain, Users, Computers and Groups
@@ -42,7 +44,7 @@ function Get-MtAnssiAdPrivilegedAccount {
         Gap = @()
         Complete = $false; ReadNote = ''; Index = $null; MemberMap = @{}; DomainSid = ''
         NoMember = $null; HiddenCount = @{}; PrimaryGroup = @{}; Group = @()
-        EmptyNote = ''
+        EmptyNote = ''; RootNote = Format-MtAnssiAdForestRootNote -Domain $State.Domain
     }
     $result.Reason = Get-MtAnssiAdRodcStateReason -State $State `
         -Name 'Users', 'Computers', 'Groups'
@@ -67,5 +69,5 @@ function Get-MtAnssiAdPrivilegedAccount {
     $result.PrimaryGroup = $map.PrimaryGroup
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject 'The members of the groups and the primary groups of the users'
-    return Complete-MtAnssiAdPrivilegedAccount -Result $result -Domain $State.Domain
+    return Complete-MtAnssiAdPrivilegedAccount -Result $result -State $State
 }
