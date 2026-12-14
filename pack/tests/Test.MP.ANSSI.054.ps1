@@ -65,6 +65,10 @@
         return $null
     }
 
+    $resolved = Resolve-MtAnssiAdEntraKerberosController -Controller $controllers -State $adState
+    $controllers = @($resolved.Controller)
+    $entraNote = Format-MtAnssiAdEntraKerberosNote -Resolution $resolved
+
     $unknown = @(Get-MtAnssiAdIncompleteObject -InputObject @($controllers.Computer) `
             -Property 'DistinguishedName')
     $missing = @(Get-MtAnssiAdControllerWithoutSysvolDfsr -Controller $controllers `
@@ -73,5 +77,5 @@
     $read = Read-MtAnssiAdSysvolMigration -State $adState -Controller $controllers `
         -Missing $missing
     return Write-MtAnssiAdSysvolVerdict -Controller $controllers -Missing $missing `
-        -Unknown $unknown -Read $read
+        -Unknown $unknown -Read $read -EntraNote $entraNote
 }

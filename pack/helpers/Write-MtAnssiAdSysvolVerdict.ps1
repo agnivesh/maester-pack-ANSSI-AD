@@ -22,6 +22,10 @@ function Write-MtAnssiAdSysvolVerdict {
     .PARAMETER Read
     The result of Read-MtAnssiAdSysvolMigration.
 
+    .PARAMETER EntraNote
+    The sentence from Format-MtAnssiAdEntraKerberosNote, when an Entra Kerberos object was left
+    out or could not be told apart.
+
     .EXAMPLE
     Write-MtAnssiAdSysvolVerdict -Controller $c -Missing $m -Unknown @() -Read $read
 
@@ -33,7 +37,8 @@ function Write-MtAnssiAdSysvolVerdict {
         [Parameter(Mandatory)] [object[]] $Controller,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Missing,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Unknown,
-        [Parameter(Mandatory)] [object] $Read
+        [Parameter(Mandatory)] [object] $Read,
+        [AllowEmptyString()] [string] $EntraNote = ''
     )
 
     $judged = Get-MtAnssiAdSysvolMigrationFinding -GlobalFlag $Read.GlobalFlag `
@@ -41,28 +46,32 @@ function Write-MtAnssiAdSysvolVerdict {
     $migration = Format-MtAnssiAdSysvolMigrationText -Finding $judged -Note $Read.Note
 
     if ($Missing.Count -gt 0 -or $migration.Failure) {
-        Add-MtTestResultDetail -Result (Format-MtAnssiAdSysvolFailure -Controller $Controller `
-                -Missing $Missing -Unknown $Unknown -Migration $migration -ReadReason $Read.Reason)
+        $text = Format-MtAnssiAdSysvolFailure -Controller $Controller `
+            -Missing $Missing -Unknown $Unknown -Migration $migration -ReadReason $Read.Reason
+        Add-MtTestResultDetail -Result ((@($text, $EntraNote) -ne '') -join "`n`n")
         return $false
     }
     if ($Unknown.Count -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$($Unknown.Count) of $($Controller.Count) domain controllers could not be " +
-            'assessed: their distinguished name was not returned.')
+        $msg = "$($Unknown.Count) of $($Controller.Count) domain controllers could not be " +
+        'assessed: their distinguished name was not returned.'
+        Add-MtTestResultDetail -SkippedBecause Custom `
+            -SkippedCustomReason ((@($msg, $EntraNote) -ne '') -join ' ')
         return $null
     }
     if ($Read.Reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$($Read.Reason) The SYSVOL subscriptions exist, but without the migration state " +
-            'the test cannot tell whether NTFRS still replicates SYSVOL.')
+        $msg = "$($Read.Reason) The SYSVOL subscriptions exist, but without the migration state " +
+        'the test cannot tell whether NTFRS still replicates SYSVOL.'
+        Add-MtTestResultDetail -SkippedBecause Custom `
+            -SkippedCustomReason ((@($msg, $EntraNote) -ne '') -join ' ')
         return $null
     }
     if ($migration.Unassessed) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $migration.Unassessed
+        Add-MtTestResultDetail -SkippedBecause Custom `
+            -SkippedCustomReason ((@($migration.Unassessed, $EntraNote) -ne '') -join ' ')
         return $null
     }
-    Add-MtTestResultDetail -Result (
-        "All $($Controller.Count) domain controllers have a SYSVOL DFS Replication " +
-        "subscription. $($migration.Pass)")
+    $pass = "All $($Controller.Count) domain controllers have a SYSVOL DFS Replication " +
+    "subscription. $($migration.Pass)"
+    Add-MtTestResultDetail -Result ((@($pass, $EntraNote) -ne '') -join ' ')
     return $true
 }

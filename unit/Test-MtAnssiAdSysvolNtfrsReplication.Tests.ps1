@@ -432,4 +432,85 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
 
         }
     }
+
+    Context 'Microsoft Entra Kerberos server object' {
+        It 'leaves out a SID-verified Entra Kerberos object and passes with a note' {
+            $domainSid = 'S-1-5-21-1-2-3'
+            $dc1 = Get-ComputerFixture -Name 'DC1'
+            $rodc = Get-ComputerFixture -Name 'RODC1' -PrimaryGroupId 521
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -PrimaryGroupId 521
+            $entra | Add-Member -NotePropertyName UserAccountControl -NotePropertyValue 83890176
+            $entra | Add-Member -NotePropertyName Sid `
+                -NotePropertyValue ([PSCustomObject]@{ Value = "$domainSid-1105" })
+            $state = [PSCustomObject]@{
+                Domain            = [PSCustomObject]@{
+                    Name = 'contoso'; DomainSID = [PSCustomObject]@{ Value = $domainSid }
+                }
+                ProtocolEvidence  = [PSCustomObject]@{
+                    DefaultNamingContext = 'DC=contoso,DC=com'
+                }
+                Computers         = @($dc1, $rodc, $entra)
+                DomainControllers = @(
+                    [PSCustomObject]@{
+                        ServerReference = 'CN=DC1,OU=Domain Controllers,DC=contoso,DC=com'
+                    }
+                    [PSCustomObject]@{
+                        ServerReference = 'CN=RODC1,OU=Domain Controllers,DC=contoso,DC=com'
+                        IsReadOnly      = $true
+                    }
+                )
+                DfsrSubscriptions = @(
+                    Get-SubscriptionFixture -Name 'DC1'
+                    Get-SubscriptionFixture -Name 'RODC1'
+                )
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith {
+                @([PSCustomObject]@{
+                        DistinguishedName = 'CN=900274c4-b7d2-43c8-90ee-00a9f650e335,' +
+                        'CN=AzureAD,CN=System,DC=contoso,DC=com'
+                        Attribute         = @{
+                            keywords = @('{"ComputerAccountSid":"S-1-5-21-1-2-3-1105"}')
+                        }
+                    })
+            }
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'All 2 domain controllers' -and
+                $Result -match 'AzureADKerberos' -and $Result -match 'Entra Kerberos'
+            }
+        }
+
+        It 'still fails for a rogue RODC named AzureADKerberos without a matching SCP' {
+            $domainSid = 'S-1-5-21-1-2-3'
+            $dc1 = Get-ComputerFixture -Name 'DC1'
+            $rogue = Get-ComputerFixture -Name 'AzureADKerberos' -PrimaryGroupId 521
+            $rogue | Add-Member -NotePropertyName UserAccountControl -NotePropertyValue 83890176
+            $rogue | Add-Member -NotePropertyName Sid `
+                -NotePropertyValue ([PSCustomObject]@{ Value = "$domainSid-9999" })
+            $state = [PSCustomObject]@{
+                Domain            = [PSCustomObject]@{
+                    Name = 'contoso'; DomainSID = [PSCustomObject]@{ Value = $domainSid }
+                }
+                ProtocolEvidence  = [PSCustomObject]@{
+                    DefaultNamingContext = 'DC=contoso,DC=com'
+                }
+                Computers         = @($dc1, $rogue)
+                DomainControllers = @(
+                    [PSCustomObject]@{
+                        ServerReference = 'CN=DC1,OU=Domain Controllers,DC=contoso,DC=com'
+                    }
+                )
+                DfsrSubscriptions = @(Get-SubscriptionFixture -Name 'DC1')
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { @() }
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter { $Result -match '\| AzureADKerberos \|' }
+        }
+    }
 }

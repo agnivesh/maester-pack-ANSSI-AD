@@ -20,6 +20,8 @@ Only the domain controllers of the domain that was collected are evaluated. The 
 
 A domain controller whose distinguished name was not returned cannot be matched with a subscription and is not assessed. The test fails when another domain controller has no subscription or the migration is not finished, and gives the number of controllers it could not assess; otherwise it is skipped with that number.
 
+The Microsoft Entra Kerberos server object (`AzureADKerberos`), which looks like a read-only domain controller without an entry in the sites and has no SYSVOL share, is left out when the domain has other domain controllers. It is recognized by its SID from its connection point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`), never by its name, and is named in the result. When that connection point cannot be read, the account is still judged and the result says so.
+
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
 #### Related links
