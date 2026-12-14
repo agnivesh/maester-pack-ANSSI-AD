@@ -2,9 +2,9 @@ BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     function Find-Dangerous {
-        param([object[]] $Object)
-        InModuleScope Maester -Parameters @{ Object = $Object } {
-            , @(Get-MtAnssiAdDangerousSidHistory -Object $Object)
+        param([object[]] $Object, [string[]] $PrivilegedSid = @())
+        InModuleScope Maester -Parameters @{ Object = $Object; Sid = $PrivilegedSid } {
+            , @(Get-MtAnssiAdDangerousSidHistory -Object $Object -PrivilegedSid $Sid)
         }
     }
 
@@ -71,5 +71,43 @@ Describe 'Get-MtAnssiAdDangerousSidHistory' {
         }
 
         $null -eq $result | Should -Be $true
+    }
+
+    Context 'privileged SIDs of the domain' {
+        It 'returns a SID of the list that is no reserved RID, with its own risk' {
+            $result = Find-Dangerous -PrivilegedSid @('S-1-5-21-1-2-3-1104') `
+                -Object @(Get-ObjectFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            $result.Count | Should -Be 1
+            $result[0].Risk | Should -Be 'PrivilegedList'
+            $result[0].Sid | Should -Be 'S-1-5-21-1-2-3-1104'
+        }
+
+        It 'compares the SIDs without regard to case' {
+            $result = Find-Dangerous -PrivilegedSid @('s-1-5-21-1-2-3-1104') `
+                -Object @(Get-ObjectFixture -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            $result.Count | Should -Be 1
+        }
+
+        It 'does not return a SID that is not in the list' {
+            $result = Find-Dangerous -PrivilegedSid @('S-1-5-21-1-2-3-1105') `
+                -Object @(Get-ObjectFixture -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            $result.Count | Should -Be 0
+        }
+
+        It 'keeps the risk of a reserved RID that is in the list too' {
+            $result = Find-Dangerous -PrivilegedSid @('S-1-5-21-1-2-3-512') `
+                -Object @(Get-ObjectFixture -SidHistory @('S-1-5-21-1-2-3-512'))
+
+            $result.Count | Should -Be 1
+            $result[0].Risk | Should -Be 'PrivilegedDomain'
+        }
+
+        It 'returns nothing for ordinary SIDs when the list is empty' {
+            (Find-Dangerous -Object @(Get-ObjectFixture -SidHistory @('S-1-5-21-1-2-3-1104'))
+            ).Count | Should -Be 0
+        }
     }
 }

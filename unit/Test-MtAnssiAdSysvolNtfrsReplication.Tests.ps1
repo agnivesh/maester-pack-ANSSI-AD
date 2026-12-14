@@ -39,9 +39,28 @@ BeforeAll {
         }
     }
 
+    function Use-Migration {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Reason',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param(
+            [AllowNull()] [string] $GlobalFlag = '48',
+            [object[]] $Local = @(),
+            [int] $FrsMemberCount = 0,
+            [string] $Reason
+        )
+        $read = [PSCustomObject]@{
+            Reason = $Reason; GlobalFlag = $GlobalFlag; Local = $Local
+            FrsMemberCount = $FrsMemberCount; Note = 'Read by the pack as CONTOSO\\reader.'
+        }
+        Mock Read-MtAnssiAdSysvolMigration -ModuleName Maester -MockWith (
+            { $read }.GetNewClosure())
+    }
+
     function Use-Ad {
         param([object[]] $Computer, [AllowNull()] [object[]] $Subscription)
         $state = [PSCustomObject]@{
+            Domain            = [PSCustomObject]@{ Name = 'contoso' }
             Computers         = $Computer
             DomainControllers = @()
             DfsrSubscriptions = $Subscription
@@ -53,6 +72,7 @@ BeforeAll {
 Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
     BeforeEach {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Use-Migration
     }
 
     Context 'verdict' {
@@ -111,6 +131,169 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
         }
     }
 
+    Context 'migration state' {
+        BeforeEach {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1'; Get-ComputerFixture -Name 'DC2') `
+                -Subscription @(
+                Get-SubscriptionFixture -Name 'DC1'
+                Get-SubscriptionFixture -Name 'DC2'
+            )
+        }
+
+        It 'fails while the domain is in the <State> state although subscriptions exist' `
+            -ForEach @(
+            @{ Flag = '16'; State = 'Prepared' }
+            @{ Flag = '32'; State = 'Redirected' }
+        ) {
+            Use-Migration -GlobalFlag $Flag
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match "\| the domain \| $State \| $Flag \|" -and
+                $Result -match 'NTFRS' -and $Result -match 'dfsrmig'
+            }
+        }
+
+        It 'fails and names a controller whose own state is not Eliminated' {
+            Use-Migration -GlobalFlag '48' -Local @(
+                [PSCustomObject]@{ Name = 'DC1'; Value = '48' }
+                [PSCustomObject]@{ Name = 'DC2'; Value = '96' }
+            )
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| DC2 \| Redirecting \|' -and $Result -notmatch '\| DC1 \|'
+            }
+        }
+
+        It 'fails when NTFRS member objects remain and no state is recorded' {
+            Use-Migration -GlobalFlag $null -FrsMemberCount 2
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+        }
+
+        It 'passes a migrated domain and says that it is Eliminated' {
+            Use-Migration -GlobalFlag '48'
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Eliminated' -and $Result -match 'reader'
+            }
+        }
+
+        It 'passes a domain without a state and says what the pass rests on' {
+            Use-Migration -GlobalFlag $null
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'no migration state' -and
+                $Result -match 'created with DFS Replication'
+            }
+        }
+
+        It 'is skipped with the reason when the migration state could not be read' {
+            Use-Migration -Reason 'The DFS Replication migration state could not be read.'
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'migration state'
+            }
+        }
+
+        It 'is skipped when a value is no migration state' {
+            Use-Migration -GlobalFlag '7'
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'msDFSR-Flags' -and $SkippedCustomReason -match '7'
+            }
+        }
+
+        It 'still fails a controller without subscription when the migration read failed' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1'; Get-ComputerFixture -Name 'DC2') `
+                -Subscription @(Get-SubscriptionFixture -Name 'DC1')
+            Use-Migration -Reason 'The DFS Replication migration state could not be read.'
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| DC2 \|' -and $Result -match 'migration state'
+            }
+        }
+
+        It 'is skipped when CN=DFSR-GlobalSettings or CN=DFSR-LocalSettings is missing' -ForEach @(
+            @{ Object = 'CN=DFSR-GlobalSettings' }
+            @{ Object = 'CN=DFSR-LocalSettings' }
+        ) {
+            Use-Migration -Reason "$Object was not found in the directory."
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match $Object
+            }
+        }
+
+        It 'still fails when a DC lacks a subscription and <Object> is missing' -ForEach @(
+            @{ Object = 'CN=DFSR-GlobalSettings' }
+            @{ Object = 'CN=DFSR-LocalSettings' }
+        ) {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1'; Get-ComputerFixture -Name 'DC2') `
+                -Subscription @(Get-SubscriptionFixture -Name 'DC1')
+            Use-Migration -Reason "$Object was not found in the directory."
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| DC2 \|' -and $Result -match $Object
+            }
+        }
+
+        It 'still fails when migration is unfinished and CN=DFSR-LocalSettings is missing' {
+            Use-Migration -GlobalFlag '16' `
+                -Reason 'CN=DFSR-LocalSettings was not found for 1 domain controller(s).'
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| the domain \| Prepared \| 16 \|' -and
+                $Result -match 'CN=DFSR-LocalSettings'
+            }
+        }
+
+        It 'fails on unfinished migration even when a controller has no distinguished name' {
+            $unknown = Get-ComputerFixture -Name 'DC1'
+            $unknown.DistinguishedName = $null
+            Use-Ad -Computer @($unknown; Get-ComputerFixture -Name 'DC2') `
+                -Subscription @(Get-SubscriptionFixture -Name 'DC2')
+            Use-Migration -GlobalFlag '16'
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| the domain \| Prepared \| 16 \|' -and
+                $Result -match '1 of 2 domain controllers could not be assessed'
+            }
+        }
+
+        It 'escapes markdown in the name of a controller in the migration table' {
+            Use-Migration -GlobalFlag '48' -Local @(
+                [PSCustomObject]@{ Name = '[click](https://evil.example)|x'; Value = '32' })
+
+            $null = Test-MtAnssiAdSysvolNtfrsReplication
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch [regex]::Escape('[click](https://evil.example)')
+            }
+        }
+    }
+
     Context 'result text' {
         It 'counts the controllers when the test passes' {
             Use-Ad -Computer @(Get-ComputerFixture -Name 'A'; Get-ComputerFixture -Name 'B') `
@@ -159,14 +342,15 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
     }
 
     Context 'data requested' {
-        It 'reads the Computers, DomainControllers and DfsrSubscriptions categories' {
+        It 'reads the Computers, DomainControllers, DfsrSubscriptions and Domain categories' {
             Use-Ad -Computer @(Get-ComputerFixture) -Subscription @(Get-SubscriptionFixture)
 
             $null = Test-MtAnssiAdSysvolNtfrsReplication
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 3 -and $Categories -contains 'Computers' -and
+                @($Categories).Count -eq 4 -and $Categories -contains 'Computers' -and
+                $Categories -contains 'Domain' -and
                 $Categories -contains 'DomainControllers' -and
                 $Categories -contains 'DfsrSubscriptions'
             }
@@ -191,6 +375,7 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
             @{ Collection = 'DfsrSubscriptions' }
         ) {
             $props = [ordered]@{
+                Domain            = [PSCustomObject]@{ Name = 'contoso' }
                 Computers         = @(Get-ComputerFixture)
                 DomainControllers = @()
                 DfsrSubscriptions = @(Get-SubscriptionFixture)
@@ -208,6 +393,7 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
 
         It 'fails for a controller known only from its DomainControllers entry' {
             $state = [PSCustomObject]@{
+                Domain            = [PSCustomObject]@{ Name = 'contoso' }
                 Computers         = @(
                     Get-ComputerFixture
                     Get-ComputerFixture -Name 'DC2' -PrimaryGroupId 515
