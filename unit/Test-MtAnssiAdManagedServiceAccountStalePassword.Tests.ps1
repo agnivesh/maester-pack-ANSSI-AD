@@ -352,10 +352,17 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
         }
 
         It 'reads the password date of the search for a computer that Maester lists' {
-            Use-Ad -Computer @(Get-AccountFixture -Name 'm1$' -NoClass) `
-                -Row @(Get-SearchRow -LastSet $now.AddDays(-200))
+            $searchedDate = $now.AddDays(-200)
+            $computer = Get-AccountFixture -Name 'm1$' -NoClass
+            $computer.DistinguishedName = 'CN=m1$,CN=Managed Service Accounts,DC=contoso,DC=com'
+            Use-Ad -Computer @($computer) -Row @(Get-SearchRow -LastSet $searchedDate)
 
             Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 of 1 enabled' -and
+                $Result -match [regex]::Escape($searchedDate.ToString('yyyy-MM-dd'))
+            }
         }
 
         It 'names a gMSA that only one source found' {

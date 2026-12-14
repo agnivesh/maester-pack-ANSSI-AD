@@ -94,8 +94,11 @@ Describe 'Read-MtAnssiAdManagedServiceAccount' {
     }
 
     It 'gives a reason when Maester returned no connection details' {
+        Mock Search-MtAnssiAdLdap -ModuleName Maester
+
         $read = Read-Account -State ([PSCustomObject]@{ ProtocolEvidence = $null; RootDSE = $null })
 
         $read.Reason | Should -Not -BeNullOrEmpty
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
     }
 }

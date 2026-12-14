@@ -53,7 +53,8 @@ function Merge-MtAnssiAdManagedAccount {
     $passwordDate = if ($Searched.PasswordRead) { $Searched.PasswordLastSet } else {
         $Computer.PasswordLastSet }
     $logon = @($Searched.LastLogonDate, $Computer.LastLogonDate).Where({ $_ }, 'First')[0]
-    $name = @($Computer.Name, $Searched.Name, $own.DistinguishedName).Where({ $_ }, 'First')
+    $name = [string]@($Computer.Name, $Searched.Name, $own.DistinguishedName).Where(
+        { $_ }, 'First')[0]
     return [pscustomobject]@{
         DistinguishedName = $own.DistinguishedName
         Name              = $name

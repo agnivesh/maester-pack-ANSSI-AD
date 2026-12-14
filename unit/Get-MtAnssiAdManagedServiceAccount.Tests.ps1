@@ -190,6 +190,7 @@ Describe 'Get-MtAnssiAdManagedServiceAccount' {
                     -Searched @(Get-Searched -Name 'm1$'))
 
             $result.Count | Should -Be 1
+            $result[0].Name | Should -BeOfType [string]
             $result[0].Name | Should -Be 'm1$'
             $result[0].Type | Should -Be 'MSA'
             $result[0].Source | Should -Be 'Pack'
