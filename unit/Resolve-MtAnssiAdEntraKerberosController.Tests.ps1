@@ -181,6 +181,16 @@ Describe 'Resolve-MtAnssiAdEntraKerberosController' {
             @($result.Undetermined).Count | Should -Be 0
         }
 
+        It 'keeps the object without a note when the connection point has no keywords attribute' {
+            $row = [pscustomobject]@{ DistinguishedName = $script:point; Attribute = @{} }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ @($row) }.GetNewClosure())
+            $result = Resolve-Entra -Controller @((Get-Controller), (Get-Entra))
+
+            @($result.Controller).Count | Should -Be 2
+            $result.Entra | Should -BeNullOrEmpty
+            @($result.Undetermined).Count | Should -Be 0
+        }
+
         It 'keeps the object and names it when the search fails' {
             Mock Search-MtAnssiAdLdap -ModuleName Maester { throw 'The server is not operational.' }
             $result = Resolve-Entra -Controller @((Get-Controller), (Get-Entra))

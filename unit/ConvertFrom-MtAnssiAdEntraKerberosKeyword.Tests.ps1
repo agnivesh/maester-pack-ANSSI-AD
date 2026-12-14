@@ -33,8 +33,15 @@ Describe 'ConvertFrom-MtAnssiAdEntraKerberosKeyword' {
     It '<Name>' -ForEach @(
         @{ Name = 'refuses no value'; Keyword = $null }
         @{ Name = 'refuses an empty list'; Keyword = @() }
+        @{ Name = 'refuses empty text'; Keyword = @('') }
+        @{ Name = 'refuses whitespace'; Keyword = @('   ') }
+        @{ Name = 'refuses JSON null'; Keyword = @('null') }
         @{ Name = 'refuses text that is not JSON'; Keyword = @('ComputerAccountSid S-1-5-21') }
         @{ Name = 'refuses a JSON array'; Keyword = @('[1,2]') }
+        @{ Name = 'refuses a JSON array of objects'
+            Keyword = @('[{"ComputerAccountSid":"S-1-5-21-111-222-333-1105"}]')
+        }
+        @{ Name = 'refuses a JSON number'; Keyword = @('123') }
         @{ Name = 'refuses a JSON string'; Keyword = @('"S-1-5-21-111-222-333-1105"') }
         @{ Name = 'refuses a missing field'; Keyword = @('{"Id":"x"}') }
         @{ Name = 'refuses a SID of another domain'

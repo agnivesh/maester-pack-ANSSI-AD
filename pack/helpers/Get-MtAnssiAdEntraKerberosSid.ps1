@@ -70,7 +70,7 @@ function Get-MtAnssiAdEntraKerberosSid {
 
     $mine = @($rows | Where-Object { [string]$_.DistinguishedName -ieq $point })
     $sid = $null
-    if ($mine.Count -eq 1) {
+    if ($mine.Count -eq 1 -and $mine[0].Attribute.ContainsKey('keywords')) {
         $sid = ConvertFrom-MtAnssiAdEntraKerberosKeyword -DomainSid $DomainSid `
             -Keyword @($mine[0].Attribute['keywords'])
     }

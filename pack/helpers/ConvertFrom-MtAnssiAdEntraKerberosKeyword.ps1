@@ -40,11 +40,12 @@ function ConvertFrom-MtAnssiAdEntraKerberosKeyword {
         [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($text in $Keyword) {
         try {
-            $parsed = ConvertFrom-Json -InputObject $text -ErrorAction Stop
+            $parsed = ConvertFrom-Json -InputObject $text -NoEnumerate -ErrorAction Stop
         } catch {
             Write-Verbose 'A keywords value of the Entra Kerberos connection point is not JSON.'
             continue
         }
+        if ($parsed -isnot [System.Management.Automation.PSCustomObject]) { continue }
         $sid = $parsed.PSObject.Properties['ComputerAccountSid']
         if ($null -eq $sid -or $sid.Value -isnot [string]) { continue }
         if ($sid.Value -cmatch $pattern) { $null = $found.Add($sid.Value) }
