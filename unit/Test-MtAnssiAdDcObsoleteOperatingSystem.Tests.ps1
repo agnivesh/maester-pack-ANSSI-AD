@@ -22,7 +22,9 @@ BeforeAll {
             [string] $Name = 'DC1',
             [AllowEmptyString()] [string] $OperatingSystem = 'Windows Server 2022 Standard',
             [int] $PrimaryGroupId = 516,
-            [string] $Version = '10.0 (20348)'
+            [string] $Version = '10.0 (20348)',
+            [AllowNull()] [object] $Flags = $null,
+            [string] $Sid = 'S-1-5-21-1-2-3-1000'
         )
         [PSCustomObject]@{
             DistinguishedName      = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
@@ -30,12 +32,19 @@ BeforeAll {
             OperatingSystem        = $OperatingSystem
             OperatingSystemVersion = $Version
             PrimaryGroupId         = $PrimaryGroupId
+            UserAccountControl     = $Flags
+            Sid                    = $Sid
         }
     }
 
     function Use-Ad {
         param([object[]] $Computer, [object[]] $DomainController = @())
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $DomainController }
+        $state = [PSCustomObject]@{
+            Domain            = [PSCustomObject]@{ DomainSID = 'S-1-5-21-1-2-3' }
+            Computers         = $Computer
+            DomainControllers = $DomainController
+            ProtocolEvidence  = [PSCustomObject]@{ DefaultNamingContext = 'DC=contoso,DC=com' }
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -242,15 +251,15 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
     }
 
     Context 'data requested' {
-        It 'reads the Computers and DomainControllers categories' {
+        It 'reads the Domain, Computers and DomainControllers categories' {
             Use-Ad -Computer @(Get-ControllerFixture)
 
             $null = Test-MtAnssiAdDcObsoleteOperatingSystem
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
-                $Categories -contains 'DomainControllers'
+                @($Categories).Count -eq 3 -and $Categories -contains 'Domain' -and
+                $Categories -contains 'Computers' -and $Categories -contains 'DomainControllers'
             }
         }
     }
@@ -291,6 +300,60 @@ Describe 'Test-MtAnssiAdDcObsoleteOperatingSystem' {
 
             { Test-MtAnssiAdDcObsoleteOperatingSystem } | Should -Throw 'LDAP bind failed'
 
+        }
+    }
+
+    Context 'Microsoft Entra Kerberos server object' {
+        BeforeEach {
+            $script:pointDn = 'CN=900274c4-b7d2-43c8-90ee-00a9f650e335,' +
+                'CN=AzureAD,CN=System,DC=contoso,DC=com'
+            $script:entraSid = 'S-1-5-21-1-2-3-1105'
+            $script:pointRow = [PSCustomObject]@{
+                DistinguishedName = $script:pointDn
+                Attribute         = @{
+                    keywords = @('{"ComputerAccountSid":"S-1-5-21-1-2-3-1105"}')
+                }
+            }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { @($script:pointRow) }
+        }
+
+        It 'leaves out the recognized Entra object beside a writable DC and real RODC' {
+            $rodc = Get-ControllerFixture -Name 'RO1' -PrimaryGroupId 521 -Flags 83890176 `
+                -Sid 'S-1-5-21-1-2-3-1001'
+            $entra = Get-ControllerFixture -Name 'AzureADKerberos' -OperatingSystem '' `
+                -PrimaryGroupId 521 -Flags 83890176 -Sid $script:entraSid
+            $entries = @(
+                [PSCustomObject]@{ ServerReference = (Get-ControllerFixture).DistinguishedName
+                    IsReadOnly = $false }
+                [PSCustomObject]@{ ServerReference = $rodc.DistinguishedName; IsReadOnly = $true }
+            )
+            Use-Ad -Computer @((Get-ControllerFixture), $rodc, $entra) -DomainController $entries
+
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $true
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'None of the 2 domain controllers' -and
+                $Result -match 'AzureADKerberos.*Microsoft Entra Kerberos server object'
+            }
+        }
+
+        It 'still judges a rogue controller named AzureADKerberos with another SID' {
+            $rogue = Get-ControllerFixture -Name 'AzureADKerberos' -OperatingSystem '' `
+                -PrimaryGroupId 521 -Flags 83890176 -Sid 'S-1-5-21-1-2-3-9999'
+            Use-Ad -Computer @((Get-ControllerFixture), $rogue)
+
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $null
+        }
+
+        It 'keeps the candidate and notes the failure when the connection point search fails' {
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'LDAP unavailable' }
+            $entra = Get-ControllerFixture -Name 'AzureADKerberos' -OperatingSystem '' `
+                -PrimaryGroupId 521 -Flags 83890176 -Sid $script:entraSid
+            Use-Ad -Computer @((Get-ControllerFixture), $entra)
+
+            Test-MtAnssiAdDcObsoleteOperatingSystem | Should -Be $null
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'could not be told.*AzureADKerberos.*LDAP unavailable'
+            }
         }
     }
 }
