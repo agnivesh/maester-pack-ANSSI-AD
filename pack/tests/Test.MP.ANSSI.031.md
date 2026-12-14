@@ -38,11 +38,18 @@ Where the accounts come from:
 
 - The computer accounts come from the data Maester collects.
 - Maester does not collect the `primaryGroupID` of user accounts, so the pack reads them itself with
-  one read-only LDAP search: filter `(&(objectCategory=person)(objectClass=user))` under the domain
-  naming context, attributes `sAMAccountName`, `userAccountControl` and `primaryGroupID`. The search
+  one read-only LDAP search under the domain naming context, for the attributes `sAMAccountName`,
+  `userAccountControl`, `primaryGroupID`, `objectClass` and `sAMAccountType`. The search
   uses the same domain controller and the same TLS mode as Maester's connection: LDAPS on port 636,
   or StartTLS on port 389. It skips the certificate check only when Maester skipped it, and only
   where the platform allows it, as Windows does; on Linux the certificate is always checked.
+- The filter `(&(objectCategory=person)(objectClass=user))` alone would miss an account that hides
+  its class or its category: Active Directory treats a value that the identity cannot read as
+  absent, in the filter too. The search therefore also asks for every account whose `sAMAccountType`
+  is that of a user, and, whatever their class, for the accounts in another group than 513, 514 and
+  515, for the users and domain controllers in 515, and for the computers in 513 or 514. It does not
+  return the ordinary computers a second time. An account that hides its class is a user or a
+  computer by its account type (`sAMAccountType`, or the type flags of `userAccountControl`).
 - The search binds with no credential, as the identity that runs Maester: on Windows the account
   that runs PowerShell, elsewhere the default Kerberos ticket of the local user. The result names
   that identity (off Windows it names the local user, since the pack cannot read the name of the
@@ -67,15 +74,31 @@ The test does not pass on data it could not read:
   not read (the collector returns 0 for it) cannot be assessed when its primary group is 515, 516 or
   521, since that value is right for one type and wrong for the others; with any other primary
   group it is reported, whatever its type.
+- An account that hides its class and its account type can be a user or a computer. It is reported
+  when its primary group is the default of neither, and cannot be assessed when it is 516 or 521.
 - When the test finds no account but some accounts or the users were not assessed, it is skipped
-  and gives their number and the reason. When it finds one anyway, it fails and gives them in the
-  result.
+  and gives their number, the names of at most ten, and the reason. When it finds one anyway, it
+  fails and gives them in the result.
+- A search finds every object of a container on which the identity has the List Contents right. In
+  List Object mode (third character of `dSHeuristics` is 1, which is not the default), whoever
+  controls an object can hide it from an identity without that right, and nothing shows that it is
+  missing. When the mode is on, or Maester did not return the configuration that holds it, the test
+  does not pass. When `dSHeuristics` returns no value, as by default, a passing result says so: an
+  attribute that is not readable looks the same.
+
+Limits, which a passing result states:
+
+- An account that hides its class and also its primary group or its account type from the identity
+  can go unnoticed, for example one that denies reading all three.
+- Objects in a container whose contents the identity may not list go unnoticed: whoever owns an
+  organizational unit can deny that right on it, also outside List Object mode.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Accounts with PrimaryGroupID lower than 1000](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_primary_group_id_1000)
+- [Microsoft: SAM-Account-Type attribute](https://learn.microsoft.com/windows/win32/adschema/a-samaccounttype)
 - [Microsoft: Primary-Group-ID attribute](https://learn.microsoft.com/windows/win32/adschema/a-primarygroupid)
 - [Microsoft Defender for Identity: Accounts with non-default Primary Group ID](https://learn.microsoft.com/defender-for-identity/security-posture-assessments/accounts#accounts-with-non-default-primary-group-id)
 - [Microsoft: Well-known SIDs](https://learn.microsoft.com/windows/win32/secauthz/well-known-sids)

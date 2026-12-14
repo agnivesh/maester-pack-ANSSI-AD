@@ -13,6 +13,10 @@
     server has a stale password and is skipped otherwise. The test is also skipped when a
     collection was not returned or no enabled server computer account is found.
 
+    A computer without an operating system name that would be a finding if it were a server is
+    named in the result and does not prevent a pass. The test is skipped for it only when no
+    domain controller shows its operating system either.
+
     .EXAMPLE
     Test-MtAnssiAdServerStalePassword90Day
 
@@ -45,7 +49,7 @@
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories 'Computers', 'DomainControllers', 'ServiceAccounts'
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
@@ -53,28 +57,26 @@
         return $null
     }
 
-    $servers = (Get-MtAnssiAdServer -Computer $adState.Computers `
-            -DomainController $adState.DomainControllers).Server
-    $found = Get-MtAnssiAdStaleComputer -Computer @($servers) `
-        -Attribute PasswordLastSet -Cutoff $now.AddDays(-$maxAgeDays) -NullIsStale
+    $computers = Get-MtAnssiAdServer -Computer $adState.Computers `
+        -DomainController $adState.DomainControllers
+    $servers = @($computers.Server)
+    $cutoff = $now.AddDays(-$maxAgeDays)
+    $found = Get-MtAnssiAdStaleComputer -Computer $servers `
+        -Attribute PasswordLastSet -Cutoff $cutoff -NullIsStale
     $stale = @($found.Stale)
-    $unknownNote = "$($found.UnknownCount) server account(s) could not be assessed: the " +
-        'directory did not return whether they are enabled.'
-
-    if ($stale.Count -eq 0 -and $found.UnknownCount -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unknownNote
-        return $null
-    }
-
-    if ($found.EnabledCount -eq 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'No enabled server computer account was found in the collected data.')
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $servers -Property 'Enabled')
+    $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
+        -Attribute PasswordLastSet -EnabledCount $found.EnabledCount `
+        -ServiceAccount $adState.ServiceAccounts -Unread $unread `
+        -UnreadText 'the directory did not return whether they are enabled'
+    if ($stale.Count -eq 0 -and $doubt.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason
         return $null
     }
 
     if ($stale.Count -eq 0) {
         Add-MtTestResultDetail -Result ("All $($found.EnabledCount) enabled servers changed " +
-            "their password within the last $maxAgeDays days.")
+            "their password within the last $maxAgeDays days.$($doubt.Note)$($doubt.Table)")
         return $true
     }
 
@@ -93,8 +95,6 @@
     $result = "$($stale.Count) of $($found.EnabledCount) enabled servers have not changed " +
         "their password for more than $maxAgeDays days, which indicates their secrets are not " +
         'renewed. The cause must be investigated: it may be a sign of compromise.'
-    if ($found.UnknownCount -gt 0) { $result += " $unknownNote" }
-
-    Add-MtTestResultDetail -Result "$result`n`n$table"
+    Add-MtTestResultDetail -Result "$result$($doubt.Note)`n`n$table$($doubt.Table)"
     return $false
 }

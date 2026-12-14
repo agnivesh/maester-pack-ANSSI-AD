@@ -6,7 +6,8 @@ function Read-MtAnssiAdPkiAssessment {
     .DESCRIPTION
     Wraps Get-MtAnssiAdPkiContainerAssessment, with the Cert Publishers group of the forest root
     domain (RID 517) among the trusted principals: an enterprise CA of that domain gives it
-    rights on its objects. Returns Object, Finding, Gap, Reason and Note.
+    rights on its objects. In a child domain, a right of an administrator of the root is left out
+    (Select-MtAnssiAdRowOutsideRoot). Returns Object, Finding, Gap, Reason and Note.
 
     Gap names, escaped for markdown, the hosts of CAs that were not accepted on the objects of
     their CA, each with the reason. The SID of a host in another domain is not known, so while
@@ -57,7 +58,8 @@ function Read-MtAnssiAdPkiAssessment {
     $result.Object = @($read.Object)
     $result.Gap = @(Format-MtAnssiAdCaHostGap -Read $read -SafeIdentity $reader.SafeIdentity) +
     @($listObject.Gap | Where-Object { $_ })
-    $result.Finding = @(foreach ($row in $read.Finding) {
+    $rows = @(Select-MtAnssiAdRowOutsideRoot -Context $Context -Row @($read.Finding))
+    $result.Finding = @(foreach ($row in $rows) {
             $isHost = Test-MtAnssiAdPossibleCaHost -Row $row -CaHost $read.UnverifiedHost `
                 -DomainSid $Context.DomainSid
             $row | Add-Member -PassThru -NotePropertyMembers @{

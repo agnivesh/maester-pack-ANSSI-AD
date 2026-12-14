@@ -84,6 +84,10 @@
             -Rule @(Get-MtAnssiAdAceRule; Get-MtAnssiAdRevealRule))
     $lookup = Get-MtAnssiAdSidByDn -User $adState.Users -Computer $adState.Computers `
         -Group $adState.Groups
+    Add-MtAnssiAdRootTrustee -Context $context -Sid @($controllers |
+            Where-Object { $_.Type -eq 'ReadOnly' } |
+            ForEach-Object { $lookup[[string]$_.Computer.ManagedBy].Sid } |
+            Where-Object { $_ })
     $findings = @(Get-MtAnssiAdRodcControl -Controller $controllers -Row $rights `
             -Lookup $lookup -TrustedSid $context.TrustedSid)
     Write-Verbose "Domain controllers: $($controllers.Count), rights: $($findings.Count)"

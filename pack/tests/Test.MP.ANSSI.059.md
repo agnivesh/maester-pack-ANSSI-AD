@@ -19,8 +19,23 @@ An enabled server without a `lastLogonTimestamp` cannot be assessed: the attribu
 account that never logged on, but also when it could not be read, and an empty value does not
 tell how long the server has been inactive. The same applies to a server whose
 `userAccountControl` was not returned, so that its enabled state is unknown. These servers are
-never counted as active: when another server is inactive, the test fails and gives their number;
-otherwise it is skipped.
+never counted as active: when another server is inactive, the test fails and gives their number and
+the names of at most ten; otherwise it is skipped and gives the same.
+
+A computer account without an `operatingSystem` value may be a server whose value the identity that
+runs Maester cannot read, or a device that never fills the attribute, such as an appliance. The test
+cannot tell them apart. Managed service accounts have no `operatingSystem` either; the group managed
+ones that Maester returned are left out, and ANSSI-AD-048 checks them. A standalone managed service
+account can still be named. When such a computer is not known to be disabled, is neither a domain
+controller nor a cluster account, and its last logon is more than 90 days old or was not read, the
+result gives the number of these computers and lists all of them in a table of their own, with the
+date and the enabled state, so that you can check them by hand. The list is not shortened, because
+whoever may create computer accounts could otherwise push a real server out of it. Beyond 10,000
+rows, the table says how many it shows. They do not prevent a pass: a server that hides its
+operating system is listed there, not reported as a finding. The test is skipped for them only when
+no domain controller shows an `operatingSystem` either, because the identity then probably cannot
+read the attribute and no server can be recognized. When a server is reported, the test fails in
+every case.
 
 The test is skipped when the computers or the domain controller entries could not be read, or when
 no enabled server computer account is in the collected data.

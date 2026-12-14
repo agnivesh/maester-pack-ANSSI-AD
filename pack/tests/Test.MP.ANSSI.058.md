@@ -38,8 +38,11 @@ Some things are not checked:
 - the permissions the owners have been given on top of ownership;
 - objects of other domains of the forest.
 
-Enterprise Admins is a group of the forest root domain. In that domain its SID is known; in a child
-domain right below the root, it is read from the trust with the root that Maester collected. An
+Enterprise Admins is a group of the forest root domain. In that domain its SID is known. In another
+domain, the SID of the root comes from the trust with the root that Maester collected, or, when
+there is none, as in a domain deeper in the forest, from the `nCName` of the cross-reference of the
+root in the configuration partition, which the pack reads with the LDAP control for extended names
+(1.2.840.113556.1.4.529). An
 owner with RID 519 of any other domain, such as Enterprise Admins of another forest, is reported.
 
 The test does not pass on data it could not read:
@@ -50,9 +53,8 @@ The test does not pass on data it could not read:
 - An object older than 7 days whose owner was not returned, or whose descriptor does not parse, is
   not assessed. When the test finds no other problem but such objects exist, it is skipped and gives
   their number. When it finds a problem anyway, it fails and gives their number in the result.
-- In a domain deeper in the forest, no trust gives the SID of the forest root domain. An object
-  older than 7 days whose owner has RID 519 is then not assessed either; the other owners are
-  judged.
+- When neither the trusts nor the cross-reference give the SID of the forest root domain, an object
+  older than 7 days whose owner has RID 519 is not assessed either; the other owners are judged.
 - An object older than 7 days that hides its class from the reader, with an owner that is not
   one of the four, is not assessed either: it may be one of the objects ANSSI judges.
 - A search finds every object of a container on which the identity has the List Contents right. In

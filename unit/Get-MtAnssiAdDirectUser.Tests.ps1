@@ -20,6 +20,7 @@
             Name               = $Name
             UserAccountControl = 512
             PrimaryGroupId     = $Group
+            Type               = 'User'
         }
     }
 

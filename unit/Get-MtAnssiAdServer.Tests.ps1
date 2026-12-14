@@ -30,6 +30,38 @@ BeforeAll {
 }
 
 Describe 'Get-MtAnssiAdServer' {
+    It 'returns apart the computers that show no operating system' {
+        $result = Find-Server -Computer @(
+            Get-ComputerFixture -Name 'SRV1'
+            Get-ComputerFixture -Name 'HID1' -OperatingSystem ''
+            Get-ComputerFixture -Name 'PC1' -OperatingSystem 'Windows 11 Pro'
+            Get-ComputerFixture -Name 'DC1' -OperatingSystem '' -PrimaryGroupId 516
+            $null
+        )
+
+        @($result.NoSystem.Name) | Should -Be @('HID1')
+        $result.ControllerSystem | Should -Be $false
+    }
+
+    It 'says when one domain controller shows its operating system' {
+        $result = Find-Server -Computer @(
+            Get-ComputerFixture -Name 'DC1' -OperatingSystem '' -PrimaryGroupId 516
+            Get-ComputerFixture -Name 'DC2' -PrimaryGroupId 516
+        )
+
+        $result.ControllerSystem | Should -Be $true
+    }
+
+    It 'says so too when only a domain controller entry shows one: <System>' -ForEach @(
+        @{ System = 'Windows Server 2022'; Expected = $true }, @{ System = ''; Expected = $false }
+    ) {
+        $result = Find-Server -Computer @(
+            Get-ComputerFixture -Name 'DC1' -OperatingSystem '' -PrimaryGroupId 516
+        ) -DomainController @([PSCustomObject]@{ ServerReference = ''; OperatingSystem = $System })
+
+        $result.ControllerSystem | Should -Be $Expected
+    }
+
     It 'returns computers whose operating system contains Server' {
         $result = Find-Server -Computer @(
             Get-ComputerFixture -Name 'SRV1'

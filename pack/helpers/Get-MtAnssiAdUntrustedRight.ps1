@@ -7,7 +7,7 @@ function Get-MtAnssiAdUntrustedRight {
     Runs Get-MtAnssiAdAceControl with the trusted set of the context on every object whose
     entries were read, those that are only partly assessed included. In a child domain, a
     principal that is privileged through a group of the forest root is trusted too
-    (Add-MtAnssiAdRootTrustee). The others are left to
+    (Select-MtAnssiAdRowOutsideRoot). The others are left to
     Write-MtAnssiAdPermissionVerdict, which counts them. With Level, every row gets that ANSSI
     level: some checkpoints have only one.
 
@@ -47,9 +47,7 @@ function Get-MtAnssiAdUntrustedRight {
 
     $judged = @($Object | Where-Object { $null -ne $_.Ace })
     $rows = @(Get-MtAnssiAdAceControl -Object $judged -TrustedSid $Context.TrustedSid -Rule $Rule)
-    Add-MtAnssiAdRootTrustee -Context $Context -Sid @($rows | ForEach-Object { $_.Sid })
-    foreach ($row in $rows) {
-        if ($Context.TrustedSid.Contains([string]$row.Sid)) { continue }
+    foreach ($row in Select-MtAnssiAdRowOutsideRoot -Context $Context -Row $rows) {
         if ($Level -gt 0) { $row.Level = $Level }
         $row
     }

@@ -6,7 +6,9 @@ function Get-MtAnssiAdCriticalObjectScope {
     .DESCRIPTION
     The accounts and groups are found by the domain SID (Get-MtAnssiAdDomainSid). Schema Admins
     and Enterprise Admins exist only in the forest root domain, which is the domain scanned when
-    the RootDSE names the same root and default naming contexts.
+    the RootDSE names the same root and default naming contexts. A domain controller of another
+    domain holds no copy of them in the partitions that it answers for, so their permissions
+    cannot be read there, even when the SID of the root is known.
 
     Returns Target (the objects of Get-MtAnssiAdCriticalTarget), Note and Reason. Note says,
     outside the forest root domain, that the two groups were not checked; it is empty in the
@@ -50,7 +52,8 @@ function Get-MtAnssiAdCriticalObjectScope {
 
     if ($default -ne $root) {
         $scope.Note = 'Schema Admins (518) and Enterprise Admins (519) belong to the forest root ' +
-        'domain and were not checked. '
+        'domain, so a domain controller of this domain cannot show their permissions. They were ' +
+        'not checked: run the pack against the forest root domain too. '
     }
     $scope.Target = @(Get-MtAnssiAdCriticalTarget -DomainSid $domainSid -NamingContext $default `
             -IsForestRoot:($default -eq $root))

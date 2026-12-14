@@ -41,10 +41,13 @@ member is judged by its SID, not by its name: a group of another domain with the
 not count. A required member that is only present through another group is reported as missing.
 Additional members are fine.
 
-Schema Admins and Enterprise Admins exist only in the forest root domain. The pack reads the SID of
-the scanned domain only, so it checks them only when the scanned domain is the forest root domain
-(the RootDSE names the same root and default naming contexts). In any other domain they are not
-checked, and the result says so.
+Schema Admins and Enterprise Admins exist only in the forest root domain, so in any other domain the
+test requires those of the root, by the SID of the root followed by 518 and 519. That SID comes from
+the trust with the root that Maester collected, or, when there is none, as in a domain deeper in
+the forest, from the `nCName` of the cross-reference of the root in the configuration partition. A
+search in the domain does not find the members of other domains, so when the group has any, the
+pack reads its `member` attribute again with the LDAP control for extended names
+(1.2.840.113556.1.4.529), which returns the SID with each name.
 
 The searches use the same domain controller and the same TLS mode as Maester's connection, and
 bind with no credential, as the identity that runs Maester. The result names that identity. When
@@ -63,6 +66,14 @@ The test does not pass on data it could not read:
   for certain, and the test fails. It then says how many are missing at least (the members not
   found less the members whose SID was not read), lists every member not found, which may include
   some whose SID could not be read, and gives the number of those.
+- In a domain other than the forest root, a member of another domain can come back without its SID,
+  or the second read of `member` can fail. Each such member could be Schema Admins or Enterprise
+  Admins of the root, and only these two: they are counted in the same way, apart from the members
+  held in the domain.
+- When the SID of the forest root domain is not known, Schema Admins and Enterprise Admins are not
+  checked. The test then does not pass, and gives the reason. It still fails when a default member
+  of the domain itself is missing for certain: the member cannot be among those whose SID was not
+  read, and the second search found no member that the group did not list.
 - A group that shows no member is either empty or hidden from the identity. Only then, the test
   reads the members of the built-in Users group (S-1-5-32-545) in the same way, as the same
   identity. Users has members by default, is in CN=Builtin and is not protected by AdminSDHolder

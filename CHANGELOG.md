@@ -8,8 +8,8 @@ version, which is the `Version` in `pack/maester-pack.json`.
 First release (not published yet).
 
 75 checks (`MP.ANSSI.001` to `MP.ANSSI.075`), one for each numbered checkpoint of the ANSSI and
-CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 56 cover their
-checkpoint fully and 19 in part. `COVERAGE.csv` in the repository says what is missing.
+CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 58 cover their
+checkpoint fully and 17 in part. `COVERAGE.csv` in the repository says what is missing.
 
 ### Checks
 

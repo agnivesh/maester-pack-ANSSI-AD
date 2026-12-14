@@ -190,7 +190,8 @@ Describe 'Test-MtAnssiAdServerInactive' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
+                @($Categories).Count -eq 3 -and $Categories -contains 'Computers' -and
+                $Categories -contains 'ServiceAccounts' -and
                 $Categories -contains 'DomainControllers'
             }
         }
@@ -259,8 +260,8 @@ Describe 'Test-MtAnssiAdServerInactive' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '1 of 2 enabled servers' -and
                 $Result -match '2 of 3 servers could not be assessed' -and
-                $Result -match 'OLD' -and $Result -notmatch 'NOLOGON' -and
-                $Result -notmatch 'UNKNOWN'
+                $Result -match '\| OLD \|' -and $Result -notmatch '\| NOLOGON \|' -and
+                $Result -notmatch '\| UNKNOWN \|'
             }
         }
     }

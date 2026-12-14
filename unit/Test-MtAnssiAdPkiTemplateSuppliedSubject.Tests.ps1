@@ -103,6 +103,34 @@ Describe 'Test-MtAnssiAdPkiTemplateSuppliedSubject' {
         Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -Be $false
     }
 
+    It '<Verdict> in a child domain for an account <Name>' -ForEach @(
+        @{ Verdict = 'passes'; Name = 'in Enterprise Admins of the root'; Expected = $true
+            MemberOf = @{ bob = @('CN=Enterprise Admins,CN=Users,DC=root,DC=com') } }
+        @{ Verdict = 'fails'; Name = 'that shows no group'; Expected = $false; MemberOf = @{} }
+        @{ Verdict = 'fails'; Name = 'whose groups cannot be read'; Expected = $false
+            MemberOf = @{}; Down = $true }
+    ) {
+        Use-ChildState
+        $other = Get-Template -Name 'Vpn' -Set @{
+            Ace = @(Get-StrangerAce -Sid "$script:domainSid-1102") } -Attribute @{
+            'msPKI-Certificate-Name-Flag' = @('1') }
+        $privileged = @{ MemberOf = $MemberOf; User = @(
+                (Get-FixtureObject -Name 'alice' -Rid '1100'),
+                (Get-FixtureObject -Name 'bob' -Rid '1102')) }
+        Use-Target -More $other -Privileged $privileged
+        if ($Down) {
+            Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+                $Attribute -eq 'memberOf' } -MockWith { throw 'Down.' }
+        }
+
+        Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -Be $Expected
+
+        if (-not $Expected) { Assert-Detail -Result '\| bob \|' }
+        if ($Down) {
+            Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest'
+        }
+    }
+
     It 'fails too for a template that needs an approval, and says so' {
         Use-Target -ByUsers -Attribute @{ 'msPKI-Enrollment-Flag' = @('2') } -Published 'User'
 

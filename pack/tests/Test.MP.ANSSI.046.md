@@ -27,8 +27,23 @@ elapsed.
 
 A server account whose enabled state the directory did not return (its `userAccountControl` could
 not be read) cannot be assessed. The test never passes while such an account exists: it fails when
-another server has a stale password and gives the number of accounts that could not be assessed, and
-it is skipped otherwise.
+another server has a stale password and gives the number of accounts that could not be assessed and
+the names of at most ten, and it is skipped with the same facts otherwise.
+
+A computer account without an `operatingSystem` value may be a server whose value the identity that
+runs Maester cannot read, or a device that never fills the attribute, such as an appliance. The test
+cannot tell them apart. Managed service accounts have no `operatingSystem` either; the group managed
+ones that Maester returned are left out, and ANSSI-AD-048 checks them. A standalone managed service
+account can still be named. When such a computer is not known to be disabled, is neither a domain
+controller nor a cluster account, and its password is more than 90 days old or was never set, the
+result gives the number of these computers and lists all of them in a table of their own, with the
+date and the enabled state, so that you can check them by hand. The list is not shortened, because
+whoever may create computer accounts could otherwise push a real server out of it. Beyond 10,000
+rows, the table says how many it shows. They do not prevent a pass: a server that hides its
+operating system is listed there, not reported as a finding. The test is skipped for them only when
+no domain controller shows an `operatingSystem` either, because the identity then probably cannot
+read the attribute and no server can be recognized. When a server is reported, the test fails in
+every case.
 
 The test is skipped when the computer accounts or the domain controller entries of the configuration
 partition were not returned by the domain controller, because without the domain controller entries

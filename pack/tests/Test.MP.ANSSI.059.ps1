@@ -12,6 +12,10 @@
     A server without an enabled state or a lastLogonTimestamp cannot be assessed: the test is
     skipped unless another server is inactive, or when no enabled server is found.
 
+    A computer without an operating system name that would be a finding if it were a server is
+    named in the result and does not prevent a pass. The test is skipped for it only when no
+    domain controller shows its operating system either.
+
     .EXAMPLE
     Test-MtAnssiAdServerInactive
 
@@ -44,7 +48,7 @@
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories 'Computers', 'DomainControllers', 'ServiceAccounts'
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
@@ -52,29 +56,28 @@
         return $null
     }
 
-    $servers = @((Get-MtAnssiAdServer -Computer $adState.Computers `
-                -DomainController $adState.DomainControllers).Server)
+    $computers = Get-MtAnssiAdServer -Computer $adState.Computers `
+        -DomainController $adState.DomainControllers
+    $servers = @($computers.Server)
+    $cutoff = $now.AddDays(-$maxAgeDays)
     $found = Get-MtAnssiAdStaleComputer -Computer $servers `
-        -Attribute LastLogonDate -Cutoff $now.AddDays(-$maxAgeDays)
+        -Attribute LastLogonDate -Cutoff $cutoff
     $inactive = @($found.Stale)
     $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $servers `
             -Property 'Enabled', 'LastLogonDate' | Where-Object { $_.Enabled -ne $false })
-    $unreadNote = "$($unread.Count) of $($servers.Count) servers could not be assessed: their " +
-        'userAccountControl or lastLogonTimestamp has no value in the collected data.'
+    $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
+        -Attribute LastLogonDate -EnabledCount $found.EnabledCount `
+        -ServiceAccount $adState.ServiceAccounts -Unread $unread `
+        -UnreadText 'their userAccountControl or lastLogonTimestamp has no value'
+    if ($inactive.Count -eq 0 -and $doubt.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason
+        return $null
+    }
 
     if ($inactive.Count -eq 0) {
-        if ($unread.Count -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
-            return $null
-        }
-        if ($found.EnabledCount -eq 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-                'No enabled server computer account was found in the collected data.')
-            return $null
-        }
         Add-MtTestResultDetail -Result (
             "All $($found.EnabledCount) enabled servers authenticated within the last " +
-            "$maxAgeDays days.")
+            "$maxAgeDays days.$($doubt.Note)$($doubt.Table)")
         return $true
     }
 
@@ -92,9 +95,6 @@
         "authenticated for more than $maxAgeDays days. Servers must authenticate and change " +
         'their password at least every 30 days: a lack of authentication reveals an ' +
         'out-of-sync machine.'
-    if ($unread.Count -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
-
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result "$result$($doubt.Note)`n`n$table$($doubt.Table)"
     return $false
 }

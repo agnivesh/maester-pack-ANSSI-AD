@@ -12,9 +12,10 @@
     userAccountControl.
 
     A user is returned with Assessed false and IsDeviation $null only when its primary group ID
-    was not read: that value is never guessed. Every row of the search is a user, so the expected
+    was not read: that value is never guessed. Every row given here is a user, so the expected
     group does not depend on userAccountControl; when that value was not read (see
-    ConvertTo-MtAnssiAdUserAccountControl) the user is still assessed and Enabled is $null.
+    ConvertTo-MtAnssiAdUserAccountControl) the user is still assessed and Enabled is $null. A
+    user whose name was not read gets its distinguished name as Name.
 
     .PARAMETER User
     The user rows returned by Get-MtAnssiAdDirectUser.
@@ -48,7 +49,7 @@
 
         $assessed.Add([PSCustomObject]@{
                 DistinguishedName = $item.DistinguishedName
-                Name              = $item.Name
+                Name              = @($item.Name, $item.DistinguishedName).Where({ $_ }, 'First')[0]
                 Type              = 'User'
                 Enabled           = $enabled
                 PrimaryGroupId    = $groupId

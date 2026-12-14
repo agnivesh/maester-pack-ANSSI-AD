@@ -75,6 +75,28 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
         Assert-Detail -Result '\| CN=DnsAdmins,CN=Users \| bob \| Member \| Critical \|'
     }
 
+    It '<Verdict> in a child domain for a member <Name>' -ForEach @(
+        @{ Verdict = 'passes'; Name = 'in Enterprise Admins of the root'; Expected = $true
+            MemberOf = @{ bob = @('CN=Enterprise Admins,CN=Users,DC=root,DC=com') } }
+        @{ Verdict = 'fails'; Name = 'that shows no group'; Expected = $false; MemberOf = @{} }
+        @{ Verdict = 'fails'; Name = 'whose groups cannot be read'; Expected = $false
+            MemberOf = @{}; Down = $true }
+    ) {
+        Use-ChildState
+        Use-Target -DnsMember @('bob') -MemberOf $MemberOf
+        if ($Down) {
+            Mock Search-MtAnssiAdDnReference -ModuleName Maester -ParameterFilter {
+                $Attribute -eq 'memberOf' } -MockWith { throw 'Down.' }
+        }
+
+        Test-MtAnssiAdDnsAdminsGroup | Should -Be $Expected
+
+        if (-not $Expected) { Assert-Detail -Result '\| bob \| Member \|' }
+        if ($Down) {
+            Assert-Detail -Result 'Down\\?\..*administrator through a group of the forest'
+        }
+    }
+
     It 'fails for <Right> on the group held by an account that is not privileged' -ForEach @(
         @{ Right = 'WriteMember'
             Ace = @{ Mask = 0x20; ObjectType = 'bf9679c0-0de6-11d0-a285-00aa003049e2' } }
@@ -273,6 +295,189 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
         Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
 
         Assert-Detail -Skipped 'DnsAdmins was not found'
+    }
+
+    Context 'a group that Maester did not return' {
+        BeforeAll {
+            # The group as the search by account name finds it; Value replaces its attributes, and
+            # the search by class and Maester do not return it.
+            function Use-HiddenGroup {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+                    'PSReviewUnusedParameter', 'Value',
+                    Justification = 'The mock uses it through a script variable.')]
+                param([hashtable] $Value = @{}, [hashtable] $Target = @{})
+                $script:found = @{ objectSid = @(, [Convert]::FromHexString(
+                            '0105000000000005150000000100000002000000030000004d040000')) }
+                foreach ($key in $Value.Keys) { $script:found[$key] = $Value[$key] }
+                Use-Target -NoGroup @Target
+                if (-not $Value.objectClass) {
+                    foreach ($item in $script:directory) {
+                        if ($item.DistinguishedName -like 'CN=DnsAdmins,*') {
+                            $item.Attribute.Remove('objectClass')
+                        }
+                    }
+                }
+                Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                    $Filter -eq '(sAMAccountName=DnsAdmins)'
+                } -MockWith {
+                    [PSCustomObject]@{
+                        DistinguishedName = 'CN=DnsAdmins,CN=Users,DC=contoso,DC=com'
+                        Attribute         = $script:found }
+                }
+            }
+        }
+
+        It 'is skipped and names it when it hides its class, container: <Container>' -ForEach @(
+            @{ Container = $false }, @{ Container = $true }
+        ) {
+            Use-HiddenGroup -Target @{ NoContainer = -not $Container }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'only by its account name \(CN=DnsAdmins,CN=Users'
+        }
+
+        It 'is skipped when only the search of the pack returns it, with its class' {
+            Use-HiddenGroup -Value @{ objectClass = @('top', 'group') }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'only by its account name' -Without 'hides its class'
+        }
+
+        It 'fails all the same for <Name>' -ForEach @(
+            @{ Name = 'a member that is not privileged'; Like = 'bob \| Member'
+                Value = @{ member = @('CN=bob,CN=Users,DC=contoso,DC=com') } }
+            @{ Name = 'a nested member'; Like = 'bob \| Member'
+                Value = @{ member = @('CN=Ops,CN=Users,DC=contoso,DC=com') } }
+            @{ Name = 'a member that only memberOf shows'; Like = 'bob \| Member'
+                Target = @{ MemberOf = @{ bob = @('DnsAdmins') } } }
+            @{ Name = 'a member through its primary group'; Like = 'bob \| Member'
+                Target = @{ Privileged = @{ PrimaryGroup = @{ bob = 1101 } } } }
+            @{ Name = 'a right on it'; Like = 'GenericAll'
+                Target = @{ Ace = @(@{ Type = 0; Flags = 0; Mask = 0xF01FF
+                            Sid = 'S-1-5-21-1-2-3-1500' }) } }
+            @{ Name = 'its owner, who can hide the class'; Like = 'Owner'
+                Owner = 'S-1-5-21-1-2-3-1500' }
+        ) {
+            if (-not $Value) { $Value = @{} }
+            if (-not $Target) { $Target = @{} }
+            Use-HiddenGroup -Value $Value -Target $Target
+            if ($Owner) {
+                $script:directory = @(Get-DirectoryObject -Class $null -Default 'group' `
+                        -Dn "CN=DnsAdmins,CN=Users,$script:root" -Owner $Owner)
+            }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result "\| $Like \| Critical \|"
+            Assert-Detail -Result 'only by its account name'
+        }
+
+        It 'does not call the group empty when only memberOf shows a member' {
+            Use-HiddenGroup -Value @{ objectClass = @('top', 'group') } `
+                -Target @{ MemberOf = @{ bob = @('DnsAdmins') } }
+            # The search by class of the run returned the group, without a member attribute.
+            Mock Get-MtAnssiAdGroupWithoutMember -ModuleName Maester -MockWith {
+                'CN=DnsAdmins,CN=Users,DC=contoso,DC=com'
+            }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result 'bob \| Member' -Without 'taken as empty'
+        }
+
+        It 'names an account that hides its class, with the primary group <Name>' -ForEach @(
+            @{ Name = 'DnsAdmins'; Rid = 1101; Value = @{} }
+            @{ Name = 'Ops, nested in it'; Rid = 1601
+                Value = @{ member = @('CN=Ops,CN=Users,DC=contoso,DC=com') } }
+        ) {
+            $script:unseen = @(@{ Name = 'ghost'; PrimaryGroup = $Rid })
+            Use-HiddenGroup -Value $Value
+
+            $null = Test-MtAnssiAdDnsAdminsGroup
+
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'CN=ghost,CN=Users' -and
+                "$Result$SkippedCustomReason" -notmatch 'DnsAdmins returned no member' }
+            InModuleScope Maester {
+                $script:MtAnssiAdMemberCache.Data.PrimaryGroup.Keys | Should -Not -Match 'ghost'
+            }
+        }
+
+        It 'does not search by primary group when the SID of the group was not read' {
+            Use-HiddenGroup -Value @{ objectSid = @() }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'the SID of 1 groups was not read'
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+                -ParameterFilter { $Filter -match 'primaryGroupID=(1101)?\)' }
+        }
+
+        It 'does not call a nested group empty when only memberOf shows a member' {
+            Use-HiddenGroup -Value @{ member = @('CN=Ops,CN=Users,DC=contoso,DC=com') } `
+                -Target @{ Privileged = @{ Member = @{ Ops = $null } }
+                MemberOf = @{ bob = @('Ops') } }
+            Mock Get-MtAnssiAdGroupWithoutMember -ModuleName Maester -MockWith {
+                'CN=Ops,CN=Users,DC=contoso,DC=com'
+            }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result 'bob \| Member' -Without 'returned no member'
+            InModuleScope Maester {
+                $name = 'CN=Ops,CN=Users,DC=contoso,DC=com'
+                $script:MtAnssiAdMemberCache.Data.NoMember.Contains($name) | Should -BeTrue
+            }
+        }
+
+        It 'still says that a nested group without any member was taken as empty' {
+            Use-HiddenGroup -Value @{ member = @('CN=Ops,CN=Users,DC=contoso,DC=com',
+                    'CN=bob,CN=Users,DC=contoso,DC=com') } `
+                -Target @{ Privileged = @{ Member = @{ Ops = $null } } }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result 'Ops.*returned no member|returned no member.*Ops'
+        }
+
+        It 'does not take <Name> for the group' -ForEach @(
+            @{ Name = 'a user with that name'; Value = @{ objectClass = @('top', 'user') } }
+            @{ Name = 'a user that hides its class'; Value = @{ sAMAccountType = @('805306368') } }
+        ) {
+            Use-HiddenGroup -Value $Value -Target @{ NoContainer = $true }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
+
+            Assert-Detail -Result 'no group named DnsAdmins'
+        }
+
+        It 'is skipped with the error when the search for it fails' {
+            Use-HiddenGroup -Target @{ NoContainer = $true }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -eq '(sAMAccountName=DnsAdmins)'
+            } -MockWith { throw 'Down.' }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'DnsAdmins.*Down'
+        }
+
+        It 'does not change the members kept for the other checks of the run' {
+            Use-HiddenGroup -Value @{ member = @('CN=bob,CN=Users,DC=contoso,DC=com') }
+
+            $null = Test-MtAnssiAdDnsAdminsGroup
+
+            InModuleScope Maester {
+                $data = $script:MtAnssiAdMemberCache.Data
+                $name = 'CN=DnsAdmins,CN=Users,DC=contoso,DC=com'
+                $data.Member.ContainsKey($name) | Should -BeFalse
+                $data.HiddenCount.ContainsKey($name) | Should -BeFalse
+                $data.NoMember.Contains($name) | Should -BeFalse
+            }
+        }
     }
 
     Context 'List Object mode' {
