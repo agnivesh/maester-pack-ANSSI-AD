@@ -45,9 +45,7 @@
 
     $maxAgeDays = 45
     $now = (Get-Date).ToUniversalTime()
-
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
-
+    $adState = Get-MtADDomainState -Categories @('Domain', 'Computers', 'DomainControllers')
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
@@ -62,14 +60,18 @@
         return $null
     }
 
+    $resolved = Resolve-MtAnssiAdEntraKerberosController -Controller $controllers -State $adState
+    $controllers = @($resolved.Controller)
+    $entraNote = Format-MtAnssiAdEntraKerberosNote -Resolution $resolved
     # A password that was never set is stale, so every account is assessed.
     $found = Get-MtAnssiAdStaleComputer -Computer @($controllers | ForEach-Object Computer) `
         -Attribute PasswordLastSet -Cutoff $now.AddDays(-$maxAgeDays) -NullIsStale -IncludeDisabled
     $stale = @($found.Stale)
 
     if ($stale.Count -eq 0) {
-        Add-MtTestResultDetail -Result ("All $($controllers.Count) domain controller computer " +
-            "accounts changed their password within the last $maxAgeDays days.")
+        $pass = "All $($controllers.Count) domain controller computer accounts changed their " +
+            "password within the last $maxAgeDays days."
+        Add-MtTestResultDetail -Result ((@($pass, $entraNote) -ne '') -join ' ')
         return $true
     }
 
@@ -85,11 +87,10 @@
                 if ($null -eq $_.Date) { 'n/a' } else { [Math]::Floor(($now - $_.Date).TotalDays) }
             }
         })
-
-    $result = "$($stale.Count) of $($controllers.Count) domain controller computer accounts " +
+    $lead = "$($stale.Count) of $($controllers.Count) domain controller computer accounts " +
         "have not changed their password for more than $maxAgeDays days, so their secrets are " +
         'not renewed. The cause must be investigated: it may be a sign of compromise.'
-
+    $result = (@($lead, $entraNote) -ne '') -join ' '
     Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false
 }
