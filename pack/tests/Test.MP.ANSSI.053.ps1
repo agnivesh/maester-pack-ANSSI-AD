@@ -91,8 +91,9 @@
     $table = ConvertTo-MtAnssiAdMarkdownTable -Column $column `
         -InputObject @($dangerous | Sort-Object -Property Risk, Type, Name)
     $result = ("$affected users, computers and groups have an unexpected SID in their SID " +
-        'history, a well-known SID or a privileged domain SID. An attacker can use it to grant ' +
-        "themselves illegitimate access rights. $notes").TrimEnd() + "`n`n$table"
+        'history, a well-known SID, a privileged domain SID or the SID of a privileged account ' +
+        'or group of this domain. An attacker can use it to grant themselves illegitimate ' +
+        "access rights. $notes").TrimEnd() + "`n`n$table"
     Add-MtTestResultDetail -Result $result
     return $false
 }

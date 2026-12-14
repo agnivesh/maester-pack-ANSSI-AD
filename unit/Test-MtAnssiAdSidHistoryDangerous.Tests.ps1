@@ -139,6 +139,9 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '^1 users, computers and groups have an unexpected SID' -and
                 $Result.Contains(
+                    'a well-known SID, a privileged domain SID or the SID of a privileged ' +
+                    'account or group of this domain.') -and
+                $Result.Contains(
                     'The SID history of 1 user, computer or group object(s) was not returned ' +
                     'by the domain controller. 2 SID history value(s) could not be assessed') -and
                 $Result -match 'User \| bob \| S-1-5-21-1-2-3-519 \|' -and

@@ -9,21 +9,28 @@ BeforeAll {
     }
 
     function Get-PrivilegedFixture {
-        param([string] $Reason = '', [bool] $Complete = $true)
+        param([string] $Reason = '', [bool] $Complete = $true, [string] $SearchNote = '')
         [PSCustomObject]@{
             Reason = $Reason; Complete = $Complete; ReadNote = 'Read by the pack as X.'
-            Unresolved = @(); UnknownPrimaryGroup = 0; Gap = @(); ListObjectGap = ''
+            SearchNote = $SearchNote; Unresolved = @(); UnknownPrimaryGroup = 0
+            Gap = @(); ListObjectGap = ''
         }
     }
 }
 
 Describe 'Format-MtAnssiAdSidHistoryListNote' {
     It 'says that the list was compared and names the read when the list is complete' {
-        $note = Get-Note -Privileged (Get-PrivilegedFixture)
+        $note = Get-Note -Privileged (Get-PrivilegedFixture -SearchNote '  Search limit note.  ')
 
         $note | Should -Match 'privileged accounts and groups of this domain were compared'
-        $note | Should -Match 'Read by the pack as X'
+        $note | Should -Match 'Read by the pack as X\. Search limit note\.$'
         $note | Should -Not -Match 'incomplete'
+    }
+
+    It 'trims trailing whitespace when SearchNote is empty or blank' {
+        $note = Get-Note -Privileged (Get-PrivilegedFixture -SearchNote '   ')
+
+        $note | Should -Match 'Read by the pack as X\.$'
     }
 
     It 'says that the list may be incomplete and what a SID history may then hide' {

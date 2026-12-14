@@ -30,8 +30,13 @@ function Format-MtAnssiAdSidHistoryListNote {
         "$($Privileged.Reason) Only well-known SIDs and domain SIDs with a relative identifier " +
         'below 1000 were checked.'
     }
-    $note = 'The SIDs of the privileged accounts and groups of this domain were compared with ' +
-    "the SID histories. $($Privileged.ReadNote)"
+    $parts = @(
+        'The SIDs of the privileged accounts and groups of this domain were compared with the ' +
+        'SID histories.'
+        ([string]$Privileged.ReadNote).Trim()
+        ([string]$Privileged.SearchNote).Trim()
+    )
+    $note = ($parts | Where-Object { $_ }) -join ' '
     if ($Privileged.Complete) { return $note }
 
     return "$note The list may be incomplete, so a SID history that holds a privileged account " +
