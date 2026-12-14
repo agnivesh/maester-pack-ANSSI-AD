@@ -35,7 +35,7 @@ runs Maester cannot read, or a device that never fills the attribute, such as an
 cannot tell them apart. Managed service accounts have no `operatingSystem` either; the group managed
 ones that Maester returned are left out, and when any computer without an `operatingSystem` would
 be listed, the test runs one LDAP search to leave out standalone and delegated managed service
-accounts too (ANSSI-AD-048 checks them). If that search fails, they stay in the table and the
+accounts it can see (ANSSI-AD-048 explains what the search may miss). If that search fails, they stay in the table and the
 result says so. When such a computer is not known to be disabled, is neither a domain
 controller nor a cluster account, and its password is more than 90 days old or was never set, the
 result gives the number of these computers and lists all of them in a table of their own, with the

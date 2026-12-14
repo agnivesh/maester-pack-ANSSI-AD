@@ -21,15 +21,14 @@ domain naming context, as the identity running Maester, for group (`msDS-GroupMa
 standalone (`msDS-ManagedServiceAccount`), and delegated (`msDS-DelegatedManagedServiceAccount`,
 Windows Server 2025) managed service accounts. It judges the union of Maester's accounts and those
 returned by the search, reporting every enabled one whose password was last set more than 90 days
-ago or was never set. When one source returns managed service accounts that the other did not
-identify, the result names them.
+ago or was never set. For gMSAs and accounts with hidden classes, the result names accounts found by only one source.
 
 To catch accounts that hide their `objectClass` from the reader, the search also matches
 `msDS-ManagedPasswordInterval=*` (present on gMSAs and dMSAs) and `msDS-HostServiceAccountBL=*`
 (present on a standalone MSA installed on a host). Such an account is still judged and shown with
 type `Unknown`. A standalone MSA that was never installed on a host and hides its `objectClass`, an
 account that hides all of these attributes, a dMSA hidden from ordinary readers by its default
-security descriptor, and accounts inside containers that the reader cannot list (`List Contents`)
+security descriptor, and accounts hidden by missing `List Contents` in default mode or missing `List Object` rights on the object and its container in List Object mode
 cannot be seen by the search.
 
 A gMSA gets a new password date when a domain controller computes its next password, which happens

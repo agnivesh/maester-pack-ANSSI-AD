@@ -58,7 +58,7 @@ A read-only domain controller must have:
 
 The test fails when at least one check fails. The typical `userAccountControl` value is 532480 (0x82000) for a writable domain controller and 83890176 (0x5001000) for a read-only one. Other bits can differ without failing the test.
 
-Microsoft Entra Kerberos (cloud Kerberos trust) creates a computer account that looks like a read-only domain controller with no server behind it and no entry in the sites. When such a candidate exists alongside other controllers, the pack reads the documented service connection point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`) and leaves the account out only when its SID matches (never by name), naming it in the result. If the connection point cannot be read, the account is judged as a domain controller and the result says so.
+Microsoft Entra Kerberos (cloud Kerberos trust) creates a computer account that looks like a read-only domain controller with no server behind it and no entry in the sites. When such a candidate exists alongside other controllers, the pack reads the documented service connection point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`) and leaves the account out only when its SID matches (never by name), naming it in the result. If the LDAP search fails or the domain or candidate account SID cannot be read, the account is judged as a domain controller and the result says so; if no usable matching connection point is found, it remains judged as a domain controller without a separate note.
 
 What the test does not verify:
 

@@ -42,9 +42,10 @@ read-only domain controller with no server behind it and no entry in the sites. 
 machine password cycle; its key is rotated with `Set-AzureADKerberosServer` and is not checked by
 this test. When such a candidate exists alongside other controllers, the pack reads the documented
 service connection point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`) and leaves
-the account out only when its SID matches (never by name), naming it in the result. If the
-connection point cannot be read, the account is judged as a domain controller and the result says
-so.
+the account out only when its SID matches (never by name), naming it in the result. If the LDAP
+search fails or the domain or candidate account SID cannot be read, the account is judged as a
+domain controller and the result says so; if no usable matching connection point is found, it
+remains in scope without a separate note.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 

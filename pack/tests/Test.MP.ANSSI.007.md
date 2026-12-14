@@ -47,8 +47,10 @@ Microsoft Entra Kerberos (cloud Kerberos trust) creates a computer account that 
 read-only domain controller with no server behind it, no operating system and no entry in the sites.
 When such a candidate exists alongside other controllers, the pack reads the documented service
 connection point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`) and leaves the
-account out only when its SID matches (never by name), naming it in the result. If the connection
-point cannot be read, the account is judged as a domain controller and the result says so.
+account out only when its SID matches (never by name), naming it in the result. If the LDAP
+search fails or the domain or candidate account SID cannot be read, the account remains in scope
+and the result says it could not be identified; if no usable matching connection point is found,
+it also remains in scope without a separate note.
 
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
 
