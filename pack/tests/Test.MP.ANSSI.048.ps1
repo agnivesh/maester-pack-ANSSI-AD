@@ -4,13 +4,12 @@
     ANSSI-AD-048: Managed service accounts should have changed their password within 90 days.
 
     .DESCRIPTION
-    Fails when an enabled group managed service account (gMSA) or standalone managed service
-    account (MSA) has a password older than 90 days, or no password date. Windows rotates these
+    Fails when an enabled group (gMSA), standalone (MSA) or delegated (dMSA) managed service
+    account has a password older than 90 days, or no password date. Windows rotates these
     passwords every 30 days by default, so an old password means the rotation has stopped.
-    Disabled accounts and delegated managed service accounts (dMSA) are not evaluated. gMSAs are
-    found by their object class or in the ServiceAccounts category; an MSA only by its object
-    class. A computer that cannot be classified, or an account without an enabled state, cannot
-    be assessed: the test is skipped unless another account is reported.
+    Disabled accounts are ignored. Because Maester gives no objectClass for computers, the test
+    runs its own LDAP search and judges the union with Maester's data. An unreadable enabled state
+    or password date, a failed search, or List Object mode prevents a pass.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_password_change_msa_no_change_90.
 
@@ -45,7 +44,7 @@
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'ServiceAccounts')
+    $adState = Get-MtADDomainState -Categories @('Computers', 'ServiceAccounts', 'Configuration')
 
     $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'ServiceAccounts'
     if (-not $reason) { $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'Computers' }
@@ -54,29 +53,23 @@
         return $null
     }
 
-    $computers = @($adState.Computers)
-    $accounts = @(Get-MtAnssiAdManagedServiceAccount -Computer $computers `
-            -ServiceAccount @($adState.ServiceAccounts))
-    $classified = @($accounts.DistinguishedName | Where-Object { $_ })
-    $unclassified = @(Get-MtAnssiAdIncompleteObject -InputObject $computers `
-            -Property 'ObjectClass' |
-            Where-Object { -not $_.DistinguishedName -or $_.DistinguishedName -notin $classified })
-    $found = Get-MtAnssiAdStaleComputer -Computer $accounts `
+    $read = Read-MtAnssiAdManagedServiceAccount -State $adState
+    $searched = if ($read.Reason) { $null } else { $read.Account }
+    $accounts = @(Get-MtAnssiAdManagedServiceAccount -Computer @($adState.Computers) `
+            -ServiceAccount @($adState.ServiceAccounts) -Searched $searched)
+    $gap = Get-MtAnssiAdManagedAccountGap -Account $accounts -Read $read `
+        -ListObject (Get-MtAnssiAdListObjectGap -State $adState)
+    $found = Get-MtAnssiAdStaleComputer -Computer @($accounts | Where-Object { $_.PasswordRead }) `
         -Attribute PasswordLastSet -Cutoff $now.AddDays(-$maxAgeDays) -NullIsStale
-    $unread = $unclassified +
-        @(Get-MtAnssiAdIncompleteObject -InputObject $accounts -Property 'Enabled')
-    $unreadNote = "$($unread.Count) of $($computers.Count) computer accounts could not be " +
-        'assessed: without their objectClass the test cannot tell whether they are standalone ' +
-        'managed service accounts, or their userAccountControl was not returned.'
     if ($found.Stale.Count -eq 0) {
-        if ($unread.Count -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
-            return $null
+        $lead = "No enabled managed service account has a password older than $maxAgeDays " +
+        "days ($($found.EnabledCount) checked)."
+        if ($accounts.Count -eq 0) {
+            $lead = "No managed service account was found, in Maester's data or by the pack's " +
+            'own search.'
         }
-        Add-MtTestResultDetail -Result (
-            "No enabled managed service account has a password older than $maxAgeDays days " +
-            "($($found.EnabledCount) checked).")
-        return $true
+        return Write-MtAnssiAdNoFindingVerdict -Gap $gap.Gap `
+            -Text "$($gap.Gap) $lead $($gap.Note)".Trim()
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -92,9 +85,6 @@
     $result = "$($found.Stale.Count) of $($found.EnabledCount) enabled managed service accounts " +
         "have not changed their password for more than $maxAgeDays days. Their automatic " +
         'rotation has stopped; find out why.'
-    if ($unread.Count -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
-
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result "$result $($gap.Gap) $($gap.Note)`n`n$table"
     return $false
 }
