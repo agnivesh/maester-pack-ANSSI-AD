@@ -78,9 +78,11 @@
         $rows = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence -Filter $filter `
                 -Attribute 'msDS-SupportedEncryptionTypes', 'userAccountControl')
     } catch {
+        $failure = Format-MtAnssiAdReadFailure `
+            -Subject 'The encryption types of the domain controllers' `
+            -ErrorRecord $_ -SafeIdentity $context.SafeIdentity
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            Format-MtAnssiAdReadFailure -Subject 'The encryption types of the domain controllers' `
-                -ErrorRecord $_ -SafeIdentity $context.SafeIdentity)
+            (@($failure, $entraNote) | Where-Object { $_ }) -join ' ')
         return $null
     }
 

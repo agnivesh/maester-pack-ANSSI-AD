@@ -347,5 +347,23 @@ Describe 'Test-MtAnssiAdDcEncryptionType' {
                 $Result -match 'could not be told.*AzureADKerberos.*LDAP unavailable'
             }
         }
+
+        It 'keeps the Entra Kerberos note when the encryption-types read fails' {
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -Uac $script:readOnlyUac `
+                -Group 521 -Sid $script:entraSid
+            Use-Ad -Computer @((Get-ComputerFixture), $entra)
+            $point = $script:pointRow
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({
+                    param($Filter)
+                    if ($Filter -like '*serviceConnectionPoint*') { @($point) }
+                    else { throw 'Busy.' }
+                }.GetNewClosure())
+
+            Test-MtAnssiAdDcEncryptionType | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Busy\.' -and
+                $SkippedCustomReason -match 'AzureADKerberos.*Microsoft Entra Kerberos server object'
+            }
+        }
     }
 }
