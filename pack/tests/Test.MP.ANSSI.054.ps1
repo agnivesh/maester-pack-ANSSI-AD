@@ -5,12 +5,17 @@
 
     .DESCRIPTION
     Fails when a domain controller or read-only domain controller has no SYSVOL subscription of
-    the DFS Replication service: it still uses the obsolete File Replication Service (NTFRS), or
-    its replication is broken. The test sees the subscriptions, not the migration state, so it can
-    pass while a migration is in the Prepared or Redirected state.
+    the DFS Replication service, or when the migration from the File Replication Service (NTFRS)
+    to DFS Replication is not finished: the global state of the domain (msDFSR-Flags of
+    CN=DFSR-GlobalSettings,CN=System) or the local state of a controller is Prepared or
+    Redirected, or the domain records no state while NTFRS member objects remain. NTFRS still
+    replicates SYSVOL until the state is Eliminated.
 
-    The test is skipped when the data it needs could not be read, when no domain controller is
-    found, or when none lacks a subscription but some could not be matched with one.
+    A domain without a recorded state and without NTFRS member objects passes, as a domain created
+    with DFS Replication does; the result says so. The test is skipped when the data it needs
+    could not be read (the collected data, or the migration state read by the pack), when no domain
+    controller is found, when a migration value is no state, or when none lacks a subscription but
+    some could not be matched with one.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_sysvol_ntfrs.
 
@@ -42,7 +47,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdSysvolNtfrsReplication'
 
-    $categories = 'Computers', 'DomainControllers', 'DfsrSubscriptions'
+    $categories = 'Computers', 'DomainControllers', 'DfsrSubscriptions', 'Domain'
     $adState = Get-MtADDomainState -Categories $categories
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name $categories
@@ -72,29 +77,7 @@
         return $null
     }
 
-    if ($missing.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
-            "All $($controllers.Count) domain controllers have a SYSVOL DFS Replication " +
-            'subscription.')
-        return $true
-    }
-
-    $table = ConvertTo-MtAnssiAdMarkdownTable `
-        -InputObject @($missing | Sort-Object -Property { $_.Computer.Name }) `
-        -DomainSource { $_.Computer.DistinguishedName } `
-        -Column ([ordered]@{
-            'Domain controller' = { $_.Computer.Name }
-            'Type'              = { $_.Type }
-            'Operating system'  = { $_.Computer.OperatingSystem }
-        })
-
-    $result = "$($missing.Count) of $($controllers.Count) domain controllers have no SYSVOL " +
-        'DFS Replication subscription, so they do not replicate SYSVOL with DFS Replication. ' +
-        'They use the obsolete File Replication Service (NTFRS), which exposes unnecessary ' +
-        "administration interfaces and is not supported by recent Windows Server versions, or " +
-        "their replication is broken.`n`n$table"
-    if ($unknown.Count -gt 0) { $result += "`n`n$unassessed" }
-
-    Add-MtTestResultDetail -Result $result
-    return $false
+    $read = Read-MtAnssiAdSysvolMigration -State $adState -Controller $controllers
+    return Write-MtAnssiAdSysvolVerdict -Controller $controllers -Missing $missing `
+        -Unknown $unknown -Read $read
 }
