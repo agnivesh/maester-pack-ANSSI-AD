@@ -503,4 +503,18 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             }
         }
     }
+
+    Context 'Microsoft Entra Kerberos server object' {
+        It 'keeps judging the AzureADKerberos object because its reveal list matters' {
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -Uac 83890176 -Group 521
+            $row = Get-Row -Name 'AzureADKerberos' -List @(Get-Dn 'Domain Admins')
+            Use-Ad -Computer @((Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516), $entra) `
+                -Row @($row)
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| AzureADKerberos \|.*Domain Admins'
+            }
+        }
+    }
 }

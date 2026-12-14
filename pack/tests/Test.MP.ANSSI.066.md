@@ -51,7 +51,8 @@ not a privileged group. ANSSI-AD-067 checks that it stays empty.
 
 The test reads the direct entries of the list only: a privileged account reached through a custom
 group of the list is not reported. ANSSI-AD-052 reports privileged accounts whose password an RODC
-has already cached. Only the RODCs of the domain that was collected are evaluated.
+has already cached. Only the RODCs of the domain that was collected are evaluated. The Microsoft
+Entra Kerberos server object (`AzureADKerberos`) is kept in scope because its reveal list matters.
 
 The test does not pass on data it could not read:
 
