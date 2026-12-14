@@ -330,10 +330,12 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
         }
 
         It 'judges a delegated account and one that hides its class' {
+            $hidden = Get-SearchRow -Name 'h1$' -Class @() -LastSet $now.AddDays(-130)
+            $hidden.Attribute['msDS-ManagedPasswordInterval'] = @('30')
             Use-Ad -Row @(
                 (Get-SearchRow -Name 'd1$' -Class @('top', 'computer',
                         'msDS-DelegatedManagedServiceAccount') -LastSet $now.AddDays(-120))
-                (Get-SearchRow -Name 'h1$' -Class @() -LastSet $now.AddDays(-130))
+                $hidden
             )
 
             Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $false

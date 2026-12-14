@@ -66,12 +66,13 @@ function Resolve-MtAnssiAdEntraKerberosController {
     $match = @($candidates | Where-Object {
             (ConvertFrom-MtAnssiAdSidValue -Value $_.Computer.Sid) -ieq $point.Sid
         })
+    $other = $candidates
     if ($match.Count -eq 1) {
         $result.Entra = $match[0]
         $result.Controller = @($all | Where-Object { $_ -ne $match[0] })
-        return $result
+        $other = @($candidates | Where-Object { $_ -ne $match[0] })
     }
-    $unread = @($candidates | Where-Object { -not (ConvertFrom-MtAnssiAdSidValue `
+    $unread = @($other | Where-Object { -not (ConvertFrom-MtAnssiAdSidValue `
                     -Value $_.Computer.Sid) })
     if ($unread.Count -gt 0) {
         $result.Undetermined = @($unread | ForEach-Object { [string]$_.Computer.Name })

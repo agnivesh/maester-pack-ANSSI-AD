@@ -218,6 +218,17 @@ Describe 'Resolve-MtAnssiAdEntraKerberosController' {
             $result.Undetermined | Should -Be 'AzureADKerberos'
             $result.Reason | Should -BeLike '*SID of the account*'
         }
+
+        It 'names another unread candidate even when one candidate matched the SCP' {
+            Use-Point
+            $other = Get-Entra -Name 'RODC_UNREAD' -Sid $null
+            $result = Resolve-Entra -Controller @((Get-Controller), (Get-Entra), $other)
+
+            $result.Entra.Computer.Name | Should -Be 'AzureADKerberos'
+            @($result.Controller).Count | Should -Be 2
+            $result.Undetermined | Should -Be @('RODC_UNREAD')
+            $result.Reason | Should -BeLike '*SID of the account*'
+        }
     }
 }
 
