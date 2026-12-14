@@ -387,6 +387,62 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
             Assert-Detail -Result 'bob \| Member' -Without 'taken as empty'
         }
 
+        It 'names an account that hides its class, with the primary group <Name>' -ForEach @(
+            @{ Name = 'DnsAdmins'; Rid = 1101; Value = @{} }
+            @{ Name = 'Ops, nested in it'; Rid = 1601
+                Value = @{ member = @('CN=Ops,CN=Users,DC=contoso,DC=com') } }
+        ) {
+            $script:unseen = @(@{ Name = 'ghost'; PrimaryGroup = $Rid })
+            Use-HiddenGroup -Value $Value
+
+            $null = Test-MtAnssiAdDnsAdminsGroup
+
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'CN=ghost,CN=Users' -and
+                "$Result$SkippedCustomReason" -notmatch 'DnsAdmins returned no member' }
+            InModuleScope Maester {
+                $script:MtAnssiAdMemberCache.Data.PrimaryGroup.Keys | Should -Not -Match 'ghost'
+            }
+        }
+
+        It 'does not search by primary group when the SID of the group was not read' {
+            Use-HiddenGroup -Value @{ objectSid = @() }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'the SID of 1 groups was not read'
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+                -ParameterFilter { $Filter -match 'primaryGroupID=(1101)?\)' }
+        }
+
+        It 'does not call a nested group empty when only memberOf shows a member' {
+            Use-HiddenGroup -Value @{ member = @('CN=Ops,CN=Users,DC=contoso,DC=com') } `
+                -Target @{ Privileged = @{ Member = @{ Ops = $null } }
+                MemberOf = @{ bob = @('Ops') } }
+            Mock Get-MtAnssiAdGroupWithoutMember -ModuleName Maester -MockWith {
+                'CN=Ops,CN=Users,DC=contoso,DC=com'
+            }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result 'bob \| Member' -Without 'returned no member'
+            InModuleScope Maester {
+                $name = 'CN=Ops,CN=Users,DC=contoso,DC=com'
+                $script:MtAnssiAdMemberCache.Data.NoMember.Contains($name) | Should -BeTrue
+            }
+        }
+
+        It 'still says that a nested group without any member was taken as empty' {
+            Use-HiddenGroup -Value @{ member = @('CN=Ops,CN=Users,DC=contoso,DC=com',
+                    'CN=bob,CN=Users,DC=contoso,DC=com') } `
+                -Target @{ Privileged = @{ Member = @{ Ops = $null } } }
+
+            Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
+
+            Assert-Detail -Result 'Ops.*returned no member|returned no member.*Ops'
+        }
+
         It 'does not take <Name> for the group' -ForEach @(
             @{ Name = 'a user with that name'; Value = @{ objectClass = @('top', 'user') } }
             @{ Name = 'a user that hides its class'; Value = @{ sAMAccountType = @('805306368') } }

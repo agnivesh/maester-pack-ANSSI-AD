@@ -108,11 +108,13 @@ The test does not pass on data it could not read:
   container. When `dSHeuristics` returns no value, as by default, the result says so: an attribute
   that is not readable looks the same.
 - When only the search for the account name finds DnsAdmins, the group may hide its class or
-  members. Its members are still judged, so a member that is not privileged makes the test fail
-  when the group holds a right on the container. This needs the SID of the group: when it was not
-  read, the right is only a possible one, and the test is skipped. Without a finding, the test does not pass while
-  the group holds such a right, and the result names the group. When the search for the account
-  name fails, the test does not pass either, and the result gives the error.
+  members. Its members are still judged, so a member that is not privileged makes the test fail when
+  the group holds a right on the container. This needs the SID of the group: when it was not read,
+  the right is only a possible one, and the test is skipped. Without a finding, the test does not
+  pass while the group holds such a right, and the result names the group. When the search for the
+  account name fails, the test does not pass either, and the result gives the error. An account
+  whose primary group is this group, or one nested in it, is searched for without its class; one
+  that hides its class is named, and may be privileged.
 - While the SID of DnsAdmins is not known, a right of a SID that was not collected may be the
   default right of this group: it is listed as one that may be legitimate.
 - An object that is not found, hides its class or its permissions, or cannot be parsed is not
