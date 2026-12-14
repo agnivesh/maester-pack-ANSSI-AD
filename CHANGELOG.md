@@ -8,8 +8,8 @@ version, which is the `Version` in `pack/maester-pack.json`.
 First release (not published yet).
 
 75 checks (`MP.ANSSI.001` to `MP.ANSSI.075`), one for each numbered checkpoint of the ANSSI and
-CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 58 cover their
-checkpoint fully and 17 in part. `COVERAGE.csv` in the repository says what is missing.
+CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 60 cover their
+checkpoint fully and 15 in part. `COVERAGE.csv` in the repository says what is missing.
 
 ### Checks
 
@@ -44,9 +44,19 @@ checkpoint fully and 17 in part. `COVERAGE.csv` in the repository says what is m
 
 ### How the checks work
 
-- 27 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 48 also read
+- 17 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 58 also read
   the directory with LDAP searches of the pack: same domain controller and TLS mode as Maester's
   connection, no credential, as the identity that runs Maester. The result names that identity.
+- Checks 006, 007, 019, 020, 024, 040 and 054 exclude the Microsoft Entra Kerberos server object
+  (`AzureADKerberos`), recognized by its SID from its connection point, when the domain has other
+  domain controllers.
+- Check 048 reads group, standalone and delegated managed service accounts with LDAP searches of the
+  pack, and 046, 059 and 060 exclude standalone managed service accounts from computers that may be
+  servers.
+- Check 053 compares SID history values against the privileged accounts and groups of the scanned
+  domain in addition to well-known SIDs and domain SIDs below RID 1000.
+- Check 054 reads the SYSVOL DFSR migration state (`msDFSR-Flags`) and NTFRS member objects so
+  unfinished migrations fail.
 - A check does not pass when it knows that data it needs was not read. It is skipped and says why,
   or, when it found a problem anyway, fails and gives what it could not assess. Active Directory
   does not always show that something is hidden: the page of each check states these limits.

@@ -388,13 +388,13 @@ fails too. On Windows Server 2016, 038 fails too.
 | 045 | Pass | Pass | The password of krbtgt is as old as the domain. A domain older than a year fails. |
 | 046 | Pass | Skip | The CA server is the only member server and its password is new. Child: no member server. |
 | 047 | Skip | Skip | No cluster. |
-| 048 | Skip | Skip | Maester 3.0.0 does not return `objectClass` for computers, so the test can fail but never pass. |
+| 048 | Pass | Pass | A new domain has no managed service account; the pack searches for them itself. |
 | 049 | Pass | Pass | The default permissions of organizational units and sites give no finding. Child: see 018. |
 | 050 | Fail | Fail | The default domain policy asks for 7 characters; ANSSI asks for 8. |
 | 051 | Pass | Pass | Administrator has `adminCount` 1 once SDProp has run (every 60 minutes). Child: see 018. |
 | 052 | Pass | Pass | The RODC caches only its own secrets. Child: no RODC. |
 | 053 | Pass | Pass | No SID history. |
-| 054 | Pass | Pass | A new domain replicates SYSVOL with DFSR. |
+| 054 | Pass | Pass | A new domain replicates SYSVOL with DFSR and has no NTFRS member objects. |
 | 055 | Pass | Pass | The trust passwords are new. |
 | 056 | Fail | Pass | AD CS setup adds the CA server to Pre-Windows 2000 Compatible Access, so the domain of the CA fails. A domain without an enterprise CA passes: the only default member is Authenticated Users. |
 | 057 | Pass | Pass | No user account has a service principal name except the krbtgt accounts, which are left out. |
