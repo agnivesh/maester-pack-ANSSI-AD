@@ -52,6 +52,14 @@ ms-DFSR-LocalSettings classes) give full control to Domain Admins, Local System 
 the object. A read-only domain controller is not privileged, so its rights on the settings below
 its own account are expected; on any other object they are reported.
 
+Microsoft Entra Kerberos (cloud Kerberos trust) creates a computer account that looks like a
+read-only domain controller with no server behind it, no SYSVOL and no entry in the sites. When
+such a candidate exists alongside other controllers, the pack reads the documented service
+connection point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`) and leaves the
+account out of the local DFSR settings lookup only when its SID matches (never by name), naming it
+in the result. If the connection point cannot be read, the account is judged as a domain controller
+and the result says so.
+
 A principal outside the privileged set may still be privileged when something that concerns it was
 not read: its own primary group; for a SID that was not collected, a member of a privileged group
 that could not be identified or that the group hides; for a SID of another domain, also an unknown

@@ -54,13 +54,16 @@
     }
 
     function Get-ComputerFixture {
-        param([string] $Name = 'RO1', [int] $Uac = 83890176, [int] $Group = 521)
+        param(
+            [string] $Name = 'RO1', [int] $Uac = 83890176, [int] $Group = 521,
+            [string] $Sid = "$script:domainSid-2001"
+        )
         [PSCustomObject]@{
             DistinguishedName  = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
             Name               = $Name
             UserAccountControl = $Uac
             PrimaryGroupId     = $Group
-            Sid                = [PSCustomObject]@{ Value = "$script:domainSid-2001" }
+            Sid                = [PSCustomObject]@{ Value = $Sid }
         }
     }
 
@@ -500,6 +503,34 @@ Describe 'Test-MtAnssiAdRodcRevealList' {
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match '1 of 1 read-only domain controllers could not be' -and
                 $SkippedCustomReason -match '1 entries could not be resolved'
+            }
+        }
+    }
+
+    Context 'Microsoft Entra Kerberos server object' {
+        It 'keeps judging a recognized AzureADKerberos object because its reveal list matters' {
+            $entraSid = "$script:domainSid-1105"
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -Uac 83890176 -Group 521 `
+                -Sid $entraSid
+            $row = Get-Row -Name 'AzureADKerberos' -List @(Get-Dn 'Domain Admins')
+            $point = [PSCustomObject]@{
+                DistinguishedName = 'CN=900274c4-b7d2-43c8-90ee-00a9f650e335,' +
+                    'CN=AzureAD,CN=System,DC=contoso,DC=com'
+                Attribute         = @{
+                    keywords = @("{`"ComputerAccountSid`":`"$entraSid`"}")
+                }
+            }
+            Use-Ad -Computer @((Get-ComputerFixture -Name 'DC1' -Uac 532480 -Group 516), $entra) `
+                -Row @($row)
+            $rows = @($row)
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({
+                    param($Filter)
+                    if ($Filter -like '*serviceConnectionPoint*') { @($point) } else { $rows }
+                }.GetNewClosure())
+
+            Test-MtAnssiAdRodcRevealList | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| AzureADKerberos \|.*Domain Admins'
             }
         }
     }

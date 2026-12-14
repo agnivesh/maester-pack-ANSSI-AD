@@ -22,13 +22,15 @@ BeforeAll {
             [string] $Name = 'DC1',
             [AllowNull()] [object] $Flags = 532480,
             [int] $PrimaryGroupId = 516,
-            [string] $Domain = 'DC=contoso,DC=com'
+            [string] $Domain = 'DC=contoso,DC=com',
+            [string] $Sid = 'S-1-5-21-1-2-3-1000'
         )
         [PSCustomObject]@{
             DistinguishedName  = "CN=$Name,OU=Domain Controllers,$Domain"
             Name               = $Name
             UserAccountControl = $Flags
             PrimaryGroupId     = $PrimaryGroupId
+            Sid                = $Sid
         }
     }
 
@@ -53,7 +55,12 @@ BeforeAll {
             [AllowNull()] [object[]] $Entry = @(
                 Get-EntryFixture -Name 'DC9' -Domain 'DC=other,DC=contoso,DC=com')
         )
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $Entry }
+        $state = [PSCustomObject]@{
+            Domain            = [PSCustomObject]@{ DomainSID = 'S-1-5-21-1-2-3' }
+            Computers         = $Computer
+            DomainControllers = $Entry
+            ProtocolEvidence  = [PSCustomObject]@{ DefaultNamingContext = 'DC=contoso,DC=com' }
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -169,15 +176,15 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
     }
 
     Context 'data requested' {
-        It 'reads the Computers and DomainControllers categories' {
+        It 'reads the Domain, Computers and DomainControllers categories' {
             Use-Ad -Computer @(Get-ComputerFixture) -Entry @(Get-EntryFixture)
 
             $null = Test-MtAnssiAdDcInconsistentAttribute
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
-                $Categories -contains 'DomainControllers'
+                @($Categories).Count -eq 3 -and $Categories -contains 'Domain' -and
+                $Categories -contains 'Computers' -and $Categories -contains 'DomainControllers'
             }
         }
     }
@@ -307,6 +314,59 @@ Describe 'Test-MtAnssiAdDcInconsistentAttribute' {
 
             Should -Invoke @detail -ParameterFilter {
                 ($Result -replace '\\', '') -match '\| child\.contoso\.com \| CDC1 \|'
+            }
+        }
+    }
+
+    Context 'Microsoft Entra Kerberos server object' {
+        BeforeEach {
+            $script:pointDn = 'CN=900274c4-b7d2-43c8-90ee-00a9f650e335,' +
+                'CN=AzureAD,CN=System,DC=contoso,DC=com'
+            $script:entraSid = 'S-1-5-21-1-2-3-1105'
+            $script:pointRow = [PSCustomObject]@{
+                DistinguishedName = $script:pointDn
+                Attribute         = @{
+                    keywords = @('{"ComputerAccountSid":"S-1-5-21-1-2-3-1105"}')
+                }
+            }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { @($script:pointRow) }
+        }
+
+        It 'leaves out the recognized Entra object beside a writable DC and real RODC' {
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -Flags (0x04001000) `
+                -PrimaryGroupId 521 -Sid $script:entraSid
+            $rodc = Get-ComputerFixture -Name 'RO1' -Flags 83890176 -PrimaryGroupId 521 `
+                -Sid 'S-1-5-21-1-2-3-1001'
+            Use-Ad -Computer @((Get-ComputerFixture), $rodc, $entra) -Entry @(
+                (Get-EntryFixture), (Get-EntryFixture -Name 'RO1' -IsReadOnly $true))
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $true
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'All 2 domain controller' -and
+                $Result -match 'AzureADKerberos.*Microsoft Entra Kerberos server object'
+            }
+        }
+
+        It 'still judges a rogue controller named AzureADKerberos with another SID' {
+            $rogue = Get-ComputerFixture -Name 'AzureADKerberos' -Flags (0x04001000) `
+                -PrimaryGroupId 521 -Sid 'S-1-5-21-1-2-3-9999'
+            Use-Ad -Computer @((Get-ComputerFixture), $rogue) -Entry @(Get-EntryFixture)
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $false
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| AzureADKerberos \|'
+            }
+        }
+
+        It 'judges the candidate and notes the failure when the connection point search fails' {
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'LDAP unavailable' }
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -Flags (0x04001000) `
+                -PrimaryGroupId 521 -Sid $script:entraSid
+            Use-Ad -Computer @((Get-ComputerFixture), $entra) -Entry @(Get-EntryFixture)
+
+            Test-MtAnssiAdDcInconsistentAttribute | Should -Be $false
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'could not be told.*AzureADKerberos.*LDAP unavailable'
             }
         }
     }

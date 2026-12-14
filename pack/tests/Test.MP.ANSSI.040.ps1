@@ -52,7 +52,7 @@
 
     $mostSevere = Get-MtAnssiAdSeverity -Grade 2, 3, 4
     $categories = @('Computers', 'DomainControllers')
-    $adState = Get-MtADDomainState -Categories $categories
+    $adState = Get-MtADDomainState -Categories (@('Domain') + $categories)
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     $controllers = @()
     if (-not $reason) {
@@ -67,6 +67,9 @@
         return $null
     }
 
+    $resolved = Resolve-MtAnssiAdEntraKerberosController -Controller $controllers -State $adState
+    $controllers = @($resolved.Controller)
+    $entraNote = Format-MtAnssiAdEntraKerberosNote -Resolution $resolved
     $context = Get-MtAnssiAdReadContext -State $adState
     $flag = '(userAccountControl:1.2.840.113556.1.4.803:={0})'
     $filter = '(&(objectCategory=computer)(|' + ($flag -f 8192) + ($flag -f 67108864) +
@@ -75,14 +78,17 @@
         $rows = @(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence -Filter $filter `
                 -Attribute 'msDS-SupportedEncryptionTypes', 'userAccountControl')
     } catch {
+        $failure = Format-MtAnssiAdReadFailure `
+            -Subject 'The encryption types of the domain controllers' `
+            -ErrorRecord $_ -SafeIdentity $context.SafeIdentity
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            Format-MtAnssiAdReadFailure -Subject 'The encryption types of the domain controllers' `
-                -ErrorRecord $_ -SafeIdentity $context.SafeIdentity)
+            (@($failure, $entraNote) | Where-Object { $_ }) -join ' ')
         return $null
     }
 
     $all = @(Get-MtAnssiAdDcCryptoFinding -Controller $controllers -Row $rows)
-    $note = Format-MtAnssiAdReadNote -Context $context `
+    $readNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject 'The encryption types and account flags of the domain controllers'
+    $note = (@($readNote, $entraNote) -ne '') -join ' '
     return Write-MtAnssiAdDcCryptoVerdict -Controller $all -ReadNote $note -Severity $mostSevere
 }

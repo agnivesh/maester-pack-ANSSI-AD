@@ -18,6 +18,9 @@ function Read-MtAnssiAdDfsrPermission {
     .PARAMETER DomainDn
     The distinguished name of the domain root.
 
+    .PARAMETER Controller
+    Optional pre-resolved domain controllers to check for local DFSR settings.
+
     .EXAMPLE
     Read-MtAnssiAdDfsrPermission -State $adState -DomainDn $domainDn
 
@@ -30,7 +33,10 @@ function Read-MtAnssiAdDfsrPermission {
         [object] $State,
 
         [Parameter(Mandatory)]
-        [string] $DomainDn
+        [string] $DomainDn,
+
+        [AllowNull()] [AllowEmptyCollection()]
+        [object[]] $Controller
     )
 
     $context = Get-MtAnssiAdReadContext -State $State
@@ -44,8 +50,12 @@ function Read-MtAnssiAdDfsrPermission {
     $lost = Format-MtAnssiAdControllerGap -DomainController $State.DomainControllers
     $result.Gap = @($lost, $listObject.Gap | Where-Object { $_ })
     try {
-        $read = Get-MtAnssiAdDfsrSysvolObject -DomainDn $DomainDn -Computer $State.Computers `
-            -DomainController $State.DomainControllers -Evidence $State.ProtocolEvidence
+        $query = @{
+            DomainDn = $DomainDn; Computer = $State.Computers
+            DomainController = $State.DomainControllers; Evidence = $State.ProtocolEvidence
+        }
+        if ($PSBoundParameters.ContainsKey('Controller')) { $query.Controller = $Controller }
+        $read = Get-MtAnssiAdDfsrSysvolObject @query
     } catch {
         $result.Reason = (Format-MtAnssiAdReadFailure -Subject $subject -ErrorRecord $_ `
                 -SafeIdentity $context.SafeIdentity) + $context.CredentialNote
