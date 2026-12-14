@@ -21,6 +21,9 @@ function Read-MtAnssiAdSysvolMigration {
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.
 
+    .PARAMETER Missing
+    The controllers without a DFSR SYSVOL subscription, excluded from the missing-local check.
+
     .EXAMPLE
     Read-MtAnssiAdSysvolMigration -State $adState -Controller $controllers
 
@@ -33,7 +36,10 @@ function Read-MtAnssiAdSysvolMigration {
         [object] $State,
 
         [Parameter(Mandatory)] [AllowEmptyCollection()]
-        [object[]] $Controller
+        [object[]] $Controller,
+
+        [AllowEmptyCollection()]
+        [object[]] $Missing = @()
     )
 
     $result = [pscustomobject]@{ Reason = $null; GlobalFlag = $null; Local = @()
@@ -57,33 +63,35 @@ function Read-MtAnssiAdSysvolMigration {
         return $result
     }
 
+    $reasons = [System.Collections.Generic.List[string]]::new()
     $globalRow = @($globalRead.Row | Where-Object { $_.DistinguishedName -eq $globalDn })
     if ($globalRow.Count -gt 0) {
         $result.GlobalFlag = [string]@($globalRow[0].Attribute['msDFSR-Flags'])[0]
+    } else {
+        $reasons.Add('CN=DFSR-GlobalSettings was not found in the directory, although the ' +
+            'domain controllers have DFS Replication SYSVOL subscriptions, so the migration ' +
+            'state could not be read.')
     }
 
-    $byParent = @{}
-    foreach ($item in $localRead.Row) {
-        $byParent[($item.DistinguishedName -replace '^CN=DFSR-LocalSettings,', '')] = $item
+    $local = Get-MtAnssiAdSysvolLocalSetting -Row $localRead.Row -Controller $Controller `
+        -Missing $Missing
+    $result.Local = $local.Local
+    if ($local.MissingCount -gt 0) {
+        $reasons.Add("CN=DFSR-LocalSettings was not found for $($local.MissingCount) " +
+            'domain controller(s), so their local migration state could not be read.')
     }
-    $result.Local = @(foreach ($item in $Controller) {
-            $row = $byParent[[string]$item.Computer.DistinguishedName]
-            if ($row) {
-                [pscustomobject]@{ Name = [string]$item.Computer.Name
-                    Value = [string]@($row.Attribute['msDFSR-Flags'])[0] }
-            }
-        })
 
     if (@($replica.Row | Where-Object { $_.DistinguishedName -eq $replicaDn }).Count -gt 0) {
         $members = Read-MtAnssiAdObject -State $State -Subject 'NTFRS member objects' `
             -SearchBase $replicaDn -Attribute 'name'
         if ($members.Reason) {
-            $result.Reason = $members.Reason
-            return $result
+            $reasons.Add($members.Reason)
+        } else {
+            $result.FrsMemberCount = @($members.Row |
+                    Where-Object { $_.DistinguishedName -ne $replicaDn }).Count
         }
-        $result.FrsMemberCount = @($members.Row |
-                Where-Object { $_.DistinguishedName -ne $replicaDn }).Count
     }
+    if ($reasons.Count -gt 0) { $result.Reason = $reasons -join ' ' }
     $result.Note = $globalRead.Note
     return $result
 }

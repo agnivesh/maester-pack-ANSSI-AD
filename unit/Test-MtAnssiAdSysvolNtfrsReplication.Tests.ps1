@@ -227,6 +227,61 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
             }
         }
 
+        It 'is skipped when CN=DFSR-GlobalSettings or CN=DFSR-LocalSettings is missing' -ForEach @(
+            @{ Object = 'CN=DFSR-GlobalSettings' }
+            @{ Object = 'CN=DFSR-LocalSettings' }
+        ) {
+            Use-Migration -Reason "$Object was not found in the directory."
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match $Object
+            }
+        }
+
+        It 'still fails when a DC lacks a subscription and <Object> is missing' -ForEach @(
+            @{ Object = 'CN=DFSR-GlobalSettings' }
+            @{ Object = 'CN=DFSR-LocalSettings' }
+        ) {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'DC1'; Get-ComputerFixture -Name 'DC2') `
+                -Subscription @(Get-SubscriptionFixture -Name 'DC1')
+            Use-Migration -Reason "$Object was not found in the directory."
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| DC2 \|' -and $Result -match $Object
+            }
+        }
+
+        It 'still fails when migration is unfinished and CN=DFSR-LocalSettings is missing' {
+            Use-Migration -GlobalFlag '16' `
+                -Reason 'CN=DFSR-LocalSettings was not found for 1 domain controller(s).'
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| the domain \| Prepared \| 16 \|' -and
+                $Result -match 'CN=DFSR-LocalSettings'
+            }
+        }
+
+        It 'fails on unfinished migration even when a controller has no distinguished name' {
+            $unknown = Get-ComputerFixture -Name 'DC1'
+            $unknown.DistinguishedName = $null
+            Use-Ad -Computer @($unknown; Get-ComputerFixture -Name 'DC2') `
+                -Subscription @(Get-SubscriptionFixture -Name 'DC2')
+            Use-Migration -GlobalFlag '16'
+
+            Test-MtAnssiAdSysvolNtfrsReplication | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| the domain \| Prepared \| 16 \|' -and
+                $Result -match '1 of 2 domain controllers could not be assessed'
+            }
+        }
+
         It 'escapes markdown in the name of a controller in the migration table' {
             Use-Migration -GlobalFlag '48' -Local @(
                 [PSCustomObject]@{ Name = '[click](https://evil.example)|x'; Value = '32' })

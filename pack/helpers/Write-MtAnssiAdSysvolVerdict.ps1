@@ -36,19 +36,22 @@ function Write-MtAnssiAdSysvolVerdict {
         [Parameter(Mandatory)] [object] $Read
     )
 
-    $migration = $null
-    if (-not $Read.Reason) {
-        $judged = Get-MtAnssiAdSysvolMigrationFinding -GlobalFlag $Read.GlobalFlag `
-            -Local $Read.Local -FrsMemberCount $Read.FrsMemberCount
-        $migration = Format-MtAnssiAdSysvolMigrationText -Finding $judged -Note $Read.Note
-    }
+    $judged = Get-MtAnssiAdSysvolMigrationFinding -GlobalFlag $Read.GlobalFlag `
+        -Local $Read.Local -FrsMemberCount $Read.FrsMemberCount
+    $migration = Format-MtAnssiAdSysvolMigrationText -Finding $judged -Note $Read.Note
 
     if ($Missing.Count -gt 0 -or $migration.Failure) {
         Add-MtTestResultDetail -Result (Format-MtAnssiAdSysvolFailure -Controller $Controller `
                 -Missing $Missing -Unknown $Unknown -Migration $migration -ReadReason $Read.Reason)
         return $false
     }
-    if (-not $migration) {
+    if ($Unknown.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "$($Unknown.Count) of $($Controller.Count) domain controllers could not be " +
+            'assessed: their distinguished name was not returned.')
+        return $null
+    }
+    if ($Read.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "$($Read.Reason) The SYSVOL subscriptions exist, but without the migration state " +
             'the test cannot tell whether NTFRS still replicates SYSVOL.')

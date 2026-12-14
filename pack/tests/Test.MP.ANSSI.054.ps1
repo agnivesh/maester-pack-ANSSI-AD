@@ -67,17 +67,11 @@
 
     $unknown = @(Get-MtAnssiAdIncompleteObject -InputObject @($controllers.Computer) `
             -Property 'DistinguishedName')
-    $unassessed = "$($unknown.Count) of $($controllers.Count) domain controllers could not be " +
-        'assessed: their distinguished name was not returned.'
     $missing = @(Get-MtAnssiAdControllerWithoutSysvolDfsr -Controller $controllers `
             -Subscription $adState.DfsrSubscriptions)
 
-    if ($missing.Count -eq 0 -and $unknown.Count -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unassessed
-        return $null
-    }
-
-    $read = Read-MtAnssiAdSysvolMigration -State $adState -Controller $controllers
+    $read = Read-MtAnssiAdSysvolMigration -State $adState -Controller $controllers `
+        -Missing $missing
     return Write-MtAnssiAdSysvolVerdict -Controller $controllers -Missing $missing `
         -Unknown $unknown -Read $read
 }

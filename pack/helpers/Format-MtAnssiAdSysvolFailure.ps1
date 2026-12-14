@@ -22,7 +22,7 @@ function Format-MtAnssiAdSysvolFailure {
     The result of Format-MtAnssiAdSysvolMigrationText, or $null when the state was not read.
 
     .PARAMETER ReadReason
-    Why the migration state was not read, when Migration is $null.
+    Why the migration state could not be read in full, when any part was missing or failed.
 
     .EXAMPLE
     Format-MtAnssiAdSysvolFailure -Controller $c -Missing $m -Unknown @() -Migration $text
@@ -57,7 +57,7 @@ function Format-MtAnssiAdSysvolFailure {
     }
     if ($Migration.Failure) { $parts.Add($Migration.Failure) }
     if ($Migration.Unassessed) { $parts.Add($Migration.Unassessed) }
-    if (-not $Migration) { $parts.Add($ReadReason) }
+    if ($ReadReason) { $parts.Add($ReadReason) }
     if ($Unknown.Count -gt 0) {
         $parts.Add("$($Unknown.Count) of $($Controller.Count) domain controllers could not be " +
             'assessed: their distinguished name was not returned.')

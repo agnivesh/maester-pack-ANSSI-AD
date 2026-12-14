@@ -47,15 +47,18 @@ BeforeAll {
     }
 
     function Read-Migration {
-        param([object[]] $Controller = @(Get-ControllerFixture -Name 'DC1'))
-        InModuleScope Maester -Parameters @{ C = $Controller } {
+        param(
+            [object[]] $Controller = @(Get-ControllerFixture -Name 'DC1'),
+            [object[]] $Missing = @()
+        )
+        InModuleScope Maester -Parameters @{ C = $Controller; M = $Missing } {
             $state = [PSCustomObject]@{
                 RootDSE          = [PSCustomObject]@{ DefaultNamingContext = 'DC=contoso,DC=com' }
                 ProtocolEvidence = [PSCustomObject]@{
                     ResolvedServer = 'dc1.contoso.com'; TlsMode = 'Ldaps'
                     DefaultNamingContext = 'DC=contoso,DC=com' }
             }
-            Read-MtAnssiAdSysvolMigration -State $state -Controller $C
+            Read-MtAnssiAdSysvolMigration -State $state -Controller $C -Missing $M
         }
     }
 }
@@ -91,13 +94,20 @@ Describe 'Read-MtAnssiAdSysvolMigration' {
     It 'ignores local settings of computers that are no domain controller' {
         Use-Directory -GlobalRow @(Get-RowFixture -Dn $script:globalDn `
                 -Attribute @{ 'msDFSR-Flags' = @('48') }) `
-            -Local @(Get-RowFixture -Dn $script:otherDn -Attribute @{ 'msDFSR-Flags' = @('16') })
+            -Local @(
+            Get-RowFixture -Dn $script:localDn -Attribute @{ 'msDFSR-Flags' = @('48') }
+            Get-RowFixture -Dn $script:otherDn -Attribute @{ 'msDFSR-Flags' = @('16') })
 
-        (Read-Migration).Local.Count | Should -Be 0
+        $read = Read-Migration
+
+        $read.Reason | Should -BeNullOrEmpty
+        $read.Local.Count | Should -Be 1
+        $read.Local[0].Name | Should -Be 'DC1'
     }
 
     It 'gives no global flag and no member when the domain holds none' {
-        Use-Directory -GlobalRow @(Get-RowFixture -Dn $script:globalDn)
+        Use-Directory -GlobalRow @(Get-RowFixture -Dn $script:globalDn) `
+            -Local @(Get-RowFixture -Dn $script:localDn)
 
         $read = Read-Migration
 
@@ -106,12 +116,50 @@ Describe 'Read-MtAnssiAdSysvolMigration' {
         $read.FrsMemberCount | Should -Be 0
     }
 
+    It 'fails closed when CN=DFSR-GlobalSettings is not returned' {
+        Use-Directory -Local @(Get-RowFixture -Dn $script:localDn `
+                -Attribute @{ 'msDFSR-Flags' = @('16') })
+
+        $read = Read-Migration
+
+        $read.Reason | Should -Match 'CN=DFSR-GlobalSettings'
+        $read.Local.Count | Should -Be 1
+        $read.Local[0].Value | Should -Be '16'
+    }
+
+    It 'fails closed when CN=DFSR-LocalSettings is not returned for a controller' {
+        Use-Directory -GlobalRow @(Get-RowFixture -Dn $script:globalDn `
+                -Attribute @{ 'msDFSR-Flags' = @('16') })
+
+        $read = Read-Migration
+
+        $read.Reason | Should -Match 'CN=DFSR-LocalSettings'
+        $read.GlobalFlag | Should -Be '16'
+    }
+
+    It 'does not require CN=DFSR-LocalSettings for a controller already in Missing' {
+        $dc1 = Get-ControllerFixture -Name 'DC1'
+        $dc2 = Get-ControllerFixture -Name 'DC2'
+        Use-Directory -GlobalRow @(Get-RowFixture -Dn $script:globalDn `
+                -Attribute @{ 'msDFSR-Flags' = @('48') }) `
+            -Local @(Get-RowFixture -Dn $script:localDn -Attribute @{ 'msDFSR-Flags' = @('48') })
+
+        $read = Read-Migration -Controller @($dc1, $dc2) -Missing @($dc2)
+
+        $read.Reason | Should -BeNullOrEmpty
+        $read.Local.Count | Should -Be 1
+    }
+
     It 'does not take an object of the same name below the global settings for them' {
         Use-Directory -GlobalRow @(
             Get-RowFixture -Dn "CN=DFSR-GlobalSettings,CN=Other,$script:system" `
-                -Attribute @{ 'msDFSR-Flags' = @('16') })
+                -Attribute @{ 'msDFSR-Flags' = @('16') }) `
+            -Local @(Get-RowFixture -Dn $script:localDn)
 
-        (Read-Migration).GlobalFlag | Should -BeNullOrEmpty
+        $read = Read-Migration
+
+        $read.GlobalFlag | Should -BeNullOrEmpty
+        $read.Reason | Should -Match 'CN=DFSR-GlobalSettings'
     }
 
     It 'gives the reason when a search fails (<Fail>)' -ForEach @(
@@ -127,7 +175,9 @@ Describe 'Read-MtAnssiAdSysvolMigration' {
     }
 
     It 'gives the reason when the NTFRS members cannot be read' {
-        Use-Directory -Replica @(Get-RowFixture -Dn $script:replicaDn) -FailOn 'Member'
+        Use-Directory -GlobalRow @(Get-RowFixture -Dn $script:globalDn) `
+            -Local @(Get-RowFixture -Dn $script:localDn) `
+            -Replica @(Get-RowFixture -Dn $script:replicaDn) -FailOn 'Member'
 
         (Read-Migration).Reason | Should -Not -BeNullOrEmpty
     }
