@@ -52,6 +52,13 @@ the Group Policy setting, the `DefaultDomainSupportedEncTypes` registry value, o
 types the domain controllers actually use in tickets. Only the domain controllers of the domain
 that was collected are evaluated.
 
+Microsoft Entra Kerberos (cloud Kerberos trust) creates a computer account that looks like a
+read-only domain controller with no server behind it and no entry in the sites. When such a
+candidate exists alongside other controllers, the pack reads the documented service connection
+point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`) and leaves the account out
+only when its SID matches (never by name), naming it in the result. If the connection point cannot
+be read, the account is judged as a domain controller and the result says so.
+
 The test does not pass on data it could not read:
 
 - If the read of the computers or the domain controller entries fails or returns none, or no

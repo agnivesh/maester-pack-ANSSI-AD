@@ -30,13 +30,19 @@
 
     # A domain controller computer account as Maester collects it.
     function Get-ComputerFixture {
-        param([string] $Name = 'DC1', [int] $Uac = $script:writableUac, [int] $Group = 516)
+        param(
+            [string] $Name = 'DC1',
+            [int] $Uac = $script:writableUac,
+            [int] $Group = 516,
+            [string] $Sid = 'S-1-5-21-1-2-3-1000'
+        )
         [PSCustomObject]@{
             DistinguishedName  = Get-DcDn $Name
             Name               = $Name
             Enabled            = $true
             UserAccountControl = $Uac
             PrimaryGroupId     = $Group
+            Sid                = $Sid
         }
     }
 
@@ -60,6 +66,7 @@
                     ServerReference = (Get-DcDn 'DC1'); IsReadOnly = $false })
         )
         $state = [PSCustomObject]@{
+            Domain            = [PSCustomObject]@{ DomainSID = 'S-1-5-21-1-2-3' }
             Computers         = $Computer
             DomainControllers = $DomainController
             ProtocolEvidence  = $script:evidence
@@ -256,6 +263,88 @@ Describe 'Test-MtAnssiAdDcEncryptionType' {
             Test-MtAnssiAdDcEncryptionType | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match '1 of 1 domain controllers could not be fully assessed'
+            }
+        }
+    }
+
+    Context 'Microsoft Entra Kerberos server object' {
+        BeforeEach {
+            $script:pointDn = 'CN=900274c4-b7d2-43c8-90ee-00a9f650e335,' +
+                'CN=AzureAD,CN=System,DC=contoso,DC=com'
+            $script:entraSid = 'S-1-5-21-1-2-3-1105'
+            $script:pointRow = [PSCustomObject]@{
+                DistinguishedName = $script:pointDn
+                Attribute         = @{
+                    keywords = @('{"ComputerAccountSid":"S-1-5-21-1-2-3-1105"}')
+                }
+            }
+        }
+
+        It 'leaves out the recognized Entra object beside a writable DC and real RODC' {
+            $rodc = Get-ComputerFixture -Name 'RO1' -Uac $script:readOnlyUac -Group 521 `
+                -Sid 'S-1-5-21-1-2-3-1001'
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -Uac $script:readOnlyUac `
+                -Group 521 -Sid $script:entraSid
+            $entries = @(
+                [PSCustomObject]@{ ServerReference = (Get-DcDn 'DC1'); IsReadOnly = $false }
+                [PSCustomObject]@{ ServerReference = (Get-DcDn 'RO1'); IsReadOnly = $true }
+            )
+            Use-Ad -Computer @((Get-ComputerFixture), $rodc, $entra) -DomainController $entries
+            $rows = @(
+                (Get-Row -Name 'DC1' -Types '24')
+                (Get-Row -Name 'RO1' -Types '24' -Uac $script:readOnlyUac)
+                (Get-Row -Name 'AzureADKerberos' -Types '28' -Uac $script:readOnlyUac)
+            )
+            $point = $script:pointRow
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({
+                    param($Filter)
+                    if ($Filter -like '*serviceConnectionPoint*') { @($point) } else { $rows }
+                }.GetNewClosure())
+
+            Test-MtAnssiAdDcEncryptionType | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'All 2 domain controllers support only AES' -and
+                $Result -match 'AzureADKerberos.*Microsoft Entra Kerberos server object'
+            }
+        }
+
+        It 'still judges a rogue controller named AzureADKerberos with another SID' {
+            $rogue = Get-ComputerFixture -Name 'AzureADKerberos' -Uac $script:readOnlyUac `
+                -Group 521 -Sid 'S-1-5-21-1-2-3-9999'
+            Use-Ad -Computer @((Get-ComputerFixture), $rogue)
+            $rows = @(
+                (Get-Row -Name 'DC1' -Types '24')
+                (Get-Row -Name 'AzureADKerberos' -Types '28' -Uac $script:readOnlyUac)
+            )
+            $point = $script:pointRow
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({
+                    param($Filter)
+                    if ($Filter -like '*serviceConnectionPoint*') { @($point) } else { $rows }
+                }.GetNewClosure())
+
+            Test-MtAnssiAdDcEncryptionType | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| AzureADKerberos \|'
+            }
+        }
+
+        It 'judges the candidate and notes the failure when the connection point search fails' {
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -Uac $script:readOnlyUac `
+                -Group 521 -Sid $script:entraSid
+            Use-Ad -Computer @((Get-ComputerFixture), $entra)
+            $rows = @(
+                (Get-Row -Name 'DC1' -Types '24')
+                (Get-Row -Name 'AzureADKerberos' -Types '28' -Uac $script:readOnlyUac)
+            )
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({
+                    param($Filter)
+                    if ($Filter -like '*serviceConnectionPoint*') { throw 'LDAP unavailable' }
+                    else { $rows }
+                }.GetNewClosure())
+
+            Test-MtAnssiAdDcEncryptionType | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'could not be told.*AzureADKerberos.*LDAP unavailable'
             }
         }
     }
