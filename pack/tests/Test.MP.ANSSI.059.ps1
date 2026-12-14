@@ -67,7 +67,7 @@
             -Property 'Enabled', 'LastLogonDate' | Where-Object { $_.Enabled -ne $false })
     $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
         -Attribute LastLogonDate -EnabledCount $found.EnabledCount `
-        -ServiceAccount $adState.ServiceAccounts -Unread $unread `
+        -ServiceAccount $adState.ServiceAccounts -State $adState -Unread $unread `
         -UnreadText 'their userAccountControl or lastLogonTimestamp has no value'
     if ($inactive.Count -eq 0 -and $doubt.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason

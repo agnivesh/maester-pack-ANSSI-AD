@@ -66,7 +66,7 @@
     $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $servers -Property 'Enabled')
     $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
         -Attribute PasswordLastSet -EnabledCount $found.EnabledCount `
-        -ServiceAccount $adState.ServiceAccounts -Unread $unread `
+        -ServiceAccount $adState.ServiceAccounts -State $adState -Unread $unread `
         -UnreadText 'the domain controller did not return their userAccountControl'
     if ($stale.Count -eq 0 -and $doubt.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason

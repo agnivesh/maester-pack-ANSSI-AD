@@ -67,7 +67,7 @@
     $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $servers -Property 'Enabled')
     $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
         -Attribute PasswordLastSet -EnabledCount $found.EnabledCount `
-        -ServiceAccount $adState.ServiceAccounts -Unread $unread `
+        -ServiceAccount $adState.ServiceAccounts -State $adState -Unread $unread `
         -UnreadText 'the directory did not return whether they are enabled'
     if ($stale.Count -eq 0 -and $doubt.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason
