@@ -101,8 +101,8 @@ The test does not pass on data it could not read:
   names the object: the group may hide its class, which whoever owns it can arrange. Its members,
   owner and permissions are still judged as those of a group, so a finding fails the test. An object
   whose class or account type shows something else, such as a user, is not the group. An account
-  whose primary group is this group, or one nested in it, is searched for without its class; one
-  that hides its class is named, and may be privileged.
+  whose primary group is this group, or one nested in it, is searched for without its class, when
+  the SID of that group was read; one that hides its class is named, and may be privileged.
 - When no group named DnsAdmins is found, the test passes only if the container
   `CN=MicrosoftDNS,CN=System` is not found either, which means that the domain has no Microsoft
   DNS service; otherwise it is skipped: the group hides its account name too, or was renamed. An
