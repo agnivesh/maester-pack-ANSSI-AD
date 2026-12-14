@@ -57,41 +57,36 @@ function Read-MtAnssiAdSysvolMigration {
         -SearchBase $domainDn -Filter '(cn=DFSR-LocalSettings)' -Attribute 'msDFSR-Flags'
     $replica = Read-MtAnssiAdObject -State $State -Subject 'NTFRS replica sets' `
         -SearchBase $system -Filter $replicaFilter -Attribute 'name'
-    $failed = @($globalRead, $localRead, $replica).Where({ $_.Reason }, 'First')
-    if ($failed) {
-        $result.Reason = $failed[0].Reason
-        return $result
-    }
 
     $reasons = [System.Collections.Generic.List[string]]::new()
-    $globalRow = @($globalRead.Row | Where-Object { $_.DistinguishedName -eq $globalDn })
-    if ($globalRow.Count -gt 0) {
-        $result.GlobalFlag = [string]@($globalRow[0].Attribute['msDFSR-Flags'])[0]
+    if ($globalRead.Reason) {
+        $reasons.Add($globalRead.Reason)
     } else {
-        $reasons.Add('CN=DFSR-GlobalSettings was not found in the directory, although the ' +
-            'domain controllers have DFS Replication SYSVOL subscriptions, so the migration ' +
-            'state could not be read.')
-    }
-
-    $local = Get-MtAnssiAdSysvolLocalSetting -Row $localRead.Row -Controller $Controller `
-        -Missing $Missing
-    $result.Local = $local.Local
-    if ($local.MissingCount -gt 0) {
-        $reasons.Add("CN=DFSR-LocalSettings was not found for $($local.MissingCount) " +
-            'domain controller(s), so their local migration state could not be read.')
-    }
-
-    if (@($replica.Row | Where-Object { $_.DistinguishedName -eq $replicaDn }).Count -gt 0) {
-        $members = Read-MtAnssiAdObject -State $State -Subject 'NTFRS member objects' `
-            -SearchBase $replicaDn -Attribute 'name'
-        if ($members.Reason) {
-            $reasons.Add($members.Reason)
+        $globalRow = @($globalRead.Row | Where-Object { $_.DistinguishedName -eq $globalDn })
+        if ($globalRow.Count -gt 0) {
+            $result.GlobalFlag = [string]@($globalRow[0].Attribute['msDFSR-Flags'])[0]
         } else {
-            $result.FrsMemberCount = @($members.Row |
-                    Where-Object { $_.DistinguishedName -ne $replicaDn }).Count
+            $reasons.Add('CN=DFSR-GlobalSettings was not found in the directory, so the ' +
+                'global SYSVOL migration state could not be read.')
         }
     }
+
+    if ($localRead.Reason) {
+        $reasons.Add($localRead.Reason)
+    } else {
+        $local = Get-MtAnssiAdSysvolLocalSetting -Row $localRead.Row -Controller $Controller `
+            -Missing $Missing
+        $result.Local = $local.Local
+        if ($local.MissingCount -gt 0) {
+            $reasons.Add("CN=DFSR-LocalSettings was not found for $($local.MissingCount) " +
+                'domain controller(s), so their local migration state could not be read.')
+        }
+    }
+
+    $frs = Read-MtAnssiAdSysvolFrsMember -State $State -Replica $replica -ReplicaDn $replicaDn
+    $result.FrsMemberCount = $frs.Count
+    if ($frs.Reason) { $reasons.Add($frs.Reason) }
     if ($reasons.Count -gt 0) { $result.Reason = $reasons -join ' ' }
-    $result.Note = $globalRead.Note
+    $result.Note = @($globalRead.Note, $localRead.Note, $replica.Note).Where({ $_ }, 'First')[0]
     return $result
 }

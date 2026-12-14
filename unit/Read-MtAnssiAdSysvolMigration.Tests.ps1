@@ -174,6 +174,16 @@ Describe 'Read-MtAnssiAdSysvolMigration' {
         $read.Reason | Should -Match 'could not be read|not read|failed'
     }
 
+    It 'preserves GlobalFlag when the local settings search fails' {
+        Use-Directory -GlobalRow @(Get-RowFixture -Dn $script:globalDn `
+                -Attribute @{ 'msDFSR-Flags' = @('16') }) -FailOn 'Local'
+
+        $read = Read-Migration
+
+        $read.GlobalFlag | Should -Be '16'
+        $read.Reason | Should -Match 'could not be read|not read|failed'
+    }
+
     It 'gives the reason when the NTFRS members cannot be read' {
         Use-Directory -GlobalRow @(Get-RowFixture -Dn $script:globalDn) `
             -Local @(Get-RowFixture -Dn $script:localDn) `
