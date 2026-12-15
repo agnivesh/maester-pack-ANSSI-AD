@@ -59,11 +59,12 @@ function Get-MtAnssiAdDormantAccount {
     foreach ($item in $Account) {
         if ($null -eq $item.Enabled) { $unassessedCount++; continue }
         if ($item.Enabled -ne $true) { continue }
+        $lastActivity = $item.LastLogonDate ?? $item.Created
+        if ($null -eq $lastActivity) { $unassessedCount++; continue }
         $enabledCount++
 
-        $lastActivity = $item.LastLogonDate ?? $item.Created
         $passwordOld = $null -eq $item.PasswordLastSet -or $item.PasswordLastSet -lt $PasswordCutoff
-        $inactive = $null -eq $lastActivity -or $lastActivity -lt $ActivityCutoff
+        $inactive = $lastActivity -lt $ActivityCutoff
 
         if ($passwordOld -and $inactive) {
             $dormant.Add([PSCustomObject]@{

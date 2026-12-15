@@ -35,7 +35,7 @@ function Get-MtAnssiAdPasswordPolicyWeakness {
     }
     $weakness = [System.Collections.Generic.List[string]]::new()
     if ($length -lt 8) { $weakness.Add("minimum length $length") }
-    if ($MaxAge -eq [timespan]::Zero) {
+    if ($MaxAge -le [timespan]::Zero) {
         $weakness.Add('passwords never expire')
     } elseif ($MaxAge.TotalDays -gt 1095) {
         $weakness.Add("maximum age $([int]$MaxAge.TotalDays) days")
