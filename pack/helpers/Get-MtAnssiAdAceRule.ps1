@@ -22,16 +22,16 @@ function Get-MtAnssiAdAceRule {
     Writing a property set writes every attribute in it, whatever the class the set is
     documented for. Membership (bc0ac240) holds member, User-Account-Restrictions (4c164200)
     holds msDS-AllowedToActOnBehalfOfOtherIdentity, Public-Information (e48d0154) holds
-    servicePrincipalName and altSecurityIdentities. No other set that Microsoft documents holds
-    an attribute of this table (the lists end with Windows Server 2012). By default one such
-    entry grants writing: the account that creates a computer may write its
+    servicePrincipalName, altSecurityIdentities and userPrincipalName. No other set that
+    Microsoft documents holds an attribute of this table (the lists end with Windows Server 2012).
+    By default one such entry grants writing: the account that creates a computer may write its
     User-Account-Restrictions. It is reported when that account is not trusted.
 
     The other GUIDs (Microsoft Learn, Active Directory schema): member and Self-Membership
     bf9679c0, User-Force-Change-Password 00299570, DS-Replication-Get-Changes-All 1131f6ad,
     msDS-KeyCredentialLink 5b47d60f, gPLink f30e3bbe, gPCFileSysPath f30e3bc1,
     servicePrincipalName and Validated-SPN f3a64788, altSecurityIdentities 00fbf30c, managedBy
-    0296c120, userAccountControl bf967a68, scriptPath bf9679a8, userPrincipalName 28630ebf.
+    0296c120, userAccountControl bf967a68, scriptPath bf9679a8, userPrincipalName 28630ebb.
 
     .EXAMPLE
     Get-MtAnssiAdAceRule
@@ -80,7 +80,7 @@ function Get-MtAnssiAdAceRule {
         , @('WritePublicInformation', 2, 0x20, 'e48d0154-bcf8-11d1-8702-00c04fb96050', $account)
         , @('WriteManagedBy', 2, 0x20, '0296c120-40da-11d1-a9c0-0000f80367c1', ($account + 'group'))
         , @('WriteScriptPath', 2, 0x20, 'bf9679a8-0de6-11d0-a285-00aa003049e2', $account)
-        , @('WriteUserPrincipalName', 2, 0x20, '28630ebf-41d5-11d1-a9c1-0000f80367c1', $account)
+        , @('WriteUserPrincipalName', 2, 0x20, '28630ebb-41d5-11d1-a9c1-0000f80367c1', $account)
         , @('CreateChild', 2, 0x1, '*', $container)
     )
     foreach ($row in $rows) {
