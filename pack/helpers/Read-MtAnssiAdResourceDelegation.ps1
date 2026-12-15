@@ -33,7 +33,7 @@ function Read-MtAnssiAdResourceDelegation {
     )
 
     $result = [pscustomobject]@{
-        Reason = $null; Account = @(); TargetGap = ''; ReadNote = ''
+        Reason = $null; Account = @(); TargetGap = ''; ListObjectGap = ''; ReadNote = ''
         ControllerCount = 0; RowCount = 0
     }
     $categories = @('Computers', 'DomainControllers')
@@ -76,6 +76,11 @@ function Read-MtAnssiAdResourceDelegation {
     if (-not $result.TargetGap.Contains($privileged.RootNote)) {
         $result.ReadNote = "$($privileged.RootNote)$($result.ReadNote)"
     }
+    $listObject = Get-MtAnssiAdListObjectGap -State $State
+    $result.ListObjectGap = $listObject.Gap
     $result.ReadNote = "$($result.ReadNote) $($privileged.SearchNote)".Trim()
+    $extraNote = @($listObject.Note | Where-Object { $_ } |
+            Where-Object { -not $result.ReadNote.Contains($_) }) -join ' '
+    $result.ReadNote = "$($result.ReadNote) $extraNote".Trim()
     return $result
 }

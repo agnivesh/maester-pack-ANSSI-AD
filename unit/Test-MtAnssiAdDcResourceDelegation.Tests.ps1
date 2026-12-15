@@ -55,9 +55,11 @@
             [AllowNull()] [object[]] $Row = @(
                 Get-Row -Name 'APP1$' -Dn 'CN=APP1,OU=Servers,DC=contoso,DC=com'),
             [object[]] $User = @(Get-FixtureObject -Name 'alice' -Rid '1100'),
-            [hashtable] $Member = @{ 'Domain Admins' = @('alice') }
+            [hashtable] $Member = @{ 'Domain Admins' = @('alice') },
+            [AllowNull()] [object] $Configuration = [PSCustomObject]@{ DsHeuristics = '000' }
         )
         Use-PrivilegedAd -User $User -Computer $Computer -Member $Member -Extra @{
+            Configuration     = $Configuration
             DomainControllers = @(
                 [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
         }
@@ -257,6 +259,72 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
                 $Filter -eq "($script:attribute=*)" -and
                 ($Attribute -join ',') -eq 'sAMAccountName' -and
                 ($BinaryAttribute -join ',') -eq $script:attribute
+            }
+        }
+    }
+
+    Context 'List Object mode' {
+        It 'is skipped when List Object mode is on and no finding exists' {
+            Use-Ad -Configuration ([PSCustomObject]@{ DsHeuristics = '001' })
+
+            Test-MtAnssiAdDcResourceDelegation | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'List Object mode is on'
+            }
+        }
+
+        It 'fails with the note when List Object mode is on and a finding exists' {
+            Use-Ad -Row @(Get-Row) -Configuration ([PSCustomObject]@{ DsHeuristics = '001' })
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'List Object mode is on'
+            }
+        }
+
+        It 'includes List Object mode note even when Users were not returned' {
+            Use-Ad -User $null -Row @(Get-Row) -Configuration (
+                [PSCustomObject]@{ DsHeuristics = '001' })
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'List Object mode is on'
+            }
+        }
+
+        It 'is skipped when Configuration was not returned and no finding exists' {
+            Use-Ad -Configuration $null
+
+            Test-MtAnssiAdDcResourceDelegation | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'did not return the configuration'
+            }
+        }
+
+        It 'fails with the note when Configuration was not returned and a finding exists' {
+            Use-Ad -Row @(Get-Row) -Configuration $null
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'did not return the configuration'
+            }
+        }
+
+        It 'passes with the note when dSHeuristics is unset' {
+            Use-Ad -Configuration ([PSCustomObject]@{ DsHeuristics = $null })
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'dSHeuristics returned no value'
+            }
+        }
+
+        It 'fails with the note when dSHeuristics is unset and a finding exists' {
+            Use-Ad -Row @(Get-Row) -Configuration ([PSCustomObject]@{ DsHeuristics = $null })
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'dSHeuristics returned no value'
             }
         }
     }
