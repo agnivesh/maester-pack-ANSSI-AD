@@ -15,12 +15,15 @@ The test treats a computer account as a server when its `operatingSystem` attrib
 The `lastLogonTimestamp` attribute is replicated with a delay of up to 14 days by default, which
 the limit of 90 days absorbs.
 
-An enabled server without a `lastLogonTimestamp` cannot be assessed: the attribute is empty for an
-account that never logged on, but also when it could not be read, and an empty value does not
-tell how long the server has been inactive. The same applies to a server whose
-`userAccountControl` was not returned, so that its enabled state is unknown. These servers are
-never counted as active: when another server is inactive, the test fails and gives their number and
-the names of at most ten; otherwise it is skipped and gives the same.
+When no enabled server has a `lastLogonTimestamp`, the attribute is treated as unreadable: an
+enabled server without it cannot be assessed. When at least one enabled server has a
+`lastLogonTimestamp`, another server with an empty `lastLogonTimestamp` is treated as never having
+authenticated: the test checks `pwdLastSet` (falling back to `whenCreated` if no password was set)
+and reports the server as inactive if that date is older than 90 days or missing. The same
+unreadable rule applies to a server whose `userAccountControl` was not returned, so that its
+enabled state is unknown. Unassessed servers are never counted as active: when another server is
+inactive, the test fails and gives their number and the names of at most ten; otherwise it is
+skipped and gives the same.
 
 A computer account without an `operatingSystem` value may be a server whose value the identity that
 runs Maester cannot read, or a device that never fills the attribute, such as an appliance. The test
