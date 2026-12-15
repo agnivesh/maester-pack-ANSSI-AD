@@ -44,7 +44,6 @@
     param()
 
     Write-Verbose 'Starting Test-MtAnssiAdServerInactive'
-
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
 
@@ -60,15 +59,16 @@
         -DomainController $adState.DomainControllers
     $servers = @($computers.Server)
     $cutoff = $now.AddDays(-$maxAgeDays)
-    $found = Get-MtAnssiAdStaleComputer -Computer $servers `
-        -Attribute LastLogonDate -Cutoff $cutoff
-    $inactive = @($found.Stale)
-    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $servers `
-            -Property 'Enabled', 'LastLogonDate' | Where-Object { $_.Enabled -ne $false })
+    $found = Select-MtAnssiAdInactiveServer -Server $servers -Cutoff $cutoff
+    $inactive = @($found.Inactive); $unread = @($found.Unread)
+    $unreadText = 'their userAccountControl or lastLogonTimestamp has no value'
+    if ($found.LogonReadable) {
+        $unreadText = 'the directory did not return whether they are enabled'
+    }
     $doubt = Get-MtAnssiAdServerDoubt -Server $computers -Cutoff $cutoff `
         -Attribute LastLogonDate -EnabledCount $found.EnabledCount `
         -ServiceAccount $adState.ServiceAccounts -State $adState -Unread $unread `
-        -UnreadText 'their userAccountControl or lastLogonTimestamp has no value'
+        -UnreadText $unreadText
     if ($inactive.Count -eq 0 -and $doubt.Reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $doubt.Reason
         return $null
@@ -88,7 +88,7 @@
             'Server'           = { $_.Computer.Name }
             'Operating system' = { $_.Computer.OperatingSystem }
             'Last logon'       = { Format-MtAnssiAdDate $_.Date }
-            'Age in days'      = { [int]($now - $_.Date).TotalDays }
+            'Age in days'      = { if ($_.Date) { [int]($now - $_.Date).TotalDays } else { 'n/a' } }
         })
 
     $result = "$($inactive.Count) of $($found.EnabledCount) enabled servers have not " +

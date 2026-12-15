@@ -5,13 +5,13 @@ function ConvertTo-MtAnssiAdFunctionalLevel {
 
     .DESCRIPTION
     The collector stores the mode as a name for the levels it knows (Windows2000Forest to
-    Windows2016Forest, or the Domain equivalents) and as the plain number for newer levels, for
-    example 10 for Windows Server 2025. This returns the number from 0 to 7 for a name, the number
-    itself for a newer level, and nothing when the mode is missing or not recognized.
+    Windows2016Forest, Windows2025Forest, or the Domain equivalents) and as the plain number for
+    other newer levels. This returns the number for a known name, the number itself for a newer
+    level, and nothing when the mode is missing or not recognized.
 
     Levels: 0 Windows 2000, 1 Windows Server 2003 interim, 2 Windows Server 2003,
     3 Windows Server 2008, 4 Windows Server 2008 R2, 5 Windows Server 2012,
-    6 Windows Server 2012 R2, 7 Windows Server 2016.
+    6 Windows Server 2012 R2, 7 Windows Server 2016, 10 Windows Server 2025.
 
     .PARAMETER Mode
     The ForestMode or DomainMode value of the collected state.
@@ -37,6 +37,7 @@ function ConvertTo-MtAnssiAdFunctionalLevel {
         Windows2012        = 5
         Windows2012R2      = 6
         Windows2016        = 7
+        Windows2025        = 10
     }
     $text = ([string]$Mode) -replace '(Forest|Domain)$', ''
     if ($levelByName.ContainsKey($text)) {

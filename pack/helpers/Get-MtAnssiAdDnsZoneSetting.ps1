@@ -11,8 +11,8 @@ function Get-MtAnssiAdDnsZoneSetting {
     - Type, DSPROPERTY_ZONE_TYPE (Id 1): 1 primary, 2 secondary, 3 stub, 4 forwarder
       (MS-DNSP 2.2.5.1.1). A property without data means the documented default, a primary zone.
     - AllowUpdate, DSPROPERTY_ZONE_ALLOW_UPDATE (Id 2): 0 none, 1 nonsecure and secure
-      (ZONE_UPDATE_UNSECURE), 2 secure only. MS-DNSP gives no default for it, so a property
-      without data leaves it unknown.
+      (ZONE_UPDATE_UNSECURE), 2 secure only. Per MS-DNSP 2.3.2.1, DataLength == 0 denotes the
+      documented default, 0 (ZONE_UPDATE_OFF).
 
     A setting whose property is missing is $null. Values shorter than the header and the name
     byte (21 bytes) are ignored.
@@ -41,7 +41,7 @@ function Get-MtAnssiAdDnsZoneSetting {
         $data = $null
         if ([BitConverter]::ToUInt32($bytes, 0) -gt 0) { $data = [int]$bytes[20] }
         if ($id -eq 1) { $setting.Type = $data ?? 1 }
-        if ($id -eq 2) { $setting.AllowUpdate = $data }
+        if ($id -eq 2) { $setting.AllowUpdate = $data ?? 0 }
     }
     return $setting
 }

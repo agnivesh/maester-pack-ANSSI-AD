@@ -139,6 +139,14 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
         }
 
+        It 'passes when DSPROPERTY_ZONE_ALLOW_UPDATE has zero data length (ZONE_UPDATE_OFF)' {
+            $zone = Get-ZoneFixture -Name 'child.contoso.com' -AllowUpdate $null
+            $zone.Attribute['dNSProperty'] += , (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@()))
+            Use-Ad -Zone @($zone)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+        }
+
         It 'fails at level <Level> (<Expected>) for the zone <Name>' -ForEach @(
             @{ Name = 'child.contoso.com'; Level = 1; Expected = 'Critical' }
             @{ Name = '_msdcs.contoso.com'; Level = 1; Expected = 'Critical' }

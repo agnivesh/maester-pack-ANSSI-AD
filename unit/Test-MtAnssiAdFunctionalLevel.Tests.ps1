@@ -50,6 +50,7 @@ Describe 'Test-MtAnssiAdFunctionalLevel' {
 
         It '<Mode> passes' -ForEach @(
             @{ Mode = 'Windows2016Forest' }
+            @{ Mode = 'Windows2025Forest' }
             @{ Mode = 8 }
             @{ Mode = 10 }
         ) {
@@ -163,14 +164,25 @@ Describe 'Test-MtAnssiAdFunctionalLevel' {
             }
         }
 
-        It 'says Windows Server 2016 or later for a passing level' {
-            $state = Get-StateFixture -ForestMode 10
+        It 'says Windows Server 2025 for Windows2025Forest' {
+            $state = Get-StateFixture -ForestMode 'Windows2025Forest'
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdFunctionalLevel | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Windows Server 2025 \(level 10\)\.$'
+            }
+        }
+
+        It 'says Windows Server 2016 or later for an unknown future level' {
+            $state = Get-StateFixture -ForestMode 12
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdFunctionalLevel
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'Windows Server 2016 or later \(level 10\)\.$'
+                $Result -match 'Windows Server 2016 or later \(level 12\)\.$'
             }
         }
     }
