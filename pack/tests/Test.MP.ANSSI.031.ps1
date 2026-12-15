@@ -54,7 +54,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdPrimaryGroupBelow1000'
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'Configuration')
+    $adState = Get-MtADDomainState -Categories @('Computers', 'Configuration', 'Domain', 'Groups')
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'Computers'
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
@@ -77,21 +77,23 @@
         return $true
     }
 
-    $table = ConvertTo-MtAnssiAdMarkdownTable `
-        -InputObject @($findings | Sort-Object -Property PrimaryGroupId, Name) `
-        -Column ([ordered]@{
+    $groupMap = Get-MtAnssiAdPrimaryGroupMap -State $adState
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject @(
+        $findings | Sort-Object -Property PrimaryGroupId, Name) -Column ([ordered]@{
             'Account'          = { $_.Name }
             'Type'             = { $_.Type }
             'Enabled'          = { $_.Enabled }
             'Primary group ID' = { $_.PrimaryGroupId }
+            'Primary group'    = {
+                Resolve-MtAnssiAdPrimaryGroupName -PrimaryGroupId $_.PrimaryGroupId `
+                    -GroupMap $groupMap
+            }
             'Expected'         = { $_.Expected }
         })
-
     $result = "$($findings.Count) of $($scope.Accounts) have a primary group below 1000 that is " +
         'not the default of their type. Such a group is usually privileged, and the membership ' +
         'through the primary group does not appear in the member list of the group. ' +
         "$($scope.Detail)`n`n$table"
-
     Add-MtTestResultDetail -Result $result
     return $false
 }
