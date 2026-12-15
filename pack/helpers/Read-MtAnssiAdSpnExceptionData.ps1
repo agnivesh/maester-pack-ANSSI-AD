@@ -53,6 +53,15 @@ function Read-MtAnssiAdSpnExceptionData {
         if (-not $result.PsoReadable) {
             $result.Note = 'The ANSSI PSO/AES exception could not be verified: the identity ' +
             "$($context.SafeIdentity) cannot read the fine-grained password policies (PSO)."
+        } elseif ($result.PsoRow | Where-Object {
+                @($_.Attribute['objectClass']) -contains 'msDS-PasswordSettings' -and (
+                    -not @($_.Attribute['msDS-MaximumPasswordAge'])[0] -or
+                    -not @($_.Attribute['whenChanged'])[0]
+                )
+            }) {
+            $result.PsoReadable = $false
+            $result.Note = 'The ANSSI PSO/AES exception could not be verified: required PSO ' +
+            "attributes could not be read by $($context.SafeIdentity)."
         }
     } catch {
         $subject = 'The fine-grained password policies and encryption types for the SPN exception'

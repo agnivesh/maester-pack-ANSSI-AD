@@ -22,7 +22,7 @@
             [string[]] $Spn = @(),
             [bool] $Enabled = $true,
             [object] $LastSet = [datetime]::UtcNow.AddDays(-10),
-            [int] $UserAccountControl = 512
+            [object] $UserAccountControl = 512
         )
         Get-FixtureObject -Name $Name -Rid '1100' -Extra @{
             ServicePrincipalName = [string[]]$Spn
@@ -205,6 +205,8 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
             @{ Label = 'msDS-SupportedEncryptionTypes is null'; NullEnc = $true }
             @{ Label = 'account has no resultant PSO'; NoPso = $true }
             @{ Label = 'UserAccountControl has USE_DES_KEY_ONLY'; Uac = (512 -bor 0x200000) }
+            @{ Label = 'UserAccountControl is 0 (unread)'; ZeroUac = $true }
+            @{ Label = 'UserAccountControl is null'; NullUac = $true }
         ) {
             $whenChangedDate = [datetime]::new(2026, 1, 1, 12, 0, 0, [System.DateTimeKind]::Utc)
             $whenChangedStr = $whenChangedDate.ToString('yyyyMMddHHmmss') + '.0Z'
@@ -213,7 +215,10 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
             elseif ($PwdDate) { $PwdDate }
             else { $whenChangedDate.AddDays(1) }
 
-            $uac = if ($Uac) { $Uac } else { 512 }
+            $uac = if ($NullUac) { $null }
+            elseif ($ZeroUac) { 0 }
+            elseif ($Uac) { $Uac }
+            else { 512 }
             $resultant = if ($NoPso) { @{} } else { @{ alice = $script:psoDn } }
             $encTypes = if ($NullEnc) { @{} }
             elseif ($null -ne $Enc) { @{ alice = $Enc } }
@@ -239,6 +244,9 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
                 -Resultant @{ alice = $script:psoDn } -EncTypes @{ alice = 0x18 } @splat
 
             Test-MtAnssiAdPrivilegedServicePrincipalName | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'exception could not be verified'
+            }
         }
 
         It 'fails closed and notes the gap when PSOs are unreadable' {
