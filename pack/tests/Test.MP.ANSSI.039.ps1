@@ -5,8 +5,8 @@
 
     .DESCRIPTION
     Fails when the built-in group Pre-Windows 2000 Compatible Access (S-1-5-32-554) has the
-    Anonymous Logon identity (S-1-5-7) as a direct member. This membership allows anonymous
-    access to some of the content of Active Directory on the domain controllers.
+    Anonymous Logon identity (S-1-5-7) as a direct or nested member. This membership allows
+    anonymous access to some of the content of Active Directory on the domain controllers.
 
     Maester does not collect group members, so the pack reads them itself, on the domain
     controller and with the TLS mode of Maester's connection, as the identity running Maester;
@@ -60,7 +60,9 @@
     }
 
     $group = $read.Group
-    $anonymous = @($group.Member | Where-Object { $_.Sid -eq 'S-1-5-7' })
+    $allMembers = Get-MtAnssiAdNestedGroupMember -Evidence $adState.ProtocolEvidence `
+        -RootSid 'S-1-5-32-554' -RootDn $group.DistinguishedName -DirectMember $group.Member
+    $anonymous = @($allMembers | Where-Object { $_.Sid -eq 'S-1-5-7' })
     $note = $read.Note
     Write-Verbose "Members: $(@($group.Member).Count), Anonymous Logon: $($anonymous.Count)"
 

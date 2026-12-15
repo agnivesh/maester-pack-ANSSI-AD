@@ -71,6 +71,47 @@
         } -MockWith ({ $rows }.GetNewClosure())
     }
 
+    function Use-NestedAd {
+        param([hashtable] $GroupMap)
+        $state = [PSCustomObject]@{ Domain = @{}; ProtocolEvidence = $script:evidence }
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        $byFilter = @{}
+        $byMemberOf = @{}
+        foreach ($sid in $GroupMap.Keys) {
+            $entry = $GroupMap[$sid]
+            $hex = InModuleScope Maester -Parameters @{ Sid = $sid } {
+                param($Sid)
+                ConvertTo-MtAnssiAdSidFilter -Sid $Sid
+            }
+            $byFilter["(&(objectClass=group)(objectSid=$hex))"] = @([PSCustomObject]@{
+                    DistinguishedName = $entry.Dn
+                    Attribute         = @{ member = @($entry.Member | ForEach-Object Dn) }
+                })
+            $escDn = InModuleScope Maester -Parameters @{ Dn = $entry.Dn } {
+                param($Dn)
+                ConvertTo-MtAnssiAdLdapFilterValue -Value $Dn
+            }
+            $byMemberOf["(memberOf=$escDn)"] = @(foreach ($m in $entry.Member) {
+                    [PSCustomObject]@{
+                        DistinguishedName = $m.Dn
+                        Attribute         = @{ objectSid = @(, (Get-SidByte $m.Sid)) }
+                    }
+                })
+        }
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '(&(objectClass=group)*'
+        } -MockWith ({
+                param($Filter)
+                if ($byFilter.ContainsKey($Filter)) { $byFilter[$Filter] } else { @() }
+            }.GetNewClosure())
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -like '(memberOf=*'
+        } -MockWith ({
+                param($Filter)
+                if ($byMemberOf.ContainsKey($Filter)) { $byMemberOf[$Filter] } else { @() }
+            }.GetNewClosure())
+    }
+
     # The built-in Users group, read only when the group of the test shows no member.
     function Use-UsersGroup {
         param([ValidateSet('readable', 'empty', 'not found', 'failing')] [string] $Case)
@@ -192,6 +233,50 @@ Describe 'Test-MtAnssiAdPreWindows2000AnonymousAccess' {
                 $Filter -eq ('(&(objectClass=group)(objectSid=\01\02\00\00\00\00\00\05\20\00' +
                     '\00\00\2a\02\00\00))')
             }
+        }
+
+        It 'fails when Anonymous Logon is nested via a custom group' {
+            $customSid = 'S-1-5-21-1-2-3-1001'
+            $customDn = 'CN=NestedGroup,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn)
+                }
+                $customSid     = @{
+                    Dn     = $customDn
+                    Member = @(Get-MemberFixture 'S-1-5-7')
+                }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -Be $false
+        }
+
+        It 'terminates cleanly on a group membership cycle without Anonymous Logon' {
+            $sidA = 'S-1-5-21-1-2-3-1001'
+            $dnA = 'CN=GroupA,OU=Groups,DC=contoso,DC=com'
+            $sidB = 'S-1-5-21-1-2-3-1002'
+            $dnB = 'CN=GroupB,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $sidA -Dn $dnA)
+                }
+                $sidA          = @{
+                    Dn     = $dnA
+                    Member = @(Get-MemberFixture $sidB -Dn $dnB)
+                }
+                $sidB          = @{
+                    Dn     = $dnB
+                    Member = @(
+                        (Get-MemberFixture $sidA -Dn $dnA),
+                        (Get-MemberFixture 'S-1-5-32-554' -Dn $script:groupDn),
+                        (Get-MemberFixture 'S-1-5-11')
+                    )
+                }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -Be $true
         }
     }
 
