@@ -64,8 +64,10 @@ function Read-MtAnssiAdResourceDelegation {
 
     $result.RowCount = $rows.Count
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $State
+    $trusteeName = Get-MtAnssiAdTrusteeName `
+        -Principal (@($State.Users) + @($State.Computers) + @($State.Groups))
     $result.Account = @(Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers `
-            -PrivilegedAccount $privileged.Account)
+            -PrivilegedAccount $privileged.Account -TrusteeName $trusteeName)
     $result.TargetGap = Format-MtAnssiAdPrivilegedTargetGap -Privileged $privileged `
         -DelegationCount $rows.Count
     $note = Format-MtAnssiAdReadNote -Context $context `

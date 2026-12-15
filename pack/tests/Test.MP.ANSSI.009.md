@@ -34,13 +34,13 @@ it, and the result says so.
 An object is reported when it is the computer account of a domain controller or read-only domain
 controller of the domain or another privileged account (distinguished names compared without regard
 to case), or a krbtgt account (`sAMAccountName` `krbtgt`, or `krbtgt_` followed by a number for a
-read-only domain controller). The attribute is reported whatever it holds, even a descriptor that
-allows no account: ANSSI asks that the attribute be deleted.
+read-only domain controller), and its `msDS-AllowedToActOnBehalfOfOtherIdentity` security
+descriptor grants at least one effective Allow ACE. Empty or deny-only DACLs are ignored. Allowed
+principals are resolved from Users, Computers, Groups, and well-known SIDs, falling back to the raw
+SID when unresolved.
 
 What the test does not check:
 
-- The accounts the descriptor allows. The pack does not parse security descriptors yet, so the
-  result gives the size of the descriptor, not the accounts. The verdict does not depend on them.
 - Servers that are sensitive for another reason than their account being in a privileged group,
   such as certification authorities or administration servers.
 - Domain controllers of other domains of the forest.
@@ -71,9 +71,10 @@ The test does not pass on data it could not read:
   cannot read `msDS-AllowedToActOnBehalfOfOtherIdentity` sees no object with it: the test cannot
   tell this from a compliant domain. The result names the identity that read.
 - An object with the attribute that is no domain controller and whose `sAMAccountName` was not read
-  could be a krbtgt account, so it cannot be assessed. When the test finds nothing but such objects
-  exist, it is skipped and gives their number. When it finds an account anyway, it fails and gives
-  their number in the result.
+  could be a krbtgt account, so it cannot be assessed. An object whose security descriptor bytes are
+  missing or cannot be parsed cannot be assessed either. When the test finds nothing but such
+  objects exist, it is skipped and gives their number. When it finds an account anyway, it fails
+  and gives their number in the result.
 
 #### Related links
 
