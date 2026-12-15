@@ -1,6 +1,6 @@
 ﻿This test checks that only privileged principals can control the certificate containers and the certification authority objects of the forest.
 
-Active Directory tells every computer of the forest which certification authorities (CAs) to trust, and which of them may issue certificates for logon. Whoever can write to these containers can add a CA of their own, then issue a certificate for any user or service and log on with it.
+Active Directory tells every computer of the forest which certification authorities (CAs) to trust, and which of them may issue certificates for logon. Whoever can write to these containers can add a CA of their own or publish certificate templates on an enrollment service, then issue a certificate for any user or service and log on with it.
 
 #### Remediation action
 
@@ -40,11 +40,12 @@ Authenticated Users. An owner outside the privileged set is reported too: an own
 rewrite the permissions. On a partition root, an organizational unit or a container, an entry that
 the objects below inherit is only taken away by a deny entry that they inherit too.
 
-Two more principals have rights on the objects of a CA after the installation of an enterprise CA,
-and are expected on those objects only (never on shared objects such as `NTAuthCertificates` or
+Two more principals have rights after the installation of an enterprise CA, and are expected only
+where documented (never on shared objects such as `NTAuthCertificates` or
 `CN=Certification Authorities`):
 
-- the Cert Publishers group of the scanned domain and of the forest root domain;
+- the Cert Publishers group of the scanned domain and of the forest root domain, on the `CN=AIA`
+  and `CN=CDP` containers and the objects below them (never on `pKIEnrollmentService` objects);
 - the server of a CA, on the objects of that CA only. Microsoft documents this right for its AIA
   object and its CRL distribution points. The server is accepted when the enrollment service names
   it, shares a certificate with the AIA object of the CA, and the CA has a CRL distribution point

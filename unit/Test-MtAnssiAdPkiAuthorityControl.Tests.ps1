@@ -50,17 +50,19 @@
         $given.Computer = @(Get-FixtureObject -Name 'CA1' -Rid '1300' -Extra @{
                 DnsHostName = 'ca1.contoso.com'; SamAccountName = 'CA1$'; PrimaryGroupId = 515 })
         $full = @{ Type = 0; Flags = 0; Mask = 0xF01FF }
+        $pub = @($full + @{ Sid = "$RootSid-517" })
         $own = @(($full + @{ Sid = $HostSid }), ($full + @{ Sid = "$RootSid-517" }))
         $certificate = @{ cACertificate = , [byte[]](0x30, 1, 2) }
         $service = $certificate + @{ dNSHostName = @($HostName) }
         $items = [ordered]@{
             'CN=NTAuthCertificates' = @('certificationAuthority', @(), $certificate)
-            'CN=AIA'                = @('container', @(), @{})
-            'CN=CDP'                = @('container', @(), @{})
+            'CN=AIA'                = @('container', $pub, @{})
+            'CN=CDP'                = @('container', $pub, @{})
             "CN=$CaName,CN=AIA"     = @('certificationAuthority', $own, $certificate)
-            'CN=CA1,CN=CDP'         = @('container', @(), @{})
+            'CN=CA1,CN=CDP'         = @('container', $pub, @{})
             "CN=$CaName,CN=CA1,CN=CDP" = @('cRLDistributionPoint', $own, @{})
-            "CN=$CaName,CN=Enrollment Services" = @('pKIEnrollmentService', $own, $service)
+            "CN=$CaName,CN=Enrollment Services" = @(
+                'pKIEnrollmentService', @($full + @{ Sid = $HostSid }), $service)
         }
         Use-PermissionAd -Privileged $given -State $State -Object @(
             Get-Template -Name 'Any' -Ace (Get-StrangerAce)
@@ -175,6 +177,17 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
         $script:fixtureState.Domain.Forest = 'root.com'
 
         Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+    }
+
+    It 'fails when Cert Publishers holds WriteCertificateTemplates on an enrollment service' {
+        Use-Target -On 'CN=CA1,CN=Enrollment Services' -Ace (
+            Get-StrangerAce -Sid "$script:domainSid-517" -Mask 0x20 `
+                -ObjectType '2a39c5b1-8960-11d1-aebc-0000f80367c1')
+
+        Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+
+        Assert-Detail -Severity 'Critical' -Result (
+            "\| $script:domainSid-517 \| WriteCertificateTemplates \| Critical \|")
     }
 
     It 'is skipped for the host of a CA in another domain, and names it, escaped' {

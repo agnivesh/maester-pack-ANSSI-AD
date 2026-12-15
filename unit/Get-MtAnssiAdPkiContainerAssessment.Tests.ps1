@@ -123,18 +123,37 @@ Describe 'Get-MtAnssiAdPkiContainerAssessment' {
         }
     }
 
-    It 'accepts Cert Publishers on the objects of a CA' {
+    It 'accepts Cert Publishers on AIA and CDP containers and their descendants' {
         $cert = [byte[]](0x30, 1, 2)
         $result = Get-Assessment -Row @(
-            Get-PkiRow -Name 'CA1' -Class 'pKIEnrollmentService' -In 'CN=Enrollment Services,' `
-                -HostName 'CA1.contoso.com' -Certificate $cert -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'AIA' -Writer 'S-1-5-21-1-2-3-517'
             Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' -In 'CN=AIA,' `
                 -Certificate $cert -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CDP' -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CA1' -In 'CN=CDP,' -Writer 'S-1-5-21-1-2-3-517'
             Get-PkiRow -Name 'CA1' -Class 'cRLDistributionPoint' -In 'CN=CA1,CN=CDP,' `
                 -Writer 'S-1-5-21-1-2-3-517'
         )
 
         @($result.Finding).Count | Should -Be 0
+    }
+
+    It 'reports Cert Publishers on pKIEnrollmentService and Certification Authorities' {
+        $cert = [byte[]](0x30, 1, 2)
+        $result = Get-Assessment -Row @(
+            Get-PkiRow -Name 'CA1' -Class 'pKIEnrollmentService' -In 'CN=Enrollment Services,' `
+                -HostName 'CA1.contoso.com' -Certificate $cert -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' -In 'CN=AIA,' `
+                -Certificate $cert
+            Get-PkiRow -Name 'CA1' -Class 'cRLDistributionPoint' -In 'CN=CA1,CN=CDP,'
+            Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' `
+                -In 'CN=Certification Authorities,' -Writer 'S-1-5-21-1-2-3-517'
+        )
+
+        @($result.Finding.DistinguishedName) | Should -Be @(
+            "CN=CA1,CN=Enrollment Services,$script:pks"
+            "CN=CA1,CN=Certification Authorities,$script:pks"
+        )
     }
 
     It 'returns an object whose descriptor was not read as not assessed, and judges the others' {

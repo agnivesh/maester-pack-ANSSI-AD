@@ -11,9 +11,10 @@ function Get-MtAnssiAdPkiContainerAssessment {
     object and the classes are picked after it, so that an object that hides its class is seen
     (Select-MtAnssiAdObjectOfClass) and returned in Unread. Rights come from
     Get-MtAnssiAdPkiContainerRule. Besides the trusted set, a default CA installation is expected
-    on the objects of that CA alone (Get-MtAnssiAdCaHost), not on those that all CAs share (such
-    as NTAuthCertificates or Certification Authorities): the computer that hosts the CA, and the
-    Cert Publishers group of the domain (and of the forest root when ForestRootSid is given).
+    to give rights to the computer that hosts the CA on the objects of that CA alone
+    (Get-MtAnssiAdCaHost), and to the Cert Publishers group of the domain (and of the forest root
+    when ForestRootSid is given) on CN=AIA, CN=CDP and their descendants, never on shared
+    containers such as NTAuthCertificates or Certification Authorities or on enrollment services.
 
     Returns the objects read (Object), the findings on the objects that could be judged (Finding),
     the objects whose owner or permissions could not be read (Unread), for the caller to count as
@@ -80,11 +81,12 @@ function Get-MtAnssiAdPkiContainerAssessment {
     $rights = @(Get-MtAnssiAdAceControl -Object $readable -TrustedSid $TrustedSid `
             -Rule @(Get-MtAnssiAdPkiContainerRule))
     $finding = foreach ($row in $rights) {
-        $own = $caHost.Where({
-                $_.OwnDn -contains $row.DistinguishedName -and
-                ($_.Sid -eq $row.Sid -or $certPublishers.Contains($row.Sid))
-            })
-        if ($own.Count -eq 0) { $row }
+        $dn = $row.DistinguishedName
+        $isAiaOrCdp = $dn -eq "CN=AIA,$pks" -or $dn -like "*,CN=AIA,$pks" -or
+            $dn -eq "CN=CDP,$pks" -or $dn -like "*,CN=CDP,$pks"
+        $isPublisher = $certPublishers.Contains($row.Sid) -and $isAiaOrCdp
+        $own = $caHost.Where({ $_.OwnDn -contains $dn -and $_.Sid -eq $row.Sid })
+        if (-not $isPublisher -and $own.Count -eq 0) { $row }
     }
     return [PSCustomObject]@{
         Object             = $objects

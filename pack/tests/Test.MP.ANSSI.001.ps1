@@ -6,8 +6,9 @@
     .DESCRIPTION
     Fails when a principal outside the privileged set owns a certificate container or an object of
     a certification authority (CA) in the Configuration partition, or holds a right that allows
-    adding or replacing a CA. The Cert Publishers group, and the server of a CA on the objects of
-    that CA alone, are expected to have rights there.
+    adding or replacing a CA. The Cert Publishers group on the AIA and CDP containers and their
+    descendants, and the server of a CA on the objects of that CA alone, are expected to have
+    rights there.
 
     The privileged set holds the members of ANSSI's privileged groups, nested ones included, these
     groups, and the principals to which Windows gives rights by default (Get-MtAnssiAdTrustedSid).
@@ -69,6 +70,6 @@
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
         -Object $read.Object -Gap $read.Gap -ReadNote $read.Note -Grade 1 -Text @{
             Scope = 'certificate containers and CA objects'
-            Risk  = 'They allow adding a certification authority that the forest then trusts.'
+            Risk  = 'They allow adding a CA or publishing templates that the forest then trusts.'
         }
 }
