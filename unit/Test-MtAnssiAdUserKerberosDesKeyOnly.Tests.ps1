@@ -484,4 +484,20 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
             "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")
         Should -Invoke @detail -ParameterFilter $filter
     }
+
+    It 'fails on confirmed DES-only user even when <Gap> is <Reason>' -ForEach @(
+        @{ Gap = 'ServiceAccounts'; Value = $null; Reason = 'missing' }
+        @{ Gap = 'Computers'; Value = @(); Reason = 'empty' }
+    ) {
+        $state = New-State -User @(Get-UserFixture -Name 'desuser' -DesOnly $true)
+        $state.$Gap = $Value
+        Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+        Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $false
+
+        $filter = [scriptblock]::Create(
+            "`$Result -match 'Found 1 account\(s\) restricted' -and " +
+            "`$Result -match 'desuser' -and `$Result -match '$Gap'")
+        Should -Invoke @detail -ParameterFilter $filter
+    }
 }

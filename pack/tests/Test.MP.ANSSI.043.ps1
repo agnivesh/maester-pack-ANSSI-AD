@@ -46,14 +46,10 @@
 
     $adState = Get-MtADDomainState -Categories @('Users', 'Computers', 'ServiceAccounts')
 
-    $reason = Get-MtAnssiAdMissingDataReason -State $adState `
+    $collectionGap = Get-MtAnssiAdMissingDataReason -State $adState `
         -Name @('Users', 'Computers', 'ServiceAccounts')
-    if (-not $reason) {
-        $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name @('Users', 'Computers')
-    }
-    if ($reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
-        return $null
+    if (-not $collectionGap) {
+        $collectionGap = Get-MtAnssiAdEmptyDataReason -State $adState -Name @('Users', 'Computers')
     }
 
     $accountResult = Get-MtAnssiAdDesKeyOnlyAccount -User $adState.Users `
@@ -68,8 +64,9 @@
     Write-Verbose "Accounts restricted to DES: $($desOnly.Count), unread: $unread"
 
     if ($desOnly.Count -eq 0) {
-        if ($unread -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+        if ($collectionGap -or $unread -gt 0) {
+            $skipReason = if ($collectionGap) { $collectionGap } else { $unreadNote }
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $skipReason
             return $null
         }
         $summary = 'No user, computer, or service account is restricted to Kerberos DES encryption.'
@@ -90,6 +87,7 @@
         'accounts are much easier to crack. A disabled account keeps the flag when it is enabled ' +
         'again.'
     if ($unread -gt 0) { $result += " $unreadNote" }
+    if ($collectionGap) { $result += " $collectionGap" }
     $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result

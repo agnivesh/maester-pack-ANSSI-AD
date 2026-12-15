@@ -60,6 +60,14 @@
     $split = Select-MtAnssiAdProtectedUserGap -Privileged $privileged -Account $accounts
     $dflNote = Get-MtAnssiAdDfl2012R2Note -State $adState -Feature 'Protected Users'
     $dflSuffix = if ($dflNote) { " $dflNote" } else { '' }
+    $failBenefit = if ($dflNote) {
+        'which keeps their credentials off supported computers (client-side), while ' +
+        'domain-controller-side protections (Kerberos with AES, shorter tickets and blocked ' +
+        'delegation) require Windows Server 2012 R2 functional level.'
+    } else {
+        'which would enforce Kerberos with AES, shorten their tickets, keep their credentials ' +
+        'off the computers they use and block delegation.'
+    }
     $text = @{
         Scope  = 'privileged user accounts'
         Unread = 'a member of Protected Users could not be followed, the group hides members ' +
@@ -68,9 +76,7 @@
         Pass   = "All $($accounts.Count) privileged user accounts are members of Protected " +
         "Users.$dflSuffix"
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) privileged user accounts are " +
-        'not members of Protected Users, which would enforce Kerberos with AES, shorten their ' +
-        'tickets, keep their credentials off the computers they use and block delegation.' +
-        "$($split.Doubt)$dflSuffix"
+        "not members of Protected Users, $failBenefit$($split.Doubt)$dflSuffix"
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding @($split.Finding) `
         -Unassessed $split.Unassessed -Total $accounts.Count -Text $text
