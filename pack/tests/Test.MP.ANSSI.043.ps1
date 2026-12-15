@@ -56,12 +56,12 @@
         return $null
     }
 
-    $candidates = @(Get-MtAnssiAdDesKeyOnlyAccount -User $adState.Users `
-            -Computer $adState.Computers -ServiceAccount $adState.ServiceAccounts)
+    $accountResult = Get-MtAnssiAdDesKeyOnlyAccount -User $adState.Users `
+        -Computer $adState.Computers -ServiceAccount $adState.ServiceAccounts
+    $candidates = @($accountResult.Account)
     $desOnly = @($candidates | Where-Object -Property Assessed -EQ -Value $true)
     $unread = $candidates.Count - $desOnly.Count
-    $total = @($adState.Users).Count + @($adState.Computers).Count +
-        @($adState.ServiceAccounts).Count
+    $total = $accountResult.Total
     $unreadNote = "$unread of $total accounts could not be assessed: the domain controller " +
         'did not return their userAccountControl.'
     $disabled = @($desOnly | Where-Object -Property Enabled -EQ -Value $false)

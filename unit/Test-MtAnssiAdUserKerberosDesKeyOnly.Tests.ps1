@@ -251,6 +251,68 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
                 $SkippedCustomReason -match '^1 of \d+ accounts could not be assessed'
             }
         }
+
+        It 'preserves Computer fields for sparse MSA and keeps explicit Enabled = $false' {
+            $dn1 = 'CN=gmsa-sparse$,CN=Managed Service Accounts,DC=contoso,DC=com'
+            $dn2 = 'CN=gmsa-disabled$,CN=Managed Service Accounts,DC=contoso,DC=com'
+            $pwdDate = [datetime]'2026-01-15T00:00:00Z'
+            $logonDate = [datetime]'2026-02-01T00:00:00Z'
+            $comp1 = Get-ComputerFixture -Name 'gmsa-sparse$' -Enabled $true -Uac 2101248 `
+                -DistinguishedName $dn1 -Sid 'S-1-5-21-1-2-3-7001'
+            $comp1.PasswordLastSet = $pwdDate
+            $comp1.LastLogonDate = $logonDate
+            $msa1 = Get-MsaFixture -Name 'gmsa-sparse$' -Enabled $null -Uac $null `
+                -DistinguishedName $dn1 -Sid 'S-1-5-21-1-2-3-7001'
+            $msa1.PasswordLastSet = $null
+            $msa1.LastLogonDate = $null
+
+            $comp2 = Get-ComputerFixture -Name 'gmsa-disabled$' -Enabled $true -Uac 2101248 `
+                -DistinguishedName $dn2 -Sid 'S-1-5-21-1-2-3-7002'
+            $msa2 = Get-MsaFixture -Name 'gmsa-disabled$' -Enabled $false -Uac $null `
+                -DistinguishedName $dn2 -Sid 'S-1-5-21-1-2-3-7002'
+
+            $state = New-State -Computer @($comp1, $comp2) -ServiceAccount @($msa1, $msa2)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\| MSA \| gmsa-sparse\$ \| True \| 2026-01-15 \| 2026-02-01 \|' -and
+                $Result -match '\| MSA \| gmsa-disabled\$ \| False \|'
+            }
+        }
+
+        It 'labels a standalone Computers entry with an MSA ObjectClass as MSA' {
+            $comp = Get-ComputerFixture -Name 'samsa$' -Uac 2101248
+            Add-Member -InputObject $comp -NotePropertyName 'ObjectClass' `
+                -NotePropertyValue @('top', 'computer', 'msDS-ManagedServiceAccount')
+            $state = New-State -Computer @($comp)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 account\(s\) restricted' -and
+                $Result -match '\| MSA \| samsa\$ \|'
+            }
+        }
+
+        It 'uses deduplicated population as denominator for unread fraction' {
+            $dn = 'CN=gmsa-dup$,CN=Managed Service Accounts,DC=contoso,DC=com'
+            $sid = 'S-1-5-21-1-2-3-8001'
+            $comp = Get-ComputerFixture -Name 'gmsa-dup$' -Uac 4096 -DistinguishedName $dn -Sid $sid
+            $msa = Get-MsaFixture -Name 'gmsa-dup$' -Uac 4096 -DistinguishedName $dn -Sid $sid
+            $unreadUser = Get-UserFixture -Name 'unread' -DesOnly $null
+            $state = New-State -User @($unreadUser) -Computer @($comp) -ServiceAccount @($msa)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 2 accounts could not be assessed'
+            }
+        }
     }
 
     Context 'no account restricted to DES' {

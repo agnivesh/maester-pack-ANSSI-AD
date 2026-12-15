@@ -294,6 +294,7 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match ('domain functional level.*Windows2012Domain.*' +
                     'below Windows Server 2012 R2') -and
+                $Result -match 'domain-controller-side enforcement' -and
                 $Result -match 'Authentication Policy Silo'
             }
         }
@@ -307,6 +308,7 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match ('domain functional level.*Windows2012Domain.*' +
                     'below Windows Server 2012 R2') -and
+                $Result -match 'domain-controller-side enforcement' -and
                 $Result -match 'Authentication Policy Silo'
             }
         }

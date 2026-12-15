@@ -94,7 +94,7 @@ How the test finds the privileged accounts:
   reads would go unnoticed.
 - Only the accounts of the domain that was collected are evaluated. An account whose properties are
   all hidden from the identity and that is privileged only through its primary group cannot be seen.
-- When the domain functional level is below Windows Server 2012 R2 (level 6), passing and failing results include a warning because Protected Users requires level 6 or higher.
+- When the domain functional level is below Windows Server 2012 R2 (level 6), passing and failing results include a warning because domain-controller-side enforcement of Protected Users requires level 6 or higher (while client-side Protected Users protections still apply on Windows 8.1 / Windows Server 2012 R2 and later hosts).
 - The test is skipped when the domain, its SID, the users, the computers or the groups were not
   read or are empty, when Administrators or Domain Admins is not among the groups, or when the
   pack cannot read the members or the primary groups (the result gives the error).

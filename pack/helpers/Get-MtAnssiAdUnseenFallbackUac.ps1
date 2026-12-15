@@ -1,7 +1,7 @@
 function Get-MtAnssiAdUnseenFallbackUac {
     <#
     .SYNOPSIS
-    Checks whether an account was already seen and returns any fallback UserAccountControl value.
+    Checks whether an account was already seen and returns any fallback Computer entry and UAC.
 
     .PARAMETER Item
     A collected account object.
@@ -10,7 +10,7 @@ function Get-MtAnssiAdUnseenFallbackUac {
     A case-insensitive HashSet tracking seen identity keys.
 
     .PARAMETER ComputerUac
-    A hashtable mapping normalized identity keys to UserAccountControl values.
+    A hashtable mapping normalized identity keys to Computer account objects.
 
     .EXAMPLE
     Get-MtAnssiAdUnseenFallbackUac -Item $msa -Seen $seen -ComputerUac $computerUac
@@ -32,13 +32,26 @@ function Get-MtAnssiAdUnseenFallbackUac {
     $keys = @(Get-MtAnssiAdAccountIdentityKey -Item $Item)
     foreach ($key in $keys) {
         if ($Seen.Contains($key)) {
-            return [PSCustomObject]@{ IsDuplicate = $true; FallbackUac = $null }
+            return [PSCustomObject]@{
+                IsDuplicate  = $true
+                FallbackUac  = $null
+                FallbackItem = $null
+            }
         }
     }
-    $fallback = $null
+    $fallbackItem = $null
+    $fallbackUac = $null
     foreach ($key in $keys) {
         $null = $Seen.Add($key)
-        if ($null -eq $fallback) { $fallback = $ComputerUac[$key.ToLowerInvariant()] }
+        $entry = $ComputerUac[$key.ToLowerInvariant()]
+        if ($null -eq $fallbackItem -and $null -ne $entry) {
+            $fallbackItem = $entry
+            $fallbackUac = $entry.UserAccountControl
+        }
     }
-    return [PSCustomObject]@{ IsDuplicate = $false; FallbackUac = $fallback }
+    return [PSCustomObject]@{
+        IsDuplicate  = $false
+        FallbackUac  = $fallbackUac
+        FallbackItem = $fallbackItem
+    }
 }

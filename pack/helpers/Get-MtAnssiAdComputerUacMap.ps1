@@ -1,7 +1,7 @@
 function Get-MtAnssiAdComputerUacMap {
     <#
     .SYNOPSIS
-    Indexes computer UserAccountControl values by normalized distinguishedName and objectSid keys.
+    Indexes computer accounts by normalized distinguishedName and objectSid keys.
 
     .PARAMETER Computer
     The computer accounts, as collected for the Computers category.
@@ -19,9 +19,9 @@ function Get-MtAnssiAdComputerUacMap {
 
     $map = @{}
     foreach ($comp in $Computer) {
-        if ($null -eq $comp -or $null -eq $comp.UserAccountControl) { continue }
+        if ($null -eq $comp) { continue }
         foreach ($key in @(Get-MtAnssiAdAccountIdentityKey -Item $comp)) {
-            $map[$key.ToLowerInvariant()] = $comp.UserAccountControl
+            $map[$key.ToLowerInvariant()] = $comp
         }
     }
     return $map
