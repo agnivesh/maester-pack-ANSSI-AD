@@ -49,7 +49,7 @@ function Test-MtAnssiAdDenied {
 
     $own = Get-MtAnssiAdClassGuid -ObjectClass $ObjectClass
     $isHere = $WriteRoot -eq $own -and
-    ($null -eq $Rule.Class -or $Rule.Class.Overlaps($ObjectClass))
+    (Test-MtAnssiAdAceAppliesHere -Ace $Ace -Rule $Rule -ObjectClass $ObjectClass)
     $isBelow = $Ace.Inherits -and @($ObjectClass)[-1] -in 'domainDNS', 'organizationalUnit',
     'configuration', 'dMD', 'container', 'builtinDomain'
 
