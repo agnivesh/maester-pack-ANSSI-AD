@@ -46,16 +46,19 @@
         param([hashtable[]] $Ace = @(), [hashtable] $Privileged = @{}, [switch] $NoGroup,
             [switch] $NoSettings, [switch] $HideClass, [string] $RodcCreator = '1002',
             [switch] $HideRodc, [hashtable] $State = @{}, [object[]] $Other = @(),
-            [hashtable[]] $SettingAce = @(), [string] $OnSetting = 'CN=SYSVOL Subscription')
+            [hashtable[]] $SettingAce = @(), [string] $OnSetting = 'CN=SYSVOL Subscription',
+            [object[]] $ExtraComputer = @())
         $given = $Privileged.Clone()
-        $given.Computer = @($script:dc.Computer; if (-not $HideRodc) { $script:rodc.Computer })
+        $given.Computer = @($script:dc.Computer; if (-not $HideRodc) { $script:rodc.Computer }) +
+            @($ExtraComputer)
         $more = @{ DomainControllers = @($script:dc.Entry, $script:rodc.Entry) }
         foreach ($key in $State.Keys) { $more[$key] = $State[$key] }
         $settings = Get-Setting -Ace $SettingAce -On $OnSetting -RodcCreator $RodcCreator
+        $computers = @($script:dc.Computer, $script:rodc.Computer) + @($ExtraComputer)
         Use-PermissionAd -Privileged $given -State $more -Object @(
             Get-DirectoryObject -Dn "CN=DFSR-GlobalSettings,CN=System,$script:root" `
                 -Class 'msDFSR-GlobalSettings'
-            $script:dc.Computer, $script:rodc.Computer | ForEach-Object {
+            $computers | ForEach-Object {
                 Get-DirectoryObject -Dn $_.DistinguishedName -Class 'user', 'computer' }
             if (-not $NoGroup) {
                 Get-DfsrObject -Dn $script:groupDn -Class 'msDFSR-ReplicationGroup'
@@ -250,6 +253,64 @@ Describe 'Test-MtAnssiAdDfsrSysvolPermission' {
             Use-Target -Ace (Get-StrangerAce -Sid $Sid) -Privileged $privileged
 
             Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+        }
+    }
+
+    Context 'Microsoft Entra Kerberos server object' {
+        BeforeEach {
+            $script:entra = Get-FixtureController -Name 'AzureADKerberos' -Rid '1105' -ReadOnly
+            $script:entraPoint = Get-DirectoryObject `
+                -Dn "CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System,$script:root" `
+                -Class 'serviceConnectionPoint' -Attribute @{
+                    keywords = @("{`"ComputerAccountSid`":`"$script:domainSid-1105`"}")
+                }
+        }
+
+        It 'passes with note and no gap for a SID-verified Entra object beside DC and RODC' {
+            Use-Target -ExtraComputer @($script:entra.Computer) -Other @($script:entraPoint)
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -Be $true
+
+            Assert-Detail -Result (
+                'on the 8 DFSR objects[\s\S]*AzureADKerberos.*Microsoft Entra Kerberos server')
+        }
+
+        It 'still judges a rogue DC named AzureADKerberos without a matching SCP' {
+            Use-Target -ExtraComputer @($script:entra.Computer)
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped (
+                'SYSVOL were not found in full below 1 domain controllers: CN=AzureADKerberos')
+        }
+
+        It 'names the SID-verified Entra object when a finding makes the test fail' {
+            Use-Target -ExtraComputer @($script:entra.Computer) -Other @($script:entraPoint) `
+                -Ace (Get-StrangerAce)
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+
+            Assert-Detail -Result 'AzureADKerberos.*Microsoft Entra Kerberos server object'
+        }
+
+        It 'names the SID-verified Entra object when another gap skips the test' {
+            Use-Target -ExtraComputer @($script:entra.Computer) -Other @($script:entraPoint) `
+                -NoGroup
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped (
+                'replication group.*[\s\S]*AzureADKerberos.*Microsoft Entra Kerberos server object')
+        }
+
+        It 'names the SID-verified Entra object when the DFSR read fails' {
+            Use-Target -ExtraComputer @($script:entra.Computer) -Other @($script:entraPoint)
+            Mock Search-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith { throw 'Down.' }
+
+            Test-MtAnssiAdDfsrSysvolPermission | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped (
+                'Down\.[\s\S]*AzureADKerberos.*Microsoft Entra Kerberos server object')
         }
     }
 }

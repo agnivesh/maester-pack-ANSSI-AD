@@ -64,20 +64,26 @@
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
         return $null
     }
-    $read = Read-MtAnssiAdDfsrPermission -State $adState -DomainDn $context.NamingContext.Domain
+    $all = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
+            -DomainController $adState.DomainControllers)
+    $resolved = Resolve-MtAnssiAdEntraKerberosController -Controller $all -State $adState
+    $controllers = @($resolved.Controller)
+    $entraNote = Format-MtAnssiAdEntraKerberosNote -Resolution $resolved
+    $read = Read-MtAnssiAdDfsrPermission -State $adState -DomainDn $context.NamingContext.Domain `
+        -Controller $controllers
     if ($read.Reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            (@($read.Reason, $entraNote) -ne '') -join ' ')
         return $null
     }
 
-    $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
-            -DomainController $adState.DomainControllers)
     $rights = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object `
             -Rule @(Get-MtAnssiAdObjectRule; Get-MtAnssiAdDfsrRule))
     $findings = @(Select-MtAnssiAdOwnDfsrRight -Row $rights -Controller $controllers)
     Write-Verbose "DFSR objects: $($read.Object.Count), dangerous rights: $($findings.Count)"
+    $note = (@($read.Note, $entraNote) -ne '') -join ' '
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
-        -Object $read.Object -Gap $read.Gap -ReadNote $read.Note -Grade 1, 2 -Text @{
+        -Object $read.Object -Gap $read.Gap -ReadNote $note -Grade 1, 2 -Text @{
             Scope = 'DFSR objects of SYSVOL'
             Risk  = 'They allow changing the policies and scripts that every domain member runs.'
         }

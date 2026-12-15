@@ -26,10 +26,34 @@ BeforeAll {
         }
     }
 
+    # A standalone managed service account, as the pack's own search returns it.
+    function Get-ManagedRow {
+        param([string] $Name)
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,OU=Any,DC=contoso,DC=com"
+            Attribute         = @{
+                sAMAccountName = @("$Name$"); userAccountControl = @('4096')
+                objectClass = @('top', 'computer', 'msDS-ManagedServiceAccount')
+                pwdLastSet = @('133000000000000000')
+            }
+        }
+    }
+
     function Invoke-Check {
         param([string] $Check, [object[]] $Computer, [string] $ControllerSystem = 'Windows Server',
-            [AllowNull()] [object[]] $ServiceAccount = @())
+            [AllowNull()] [object[]] $ServiceAccount = @(), [object[]] $Row = @(),
+            [switch] $FailSearch)
+        if ($FailSearch) {
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'bind failed' }
+        } else {
+            $rows = $Row
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $rows }.GetNewClosure())
+        }
         $state = [PSCustomObject]@{
+            ProtocolEvidence = [PSCustomObject]@{
+                ResolvedServer = 'dc1.contoso.com'; TlsMode = 'Ldaps'
+                SkipCertificateCheck = $false; DefaultNamingContext = 'DC=contoso,DC=com' }
+            RootDSE = [PSCustomObject]@{ DefaultNamingContext = 'DC=contoso,DC=com' }
             Computers = @(
                 Get-Computer -Name 'DC1' -System $ControllerSystem -Group 516 -Age 500
                 $Computer
@@ -50,6 +74,8 @@ Describe '<Check> and computers without an operating system' -ForEach $script:ch
             $script:raw = "$Result$SkippedCustomReason"
         }
         $script:good = Get-Computer -Name 'SRV1' -System 'Windows Server 2022'
+        Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
     }
 
     It 'passes and names a computer whose date is <Label>' -ForEach @(
@@ -94,6 +120,43 @@ Describe '<Check> and computers without an operating system' -ForEach $script:ch
 
         $script:text | Should -Match '(?s) 1 computers .*HID1\$'
         $script:text | Should -Not -Match 'GMSA1'
+    }
+
+    It 'leaves out a standalone managed service account that the search finds' {
+        $computer = @($good, (Get-Computer -Name 'HID1' -Age 200),
+            (Get-Computer -Name 'MSA1' -Age 200))
+
+        Invoke-Check -Check $Check -Computer $computer -Row @(Get-ManagedRow -Name 'MSA1') |
+            Should -Be $true
+
+        $script:text | Should -Match '(?s) 1 computers .*HID1\$'
+        $script:text | Should -Not -Match 'MSA1'
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly
+    }
+
+    It 'names no computer and makes no note when every one in doubt is a managed account' {
+        $computer = @($good, (Get-Computer -Name 'MSA1' -Age 200))
+
+        Invoke-Check -Check $Check -Computer $computer -Row @(Get-ManagedRow -Name 'MSA1') |
+            Should -Be $true
+
+        $script:text | Should -Match '^All 1 enabled servers [^.]*\.$'
+    }
+
+    It 'makes no search when no computer is in doubt' {
+        Invoke-Check -Check $Check -Computer $good | Should -Be $true
+
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+    }
+
+    It 'lists the computers and says so when the search for managed accounts fails' {
+        $computer = @($good, (Get-Computer -Name 'MSA1' -Age 200))
+
+        Invoke-Check -Check $Check -Computer $computer -FailSearch | Should -Be $true
+
+        $script:text | Should -Match 'MSA1\$'
+        $script:text | Should -Match 'search for standalone managed service accounts failed'
+        $script:text | Should -Match 'bind failed'
     }
 
     It 'leaves nobody out when the service accounts are <Label>' -ForEach @(

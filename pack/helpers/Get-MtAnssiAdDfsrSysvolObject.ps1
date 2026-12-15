@@ -33,6 +33,10 @@ function Get-MtAnssiAdDfsrSysvolObject {
     .PARAMETER Evidence
     The ProtocolEvidence property of the state returned by Get-MtADDomainState.
 
+    .PARAMETER Controller
+    Optional pre-resolved domain controllers (from Get-MtAnssiAdDomainController). When omitted,
+    the function resolves them from Computer and DomainController.
+
     .EXAMPLE
     Get-MtAnssiAdDfsrSysvolObject -DomainDn $dn -Computer $c -DomainController $d -Evidence $e
 
@@ -41,17 +45,11 @@ function Get-MtAnssiAdDfsrSysvolObject {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory)]
-        [string] $DomainDn,
-
-        [AllowNull()]
-        [object[]] $Computer,
-
-        [AllowNull()]
-        [object[]] $DomainController,
-
-        [Parameter(Mandatory)] [AllowNull()]
-        [object] $Evidence
+        [Parameter(Mandatory)] [string] $DomainDn,
+        [AllowNull()] [object[]] $Computer,
+        [AllowNull()] [object[]] $DomainController,
+        [Parameter(Mandatory)] [AllowNull()] [object] $Evidence,
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $Controller
     )
 
     $objects = [System.Collections.Generic.List[object]]::new()
@@ -65,8 +63,10 @@ function Get-MtAnssiAdDfsrSysvolObject {
 
     $local = 'msDFSR-LocalSettings', 'msDFSR-Subscriber', 'msDFSR-Subscription'
     $missing = [System.Collections.Generic.List[string]]::new()
-    $controllers = @(Get-MtAnssiAdDomainController -Computer $Computer `
-            -DomainController $DomainController)
+    $controllers = if ($PSBoundParameters.ContainsKey('Controller')) { @($Controller) }
+    else {
+        @(Get-MtAnssiAdDomainController -Computer $Computer -DomainController $DomainController)
+    }
     foreach ($controller in $controllers) {
         $dn = [string]$controller.Computer.DistinguishedName
         $below = @(Search-MtAnssiAdObjectSecurity -Evidence $Evidence -SearchBase $dn `

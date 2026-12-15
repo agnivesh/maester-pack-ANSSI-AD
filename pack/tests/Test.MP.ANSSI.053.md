@@ -1,4 +1,4 @@
-﻿This test checks that no SID history holds a well-known SID or a privileged domain SID.
+﻿This test checks that no SID history holds a well-known SID or the SID of a privileged account or group of the domain.
 
 The `sIDHistory` attribute lets an account or a group carry additional security identifiers (SIDs). A domain migration fills it with the SIDs of the migrated accounts and groups, which are ordinary SIDs. A well-known SID, or the SID of a privileged account or group of a domain, has no reason to be there. Such a value gives the account the access rights of the well-known or privileged principal: an attacker can use it to grant themselves illegitimate access rights, for example by adding the SID of the Enterprise Admins group to a standard account.
 
@@ -23,13 +23,17 @@ The test reads the `sIDHistory` attribute of the users, computers and groups of 
   identifier (RID) is below 1000. Examples: Administrator 500, krbtgt 502, Domain Admins 512,
   Schema Admins 518, Enterprise Admins 519.
 
+- **Privileged account or group of this domain**: the SID is the SID of an account or group of the pack's list of privileged accounts in the domain that was scanned, whatever its relative identifier. This covers a custom administrators group or an administrator account created after the domain (RID 1000 or more), which the two rules above miss. ANSSI names "a well-known SID or a domain-level privileged SID".
+
 Well-known SIDs are the same in every domain and cannot be migrated: `DsAddSidHistory` fails for
 accounts that have one. The relative identifiers below 1000 belong to the accounts and groups that
 Windows creates when it creates a domain, which a migration does not copy. The SID of an ordinary
-account or group, with a relative identifier of 1000 or more, is not reported by this test;
-ANSSI-AD-070 reports every SID history.
+account or group, with a relative identifier of 1000 or more, is not reported by this test unless
+it is in the list of privileged accounts below; ANSSI-AD-070 reports every SID history.
 
-The test cannot tell that an ordinary SID, for example a custom administrators group created in the former domain, is privileged. Only the objects of the domain that was collected are evaluated. The test is skipped when no user, computer or group is in the collected data.
+The list of privileged accounts and groups is the one the other privileged-access tests use (members of the ANSSI privileged groups, directly, through nested groups or through the primary group). The pack reads it only when an object has a SID history, as the identity that runs Maester, and the result says that it was compared. The list can never take away a finding and never turns a pass into a skip. When it may be incomplete (a member that could not be followed, a privileged group missing from the collected data, List Object mode), the result says so: a SID history that holds an account or group missing from the list is then not found. When the list could not be made at all, the result gives the reason and only the well-known SIDs and the domain SIDs below RID 1000 were checked.
+
+The privileged groups of other domains and forests are a limit: a SID history that holds an ordinary-RID privileged account or group of another domain is not found, because the pack lists only the domain that was scanned. A SID of another domain with a RID below 1000 is still found. Only the objects of the domain that was collected are evaluated. The test is skipped when no user, computer or group is in the collected data.
 
 Each row of the result table starts with the domain that holds the object, read from its
 distinguished name. A row without one shows the domain that was scanned. The number of affected

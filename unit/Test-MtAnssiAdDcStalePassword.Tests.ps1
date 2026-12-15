@@ -22,24 +22,33 @@ BeforeAll {
             [string] $Name = 'DC1',
             [int] $PrimaryGroupId = 516,
             [AllowNull()] [Nullable[double]] $PasswordDaysAgo = 10,
-            [AllowNull()] [Nullable[bool]] $Enabled = $true
+            [AllowNull()] [Nullable[bool]] $Enabled = $true,
+            [AllowNull()] [object] $Flags = $null,
+            [string] $Sid = 'S-1-5-21-1-2-3-1000'
         )
         $passwordLastSet = $null
         if ($null -ne $PasswordDaysAgo) {
             $passwordLastSet = (Get-Date).ToUniversalTime().AddDays(-$PasswordDaysAgo)
         }
         [PSCustomObject]@{
-            DistinguishedName = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
-            Name              = $Name
-            PrimaryGroupId    = $PrimaryGroupId
-            Enabled           = $Enabled
-            PasswordLastSet   = $passwordLastSet
+            DistinguishedName  = "CN=$Name,OU=Domain Controllers,DC=contoso,DC=com"
+            Name               = $Name
+            PrimaryGroupId     = $PrimaryGroupId
+            Enabled            = $Enabled
+            PasswordLastSet    = $passwordLastSet
+            UserAccountControl = $Flags
+            Sid                = $Sid
         }
     }
 
     function Use-Ad {
         param([object[]] $Computer, [object[]] $DomainController = @())
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $DomainController }
+        $state = [PSCustomObject]@{
+            Domain            = [PSCustomObject]@{ DomainSID = 'S-1-5-21-1-2-3' }
+            Computers         = $Computer
+            DomainControllers = $DomainController
+            ProtocolEvidence  = [PSCustomObject]@{ DefaultNamingContext = 'DC=contoso,DC=com' }
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -213,15 +222,15 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
     }
 
     Context 'data requested' {
-        It 'reads the Computers and DomainControllers categories' {
+        It 'reads the Domain, Computers and DomainControllers categories' {
             Use-Ad -Computer @(Get-ComputerFixture)
 
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
-                $Categories -contains 'DomainControllers'
+                @($Categories).Count -eq 3 -and $Categories -contains 'Domain' -and
+                $Categories -contains 'Computers' -and $Categories -contains 'DomainControllers'
             }
         }
     }
@@ -262,6 +271,61 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
 
             { Test-MtAnssiAdDcStalePassword } | Should -Throw 'LDAP bind failed'
 
+        }
+    }
+
+    Context 'Microsoft Entra Kerberos server object' {
+        BeforeEach {
+            $script:pointDn = 'CN=900274c4-b7d2-43c8-90ee-00a9f650e335,' +
+                'CN=AzureAD,CN=System,DC=contoso,DC=com'
+            $script:entraSid = 'S-1-5-21-1-2-3-1105'
+            $script:pointRow = [PSCustomObject]@{
+                DistinguishedName = $script:pointDn
+                Attribute         = @{
+                    keywords = @('{"ComputerAccountSid":"S-1-5-21-1-2-3-1105"}')
+                }
+            }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { @($script:pointRow) }
+        }
+
+        It 'leaves out the recognized Entra object beside a writable DC and real RODC' {
+            $rodc = Get-ComputerFixture -Name 'RO1' -PrimaryGroupId 521 -Flags 83890176 `
+                -Sid 'S-1-5-21-1-2-3-1001'
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -PrimaryGroupId 521 `
+                -PasswordDaysAgo 400 -Flags 83890176 -Sid $script:entraSid
+            $entries = @(
+                [PSCustomObject]@{ ServerReference = (Get-ComputerFixture).DistinguishedName
+                    IsReadOnly = $false }
+                [PSCustomObject]@{ ServerReference = $rodc.DistinguishedName; IsReadOnly = $true }
+            )
+            Use-Ad -Computer @((Get-ComputerFixture), $rodc, $entra) -DomainController $entries
+
+            Test-MtAnssiAdDcStalePassword | Should -Be $true
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'All 2 domain controller' -and
+                $Result -match 'AzureADKerberos.*Microsoft Entra Kerberos server object'
+            }
+        }
+
+        It 'still judges a rogue controller named AzureADKerberos with another SID' {
+            $rogue = Get-ComputerFixture -Name 'AzureADKerberos' -PrimaryGroupId 521 `
+                -PasswordDaysAgo 400 -Flags 83890176 -Sid 'S-1-5-21-1-2-3-9999'
+            Use-Ad -Computer @((Get-ComputerFixture), $rogue)
+
+            Test-MtAnssiAdDcStalePassword | Should -Be $false
+            Should -Invoke @detail -ParameterFilter { $Result -match '\| AzureADKerberos \|' }
+        }
+
+        It 'judges the candidate and notes the failure when the connection point search fails' {
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'LDAP unavailable' }
+            $entra = Get-ComputerFixture -Name 'AzureADKerberos' -PrimaryGroupId 521 `
+                -PasswordDaysAgo 400 -Flags 83890176 -Sid $script:entraSid
+            Use-Ad -Computer @((Get-ComputerFixture), $entra)
+
+            Test-MtAnssiAdDcStalePassword | Should -Be $false
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'could not be told.*AzureADKerberos.*LDAP unavailable'
+            }
         }
     }
 }

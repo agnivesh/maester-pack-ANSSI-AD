@@ -45,9 +45,7 @@
     Write-Verbose 'Starting Test-MtAnssiAdDcObsoleteOperatingSystem'
 
     $today = (Get-Date).ToUniversalTime().Date
-
-    $adState = Get-MtADDomainState -Categories @('Computers', 'DomainControllers')
-
+    $adState = Get-MtADDomainState -Categories @('Domain', 'Computers', 'DomainControllers')
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
@@ -56,13 +54,15 @@
 
     $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
             -DomainController $adState.DomainControllers)
-
     if ($controllers.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             'No domain controller computer account was found in the collected data.')
         return $null
     }
 
+    $resolved = Resolve-MtAnssiAdEntraKerberosController -Controller $controllers -State $adState
+    $controllers = @($resolved.Controller)
+    $entraNote = Format-MtAnssiAdEntraKerberosNote -Resolution $resolved
     $classified = Get-MtAnssiAdObsoleteDomainController -Controller $controllers -Today $today
     $obsolete = @($classified.Obsolete)
     $unknownCount = $classified.UnknownCount
@@ -71,13 +71,14 @@
     $unknownNote = "$unknownCount of $($controllers.Count) domain controller(s) have an empty or " +
         'unrecognized operating system and could not be assessed.'
     if ($obsolete.Count -eq 0 -and $unknownCount -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unknownNote
+        $skip = (@($unknownNote, $entraNote) -ne '') -join ' '
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $skip
         return $null
     }
-
     if ($obsolete.Count -eq 0) {
-        Add-MtTestResultDetail -Result ("None of the $($controllers.Count) domain controllers " +
-            'runs an obsolete operating system.')
+        $pass = "None of the $($controllers.Count) domain controllers runs an obsolete " +
+            'operating system.'
+        Add-MtTestResultDetail -Result ((@($pass, $entraNote) -ne '') -join ' ')
         return $true
     }
 
@@ -89,12 +90,11 @@
             'Operating system'  = { $_.OperatingSystem }
             'Support ended'     = { Format-MtAnssiAdDate $_.EndOfSupport }
         })
-
-    $result = "$($obsolete.Count) of $($controllers.Count) domain controllers run an operating " +
+    $lead = "$($obsolete.Count) of $($controllers.Count) domain controllers run an operating " +
         'system for which Microsoft no longer publishes security updates. Any new vulnerability ' +
         'found in these systems stays exploitable.'
+    $result = (@($lead, $entraNote) -ne '') -join ' '
     if ($unknownCount -gt 0) { $result += "`n`n$unknownNote" }
-
     Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false
 }

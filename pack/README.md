@@ -15,7 +15,7 @@ Invoke-Maester -Pack ANSSI
 
 ## What the pack reads itself
 
-27 of the 75 tests use only the data that Maester collects. The other 48 also need data that Maester
+17 of the 75 tests use only the data that Maester collects. The other 58 also need data that Maester
 does not collect, such as the members of groups, the permissions of objects, certificates and DNS
 zones, so the pack reads it with its own LDAP searches. These searches only read. They use the domain
 controller and the TLS mode of Maester's connection, and bind with no credential, as the identity
@@ -89,13 +89,13 @@ page of the test.
 | MP.ANSSI.045 | The krbtgt account password should be changed at least once a year | 2 | Full |
 | MP.ANSSI.046 | Server passwords should be changed at least every 90 days | 2 | Full |
 | MP.ANSSI.047 | Cluster account passwords should be changed at least every 3 years | 2 | Full |
-| MP.ANSSI.048 | Managed service accounts should have changed their password within 90 days | 2 | Partial |
+| MP.ANSSI.048 | Managed service accounts should have changed their password within 90 days | 2 | Full |
 | MP.ANSSI.049 | Only privileged principals should be able to link GPOs to privileged accounts | 2 | Partial |
 | MP.ANSSI.050 | Privileged user accounts should have a strong password policy | 2 | Full |
 | MP.ANSSI.051 | Members of privileged groups should have adminCount set to 1 | 2 | Full |
 | MP.ANSSI.052 | No privileged account should be revealed on a read-only domain controller | 2 | Full |
 | MP.ANSSI.053 | No SID history should hold a well-known or privileged SID | 2 | Partial |
-| MP.ANSSI.054 | SYSVOL should be replicated with DFS Replication instead of NTFRS | 2 | Partial |
+| MP.ANSSI.054 | SYSVOL should be replicated with DFS Replication instead of NTFRS | 2 | Full |
 | MP.ANSSI.055 | Trust account passwords should be changed at least once a year | 2 | Full |
 | MP.ANSSI.056 | Pre-Windows 2000 Compatible Access should only include Authenticated Users | 3 | Full |
 | MP.ANSSI.057 | Service accounts should declare support for Kerberos AES encryption | 3 | Full |

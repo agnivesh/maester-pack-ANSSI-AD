@@ -38,11 +38,31 @@ BeforeAll {
         $state = [PSCustomObject]@{ Users = $User; Computers = $Computer; Groups = $Group }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
+
+    function Use-Privileged {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Reason',
+            Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
+        param([string[]] $Sid = @(), [string] $Reason = '', [bool] $Complete = $true)
+        $byDn = @{}
+        $account = foreach ($value in $Sid) {
+            $byDn["CN=p$value,DC=corp,DC=com"] = [PSCustomObject]@{ Sid = $value }
+            [PSCustomObject]@{ DistinguishedName = "CN=p$value,DC=corp,DC=com" }
+        }
+        $privileged = [PSCustomObject]@{
+            Reason = $Reason; Complete = $Complete; ReadNote = 'Read by the pack as X.'
+            Account = @($account); Group = @(); Index = @{ ByDn = $byDn }
+            Unresolved = @(); UnknownPrimaryGroup = 0; Gap = @(); ListObjectGap = ''
+        }
+        Mock Get-MtAnssiAdPrivilegedAccount -ModuleName Maester -MockWith (
+            { $privileged }.GetNewClosure())
+    }
 }
 
 Describe 'Test-MtAnssiAdSidHistoryDangerous' {
     BeforeEach {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Use-Privileged
     }
 
     Context 'verdict' {
@@ -118,6 +138,9 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '^1 users, computers and groups have an unexpected SID' -and
+                $Result.Contains(
+                    'a well-known SID, a privileged domain SID or the SID of a privileged ' +
+                    'account or group of this domain.') -and
                 $Result.Contains(
                     'The SID history of 1 user, computer or group object(s) was not returned ' +
                     'by the domain controller. 2 SID history value(s) could not be assessed') -and
@@ -254,16 +277,100 @@ Describe 'Test-MtAnssiAdSidHistoryDangerous' {
         }
     }
 
+    Context 'privileged accounts and groups of the domain' {
+        It 'fails for the SID of a privileged account whose RID is 1000 or more' {
+            Use-Privileged -Sid 'S-1-5-21-1-2-3-1104'
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'User \| bob \| S-1-5-21-1-2-3-1104 \| Privileged account or group'
+            }
+        }
+
+        It 'passes for the SID of an account that is not in the list' {
+            Use-Privileged -Sid 'S-1-5-21-1-2-3-1105'
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $true
+        }
+
+        It 'says in the pass that the list was compared' {
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            $null = Test-MtAnssiAdSidHistoryDangerous
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'were compared' -and $Result -notmatch 'incomplete'
+            }
+        }
+
+        It 'passes and states the limit when the list may be incomplete' {
+            Use-Privileged -Complete $false
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'may be incomplete' }
+        }
+
+        It 'fails on a reserved RID and states the limit when the list may be incomplete' {
+            Use-Privileged -Complete $false
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-512'))
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'may be incomplete' }
+        }
+
+        It 'passes and says so when the list could not be made' {
+            Use-Privileged -Reason 'Groups not returned.'
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104'))
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'could not be listed' -and $Result -match 'Groups not returned'
+            }
+        }
+
+        It 'still fails on a well-known SID when the list could not be made' {
+            Use-Privileged -Reason 'Groups not returned.'
+            Use-Ad -User @(Get-ItemFixture -Name 'bob' -SidHistory @('S-1-1-0'))
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'could not be listed' }
+        }
+
+        It 'is still skipped for an unread SID history, with the note' {
+            Use-Privileged -Complete $false
+            Use-Ad -User @(
+                (Get-ItemFixture -Name 'bob' -SidHistory @('S-1-5-21-1-2-3-1104')),
+                (Get-ItemFixture -Name 'unknown' -SidHistory $null)
+            )
+
+            Test-MtAnssiAdSidHistoryDangerous | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match '^The SID history of 1' -and
+                $SkippedCustomReason -match 'may be incomplete'
+            }
+        }
+    }
+
     Context 'data requested' {
-        It 'reads the Users, Computers and Groups categories' {
+        It 'reads the Domain, Users, Computers, Groups and Configuration categories' {
             Use-Ad -User @(Get-ItemFixture)
 
             $null = Test-MtAnssiAdSidHistoryDangerous
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 3 -and $Categories -contains 'Users' -and
-                $Categories -contains 'Computers' -and $Categories -contains 'Groups'
+                @($Categories).Count -eq 5 -and $Categories -contains 'Users' -and
+                $Categories -contains 'Computers' -and $Categories -contains 'Groups' -and
+                $Categories -contains 'Domain' -and $Categories -contains 'Configuration'
             }
         }
     }

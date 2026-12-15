@@ -33,8 +33,10 @@ the names of at most ten, and it is skipped with the same facts otherwise.
 A computer account without an `operatingSystem` value may be a server whose value the identity that
 runs Maester cannot read, or a device that never fills the attribute, such as an appliance. The test
 cannot tell them apart. Managed service accounts have no `operatingSystem` either; the group managed
-ones that Maester returned are left out, and ANSSI-AD-048 checks them. A standalone managed service
-account can still be named. When such a computer is not known to be disabled, is neither a domain
+ones that Maester returned are left out, and when any computer without an `operatingSystem` would
+be listed, the test runs one LDAP search to leave out standalone and delegated managed service
+accounts it can see (ANSSI-AD-048 explains what the search may miss). If that search fails, they stay in the table and the
+result says so. When such a computer is not known to be disabled, is neither a domain
 controller nor a cluster account, and its password is more than 90 days old or was never set, the
 result gives the number of these computers and lists all of them in a table of their own, with the
 date and the enabled state, so that you can check them by hand. The list is not shortened, because

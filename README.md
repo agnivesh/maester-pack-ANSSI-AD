@@ -1,7 +1,7 @@
 # maester-pack-ANSSI-AD
 
 Maester Pack with Active Directory checks based on the ANSSI Active Directory security checklist.
-It has 75 checks, one for each numbered checkpoint: 58 cover their checkpoint fully and 17 in part.
+It has 75 checks, one for each numbered checkpoint: 60 cover their checkpoint fully and 15 in part.
 
 - `pack/` is the pack. Install it with `Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack`.
 - `unit/` holds the Pester unit tests. They sit outside `pack/` because a pack may contain only function definitions.

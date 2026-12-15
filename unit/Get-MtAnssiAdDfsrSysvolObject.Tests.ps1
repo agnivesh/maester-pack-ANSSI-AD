@@ -169,4 +169,37 @@ Describe 'Get-MtAnssiAdDfsrSysvolObject' {
 
         { Get-Dfsr } | Should -Throw 'Server down.'
     }
+
+    It 'reads local settings only for pre-resolved controllers when -Controller is passed' {
+        $extraDn = 'CN=AzureADKerberos,OU=Domain Controllers,DC=contoso,DC=com'
+        Use-Directory
+        $preResolved = @([PSCustomObject]@{
+                Computer = [PSCustomObject]@{
+                    DistinguishedName = $script:dcDn; Name = 'DC1'; UserAccountControl = 532480
+                    PrimaryGroupId = 516
+                }
+                Type = 'Writable'
+            })
+        $result = InModuleScope Maester -Parameters @{
+            Resolved = $preResolved; ExtraDn = $extraDn
+        } {
+            param($Resolved, $ExtraDn)
+            $evidence = [PSCustomObject]@{ ResolvedServer = 'dc1'; DefaultNamingContext = 'DC=x' }
+            $extraComputer = [PSCustomObject]@{
+                DistinguishedName = $ExtraDn; Name = 'AzureADKerberos'
+                UserAccountControl = 83890176; PrimaryGroupId = 521
+            }
+            Get-MtAnssiAdDfsrSysvolObject -DomainDn 'DC=contoso,DC=com' `
+                -Computer @($Resolved[0].Computer, $extraComputer) -DomainController @() `
+                -Controller $Resolved -Evidence $evidence
+        }
+
+        @($result.ControllerWithoutSettings).Count | Should -Be 0
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
+            $SearchBase -eq $script:dcDn -and $Scope -eq 'Subtree'
+        }
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly -ParameterFilter {
+            $SearchBase -eq $extraDn
+        }
+    }
 }

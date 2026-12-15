@@ -16,11 +16,14 @@
     }
 
     function Get-Account {
-        param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $ServiceAccount = @())
-        $parameters = @{ Computer = $Computer; ServiceAccount = $ServiceAccount }
+        param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $ServiceAccount = @(),
+            [AllowNull()] [object[]] $Searched = $null)
+        $parameters = @{ Computer = $Computer; ServiceAccount = $ServiceAccount
+            Searched = $Searched }
         InModuleScope Maester -Parameters $parameters {
-            param($Computer, $ServiceAccount)
-            Get-MtAnssiAdManagedServiceAccount -Computer $Computer -ServiceAccount $ServiceAccount
+            param($Computer, $ServiceAccount, $Searched)
+            Get-MtAnssiAdManagedServiceAccount -Computer $Computer -ServiceAccount $ServiceAccount `
+                -Searched $Searched
         }
     }
 
@@ -61,13 +64,14 @@ Describe 'Get-MtAnssiAdManagedServiceAccount' {
         $result[0].Type | Should -BeExactly 'MSA'
     }
 
-    It 'does not return ordinary computers or delegated managed service accounts' {
+    It 'returns a delegated managed service account as dMSA, not an ordinary computer' {
         $result = @(Get-Account -Computer @(
                 (Get-ComputerFixture -Name 'PC1$')
                 (Get-ComputerFixture -Name 'd1$' -Extra 'msDS-DelegatedManagedServiceAccount')
             ))
 
-        $result.Count | Should -Be 0
+        $result.Count | Should -Be 1
+        $result[0].Type | Should -BeExactly 'dMSA'
     }
 
     It 'recognizes an object class given as a single text, in any case' {
@@ -161,5 +165,102 @@ Describe 'Get-MtAnssiAdManagedServiceAccount' {
             ))
 
         ($result | ForEach-Object { $_.Name }) -join ',' | Should -Be 'm1$,g1$'
+    }
+
+    Context 'accounts of the own search of the pack' {
+        BeforeAll {
+            function Get-Searched {
+                param(
+                    [string] $Name,
+                    [string] $Type = 'MSA',
+                    [AllowNull()] [object] $Enabled = $true,
+                    [bool] $PasswordRead = $true,
+                    [AllowNull()] [object] $Date = [datetime]'2026-03-01'
+                )
+                [PSCustomObject]@{
+                    DistinguishedName = "CN=$Name,CN=Managed Service Accounts,DC=contoso,DC=com"
+                    Name = $Name; Type = $Type; Enabled = $Enabled; PasswordRead = $PasswordRead
+                    PasswordLastSet = $Date; LastLogonDate = $null
+                }
+            }
+        }
+
+        It 'returns an account that only the search found, with its own values' {
+            $result = @(Get-Account -Computer @(Get-UnclassifiedFixture -Name 'PC1$') `
+                    -Searched @(Get-Searched -Name 'm1$'))
+
+            $result.Count | Should -Be 1
+            $result[0].Name | Should -BeOfType [string]
+            $result[0].Name | Should -Be 'm1$'
+            $result[0].Type | Should -Be 'MSA'
+            $result[0].Source | Should -Be 'Pack'
+            $result[0].PasswordLastSet | Should -Be ([datetime]'2026-03-01')
+            $result[0].PasswordRead | Should -Be $true
+        }
+
+        It 'takes the values of the computer entry for an account the search read without them' {
+            $searched = Get-Searched -Name 'm1$' -Enabled $null -PasswordRead $false -Date $null
+            $searched.DistinguishedName = 'CN=m1$,DC=contoso,DC=com'
+
+            $result = @(Get-Account -Computer @(Get-UnclassifiedFixture -Name 'm1$') `
+                    -Searched @($searched))
+
+            $result.Count | Should -Be 1
+            $result[0].Enabled | Should -Be $true
+            $result[0].PasswordRead | Should -Be $true
+            $result[0].PasswordLastSet | Should -Be ([datetime]'2026-01-02')
+        }
+
+        It 'prefers the search for the values it read' {
+            $searched = Get-Searched -Name 'm1$' -Enabled $false -Date ([datetime]'2026-05-05')
+            $searched.DistinguishedName = 'CN=m1$,DC=contoso,DC=com'
+
+            $result = @(Get-Account -Computer @(Get-UnclassifiedFixture -Name 'm1$') `
+                    -Searched @($searched))
+
+            $result[0].Enabled | Should -Be $false
+            $result[0].PasswordLastSet | Should -Be ([datetime]'2026-05-05')
+        }
+
+        It 'does not read the password date of an account that has no source for it' {
+            $searched = Get-Searched -Name 'm1$' -PasswordRead $false -Date $null
+
+            $result = @(Get-Account -Computer @() -Searched @($searched))
+
+            $result[0].PasswordRead | Should -Be $false
+        }
+
+        It 'returns an account that is in both sources once, as Both' {
+            $gmsa = Get-ComputerFixture -Name 'g1$' -Extra 'msDS-GroupManagedServiceAccount'
+            $searched = Get-Searched -Name 'g1$' -Type 'gMSA'
+            $searched.DistinguishedName = $gmsa.DistinguishedName
+
+            $result = @(Get-Account -Computer @($gmsa) -Searched @($searched))
+
+            $result.Count | Should -Be 1
+            $result[0].Source | Should -Be 'Both'
+            $result[0].Type | Should -Be 'gMSA'
+        }
+
+        It 'returns a listed gMSA that no computer entry matches, without a password date' {
+            $result = @(Get-Account -Computer @(Get-UnclassifiedFixture -Name 'PC1$') `
+                    -ServiceAccount @(New-ServiceAccount -Dn 'CN=g9$,DC=contoso,DC=com'))
+
+            $result.Count | Should -Be 1
+            $result[0].Source | Should -Be 'Maester'
+            $result[0].PasswordRead | Should -Be $false
+            $result[0].Enabled | Should -BeNullOrEmpty
+        }
+
+        It 'keeps the type that Maester knows when the search found no class' {
+            $searched = Get-Searched -Name 'g1$' -Type 'Unknown'
+            $searched.DistinguishedName = 'CN=g1$,DC=contoso,DC=com'
+
+            $result = @(Get-Account -Computer @(Get-UnclassifiedFixture -Name 'g1$') `
+                    -ServiceAccount @(New-ServiceAccount -Dn 'CN=g1$,DC=contoso,DC=com') `
+                    -Searched @($searched))
+
+            $result[0].Type | Should -Be 'gMSA'
+        }
     }
 }
