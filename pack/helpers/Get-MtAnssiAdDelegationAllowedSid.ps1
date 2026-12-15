@@ -34,7 +34,7 @@ function Get-MtAnssiAdDelegationAllowedSid {
             continue
         }
         if ($entry.Type -ne 'Allow' -or -not $entry.Sid -or
-            ($entry.Mask -band 0x30000100) -eq 0 -or $entry.ObjectType) { continue }
+            ($entry.Mask -band 0x10000100) -eq 0 -or $entry.ObjectType) { continue }
         if (-not (Get-MtAnssiAdCancellingDeny -Ace $entry -Deny $deny -Bit 0x100)) {
             $sids.Add([string]$entry.Sid)
         }

@@ -369,6 +369,15 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Test-MtAnssiAdDcResourceDelegation | Should -Be $true
         }
 
+        It 'ignores an Allow ACE with GenericExecute only' {
+            $execOnly = ConvertTo-BinaryDescriptor -Ace @(
+                @{ Type = 0; Sid = 'S-1-5-21-1-2-3-1100'; Mask = 0x20000000 }
+            )
+            Use-Ad -Row @(Get-Row -Descriptor $execOnly)
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+        }
+
         It 'ignores an Allow ACE with a non-empty ObjectType GUID' {
             $objectAce = ConvertTo-BinaryDescriptor -Ace @(
                 @{
