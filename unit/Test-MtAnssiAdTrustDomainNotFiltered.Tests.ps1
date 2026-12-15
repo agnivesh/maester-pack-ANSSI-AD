@@ -118,11 +118,15 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
             }
         }
 
-        It 'shows the trust attributes in hexadecimal' {
+        It 'shows the decoded trust attributes with their hexadecimal value' {
             $null = Test-MtAnssiAdTrustDomainNotFiltered
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'worse\.example \| Bidirectional \| Downlevel .* \| 0x2D0 \|'
+                $text = $Result -replace '\\', ''
+                $text -match 'bad\.example \| Outbound \| Uplevel .* \| None \(0x0\) \|' -and
+                $text -match ('worse\.example \| Bidirectional \| Downlevel .* \| ' +
+                    'CROSS_ORGANIZATION, TREAT_AS_EXTERNAL, USES_RC4_ENCRYPTION, ' +
+                    'CROSS_ORGANIZATION_NO_TGT_DELEGATION \(0x2D0\) \|')
             }
         }
     }

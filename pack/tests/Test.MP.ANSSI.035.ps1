@@ -86,7 +86,7 @@
             'Trust partner' = { $_.TrustPartner }
             'Direction'     = { $directionNames[[int]$_.TrustDirection] }
             'Type'          = { $typeNames[[int]$_.TrustType] }
-            'Attributes'    = { '0x{0:X}' -f [int]$_.TrustAttributes }
+            'Attributes'    = { ConvertTo-MtAnssiAdTrustAttributeText -Value $_.TrustAttributes }
         })
 
     $result = "Found $($unfilteredTrusts.Count) outbound domain trust relationship(s) without " +

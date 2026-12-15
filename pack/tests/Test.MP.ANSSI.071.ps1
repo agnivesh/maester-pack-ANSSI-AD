@@ -4,10 +4,12 @@
     ANSSI-AD-071: Inbound trust relationships should not allow Kerberos delegation.
 
     .DESCRIPTION
-    Reports inbound trust relationships that explicitly allow Kerberos TGT delegation.
+    Reports inbound trust relationships outside of the forest that explicitly allow Kerberos TGT
+    delegation.
 
     A trust relationship is reported when all of the following apply:
     - The trust is inbound or bidirectional: another domain or forest trusts the local domain.
+    - The trust is not within the forest: WITHIN_FOREST (0x20) is not set.
     - CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION (0x800) is set: delegation is explicitly allowed.
 
     A trust relationship without a direction or attributes cannot be assessed: the test fails
@@ -43,8 +45,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdTrustTgtDelegation'
 
-    $directionInbound = 0x1
-    $enableTgtDelegation = 0x800
+    $directionInbound = 0x1; $withinForest = 0x20; $enableTgtDelegation = 0x800
 
     $adState = Get-MtADDomainState -Categories @('Trusts')
 
@@ -61,6 +62,7 @@
         'assessed: the domain controller did not return their direction or attributes.'
     $delegatingTrusts = @($trusts | Where-Object { $_ -notin $unread } | Where-Object {
             ($_.TrustDirection -band $directionInbound) -ne 0 -and
+            ($_.TrustAttributes -band $withinForest) -eq 0 -and
             ($_.TrustAttributes -band $enableTgtDelegation) -ne 0
         })
     Write-Verbose "Trusts: $($trusts.Count), allowing TGT delegation: $($delegatingTrusts.Count)"
@@ -79,22 +81,19 @@
     }
 
     $directionNames = @{ 1 = 'Inbound'; 3 = 'Bidirectional' }
-    $table = ConvertTo-MtAnssiAdMarkdownTable `
-        -InputObject @($delegatingTrusts | Sort-Object -Property TrustPartner) `
-        -Column ([ordered]@{
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject @($delegatingTrusts |
+            Sort-Object -Property TrustPartner) -Column ([ordered]@{
             'Trust partner' = { $_.TrustPartner }
             'Direction'     = {
                 $directionNames[[int]$_.TrustDirection] ?? ('0x{0:X}' -f [int]$_.TrustDirection)
             }
-            'Attributes'    = { '0x{0:X}' -f [int]$_.TrustAttributes }
+            'Attributes'    = { ConvertTo-MtAnssiAdTrustAttributeText -Value $_.TrustAttributes }
         })
 
     $result = "Found $($delegatingTrusts.Count) inbound trust relationship(s) that allow " +
         'Kerberos delegation. A compromised resource of a trusting domain can authenticate ' +
         'as the accounts of the local domain that use it.'
     if ($unread.Count -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
-
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false
 }
