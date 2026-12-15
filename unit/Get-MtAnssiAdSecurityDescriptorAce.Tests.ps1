@@ -490,4 +490,37 @@ Describe 'Get-MtAnssiAdSecurityDescriptorAce' {
 
         (@(Get-Ace -Descriptor $bytes))[0].Sid | Should -BeExactly 'S-1-5'
     }
+
+    It 'throws when an object entry is too short for object flags' {
+        $bytes = ConvertTo-BinaryDescriptor -Ace @(@{ Type = 5; Sid = 'S-1-5-18'; Flags = 0 })
+        $daclOffset = [BitConverter]::ToUInt32($bytes, 16)
+        [BitConverter]::GetBytes([uint16]10).CopyTo($bytes, $daclOffset + 8 + 2)
+
+        { Get-Ace -Descriptor $bytes } | Should -Throw '*Entry 0 is too short for object flags.*'
+    }
+
+    It 'throws when an object entry is too short for <Name> GUID' -ForEach @(
+        @{ Name = 'ObjectType'; Inherited = $false; Size = 20 }
+        @{ Name = 'InheritedObjectType'; Inherited = $true; Size = 36 }
+    ) {
+        $entry = @{
+            Type = 5; Sid = 'S-1-5-18'; ObjectType = $script:memberGuid; Flags = 0
+        }
+        if ($Inherited) { $entry.InheritedObjectType = $script:groupGuid }
+        $bytes = ConvertTo-BinaryDescriptor -Ace @($entry)
+        $daclOffset = [BitConverter]::ToUInt32($bytes, 16)
+        [BitConverter]::GetBytes([uint16]$Size).CopyTo($bytes, $daclOffset + 8 + 2)
+
+        { Get-Ace -Descriptor $bytes } | Should -Throw '*Entry 0 is too short for an object GUID.*'
+    }
+
+    It 'throws when an entry at the end of the descriptor is too short for a SID header' {
+        $bytes = ConvertTo-BinaryDescriptor -Ace @(@{ Type = 0; Sid = 'S-1-5-18'; Flags = 0 })
+        $daclOffset = [BitConverter]::ToUInt32($bytes, 16)
+        [BitConverter]::GetBytes([uint16]8).CopyTo($bytes, $daclOffset + 8 + 2)
+        [BitConverter]::GetBytes([uint16]16).CopyTo($bytes, $daclOffset + 2)
+        $cut = [byte[]]$bytes[0..($daclOffset + 15)]
+
+        { Get-Ace -Descriptor $cut } | Should -Throw '*SID of entry 0*'
+    }
 }
