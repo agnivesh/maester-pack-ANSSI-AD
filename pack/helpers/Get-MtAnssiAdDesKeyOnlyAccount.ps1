@@ -1,0 +1,69 @@
+function Get-MtAnssiAdDesKeyOnlyAccount {
+    <#
+    .SYNOPSIS
+    Finds user, computer, and managed service accounts restricted to Kerberos DES encryption.
+
+    .DESCRIPTION
+    An account, enabled or disabled, is returned with Assessed true when USE_DES_KEY_ONLY
+    (0x200000) is set. Managed service accounts that also appear in Computers are deduplicated by
+    distinguishedName or objectSid and tagged as MSA, using the Computer entry's
+    userAccountControl when ServiceAccounts lacks it.
+
+    .PARAMETER User
+    The user accounts, as collected for the Users category.
+
+    .PARAMETER Computer
+    The computer accounts, as collected for the Computers category.
+
+    .PARAMETER ServiceAccount
+    The managed service accounts, as collected for the ServiceAccounts category.
+
+    .EXAMPLE
+    Get-MtAnssiAdDesKeyOnlyAccount -User $adState.Users -Computer $adState.Computers `
+        -ServiceAccount $adState.ServiceAccounts
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [AllowNull()]
+        [AllowEmptyCollection()]
+        [object[]] $User,
+
+        [AllowNull()]
+        [AllowEmptyCollection()]
+        [object[]] $Computer,
+
+        [AllowNull()]
+        [AllowEmptyCollection()]
+        [object[]] $ServiceAccount
+    )
+
+    $computerUac = Get-MtAnssiAdComputerUacMap -Computer $Computer
+    $seen = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+    $found = [System.Collections.Generic.List[object]]::new()
+    $accountsByType = [ordered]@{ User = $User; MSA = $ServiceAccount; Computer = $Computer }
+    foreach ($type in $accountsByType.Keys) {
+        foreach ($item in $accountsByType[$type]) {
+            $fallback = $null
+            if ($type -ne 'User') {
+                $status = Get-MtAnssiAdUnseenFallbackUac -Item $item -Seen $seen `
+                    -ComputerUac $computerUac
+                if ($status.IsDuplicate) { continue }
+                $fallback = $status.FallbackUac
+            }
+            $desOnly = Get-MtAnssiAdDesKeyOnlyFlag -Item $item -Type $type -FallbackUac $fallback
+            if ($desOnly -eq $false) { continue }
+            $found.Add([PSCustomObject]@{
+                    Type              = $type
+                    Name              = $item.SamAccountName
+                    DistinguishedName = $item.DistinguishedName
+                    Enabled           = $item.Enabled
+                    PasswordLastSet   = $item.PasswordLastSet
+                    LastLogonDate     = $item.LastLogonDate
+                    Assessed          = $desOnly -eq $true
+                })
+        }
+    }
+    return $found.ToArray()
+}
