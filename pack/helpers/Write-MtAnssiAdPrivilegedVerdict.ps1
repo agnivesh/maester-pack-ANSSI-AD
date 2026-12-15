@@ -30,6 +30,9 @@ function Write-MtAnssiAdPrivilegedVerdict {
     .PARAMETER Column
     The columns of the check, as for ConvertTo-MtAnssiAdMarkdownTable.
 
+    .PARAMETER Severity
+    Optional Maester severity for the test result ('Critical', 'High', 'Medium', 'Low', 'Info').
+
     .EXAMPLE
     Write-MtAnssiAdPrivilegedVerdict -Privileged $p -Finding $f -Unassessed 0 -Total 3 `
         -Text $text -Column $column
@@ -44,7 +47,9 @@ function Write-MtAnssiAdPrivilegedVerdict {
         [Parameter(Mandatory)] [int] $Unassessed,
         [Parameter(Mandatory)] [int] $Total,
         [Parameter(Mandatory)] [hashtable] $Text,
-        [System.Collections.IDictionary] $Column = [ordered]@{}
+        [System.Collections.IDictionary] $Column = [ordered]@{},
+        [ValidateSet('Critical', 'High', 'Medium', 'Low', 'Info', '')]
+        [string] $Severity = ''
     )
 
     $gaps = [System.Collections.Generic.List[string]]::new()
@@ -61,14 +66,16 @@ function Write-MtAnssiAdPrivilegedVerdict {
             "$($Text.Skip) $tail".Trim())
         return $null
     }
+    $severityParam = @{}
+    if ($Severity) { $severityParam['Severity'] = $Severity }
     if ($Finding.Count -eq 0) {
-        Add-MtTestResultDetail -Result "$($Text.Pass) $tail"
+        Add-MtTestResultDetail @severityParam -Result "$($Text.Pass) $tail"
         return $true
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
         -InputObject @($Finding | Sort-Object -Property { $_.Item.SamAccountName }) `
         -Column (Get-MtAnssiAdPrivilegedColumn -Column $Column)
-    Add-MtTestResultDetail -Result "$($Text.Fail) $tail`n`n$table"
+    Add-MtTestResultDetail @severityParam -Result "$($Text.Fail) $tail`n`n$table"
     return $false
 }

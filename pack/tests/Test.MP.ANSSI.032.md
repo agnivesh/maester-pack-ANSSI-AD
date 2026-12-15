@@ -22,9 +22,13 @@ it, or when its primary group is Domain Controllers (516) or Read-only Domain Co
 
 The limit is 50, or 3 per domain of the forest when that is higher; the number of domains comes
 from the forest data Maester collects. The test fails when the count is over the limit, and lists
-the accounts. It counts only the privileged accounts of the domain that was collected, while ANSSI
-counts those of the whole forest: in a forest of several domains, run it in each domain and add the
-counts.
+the accounts. ANSSI rates the finding at level 1 (`Critical`) when the count of accounts
+deduplicated by `sAMAccountName` exceeds the limit, and at level 2 (`High`) when only the count of
+distinct accounts exceeds the limit (within a single domain `sAMAccountName` is unique, so both
+counts coincide unless accounts share `sAMAccountName`; on pass, the severity is `Critical`, the
+most severe possible grade). It counts only the privileged accounts of the domain that was
+collected, while ANSSI counts those of the whole forest: in a forest of several domains, run it in
+each domain and add the counts.
 
 When the list of privileged accounts may be incomplete, a count under the limit may be too low: the
 test is then skipped, and the reason gives the count and the limit, so that the counts of several

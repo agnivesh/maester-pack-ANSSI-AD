@@ -75,8 +75,15 @@
     if ($privileged.RootNote) {
         $summary += ' The count leaves out the Enterprise Admins of the forest root domain.'
     }
+    $uniqueSamCount = @($counted | ForEach-Object {
+            $_.Item.SamAccountName ?? $_.DistinguishedName
+        } | Sort-Object -Unique).Count
     $finding = @()
-    if ($counted.Count -gt $limit) { $finding = $counted }
+    $severity = Get-MtAnssiAdSeverity -Grade 1, 2
+    if ($counted.Count -gt $limit) {
+        $finding = $counted
+        $severity = Get-MtAnssiAdSeverity -Grade (($uniqueSamCount -gt $limit) ? 1 : 2)
+    }
     $text = @{
         Scope  = 'privileged accounts'
         Unread = ''
@@ -85,5 +92,5 @@
         Fail   = "$summary That is too many to keep track of: review who really needs these rights."
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding $finding `
-        -Unassessed 0 -Total $counted.Count -Text $text
+        -Unassessed 0 -Total $counted.Count -Text $text -Severity $severity
 }
