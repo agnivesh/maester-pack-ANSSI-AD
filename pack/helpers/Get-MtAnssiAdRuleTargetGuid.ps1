@@ -36,10 +36,13 @@ function Get-MtAnssiAdRuleTargetGuid {
     $reached = $carried
     if ($null -ne $Rule.Class) {
         $reached = @($carried | Where-Object { $Rule.Class.Contains($_) })
-        # A right on users or computers also matters on the classes derived from them.
+        # A right on users or computers also matters on the classes derived from them. An
+        # organizational unit is carried too, but it is not derived from user, so it is reached
+        # only when the rule names it.
         if ('user' -in $reached) {
             $reached = @($carried | Where-Object {
-                    $_ -notin 'group', 'groupPolicyContainer' -or $_ -in $reached })
+                    $_ -notin 'group', 'groupPolicyContainer', 'organizationalUnit' -or
+                    $_ -in $reached })
         }
     }
     if ($reached.Count -eq 0) { return @() }

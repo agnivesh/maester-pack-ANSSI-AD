@@ -71,12 +71,15 @@
         $gap = @('These DNS partitions were not assessed, because they do not exist or are on ' +
             "other domain controllers, which this one does not hold: $($names -join '; ').")
     }
-    # The DNS partitions hold no account, group, GPO or site that a right could be passed on to.
+    # The DNS partitions hold no account, group, GPO or site that a right could be passed on to,
+    # so only the classless rules are kept, plus CreateChild and Replication: a DNS partition
+    # root is a domainDNS naming context root, so a direct Replication grant on it matters,
+    # while an inherit-only grant scoped to a descendant class still does not match.
     $head = $context.NamingContext
     $root, $zone = $read.Object.Where({
             $_.DistinguishedName -in $head.Domain, $head.Configuration, $head.Schema }, 'Split')
     $general = @(Get-MtAnssiAdAceRule |
-            Where-Object { $null -eq $_.Class -or $_.Control -eq 'CreateChild' })
+            Where-Object { $null -eq $_.Class -or $_.Control -in 'CreateChild', 'Replication' })
     $findings = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $root) +
     @(Get-MtAnssiAdUntrustedRight -Context $context -Object $zone -Rule $general)
     Write-Verbose "Naming contexts: $($read.Object.Count), rights: $($findings.Count)"

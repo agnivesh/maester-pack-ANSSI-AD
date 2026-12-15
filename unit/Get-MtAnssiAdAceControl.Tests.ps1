@@ -427,6 +427,14 @@ Describe 'Get-MtAnssiAdAceControl' {
             On = 'configuration'; Target = 'site'; Mask = 0x20
             Type = 'GpLink'; Want = 'GpLink'
         }
+        @{
+            On = 'domainDNS'; Target = 'organizationalUnit'; Mask = 0x20
+            Type = 'GpLink'; Want = 'GpLink'
+        }
+        @{
+            On = 'organizationalUnit'; Target = 'organizationalUnit'; Mask = 0x20
+            Type = 'GpLink'; Want = 'GpLink'
+        }
     ) {
         $ace = Get-AceFixture -Mask $Mask -ObjectType $script:guid[$Type] `
             -Inherits $true -InheritOnly $true -InheritedObjectType (Get-ClassGuid $Target)
@@ -461,6 +469,15 @@ Describe 'Get-MtAnssiAdAceControl' {
     It 'skips inherit-only allow with Inherits on a container object' {
         $ace = Get-AceFixture -Mask 0x40000 -Inherits $true -InheritOnly $true
         $object = Get-TargetFixture -Class @('top', 'container') -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'skips inherit-only ResetPassword allow on domainDNS scoped to organizationalUnit' {
+        $ace = Get-AceFixture -Mask 0x100 -ObjectType $script:guid.Reset `
+            -Inherits $true -InheritOnly $true `
+            -InheritedObjectType (Get-ClassGuid 'organizationalUnit')
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($ace)
 
         @(Get-Control -Object @($object)).Count | Should -Be 0
     }
