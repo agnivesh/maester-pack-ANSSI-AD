@@ -31,7 +31,7 @@ function Get-MtAnssiAdResourceDelegationPrincipal {
 
     $bytes = $Value
     if ($Value -isnot [byte[]]) { $bytes = @($Value)[0] }
-    if ($null -eq $bytes -or $bytes -isnot [byte[]] -or $bytes.Length -eq 0) {
+    if ($bytes -isnot [byte[]] -or $bytes.Length -eq 0) {
         return [pscustomobject]@{ Parsed = $false; Principal = @() }
     }
     try {
@@ -40,9 +40,11 @@ function Get-MtAnssiAdResourceDelegationPrincipal {
         return [pscustomobject]@{ Parsed = $false; Principal = @() }
     }
 
-    $resolved = foreach ($sid in (Get-MtAnssiAdDelegationAllowedSid -Ace $aces)) {
+    $sids = @(Get-MtAnssiAdDelegationAllowedSid -Ace $aces)
+    $resolved = foreach ($sid in $sids) {
         $label = $TrusteeName[$sid]
         if ($label) { $label } else { $sid }
     }
-    return [pscustomobject]@{ Parsed = $true; Principal = @($resolved) }
+    $parsed = ($sids.Count -gt 0) -or ($aces.Type -notcontains 'Other')
+    return [pscustomobject]@{ Parsed = $parsed; Principal = @($resolved) }
 }

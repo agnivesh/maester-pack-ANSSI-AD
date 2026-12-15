@@ -63,13 +63,27 @@
         if (-not $NoDacl) {
             $entries = [System.Collections.Generic.List[byte]]::new()
             foreach ($item in $Ace) {
-                $sidBytes = ConvertTo-BinarySid -Sid $item.Sid
+                [byte[]] $sidBytes = if ($item.ContainsKey('Sid') -and $item.Sid) {
+                    ConvertTo-BinarySid -Sid $item.Sid
+                } else {
+                    0, 0, 0, 0, 0, 0, 0, 0
+                }
                 $mask = if ($item.ContainsKey('Mask')) { $item.Mask } else { 0x000F01FF }
                 $flags = if ($item.ContainsKey('Flags')) { $item.Flags } else { 0 }
+                [byte[]] $objBytes = if ($item.ContainsKey('ObjectType') -and $item.ObjectType) {
+                    $b = [System.Collections.Generic.List[byte]]::new()
+                    $b.AddRange([BitConverter]::GetBytes([uint32]1))
+                    $b.AddRange(([guid]::new($item.ObjectType)).ToByteArray())
+                    $b.ToArray()
+                } else {
+                    @()
+                }
                 $entries.Add([byte]$item.Type)
                 $entries.Add([byte]$flags)
-                $entries.AddRange([BitConverter]::GetBytes([uint16](8 + $sidBytes.Length)))
+                $entries.AddRange([BitConverter]::GetBytes(
+                        [uint16](8 + $objBytes.Length + $sidBytes.Length)))
                 $entries.AddRange([BitConverter]::GetBytes([uint32]$mask))
+                if ($objBytes.Length -gt 0) { $entries.AddRange($objBytes) }
                 $entries.AddRange($sidBytes)
             }
             $header.AddRange([byte[]](2, 0))
@@ -344,6 +358,68 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Use-Ad -Row @(Get-Row -Descriptor $denyOnly)
 
             Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+        }
+
+        It 'ignores an Allow ACE with WriteProperty only' {
+            $writeProp = ConvertTo-BinaryDescriptor -Ace @(
+                @{ Type = 0; Sid = 'S-1-5-21-1-2-3-1100'; Mask = 0x20 }
+            )
+            Use-Ad -Row @(Get-Row -Descriptor $writeProp)
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+        }
+
+        It 'ignores an Allow ACE with a non-empty ObjectType GUID' {
+            $objectAce = ConvertTo-BinaryDescriptor -Ace @(
+                @{
+                    Type       = 5
+                    Sid        = 'S-1-5-21-1-2-3-1100'
+                    Mask       = 0x100
+                    ObjectType = '1131f6aa-9c07-11d1-f79f-00c04fc2dcd2'
+                }
+            )
+            Use-Ad -Row @(Get-Row -Descriptor $objectAce)
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+        }
+
+        It 'ignores a GenericAll Allow ACE cancelled by an earlier 0x100-only Deny ACE' {
+            $cancelled = ConvertTo-BinaryDescriptor -Ace @(
+                @{ Type = 1; Sid = 'S-1-5-21-1-2-3-1100'; Mask = 0x100 }
+                @{ Type = 0; Sid = 'S-1-5-21-1-2-3-1100'; Mask = 0x10000000 }
+            )
+            Use-Ad -Row @(Get-Row -Descriptor $cancelled)
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+        }
+
+        It 'skips when a descriptor contains an Other ACE and no effective Allow' {
+            $otherAce = ConvertTo-BinaryDescriptor -Ace @(
+                @{ Type = 2; Mask = 0x100 }
+            )
+            Use-Ad -Row @(Get-Row -Descriptor $otherAce)
+
+            Test-MtAnssiAdDcResourceDelegation | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match '1 of 1 objects with msDS-AllowedToAct\w+ could ' +
+                'not be assessed'
+            }
+        }
+
+        It 'does not skip for TargetGap when another account has a valid empty DACL' {
+            $emptyDacl = ConvertTo-BinaryDescriptor -Ace @()
+            Use-Ad -Row @(
+                Get-Row -Name 'APP1$' -Dn 'CN=APP1,OU=Servers,DC=contoso,DC=com' `
+                    -Descriptor $emptyDacl
+            ) -Member @{
+                'Domain Admins' = @('alice')
+                Administrators  = @('CN=EA,DC=root,DC=com')
+            }
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -notmatch 'may be incomplete'
+            }
         }
 
         It 'ignores an Allow ACE cancelled by an earlier Deny ACE' {

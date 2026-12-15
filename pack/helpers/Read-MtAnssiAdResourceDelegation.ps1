@@ -64,16 +64,25 @@ function Read-MtAnssiAdResourceDelegation {
 
     $result.RowCount = $rows.Count
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $State
-    $trusteeName = Get-MtAnssiAdTrusteeName `
-        -Principal (@($State.Users) + @($State.Computers) + @($State.Groups))
-    $result.Account = @(Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers `
-            -PrivilegedAccount $privileged.Account -TrusteeName $trusteeName)
+    $trusteeName = @{}
+    $effectiveCount = 0
+    $emptyNote = ''
+    if ($rows.Count -gt 0) {
+        $trusteeName = Get-MtAnssiAdTrusteeName `
+            -Principal (@($State.Users) + @($State.Computers) + @($State.Groups))
+        $result.Account = @(Get-MtAnssiAdDcResourceDelegation -Row $rows -Controller $controllers `
+                -PrivilegedAccount $privileged.Account -TrusteeName $trusteeName)
+        $effectiveCount = @($rows | Where-Object {
+                $sd = Get-MtAnssiAdResourceDelegationPrincipal -Value $_.Attribute[$attribute]
+                (-not $sd.Parsed) -or ($sd.Principal.Count -gt 0)
+            }).Count
+        $emptyNote = $privileged.EmptyNote
+    }
     $result.TargetGap = Format-MtAnssiAdPrivilegedTargetGap -Privileged $privileged `
-        -DelegationCount $rows.Count
+        -DelegationCount $effectiveCount
     $note = Format-MtAnssiAdReadNote -Context $context `
         -Subject "The $($rows.Count) objects with $attribute"
-    $result.ReadNote = "$($result.TargetGap) $note".Trim()
-    if ($rows.Count -gt 0) { $result.ReadNote = "$($privileged.EmptyNote)$($result.ReadNote)" }
+    $result.ReadNote = "$emptyNote$(("$($result.TargetGap) $note").Trim())"
     # A reason why the accounts are not known names the root already.
     if (-not $result.TargetGap.Contains($privileged.RootNote)) {
         $result.ReadNote = "$($privileged.RootNote)$($result.ReadNote)"
