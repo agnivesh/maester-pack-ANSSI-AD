@@ -4,6 +4,11 @@ BeforeAll {
 
 Describe 'Get-MtAnssiAdOperatingSystemSupport' {
     It '<Text> is <Name>, supported until <End>' -ForEach @(
+        @{ Text = 'Windows NT 4.0'; Name = 'Windows NT'; End = '2004-12-31' }
+        @{ Text = 'Windows Small Business Server 2011'
+            Name = 'Windows Small Business Server 2011'; End = '2020-01-14' }
+        @{ Text = 'Windows Small Business Server 2008'
+            Name = 'Windows Small Business Server'; End = '2015-07-14' }
         @{ Text = 'Windows 2000 Server'; Name = 'Windows 2000'; End = '2010-07-13' }
         @{ Text = 'Windows Server 2003'; Name = 'Windows Server 2003'; End = '2015-07-14' }
         @{ Text = 'Windows Server 2003 R2'; Name = 'Windows Server 2003'; End = '2015-07-14' }
