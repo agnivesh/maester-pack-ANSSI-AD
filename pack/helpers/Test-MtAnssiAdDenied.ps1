@@ -59,5 +59,6 @@ function Test-MtAnssiAdDenied {
                     -ClassGuid $own)) { return $false }
     }
     if (-not $isBelow) { return $isHere }
-    return Test-MtAnssiAdDeniedBelow -Ace $Ace -Deny $Deny -Rule $Rule -ObjectClass $ObjectClass
+    return Test-MtAnssiAdDeniedBelow -Ace $Ace -Deny $Deny -Rule $Rule `
+        -ObjectClass $ObjectClass -WriteRoot $WriteRoot
 }

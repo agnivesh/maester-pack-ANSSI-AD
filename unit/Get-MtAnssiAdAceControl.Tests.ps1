@@ -458,6 +458,32 @@ Describe 'Get-MtAnssiAdAceControl' {
         @(Get-Control -Object @($object)).Count | Should -Be 0
     }
 
+    It 'skips inherit-only allow with Inherits on a container object' {
+        $ace = Get-AceFixture -Mask 0x40000 -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'container') -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'skips inherit-only Replication allow on domainDNS scoped to user' {
+        $ace = Get-AceFixture -Mask 0x100 -ObjectType $script:guid.Replicate `
+            -Inherits $true -InheritOnly $true -InheritedObjectType (Get-ClassGuid 'user')
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'cancels inherit-only class-root GenericWrite on domainDNS with a deny on that class' {
+        $groupGuid = Get-ClassGuid 'group'
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 -Inherits $true `
+            -InheritedObjectType $groupGuid
+        $allow = Get-AceFixture -Mask 0x20 -ObjectType $groupGuid `
+            -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($deny, $allow)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
     It 'cancels empty-scope inherit-only allow only when deny covers all reached classes' -ForEach @(
         @{ Mask = 0x20; TypeKey = 'Member'; Want = 0 }
         @{ Mask = 0x40000; TypeKey = ''; Want = 1 }
