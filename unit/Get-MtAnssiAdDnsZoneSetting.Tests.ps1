@@ -45,18 +45,12 @@ Describe 'Get-MtAnssiAdDnsZoneSetting' {
     It 'returns null when <Name>' -ForEach @(
         @{ Name = 'there is no value'; Kind = 'none' }
         @{ Name = 'no value is the allow-update property'; Kind = 'other' }
-        @{ Name = 'the property holds no data'; Kind = 'empty' }
-        @{ Name = 'the property says it holds no data, whatever follows'; Kind = 'zeroLength' }
         @{ Name = 'the only value is shorter than the header'; Kind = 'short' }
     ) {
         # Assigned in each branch: the output of a switch would unroll the byte arrays.
         $property = $null
         switch ($Kind) {
             'other' { $property = @(, $script:type) }
-            'empty' { $property = @(, (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@()))) }
-            'zeroLength' {
-                $property = @(, (ConvertTo-PropertyValue -Id 2 -Data ([byte[]]@(1)) -Length 0))
-            }
             'short' {
                 $short = [byte[]](1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0)
                 $property = @(, $short)
@@ -64,6 +58,15 @@ Describe 'Get-MtAnssiAdDnsZoneSetting' {
         }
 
         $null -eq (Get-AllowUpdate -Property $property) | Should -Be $true
+    }
+
+    It 'takes the documented default 0 (ZONE_UPDATE_OFF) when allow-update <Name>' -ForEach @(
+        @{ Name = 'holds no data'; Length = 0; Data = ([byte[]]@()) }
+        @{ Name = 'says DataLength is 0, whatever follows'; Length = 0; Data = ([byte[]]@(1)) }
+    ) {
+        $property = @($script:type, (ConvertTo-PropertyValue -Id 2 -Data $Data -Length $Length))
+
+        Get-AllowUpdate -Property $property | Should -Be 0
     }
 
     It 'skips a short value and reads the next allow-update property' {
