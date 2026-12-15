@@ -10,9 +10,10 @@ function Get-MtAnssiAdPkiContainerAssessment {
     recovery agents. The certificate templates are left to ANSSI-AD-002. The search returns every
     object and the classes are picked after it, so that an object that hides its class is seen
     (Select-MtAnssiAdObjectOfClass) and returned in Unread. Rights come from
-    Get-MtAnssiAdPkiContainerRule. Besides the trusted set, a default CA installation is expected:
-    the Cert Publishers group of the domain (RID 517), and the computer that hosts a CA on the
-    objects of that CA alone (Get-MtAnssiAdCaHost), not on those that all CAs share.
+    Get-MtAnssiAdPkiContainerRule. Besides the trusted set, a default CA installation is expected
+    on the objects of that CA alone (Get-MtAnssiAdCaHost), not on those that all CAs share (such
+    as NTAuthCertificates or Certification Authorities): the computer that hosts the CA, and the
+    Cert Publishers group of the domain (and of the forest root when ForestRootSid is given).
 
     Returns the objects read (Object), the findings on the objects that could be judged (Finding),
     the objects whose owner or permissions could not be read (Unread), for the caller to count as
@@ -29,6 +30,9 @@ function Get-MtAnssiAdPkiContainerAssessment {
     .PARAMETER TrustedSid
     The SIDs whose rights are expected (see Select-MtAnssiAdUntrustedSid). Not changed.
 
+    .PARAMETER ForestRootSid
+    Optional SID of the forest root domain, to also accept its Cert Publishers group on CA objects.
+
     .EXAMPLE
     Get-MtAnssiAdPkiContainerAssessment -AdState $adState -TrustedSid $trusted
 
@@ -41,7 +45,10 @@ function Get-MtAnssiAdPkiContainerAssessment {
         [object] $AdState,
 
         [Parameter(Mandatory)]
-        [System.Collections.Generic.HashSet[string]] $TrustedSid
+        [System.Collections.Generic.HashSet[string]] $TrustedSid,
+
+        [AllowEmptyString()]
+        [string] $ForestRootSid = ''
     )
 
     $domainSid = Get-MtAnssiAdDomainSid -Domain $AdState.Domain
@@ -61,19 +68,22 @@ function Get-MtAnssiAdPkiContainerAssessment {
                         -ContainerDn "CN=Certificate Templates,$pks")
             })
 
-    $expected = [System.Collections.Generic.HashSet[string]]::new($TrustedSid,
-        [System.StringComparer]::OrdinalIgnoreCase)
-    $null = $expected.Add("$domainSid-517")
+    $certPublishers = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@("$domainSid-517"), [System.StringComparer]::OrdinalIgnoreCase)
+    if ($ForestRootSid) { $null = $certPublishers.Add("$ForestRootSid-517") }
     $certificates = Read-MtAnssiAdCaCertificate -Evidence $AdState.ProtocolEvidence `
         -ConfigurationNamingContext $configuration
     $caHost = @(Get-MtAnssiAdCaHost -Object $objects -CaCertificate $certificates.Object `
             -Computer $AdState.Computers -CertificateUnread:($null -ne $certificates.Failure))
 
     $readable = @($objects | Where-Object { $null -ne $_.Ace })
-    $rights = @(Get-MtAnssiAdAceControl -Object $readable -TrustedSid $expected `
+    $rights = @(Get-MtAnssiAdAceControl -Object $readable -TrustedSid $TrustedSid `
             -Rule @(Get-MtAnssiAdPkiContainerRule))
     $finding = foreach ($row in $rights) {
-        $own = $caHost.Where({ $_.Sid -eq $row.Sid -and $_.OwnDn -contains $row.DistinguishedName })
+        $own = $caHost.Where({
+                $_.OwnDn -contains $row.DistinguishedName -and
+                ($_.Sid -eq $row.Sid -or $certPublishers.Contains($row.Sid))
+            })
         if ($own.Count -eq 0) { $row }
     }
     return [PSCustomObject]@{

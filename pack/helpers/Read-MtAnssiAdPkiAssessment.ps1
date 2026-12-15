@@ -4,9 +4,9 @@ function Read-MtAnssiAdPkiAssessment {
     Assesses the PKI containers for the check of their permissions, or says why not.
 
     .DESCRIPTION
-    Wraps Get-MtAnssiAdPkiContainerAssessment, with the Cert Publishers group of the forest root
-    domain (RID 517) among the trusted principals: an enterprise CA of that domain gives it
-    rights on its objects. In a child domain, a right of an administrator of the root is left out
+    Wraps Get-MtAnssiAdPkiContainerAssessment, passing the forest root domain SID so that its
+    Cert Publishers group (RID 517) is accepted on CA objects alongside the scanned domain's. In a
+    child domain, a right of an administrator of the root is left out
     (Select-MtAnssiAdRowOutsideRoot). Returns Object, Finding, Gap, Reason and Note.
 
     Gap names, escaped for markdown, the hosts of CAs that were not accepted on the objects of
@@ -44,11 +44,9 @@ function Read-MtAnssiAdPkiAssessment {
     $listObject = Get-MtAnssiAdListObjectGap -State $State
     $note = Format-MtAnssiAdReadNote -Subject $subject -Context $reader
     $result.Note = "$note $($listObject.Note)".Trim()
-    $trusted = [System.Collections.Generic.HashSet[string]]::new($Context.TrustedSid,
-        [System.StringComparer]::OrdinalIgnoreCase)
-    if ($Context.ForestRootSid) { $null = $trusted.Add("$($Context.ForestRootSid)-517") }
     try {
-        $read = Get-MtAnssiAdPkiContainerAssessment -AdState $State -TrustedSid $trusted
+        $read = Get-MtAnssiAdPkiContainerAssessment -AdState $State `
+            -TrustedSid $Context.TrustedSid -ForestRootSid $Context.ForestRootSid
     } catch {
         $result.Reason = (Format-MtAnssiAdReadFailure -Subject $subject -ErrorRecord $_ `
                 -SafeIdentity $reader.SafeIdentity) + $reader.CredentialNote

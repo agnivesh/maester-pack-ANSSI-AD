@@ -19,14 +19,19 @@ Describe 'Get-MtAnssiAdPkiContainerRule' {
             'GenericWrite|0x40000000|*'
             'GenericWrite|0x20|'
             'WriteCaCertificate|0x20|bf967932-0de6-11d0-a285-00aa003049e2'
+            'WriteCertificateTemplates|0x20|2a39c5b1-8960-11d1-aebc-0000f80367c1'
             'CreateChild|0x1|*'
         )
     }
 
-    It 'gives every right level 1, no class limit and no ignored type' {
+    It 'gives every right level 1, no ignored type, and limits templates to enrollment services' {
         foreach ($row in Get-Rule) {
             $row.Level | Should -Be 1
-            $null -eq $row.Class | Should -Be $true
+            if ($row.Control -eq 'WriteCertificateTemplates') {
+                @($row.Class) | Should -Be @('pKIEnrollmentService')
+            } else {
+                $null -eq $row.Class | Should -Be $true
+            }
             $null -eq $row.IgnoreType | Should -Be $true
             $row.Mask -is [uint32] | Should -Be $true
         }
