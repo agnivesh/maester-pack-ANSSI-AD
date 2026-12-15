@@ -207,6 +207,7 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
             @{ Label = 'account has no resultant PSO'; NoPso = $true }
             @{ Label = 'UserAccountControl has USE_DES_KEY_ONLY'; Uac = (512 -bor 0x200000) }
             @{ Label = 'UserAccountControl has DONT_EXPIRE_PASSWORD'; Uac = (512 -bor 0x10000) }
+            @{ Label = 'UserAccountControl has SMARTCARD_REQUIRED'; Uac = (512 -bor 0x40000) }
             @{ Label = 'UserAccountControl is 0 (unread)'; ZeroUac = $true }
             @{ Label = 'UserAccountControl is null'; NullUac = $true }
         ) {
