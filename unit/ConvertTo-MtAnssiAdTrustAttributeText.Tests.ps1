@@ -23,6 +23,7 @@ Describe 'ConvertTo-MtAnssiAdTrustAttributeText' {
         @{ Value = 0x200; Expected = 'CROSS_ORGANIZATION_NO_TGT_DELEGATION (0x200)' }
         @{ Value = 0x400; Expected = 'PIM_TRUST (0x400)' }
         @{ Value = 0x800; Expected = 'CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION (0x800)' }
+        @{ Value = 0x1000; Expected = 'DISABLE_AUTH_TARGET_VALIDATION (0x1000)' }
         @{ Value = 0x48; Expected = 'FOREST_TRANSITIVE, TREAT_AS_EXTERNAL (0x48)' }
         @{
             Value    = 0x2D0

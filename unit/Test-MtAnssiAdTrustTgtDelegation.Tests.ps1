@@ -180,6 +180,20 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
     }
 
     Context 'test cannot run' {
+        It 'passes when an intra-forest trust has no TrustDirection' {
+            $state = [PSCustomObject]@{
+                Trusts = @(Get-TrustFixture -Partner 'intra.example' -Direction $null `
+                        -Attributes 0x20)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustTgtDelegation | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'No inbound trust relationship allowing Kerberos delegation'
+            }
+        }
+
         It 'is skipped when a trust has no <Property>' -ForEach @(
             @{ Property = 'TrustDirection' }
             @{ Property = 'TrustAttributes' }

@@ -51,12 +51,13 @@ function ConvertTo-MtAnssiAdTrustAttributeText {
         @{ Bit = 0x200; Name = 'CROSS_ORGANIZATION_NO_TGT_DELEGATION' }
         @{ Bit = 0x400; Name = 'PIM_TRUST' }
         @{ Bit = 0x800; Name = 'CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION' }
+        @{ Bit = 0x1000; Name = 'DISABLE_AUTH_TARGET_VALIDATION' }
     )
     $parts = [System.Collections.Generic.List[string]]::new()
     foreach ($flag in $flags) {
         if (($number -band $flag.Bit) -ne 0) { $parts.Add($flag.Name) }
     }
-    if (($number -band (-bnot 0xEFF)) -ne 0) { $parts.Add('other bits') }
+    if (($number -band (-bnot 0x1EFF)) -ne 0) { $parts.Add('other bits') }
 
     return '{0} (0x{1:X})' -f ($parts -join ', '), $number
 }

@@ -57,6 +57,10 @@ function Resolve-MtAnssiAdPrimaryGroupName {
         571 = 'Allowed RODC Password Replication Group'
         572 = 'Denied RODC Password Replication Group'
     }
-    if ($wellKnown.ContainsKey($id)) { return $wellKnown[$id] }
+    $forestRootOnly = @(498, 518, 519)
+    $isForestRoot = $null -ne $GroupMap -and $GroupMap.IsForestRoot -eq $true
+    if ($wellKnown.ContainsKey($id) -and ($isForestRoot -or $id -notin $forestRootOnly)) {
+        return $wellKnown[$id]
+    }
     return 'Unknown'
 }

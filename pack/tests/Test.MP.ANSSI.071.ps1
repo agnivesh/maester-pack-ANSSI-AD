@@ -56,15 +56,17 @@
     }
 
     $trusts = @($adState.Trusts)
-    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $trusts `
+    $assessable = @($trusts | Where-Object {
+            $null -eq $_ -or $null -eq $_.TrustAttributes -or
+            ($_.TrustAttributes -band $withinForest) -eq 0 })
+    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $assessable `
             -Property 'TrustDirection', 'TrustAttributes')
     $unreadNote = "$($unread.Count) of $($trusts.Count) trust relationships could not be " +
         'assessed: the domain controller did not return their direction or attributes.'
-    $delegatingTrusts = @($trusts | Where-Object { $_ -notin $unread } | Where-Object {
+    $delegatingTrusts = @($assessable | Where-Object {
+            $_ -notin $unread -and
             ($_.TrustDirection -band $directionInbound) -ne 0 -and
-            ($_.TrustAttributes -band $withinForest) -eq 0 -and
-            ($_.TrustAttributes -band $enableTgtDelegation) -ne 0
-        })
+            ($_.TrustAttributes -band $enableTgtDelegation) -ne 0 })
     Write-Verbose "Trusts: $($trusts.Count), allowing TGT delegation: $($delegatingTrusts.Count)"
 
     if ($delegatingTrusts.Count -eq 0) {
@@ -73,9 +75,7 @@
             return $null
         }
         $summary = 'No inbound trust relationship allowing Kerberos delegation was found.'
-        if ($trusts.Count -eq 0) {
-            $summary = 'No trust relationship is configured in the domain.'
-        }
+        if ($trusts.Count -eq 0) { $summary = 'No trust relationship is configured in the domain.' }
         Add-MtTestResultDetail -Result $summary
         return $true
     }
