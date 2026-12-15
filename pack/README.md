@@ -57,7 +57,7 @@ page of the test.
 | MP.ANSSI.013 | DnsAdmins should have only privileged members and be controlled by them | 1 | Full |
 | MP.ANSSI.014 | DNS zones should accept only secure dynamic updates | 1/3 | Partial |
 | MP.ANSSI.015 | Privileged accounts should not have passwords that never expire | 1 | Full |
-| MP.ANSSI.016 | The dSHeuristics attribute should not hold dangerous settings | 1/2/3 | Full |
+| MP.ANSSI.016 | The dSHeuristics attribute should not hold dangerous settings | 1/2/4 | Full |
 | MP.ANSSI.017 | The forest functional level should be at least Windows Server 2016 | 1/3/4 | Full |
 | MP.ANSSI.018 | Privileged accounts should require Kerberos preauthentication | 1 | Full |
 | MP.ANSSI.019 | Domain controller passwords should be changed at least every 45 days | 1 | Full |
