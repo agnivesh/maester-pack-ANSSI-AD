@@ -44,8 +44,7 @@ assigned when the same read returned the attribute for another privileged accoun
 then read it. The result says how many accounts were judged this way; a restriction on one account
 alone would make it a false finding.
 
-The test does not check the authentication policies the silo applies (what they restrict), nor
-whether the domain functional level allows silos.
+The test does not check the authentication policies the silo applies (what they restrict); when the domain functional level is below Windows Server 2012 R2 (level 6), passing and failing results include a warning because Authentication Policy Silos require level 6 or higher.
 
 An account cannot be assessed when the read does not return it, returns it without
 `msDS-AssignedAuthNPolicySilo` while it returned that attribute for no other account, or returns

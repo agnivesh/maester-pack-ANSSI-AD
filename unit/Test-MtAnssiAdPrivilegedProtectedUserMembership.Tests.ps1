@@ -230,4 +230,45 @@ Describe 'Test-MtAnssiAdPrivilegedProtectedUserMembership' {
             Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -BeNullOrEmpty
         }
     }
+
+    Context 'domain functional level' {
+        It 'warns on pass when DomainMode is below Windows Server 2012 R2' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('alice') }
+            Add-Member -InputObject $script:fixtureState.Domain -NotePropertyName 'DomainMode' `
+                -NotePropertyValue 'Windows2012Domain'
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match ('domain functional level.*Windows2012Domain.*' +
+                    'below Windows Server 2012 R2') -and
+                $Result -match 'Protected Users'
+            }
+        }
+
+        It 'warns on fail when DomainMode is below Windows Server 2012 R2' {
+            Use-PrivilegedAd -Group $groups -Member @{ 'Domain Admins' = @('alice') }
+            Add-Member -InputObject $script:fixtureState.Domain -NotePropertyName 'DomainMode' `
+                -NotePropertyValue 'Windows2012Domain'
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match ('domain functional level.*Windows2012Domain.*' +
+                    'below Windows Server 2012 R2') -and
+                $Result -match 'Protected Users'
+            }
+        }
+
+        It 'does not warn when DomainMode is Windows2012R2Domain or higher' {
+            Use-PrivilegedAd -Group $groups -Member @{
+                'Domain Admins' = @('alice'); 'Protected Users' = @('alice') }
+            Add-Member -InputObject $script:fixtureState.Domain -NotePropertyName 'DomainMode' `
+                -NotePropertyValue 'Windows2012R2Domain'
+
+            Test-MtAnssiAdPrivilegedProtectedUserMembership | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -notmatch 'below Windows Server 2012 R2'
+            }
+        }
+    }
 }

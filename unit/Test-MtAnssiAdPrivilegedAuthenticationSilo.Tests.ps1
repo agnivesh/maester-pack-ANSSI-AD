@@ -283,4 +283,43 @@ Describe 'Test-MtAnssiAdPrivilegedAuthenticationSilo' {
             Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -BeNullOrEmpty
         }
     }
+
+    Context 'domain functional level' {
+        It 'warns on pass when DomainMode is below Windows Server 2012 R2' {
+            Use-Silo
+            Add-Member -InputObject $script:fixtureState.Domain -NotePropertyName 'DomainMode' `
+                -NotePropertyValue 'Windows2012Domain'
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match ('domain functional level.*Windows2012Domain.*' +
+                    'below Windows Server 2012 R2') -and
+                $Result -match 'Authentication Policy Silo'
+            }
+        }
+
+        It 'warns on fail when DomainMode is below Windows Server 2012 R2' {
+            Use-Silo -Silo @() -Assigned @{ alice = $null }
+            Add-Member -InputObject $script:fixtureState.Domain -NotePropertyName 'DomainMode' `
+                -NotePropertyValue 'Windows2012Domain'
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match ('domain functional level.*Windows2012Domain.*' +
+                    'below Windows Server 2012 R2') -and
+                $Result -match 'Authentication Policy Silo'
+            }
+        }
+
+        It 'does not warn when DomainMode is Windows2012R2Domain or higher' {
+            Use-Silo
+            Add-Member -InputObject $script:fixtureState.Domain -NotePropertyName 'DomainMode' `
+                -NotePropertyValue 'Windows2012R2Domain'
+
+            Test-MtAnssiAdPrivilegedAuthenticationSilo | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -notmatch 'below Windows Server 2012 R2'
+            }
+        }
+    }
 }

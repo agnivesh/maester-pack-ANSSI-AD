@@ -58,16 +58,19 @@
 
     $accounts = @($privileged.Account | Where-Object { $_.Kind -eq 'User' })
     $split = Select-MtAnssiAdProtectedUserGap -Privileged $privileged -Account $accounts
+    $dflNote = Get-MtAnssiAdDfl2012R2Note -State $adState -Feature 'Protected Users'
+    $dflSuffix = if ($dflNote) { " $dflNote" } else { '' }
     $text = @{
         Scope  = 'privileged user accounts'
         Unread = 'a member of Protected Users could not be followed, the group hides members ' +
         '(memberOf shows one it does not list), the type of a group nested ' +
         'in it was not read, or it may be one of the groups returned without their SID'
-        Pass   = "All $($accounts.Count) privileged user accounts are members of Protected Users."
+        Pass   = "All $($accounts.Count) privileged user accounts are members of Protected " +
+        "Users.$dflSuffix"
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) privileged user accounts are " +
         'not members of Protected Users, which would enforce Kerberos with AES, shorten their ' +
         'tickets, keep their credentials off the computers they use and block delegation.' +
-        $split.Doubt
+        "$($split.Doubt)$dflSuffix"
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding @($split.Finding) `
         -Unassessed $split.Unassessed -Total $accounts.Count -Text $text
