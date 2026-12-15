@@ -6,8 +6,9 @@ function Test-MtAnssiAdSpnEncryption {
     .DESCRIPTION
     Returns $true when msDS-SupportedEncryptionTypes is a valid integer with AES128 (0x8) or
     AES256 (0x10) enabled, no DES or RC4 bits (0x7) enabled, and UserAccountControl does not have
-    USE_DES_KEY_ONLY (0x200000) set. Fails closed ($false) when msDS-SupportedEncryptionTypes is
-    missing or not a number, or when UserAccountControl cannot be read (0 or $null).
+    USE_DES_KEY_ONLY (0x200000) or DONT_EXPIRE_PASSWORD (0x10000) set. Fails closed ($false) when
+    msDS-SupportedEncryptionTypes is missing or not a number, or when UserAccountControl cannot be
+    read (0 or $null).
 
     .PARAMETER AccountRow
     The LDAP row of the account with msDS-SupportedEncryptionTypes.
@@ -34,6 +35,6 @@ function Test-MtAnssiAdSpnEncryption {
     if (($types -band 0x18) -eq 0 -or ($types -band 0x7) -ne 0) { return $false }
 
     $uac = ConvertTo-MtAnssiAdUserAccountControl -Value $UserAccountControl
-    if ($null -eq $uac -or ($uac -band 0x200000) -ne 0) { return $false }
+    if ($null -eq $uac -or ($uac -band 0x210000) -ne 0) { return $false }
     return $true
 }

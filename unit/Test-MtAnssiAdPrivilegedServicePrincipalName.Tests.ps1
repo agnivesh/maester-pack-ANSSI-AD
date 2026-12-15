@@ -194,6 +194,7 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
             @{ Label = 'PSO maximum password age never expires (0)'; Age = '0' }
             @{ Label = 'PSO maximum password age never expires (MinValue)'
                 Age = '-9223372036854775808' }
+            @{ Label = 'PSO maximum password age is positive'; Age = '864000000000' }
             @{ Label = 'PasswordLastSet is older than PSO whenChanged'
                 PwdDate = [datetime]::new(2026, 1, 1, 11, 59, 59, [System.DateTimeKind]::Utc) }
             @{ Label = 'PasswordLastSet equals PSO whenChanged'
@@ -205,6 +206,7 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
             @{ Label = 'msDS-SupportedEncryptionTypes is null'; NullEnc = $true }
             @{ Label = 'account has no resultant PSO'; NoPso = $true }
             @{ Label = 'UserAccountControl has USE_DES_KEY_ONLY'; Uac = (512 -bor 0x200000) }
+            @{ Label = 'UserAccountControl has DONT_EXPIRE_PASSWORD'; Uac = (512 -bor 0x10000) }
             @{ Label = 'UserAccountControl is 0 (unread)'; ZeroUac = $true }
             @{ Label = 'UserAccountControl is null'; NullUac = $true }
         ) {
@@ -275,6 +277,12 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
             Use-SpnAd -User @(Get-User) -ThrowOnExceptionRead $true
 
             Test-MtAnssiAdPrivilegedServicePrincipalName | Should -Be $true
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -like '(|(distinguishedName=*'
+            } -Times 0 -Exactly
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -like '*(objectClass=msDS-PasswordSettingsContainer)*'
+            } -Times 0 -Exactly
         }
     }
 

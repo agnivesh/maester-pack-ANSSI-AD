@@ -29,7 +29,7 @@ function Test-MtAnssiAdSpnPso {
     $ticks = 0L
     $rawAge = [string]@($PsoRow.Attribute['msDS-MaximumPasswordAge'])[0]
     if (-not [long]::TryParse($rawAge, [ref]$ticks)) { return $false }
-    if ($ticks -eq [long]::MinValue -or $ticks -eq 0) { return $false }
-    $maxAge = [timespan]::FromTicks([Math]::Abs($ticks))
+    if ($ticks -eq [long]::MinValue -or $ticks -ge 0) { return $false }
+    $maxAge = [timespan]::FromTicks(-$ticks)
     return ($maxAge.TotalDays -lt 1095)
 }
