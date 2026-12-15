@@ -44,9 +44,10 @@
     Write-Verbose 'Starting Test-MtAnssiAdFunctionalLevel'
 
     $thresholds = @(@{ Below = 4; Grade = 1 }, @{ Below = 6; Grade = 3 }, @{ Below = 7; Grade = 4 })
-    $levelNames = @('Windows 2000', 'Windows Server 2003 interim', 'Windows Server 2003',
-        'Windows Server 2008', 'Windows Server 2008 R2', 'Windows Server 2012',
-        'Windows Server 2012 R2', 'Windows Server 2016 or later')
+    $levelNames = @{ 0 = 'Windows 2000'; 1 = 'Windows Server 2003 interim'
+        2 = 'Windows Server 2003'; 3 = 'Windows Server 2008'; 4 = 'Windows Server 2008 R2'
+        5 = 'Windows Server 2012'; 6 = 'Windows Server 2012 R2'; 7 = 'Windows Server 2016'
+        10 = 'Windows Server 2025' }
 
     $adState = Get-MtADDomainState -Categories @('Forest', 'Domain')
 
@@ -63,7 +64,7 @@
         return $null
     }
 
-    $forestName = $levelNames[[Math]::Min($forestLevel, 7)]
+    $forestName = $levelNames[$forestLevel] ?? 'Windows Server 2016 or later'
     $grade = @($thresholds | Where-Object { $forestLevel -lt $_.Below })[0].Grade
     Write-Verbose "Forest functional level: $forestLevel, ANSSI grade: $grade"
 
@@ -86,7 +87,7 @@
     $domainNote = ''
     $domainLevel = ConvertTo-MtAnssiAdFunctionalLevel -Mode $adState.Domain.DomainMode
     if ($null -ne $domainLevel) {
-        $domainName = $levelNames[[Math]::Min($domainLevel, 7)]
+        $domainName = $levelNames[$domainLevel] ?? 'Windows Server 2016 or later'
         $domainNote = " The functional level of the domain is $domainName (level $domainLevel)."
     }
 

@@ -12,6 +12,7 @@ Describe 'ConvertTo-MtAnssiAdFunctionalLevel' {
         @{ Mode = 'Windows2012Forest'; Expected = 5 }
         @{ Mode = 'Windows2012R2Forest'; Expected = 6 }
         @{ Mode = 'Windows2016Forest'; Expected = 7 }
+        @{ Mode = 'Windows2025Forest'; Expected = 10 }
     ) {
         InModuleScope Maester -Parameters @{ Mode = $Mode } {
             ConvertTo-MtAnssiAdFunctionalLevel -Mode $Mode
@@ -23,6 +24,7 @@ Describe 'ConvertTo-MtAnssiAdFunctionalLevel' {
         @{ Mode = 'Windows2003InterimDomain'; Expected = 1 }
         @{ Mode = 'Windows2008R2Domain'; Expected = 4 }
         @{ Mode = 'Windows2016Domain'; Expected = 7 }
+        @{ Mode = 'Windows2025Domain'; Expected = 10 }
     ) {
         InModuleScope Maester -Parameters @{ Mode = $Mode } {
             ConvertTo-MtAnssiAdFunctionalLevel -Mode $Mode
