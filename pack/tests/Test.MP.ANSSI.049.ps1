@@ -29,7 +29,7 @@
     the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdPrivilegedContainerPermission
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.049.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.049',

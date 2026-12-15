@@ -23,7 +23,7 @@
     $false when one does, and $null when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdDisplaySpecifierScript
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.012.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.012',

@@ -29,7 +29,7 @@
     skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdDnsAdminsGroup
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.013.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.013',

@@ -23,7 +23,7 @@
     did not, and $null when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdServerStalePassword45Day
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.060.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.060',

@@ -3,9 +3,15 @@
     $script:packTests = @(
         Get-ChildItem -Path (Join-Path $root 'pack/tests') -Filter 'Test.MP.ANSSI.*.ps1' |
             ForEach-Object {
-                $title = (Select-String -Path $_.FullName -Pattern "Title = '([^']+)'").Matches |
-                    Select-Object -First 1
-                @{ Id = $_.BaseName -replace '^Test\.', ''; Title = $title.Groups[1].Value }
+                $raw = Get-Content -LiteralPath $_.FullName -Raw
+                $title = [regex]::Match($raw, "Title = '([^']+)'").Groups[1].Value
+                $linkMatch = [regex]::Match($raw, '(?m)^\s*\.LINK\s*\r?\n\s*(\S+)')
+                $link = if ($linkMatch.Success) { $linkMatch.Groups[1].Value } else { '' }
+                @{
+                    Id    = $_.BaseName -replace '^Test\.', ''
+                    Title = $title
+                    Link  = $link
+                }
             }
     )
 }
@@ -17,6 +23,9 @@ BeforeAll {
         Get-ChildItem -Path (Join-Path $root 'pack/tests') -Filter 'Test.MP.ANSSI.*.ps1' |
             ForEach-Object { $_.BaseName -replace '^Test\.', '' }
     )
+    $suitePath = Join-Path $root 'pack/tests/suite.json'
+    $suite = Get-Content -LiteralPath $suitePath -Raw | ConvertFrom-Json
+    $script:helpUrlTemplate = $suite.HelpUrlTemplate
 }
 
 Describe 'COVERAGE.csv' {
@@ -71,5 +80,10 @@ Describe 'COVERAGE.csv' {
         $listed.Count | Should -Be 1
         $listed[0].Coverage | Should -BeIn @('Full', 'Partial')
         $listed[0].'Pack test title' | Should -Be $Title
+    }
+
+    It 'points <Id> .LINK to its pack documentation page' -ForEach $packTests {
+        $expectedUrl = $helpUrlTemplate -replace '\{Id\}', $Id
+        $Link | Should -Be $expectedUrl
     }
 }

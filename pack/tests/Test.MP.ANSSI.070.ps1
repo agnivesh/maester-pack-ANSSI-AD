@@ -20,7 +20,7 @@
     is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdSidHistoryPresent
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.070.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.070',

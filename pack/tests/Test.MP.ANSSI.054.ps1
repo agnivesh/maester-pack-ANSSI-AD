@@ -25,7 +25,7 @@
     Returns $true when every controller has a subscription, else $false; $null when skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdSysvolNtfrsReplication
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.054.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.054',

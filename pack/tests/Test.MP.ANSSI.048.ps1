@@ -19,7 +19,7 @@
     Returns $true when no managed service account is stale, else $false; $null if skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdManagedServiceAccountStalePassword
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.048.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.048',

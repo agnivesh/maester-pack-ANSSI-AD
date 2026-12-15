@@ -17,7 +17,7 @@
     Returns $true when at most 25% of enabled accounts are dormant, else $false; $null if skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdAccountDormant
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.037.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.037',

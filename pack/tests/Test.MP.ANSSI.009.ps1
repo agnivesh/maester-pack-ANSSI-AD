@@ -27,7 +27,7 @@
     Returns $true when none allows it, $false when one does, $null when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdDcResourceDelegation
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.009.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.009',

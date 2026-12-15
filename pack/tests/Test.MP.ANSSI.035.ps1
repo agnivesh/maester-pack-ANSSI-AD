@@ -17,7 +17,7 @@
     Returns $true when no outbound trust is unfiltered, else $false; $null when skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdTrustDomainNotFiltered
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.035.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.035',
