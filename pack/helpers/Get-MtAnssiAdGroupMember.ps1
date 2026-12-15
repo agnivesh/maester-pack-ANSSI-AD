@@ -54,7 +54,8 @@ function Get-MtAnssiAdGroupMember {
 
     $groupFilter = "(&(objectClass=group)(objectSid=$(ConvertTo-MtAnssiAdSidFilter -Sid $Sid)))"
     $group = @(Search-MtAnssiAdLdap -Evidence $Evidence -Filter $groupFilter `
-            -Attribute 'member' -BinaryAttribute 'objectSid') | Select-Object -First 1
+            -Attribute @('member', 'groupType') -BinaryAttribute 'objectSid') |
+        Select-Object -First 1
     if ($null -eq $group) {
         Write-Verbose "No group has the SID $Sid."
         return $null
@@ -62,11 +63,15 @@ function Get-MtAnssiAdGroupMember {
 
     $dnFilter = ConvertTo-MtAnssiAdLdapFilterValue -Value $group.DistinguishedName
     $rows = Search-MtAnssiAdLdap -Evidence $Evidence -Filter "(memberOf=$dnFilter)" `
-        -Attribute @() -BinaryAttribute 'objectSid'
+        -Attribute @('objectClass', 'groupType') -BinaryAttribute 'objectSid'
     $sidByDn = @{}
+    $objectClassByDn = @{}
+    $groupTypeByDn = @{}
     foreach ($row in $rows) {
         $bytes = @($row.Attribute['objectSid'])[0]
         $sidByDn[$row.DistinguishedName] = ConvertFrom-MtAnssiAdSidByte -Byte $bytes
+        $objectClassByDn[$row.DistinguishedName] = $row.Attribute['objectClass']
+        $groupTypeByDn[$row.DistinguishedName] = @($row.Attribute['groupType'])[0]
     }
     $union = Merge-MtAnssiAdGroupMember -Listed $group.Attribute['member'] `
         -Found @($rows | ForEach-Object { $_.DistinguishedName })
@@ -78,12 +83,15 @@ function Get-MtAnssiAdGroupMember {
             DistinguishedName = [string]$dn
             Sid               = $sidByDn[[string]$dn]
             IsInDomain        = $domain -eq (Get-MtAnssiAdDnDomain -DistinguishedName $dn)
+            ObjectClass       = $objectClassByDn[[string]$dn]
+            GroupType         = $groupTypeByDn[[string]$dn]
         }
     }
     $withSid = @($member | Where-Object { $null -ne $_.Sid }).Count
     Write-Verbose "Group $Sid has $($union.Member.Count) members, $withSid read with a SID."
     return [pscustomobject]@{
         DistinguishedName = $group.DistinguishedName
+        GroupType         = @($group.Attribute['groupType'])[0]
         HiddenCount       = $union.HiddenCount
         Member            = @($member)
     }

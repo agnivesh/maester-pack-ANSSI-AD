@@ -26,9 +26,10 @@
     # not return it. An unlisted one is missing from the member attribute of the group.
     function Get-MemberFixture {
         param([string] $Sid, [string] $Dn = ($script:fsp -f $Sid), [switch] $Unread,
-            [switch] $Unlisted)
+            [switch] $Unlisted, [string[]] $ObjectClass, [string] $GroupType)
         [PSCustomObject]@{
             Dn = $Dn; Sid = $Sid; Unread = [bool]$Unread; Unlisted = [bool]$Unlisted
+            ObjectClass = $ObjectClass; GroupType = $GroupType
         }
     }
 
@@ -77,24 +78,38 @@
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         $byFilter = @{}
         $byMemberOf = @{}
+        $byThrow = @{}
         foreach ($sid in $GroupMap.Keys) {
             $entry = $GroupMap[$sid]
             $hex = InModuleScope Maester -Parameters @{ Sid = $sid } {
                 param($Sid)
                 ConvertTo-MtAnssiAdSidFilter -Sid $Sid
             }
-            $byFilter["(&(objectClass=group)(objectSid=$hex))"] = @([PSCustomObject]@{
+            $filterKey = "(&(objectClass=group)(objectSid=$hex))"
+            if ($entry.Throw) {
+                $byThrow[$filterKey] = $entry.Throw
+                continue
+            }
+            $groupAttr = @{
+                member = @($entry.Member | Where-Object { -not $_.Unlisted } | ForEach-Object Dn)
+            }
+            if ($entry.GroupType) { $groupAttr['groupType'] = @([string]$entry.GroupType) }
+            $byFilter[$filterKey] = @([PSCustomObject]@{
                     DistinguishedName = $entry.Dn
-                    Attribute         = @{ member = @($entry.Member | ForEach-Object Dn) }
+                    Attribute         = $groupAttr
                 })
             $escDn = InModuleScope Maester -Parameters @{ Dn = $entry.Dn } {
                 param($Dn)
                 ConvertTo-MtAnssiAdLdapFilterValue -Value $Dn
             }
-            $byMemberOf["(memberOf=$escDn)"] = @(foreach ($m in $entry.Member) {
+            $byMemberOf["(memberOf=$escDn)"] = @(
+                foreach ($m in $entry.Member | Where-Object { -not $_.Unread }) {
+                    $mAttr = @{ objectSid = @(, (Get-SidByte $m.Sid)) }
+                    if ($m.ObjectClass) { $mAttr['objectClass'] = $m.ObjectClass }
+                    if ($m.GroupType) { $mAttr['groupType'] = @($m.GroupType) }
                     [PSCustomObject]@{
                         DistinguishedName = $m.Dn
-                        Attribute         = @{ objectSid = @(, (Get-SidByte $m.Sid)) }
+                        Attribute         = $mAttr
                     }
                 })
         }
@@ -102,6 +117,7 @@
             $Filter -like '(&(objectClass=group)*'
         } -MockWith ({
                 param($Filter)
+                if ($byThrow.ContainsKey($Filter)) { throw $byThrow[$Filter] }
                 if ($byFilter.ContainsKey($Filter)) { $byFilter[$Filter] } else { @() }
             }.GetNewClosure())
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
@@ -250,6 +266,125 @@ Describe 'Test-MtAnssiAdPreWindows2000AnonymousAccess' {
             }
 
             Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match 'NestedGroup'
+            }
+        }
+
+        It 'fails on direct Anonymous Logon even if nested group lookup throws' {
+            $customSid = 'S-1-5-21-1-2-3-1001'
+            $customDn = 'CN=NestedGroup,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(
+                        (Get-MemberFixture 'S-1-5-7'),
+                        (Get-MemberFixture $customSid -Dn $customDn)
+                    )
+                }
+                $customSid     = @{ Throw = 'Nested lookup failed.' }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -Be $false
+        }
+
+        It 'is skipped cleanly when nested group lookup throws and no direct match exists' {
+            $customSid = 'S-1-5-21-1-2-3-1001'
+            $customDn = 'CN=NestedGroup,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn)
+                }
+                $customSid     = @{ Throw = 'Nested lookup failed.' }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'Nested lookup failed'
+            }
+        }
+
+        It 'is skipped when a nested group has hidden members' {
+            $customSid = 'S-1-5-21-1-2-3-1001'
+            $customDn = 'CN=NestedGroup,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn)
+                }
+                $customSid     = @{
+                    Dn     = $customDn
+                    Member = @(Get-MemberFixture 'S-1-5-11' -Unlisted)
+                }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'is skipped when a nested group has a member without a SID' {
+            $customSid = 'S-1-5-21-1-2-3-1001'
+            $customDn = 'CN=NestedGroup,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn)
+                }
+                $customSid     = @{
+                    Dn     = $customDn
+                    Member = @(
+                        Get-MemberFixture -Dn 'CN=Hidden,OU=Staff,DC=contoso,DC=com' -Unread)
+                }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'does not traverse a distribution group without the 0x80000000 security flag' {
+            $distSid = 'S-1-5-21-1-2-3-1009'
+            $distDn = 'CN=DistGroup,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $distSid -Dn $distDn `
+                            -ObjectClass @('top', 'group') -GroupType '2')
+                }
+                $distSid       = @{
+                    Dn        = $distDn
+                    GroupType = '2'
+                    Member    = @(Get-MemberFixture 'S-1-5-7')
+                }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -Be $true
+        }
+
+        It 'does not query known leaf user or computer members as groups' {
+            $userSid = 'S-1-5-21-1-2-3-1105'
+            $userDn = 'CN=Alice,OU=Staff,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $userSid -Dn $userDn `
+                            -ObjectClass @('top', 'person', 'organizationalPerson', 'user'))
+                }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -Be $true
+
+            $userHex = InModuleScope Maester -Parameters @{ Sid = $userSid } {
+                param($Sid)
+                ConvertTo-MtAnssiAdSidFilter -Sid $Sid
+            }
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly `
+                -ParameterFilter { $Filter -eq "(&(objectClass=group)(objectSid=$userHex))" }
         }
 
         It 'terminates cleanly on a group membership cycle without Anonymous Logon' {

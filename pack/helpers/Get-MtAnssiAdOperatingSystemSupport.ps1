@@ -49,6 +49,7 @@ function Get-MtAnssiAdOperatingSystemSupport {
         ,@('Windows Server 2008 R2', '2020-01-14')
         ,@('Windows Server 2008', '2020-01-14')
         ,@('Windows Small Business Server 2011', '2020-01-14')
+        ,@('Windows Small Business Server 2008', '2020-01-14')
         ,@('Windows Small Business Server', '2015-07-14')
         ,@('Windows Server 2012 R2', '2023-10-10')
         ,@('Windows Server 2012', '2023-10-10')

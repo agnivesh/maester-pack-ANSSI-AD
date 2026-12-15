@@ -27,7 +27,7 @@ function Get-MtAnssiAdNestedGroupMember {
     Returns all direct and nested members of the group.
     #>
     [CmdletBinding()]
-    [OutputType([object[]])]
+    [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)]
         [AllowNull()]
@@ -58,18 +58,21 @@ function Get-MtAnssiAdNestedGroupMember {
         $queue.Enqueue($member)
     }
 
+    $incomplete = $false
     while ($queue.Count -gt 0) {
         $current = $queue.Dequeue()
-        if ($current.Sid -and $visitedSids.Add($current.Sid)) {
-            $nested = Get-MtAnssiAdGroupMember -Evidence $Evidence -Sid $current.Sid
-            if ($nested -and $visitedDns.Add($nested.DistinguishedName)) {
-                foreach ($child in $nested.Member) {
-                    $allMembers.Add($child)
-                    $queue.Enqueue($child)
-                }
-            }
+        if (-not (Test-MtAnssiAdSecurityGroupCandidate -Member $current)) { continue }
+        if (-not $visitedSids.Add($current.Sid)) { continue }
+        $nested = Get-MtAnssiAdGroupMember -Evidence $Evidence -Sid $current.Sid
+        if ($nested -and $visitedDns.Add($nested.DistinguishedName)) {
+            $childIncomplete = Expand-MtAnssiAdNestedGroupChild -Group $nested `
+                -AllMembers $allMembers -Queue $queue
+            $incomplete = $incomplete -or $childIncomplete
         }
     }
 
-    return @($allMembers)
+    return [pscustomobject]@{
+        Member     = @($allMembers)
+        Incomplete = $incomplete
+    }
 }

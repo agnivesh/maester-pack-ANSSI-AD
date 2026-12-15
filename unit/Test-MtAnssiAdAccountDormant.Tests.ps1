@@ -300,6 +300,38 @@ Describe 'Test-MtAnssiAdAccountDormant' {
                 $Result -notmatch 'unknown'
             }
         }
+
+        It 'counts enabled account without dates in EnabledCount and fails above 25%' {
+            $noDates = Get-AccountFixture -Name 'nodates' -Enabled $true `
+                -LogonDaysAgo $null -CreatedDaysAgo $null
+            $computers = @(Get-AccountList -Prefix 'pc' -Dormant 2 -Active 1)
+            $state = [PSCustomObject]@{ Users = @($noDates); Computers = $computers }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdAccountDormant | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^2 of 4 enabled accounts' -and
+                $Result -match 'userAccountControl or activity dates'
+            }
+        }
+
+        It 'mentions activity dates when skipping for an enabled account without dates' {
+            $noDates = Get-AccountFixture -Name 'nodates' -Enabled $true `
+                -LogonDaysAgo $null -CreatedDaysAgo $null
+            $state = [PSCustomObject]@{
+                Users     = @($noDates, (Get-AccountFixture -Name 'active'))
+                Computers = @(Get-ControllerFixture)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdAccountDormant | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'userAccountControl or activity dates'
+            }
+        }
     }
 
     Context 'test cannot run' {

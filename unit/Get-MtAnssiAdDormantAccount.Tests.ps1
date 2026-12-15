@@ -144,7 +144,7 @@ Describe 'Get-MtAnssiAdDormantAccount' {
         }
 
         $result.UnassessedCount | Should -Be 1
-        $result.EnabledCount | Should -Be 0
+        $result.EnabledCount | Should -Be 1
         @($result.Dormant).Count | Should -Be 0
     }
 

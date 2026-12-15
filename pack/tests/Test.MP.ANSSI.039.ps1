@@ -49,7 +49,6 @@
     param()
 
     Write-Verbose 'Starting Test-MtAnssiAdPreWindows2000AnonymousAccess'
-
     $adState = Get-MtADDomainState -Categories @('Domain')
     $groupName = 'the Pre-Windows 2000 Compatible Access group (S-1-5-32-554)'
     $read = Read-MtAnssiAdGroupMember -State $adState -Sid 'S-1-5-32-554' -Name $groupName `
@@ -58,15 +57,26 @@
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
-
     $group = $read.Group
-    $allMembers = Get-MtAnssiAdNestedGroupMember -Evidence $adState.ProtocolEvidence `
-        -RootSid 'S-1-5-32-554' -RootDn $group.DistinguishedName -DirectMember $group.Member
-    $anonymous = @($allMembers | Where-Object { $_.Sid -eq 'S-1-5-7' })
     $note = $read.Note
+    $anonymous = @($group.Member | Where-Object { $_.Sid -eq 'S-1-5-7' })
+    $isIncomplete = $read.IsIncomplete
+    if ($anonymous.Count -eq 0) {
+        try {
+            $nested = Get-MtAnssiAdNestedGroupMember -Evidence $adState.ProtocolEvidence `
+                -RootSid 'S-1-5-32-554' -RootDn $group.DistinguishedName -DirectMember $group.Member
+        } catch {
+            $ctx = Get-MtAnssiAdReadContext -State $adState
+            $msg = (Format-MtAnssiAdReadFailure -Subject "The nested members of $groupName" `
+                    -ErrorRecord $_ -SafeIdentity $ctx.SafeIdentity) + $ctx.CredentialNote
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $msg
+            return $null
+        }
+        $anonymous = @($nested.Member | Where-Object { $_.Sid -eq 'S-1-5-7' })
+        $isIncomplete = $isIncomplete -or $nested.Incomplete
+    }
     Write-Verbose "Members: $(@($group.Member).Count), Anonymous Logon: $($anonymous.Count)"
-
-    if ($anonymous.Count -eq 0 -and $read.IsIncomplete) {
+    if ($anonymous.Count -eq 0 -and $isIncomplete) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "No member of $groupName is Anonymous Logon (S-1-5-7) among those read. $note")
         return $null
@@ -77,10 +87,10 @@
             "(S-1-5-7). It has $(@($group.Member).Count) direct members. $note")
         return $true
     }
-
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $anonymous -Column ([ordered]@{
             'Member of Pre-Windows 2000 Compatible Access' = { $_.DistinguishedName }
             'SID'                                          = { $_.Sid }
+            'Containing group'                             = { $_.ContainingGroup ?? 'Direct' }
         })
     Add-MtTestResultDetail -Result (
         'The Pre-Windows 2000 Compatible Access group includes Anonymous Logon (S-1-5-7), which ' +
