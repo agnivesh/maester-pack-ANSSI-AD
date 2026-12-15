@@ -79,17 +79,19 @@
             $_.Item.SamAccountName ?? $_.DistinguishedName
         } | Sort-Object -Unique).Count
     $finding = @()
+    $grade = ($uniqueSamCount -gt $limit) ? 1 : 2
     $severity = Get-MtAnssiAdSeverity -Grade 1, 2
     if ($counted.Count -gt $limit) {
         $finding = $counted
-        $severity = Get-MtAnssiAdSeverity -Grade (($uniqueSamCount -gt $limit) ? 1 : 2)
+        $severity = Get-MtAnssiAdSeverity -Grade $grade
     }
     $text = @{
         Scope  = 'privileged accounts'
         Unread = ''
         Skip   = "$summary The list of accounts may be incomplete, so the count may be too low."
         Pass   = $summary
-        Fail   = "$summary That is too many to keep track of: review who really needs these rights."
+        Fail   = "ANSSI level $grade ($severity): $summary That is too many to keep track of: " +
+        'review who really needs these rights.'
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding $finding `
         -Unassessed 0 -Total $counted.Count -Text $text -Severity $severity

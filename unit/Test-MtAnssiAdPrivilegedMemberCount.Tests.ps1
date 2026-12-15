@@ -112,14 +112,20 @@ Describe 'Test-MtAnssiAdPrivilegedMemberCount' {
             Use-Count -Count 51
 
             Test-MtAnssiAdPrivilegedMemberCount | Should -Be $false
-            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'Critical' }
+            Should -Invoke @script:detail -ParameterFilter {
+                $Severity -eq 'Critical' -and
+                $Result -match 'ANSSI level 1 \(Critical\):'
+            }
         }
 
         It 'fails at level 2 (High) when only distinct account count exceeds limit' {
             Use-Count -Count 51 -DuplicateSam
 
             Test-MtAnssiAdPrivilegedMemberCount | Should -Be $false
-            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'High' }
+            Should -Invoke @script:detail -ParameterFilter {
+                $Severity -eq 'High' -and
+                $Result -match 'ANSSI level 2 \(High\):'
+            }
         }
     }
 

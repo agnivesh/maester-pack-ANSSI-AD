@@ -26,9 +26,14 @@ the accounts. ANSSI rates the finding at level 1 (`Critical`) when the count of 
 deduplicated by `sAMAccountName` exceeds the limit, and at level 2 (`High`) when only the count of
 distinct accounts exceeds the limit (within a single domain `sAMAccountName` is unique, so both
 counts coincide unless accounts share `sAMAccountName`; on pass, the severity is `Critical`, the
-most severe possible grade). It counts only the privileged accounts of the domain that was
-collected, while ANSSI counts those of the whole forest: in a forest of several domains, run it in
-each domain and add the counts.
+most severe possible grade). Because Maester 3.0's report badge uses the declared `Critical`
+severity unless overridden by run configuration, the failure text states the computed ANSSI level
+and severity (`ANSSI level 1 (Critical)` or `ANSSI level 2 (High)`). It counts only the privileged
+accounts of the domain that was collected, while ANSSI counts those of the whole forest: in a
+forest of several domains, run it in each domain. Where coverage is complete, adding the per-domain
+distinct account counts establishes the Level 2 total, whereas Level 1 deduplicates by
+`sAMAccountName` across all domains; because a passing domain result gives only the count without
+listing the account names, adding the reported totals cannot establish whether Level 1 also fails.
 
 When the list of privileged accounts may be incomplete, a count under the limit may be too low: the
 test is then skipped, and the reason gives the count and the limit, so that the counts of several
