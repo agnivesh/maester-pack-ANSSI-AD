@@ -28,6 +28,9 @@ function Write-MtAnssiAdResourceDelegationVerdict {
     $findings = @($Read.Account | Where-Object { $_.Type })
     $unassessed = @($Read.Account).Count - $findings.Count
     $note = $Read.ReadNote
+    $extraGap = @($Read.ListObjectGap | Where-Object { $_ } |
+            Where-Object { -not $note.Contains($_) }) -join ' '
+    $note = @($extraGap, $note | Where-Object { $_ }) -join ' '
     if ($unassessed -gt 0) {
         $note = "$unassessed of $($Read.RowCount) objects with " +
         'msDS-AllowedToActOnBehalfOfOtherIdentity could not be assessed: their account name ' +
@@ -35,7 +38,8 @@ function Write-MtAnssiAdResourceDelegationVerdict {
     }
     Write-Verbose "Privileged accounts with resource-based delegation: $($findings.Count)"
 
-    if ($findings.Count -eq 0 -and ($unassessed -gt 0 -or $Read.TargetGap)) {
+    if ($findings.Count -eq 0 -and ($unassessed -gt 0 -or $Read.TargetGap -or
+            $Read.ListObjectGap)) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $note
         return $null
     }

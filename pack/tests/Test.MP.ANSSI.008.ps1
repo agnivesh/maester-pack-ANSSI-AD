@@ -66,27 +66,32 @@
         return $null
     }
 
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $gapText = (@($read.UnreadText, $listObject.Gap |
+            Where-Object { $_ } | Where-Object { -not $read.ReadNote.Contains($_) })) -join ' '
+    $readNote = ((@($read.ReadNote) + @($listObject.Note |
+            Where-Object { $_ } |
+            Where-Object { -not $read.ReadNote.Contains($_) })) -join ' ').Trim()
+
     $findings = @($read.Account)
     Write-Verbose "Accounts with constrained delegation to a privileged service: $($findings.Count)"
-    if ($findings.Count -eq 0 -and ($read.TargetGap -or $read.UnreadText)) {
+    if ($findings.Count -eq 0 -and ($read.TargetGap -or $gapText)) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "$($read.UnreadText) $($read.ReadNote)".TrimStart())
+            "$gapText $readNote".Trim())
         return $null
     }
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             'No account has constrained delegation to a domain controller, to krbtgt or to a ' +
-            'service of a privileged account. ' +
-            $read.ReadNote)
+            "service of a privileged account. $readNote")
         return $true
     }
 
     $table = Format-MtAnssiAdDelegationTable -Account $findings
-    $note = if ($read.UnreadText) { " $($read.UnreadText)" } else { '' }
-    Add-MtTestResultDetail -Result (
-        "$($findings.Count) accounts have constrained delegation to a domain controller, to " +
-        'krbtgt or to a service of a privileged account. They can obtain tickets to that ' +
-        'service on behalf of other users and ' +
-        "take over the domain.$note $($read.ReadNote)`n`n$table")
+    $summary = @("$($findings.Count) accounts have constrained delegation to a domain " +
+        'controller, to krbtgt or to a service of a privileged account. They can obtain ' +
+        'tickets to that service on behalf of other users and take over the domain.',
+        $gapText, $readNote | Where-Object { $_ }) -join ' '
+    Add-MtTestResultDetail -Result "$summary`n`n$table"
     return $false
 }
