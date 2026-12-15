@@ -246,7 +246,7 @@ Describe 'Get-MtAnssiAdAceControl' {
     It 'lets an inherited deny typed <Deny> cancel a write for <To>: <Count> left' -ForEach @(
         @{ Deny = 'domainDNS'; To = 'all'; Count = 1 }
         @{ Deny = ''; To = 'all'; Count = 0 }
-        @{ Deny = 'group'; To = 'all'; Count = 1 }
+        @{ Deny = 'group'; To = 'all'; Count = 0 }
         @{ Deny = 'group'; To = 'group'; Count = 0 }
     ) {
         $type = $script:guid['Member']
@@ -515,6 +515,20 @@ Describe 'Get-MtAnssiAdAceControl' {
         @(Get-Control -Object @($object)).Count | Should -Be $Want
     }
 
+    It 'cancels empty-scope inherit-only Member allow with a class-wide deny on <DenyClass> only' -ForEach @(
+        @{ DenyClass = 'group'; Want = 0 }
+        @{ DenyClass = 'user'; Want = 1 }
+    ) {
+        $denyGuid = Get-ClassGuid $DenyClass
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 -ObjectType $denyGuid `
+            -Inherits $true -InheritOnly $true -InheritedObjectType $denyGuid
+        $allow = Get-AceFixture -Mask 0x20 -ObjectType $script:guid.Member `
+            -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($deny, $allow)
+
+        @(Get-Control -Object @($object)).Count | Should -Be $Want
+    }
+
     It 'keeps the inherited flag of the entry' {
         $object = Get-TargetFixture -Ace @(Get-AceFixture -Mask 0x40000 -IsInherited $true)
 
@@ -630,7 +644,7 @@ Describe 'Get-MtAnssiAdAceControl' {
 
     It 'lets a deny on the class cancel a property write (<Want> row left for <Name>)' -ForEach @(
         @{ Name = 'a write of one attribute'; Want = 0; Class = 'group'; Mask = 0x20 }
-        @{ Name = 'another class'; Want = 1; Class = 'organizationalUnit'; Mask = 0x20 }
+        @{ Name = 'the class of the objects below'; Want = 0; Class = 'organizationalUnit'; Mask = 0x20 }
         @{ Name = 'a validated write'; Want = 1; Class = 'group'; Mask = 0x8 }
     ) {
         $object = Get-TargetFixture -Class @('top', $Class) -Ace @(

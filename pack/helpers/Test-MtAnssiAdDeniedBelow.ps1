@@ -52,7 +52,7 @@ function Test-MtAnssiAdDeniedBelow {
         $below = @($Deny | Where-Object {
                 $_.Inherits -and $_.InheritedObjectType -in @('', $guid) })
         if (-not (Get-MtAnssiAdCancellingDeny -Ace $Ace -Deny $below -Bit $Rule.Mask `
-                    -ClassGuid $Ace.InheritedObjectType)) { return $false }
+                    -ClassGuid $guid)) { return $false }
     }
     return $true
 }
