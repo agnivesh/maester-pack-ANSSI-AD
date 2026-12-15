@@ -450,6 +450,28 @@ Describe 'Get-MtAnssiAdAceControl' {
         @(Get-Control -Object @($object)).Count | Should -Be $Count
     }
 
+    It 'skips inherit-only allow with Inherits on a leaf user object' {
+        $ace = Get-AceFixture -Mask 0x40000 -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'person', 'organizationalPerson', 'user') `
+            -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'cancels empty-scope inherit-only allow only when deny covers all reached classes' -ForEach @(
+        @{ Mask = 0x20; TypeKey = 'Member'; Want = 0 }
+        @{ Mask = 0x40000; TypeKey = ''; Want = 1 }
+    ) {
+        $objType = if ($TypeKey) { $script:guid[$TypeKey] } else { '' }
+        $deny = Get-AceFixture -Type 'Deny' -Mask $Mask -ObjectType $objType `
+            -Inherits $true -InheritOnly $true -InheritedObjectType (Get-ClassGuid 'group')
+        $allow = Get-AceFixture -Mask $Mask -ObjectType $objType `
+            -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($deny, $allow)
+
+        @(Get-Control -Object @($object)).Count | Should -Be $Want
+    }
+
     It 'keeps the inherited flag of the entry' {
         $object = Get-TargetFixture -Ace @(Get-AceFixture -Mask 0x40000 -IsInherited $true)
 

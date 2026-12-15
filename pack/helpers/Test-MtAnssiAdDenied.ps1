@@ -59,8 +59,5 @@ function Test-MtAnssiAdDenied {
                     -ClassGuid $own)) { return $false }
     }
     if (-not $isBelow) { return $isHere }
-    $below = @($Deny | Where-Object {
-            $_.Inherits -and $_.InheritedObjectType -in @('', $Ace.InheritedObjectType) })
-    return [bool](Get-MtAnssiAdCancellingDeny -Ace $Ace -Deny $below -Bit $Rule.Mask `
-            -ClassGuid $Ace.InheritedObjectType)
+    return Test-MtAnssiAdDeniedBelow -Ace $Ace -Deny $Deny -Rule $Rule -ObjectClass $ObjectClass
 }

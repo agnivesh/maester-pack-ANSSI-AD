@@ -43,17 +43,7 @@ function Test-MtAnssiAdRuleClass {
     }
     if (-not $Ace.Inherits) { return $false }
 
-    $carried = @(Get-MtAnssiAdCarriedClass -ObjectClass $ObjectClass)
-    $reached = $carried
-    if ($null -ne $Rule.Class) {
-        $reached = @($carried | Where-Object { $Rule.Class.Contains($_) })
-        # A right on users or computers also matters on the classes derived from them.
-        if ('user' -in $reached) {
-            $reached = @($carried | Where-Object {
-                    $_ -notin 'group', 'groupPolicyContainer' -or $_ -in $reached })
-        }
-    }
-    if ($reached.Count -eq 0) { return $false }
-    $guid = @($reached | ForEach-Object { Get-MtAnssiAdClassGuid -ObjectClass $_ })
+    $guid = @(Get-MtAnssiAdRuleTargetGuid -Rule $Rule -ObjectClass $ObjectClass)
+    if ($guid.Count -eq 0) { return $false }
     return $Ace.InheritedObjectType -in (@('') + $guid)
 }

@@ -31,5 +31,6 @@ function Get-MtAnssiAdCarriedClass {
         'organizationalUnit' = $principal
         'configuration'      = @('site')
     }
-    $carried[[string]@($ObjectClass)[-1]]
+    $key = [string]@($ObjectClass)[-1]
+    if ($carried.ContainsKey($key)) { return $carried[$key] }
 }
