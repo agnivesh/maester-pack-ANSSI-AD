@@ -20,7 +20,7 @@
     when one did not, and $null when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdClusterStalePassword
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.047.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.047',

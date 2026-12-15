@@ -23,7 +23,7 @@
     delegation, $false when one is, and $null when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdUnconstrainedDelegation
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.011.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.011',

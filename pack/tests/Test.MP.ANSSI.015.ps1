@@ -25,7 +25,7 @@
     has, and $null when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdPrivilegedNeverExpiringPassword
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.015.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.015',

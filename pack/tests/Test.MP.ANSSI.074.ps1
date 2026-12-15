@@ -26,7 +26,7 @@
     the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdDomainSmartCardPasswordExpiration
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.074.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.074',

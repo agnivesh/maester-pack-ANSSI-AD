@@ -20,7 +20,7 @@
     Returns $true when no dangerous SID is found, $false when one is, $null when skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdSidHistoryDangerous
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.053.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.053',

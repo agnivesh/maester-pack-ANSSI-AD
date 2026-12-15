@@ -28,7 +28,7 @@
     skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdPkiWeakCertificate
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.004.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.004',

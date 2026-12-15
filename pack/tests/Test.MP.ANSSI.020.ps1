@@ -21,7 +21,7 @@
     not, and $null when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdDcInactive
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.020.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.020',

@@ -24,7 +24,7 @@
     Returns $true when no outbound forest trust has SID history, else $false; $null if skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdTrustForestSidHistory
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.036.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.036',

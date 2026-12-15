@@ -28,7 +28,7 @@
     the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdDfsrSysvolPermission
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.024.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.024',

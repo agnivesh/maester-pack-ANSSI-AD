@@ -21,7 +21,7 @@
     one did not, and $null when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdDcStalePassword
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.019.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.019',

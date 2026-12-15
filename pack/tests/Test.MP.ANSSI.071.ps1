@@ -21,7 +21,7 @@
     Returns $true when no inbound trust allows delegation, else $false; $null when skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdTrustTgtDelegation
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.071.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.071',

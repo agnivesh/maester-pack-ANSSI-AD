@@ -32,7 +32,7 @@
     when the test is skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdRodcRevealList
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.066.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.066',

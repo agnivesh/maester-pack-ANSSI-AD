@@ -28,7 +28,7 @@
     skipped.
 
     .LINK
-    https://maester.dev/docs/commands/Test-MtAnssiAdRodcAllowedGroupEmpty
+    https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/pack/tests/Test.MP.ANSSI.067.md
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.067',
