@@ -6,9 +6,10 @@ function Get-MtAnssiAdAuthenticationTemplate {
     .DESCRIPTION
     Keeps a template when both of these hold, as ANSSI describes the finding. The requester can
     supply the name: msPKI-Certificate-Name-Flag has the subject bit (0x1) or the subject
-    alternative name bit (0x10000). The certificate can be used to log on to Windows: the
-    pKIExtendedKeyUsage list holds Client Authentication, PKINIT Client Authentication, Smart
-    Card Logon or Any Purpose, or is empty, which places no restriction on the use. The directory
+    alternative name bit (0x10000). The certificate can be used to log on to Windows: the union
+    of pKIExtendedKeyUsage and msPKI-Certificate-Application-Policy holds Client Authentication,
+    PKINIT Client Authentication, Smart Card Logon or Any Purpose, or is empty, which places no
+    restriction on the use. The directory
     omits an attribute the identity cannot read (MS-ADTS 3.1.1.4.3), so a template that can be
     used to log on and whose name flags are missing or not a number is returned with Unread
     set: the caller counts it as not assessed. Each kept template also says whether it needs
@@ -17,9 +18,9 @@ function Get-MtAnssiAdAuthenticationTemplate {
     A missing value of these two counts as no approval.
 
     .PARAMETER Template
-    The certificate template objects, with msPKI-Certificate-Name-Flag,
-    pKIExtendedKeyUsage, msPKI-Enrollment-Flag and msPKI-RA-Signature in their Attribute
-    table (each value an array of text, as Search-MtAnssiAdLdap returns them).
+    The certificate template objects, with msPKI-Certificate-Name-Flag, pKIExtendedKeyUsage,
+    msPKI-Certificate-Application-Policy, msPKI-Enrollment-Flag and msPKI-RA-Signature in their
+    Attribute table (each value an array of text, as Search-MtAnssiAdLdap returns them).
 
     .EXAMPLE
     Get-MtAnssiAdAuthenticationTemplate -Template $templates
@@ -38,7 +39,8 @@ function Get-MtAnssiAdAuthenticationTemplate {
     foreach ($item in $Template) {
         $attribute = $item.Attribute
         if ($null -eq $attribute) { $attribute = @{} }
-        $usage = @($attribute['pKIExtendedKeyUsage'] | Where-Object { $_ })
+        $usage = @($attribute['pKIExtendedKeyUsage'] | Where-Object { $_ }) +
+            @($attribute['msPKI-Certificate-Application-Policy'] | Where-Object { $_ })
         $restricted = $usage.Count -gt 0
         if ($restricted -and @($usage | Where-Object { $logon -contains $_ }).Count -eq 0) {
             continue

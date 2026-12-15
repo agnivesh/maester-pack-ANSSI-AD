@@ -45,8 +45,9 @@ function Get-MtAnssiAdSuppliedSubjectAssessment {
 
     $evidence = $AdState.ProtocolEvidence
     $configuration = (Get-MtAnssiAdNamingContextHead -RootDse $AdState.RootDSE).Configuration
-    $attribute = @('msPKI-Certificate-Name-Flag', 'pKIExtendedKeyUsage', 'msPKI-Enrollment-Flag',
-        'msPKI-RA-Signature', 'certificateTemplates')
+    $attribute = @('msPKI-Certificate-Name-Flag', 'pKIExtendedKeyUsage',
+        'msPKI-Certificate-Application-Policy', 'msPKI-Enrollment-Flag', 'msPKI-RA-Signature',
+        'certificateTemplates')
     $pks = "CN=Public Key Services,CN=Services,$configuration"
     $all = @(Search-MtAnssiAdObjectSecurity -Evidence $evidence -Scope Subtree -SearchBase $pks `
             -Attribute $attribute)
