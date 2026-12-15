@@ -75,7 +75,7 @@ page of the test.
 | MP.ANSSI.031 | No account should have a non-default primary group below 1000 | 1 | Full |
 | MP.ANSSI.032 | The domain should not have too many privileged accounts | 1/2 | Partial |
 | MP.ANSSI.033 | Only privileged principals should control the privileged accounts and groups | 1/2 | Partial |
-| MP.ANSSI.034 | Privileged user accounts should not have a service principal name | 1 | Partial |
+| MP.ANSSI.034 | Privileged user accounts should not have a service principal name | 1 | Full |
 | MP.ANSSI.035 | Outbound domain trust relationships should be filtered (quarantined) | 1 | Full |
 | MP.ANSSI.036 | Outbound forest trust relationships should not have SID history enabled | 1 | Full |
 | MP.ANSSI.037 | No more than 25% of enabled accounts should be dormant | 1 | Partial |
