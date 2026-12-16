@@ -43,13 +43,13 @@ function Copy-MtAnssiAdPrivilegedAccount {
     }
     if ($null -ne $copy.Index) {
         $entryByItemDn = @{}
-        $copyEntry = {
-            param($entry)
-            $itemDn = [string]$entry.Item.DistinguishedName
-            if (-not $itemDn) { return $entry }
-            if (-not $entryByItemDn.ContainsKey($itemDn)) {
-                $entryByItemDn[$itemDn] = $entry.PSObject.Copy()
+        function Copy-IndexEntry {
+            param($Entry)
+            $itemDn = [string]$Entry.Item.DistinguishedName
+            if (-not $itemDn -or $entryByItemDn.ContainsKey($itemDn)) {
+                return $entryByItemDn[$itemDn]
             }
+            $entryByItemDn[$itemDn] = $Entry.PSObject.Copy()
             $entryByItemDn[$itemDn]
         }
         $index = @{}
@@ -60,14 +60,14 @@ function Copy-MtAnssiAdPrivilegedAccount {
                 foreach ($entryKey in @($value.Keys)) {
                     $table[$entryKey] = if ($key -eq 'ByPrimaryGroup') {
                         $list = [System.Collections.Generic.List[object]]::new()
-                        foreach ($entry in $value[$entryKey]) { $list.Add((& $copyEntry $entry)) }
+                        foreach ($entry in $value[$entryKey]) { $list.Add((Copy-IndexEntry $entry)) }
                         $list
-                    } else { & $copyEntry $value[$entryKey] }
+                    } else { Copy-IndexEntry $value[$entryKey] }
                 }
                 $index[$key] = $table
             } elseif ($value -is [System.Collections.Generic.List[object]]) {
                 $list = [System.Collections.Generic.List[object]]::new()
-                foreach ($entry in $value) { $list.Add((& $copyEntry $entry)) }
+                foreach ($entry in $value) { $list.Add((Copy-IndexEntry $entry)) }
                 $index[$key] = $list
             } else {
                 $index[$key] = $value
