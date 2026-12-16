@@ -557,6 +557,86 @@ function ConvertFrom-MtAnssiAdLdapEntry {
     return $values
 }
 
+function Get-MtAnssiAdLdapPagedRow {
+    <#
+    .SYNOPSIS
+    Reads every page of one LDAP search on a bound connection.
+
+    .DESCRIPTION
+    Runs the paged search (Get-MtAnssiAdSearchRequest, Send-MtAnssiAdLdapRequest) from the
+    first page to the last, following the paging cookie. Each entry becomes an object with
+    its DistinguishedName and an Attribute table from ConvertFrom-MtAnssiAdLdapEntry, which
+    reads ranged attributes to their end. Throws when a request fails or a page does not end
+    with Success, so the caller never works on part of the data.
+
+    .PARAMETER Connection
+    The bound connection, from Get-MtAnssiAdSharedLdapConnection.
+
+    .PARAMETER SearchBase
+    Where to search.
+
+    .PARAMETER Filter
+    The LDAP filter, such as (objectClass=group).
+
+    .PARAMETER Scope
+    Base, OneLevel or Subtree (the default).
+
+    .PARAMETER Name
+    The attribute names to read.
+
+    .PARAMETER BinaryAttribute
+    The attributes of Name to read as bytes, such as objectSid.
+
+    .PARAMETER SecurityDescriptorFlags
+    Parts of nTSecurityDescriptor via BinaryAttribute: 1 owner, 2 group, 4 DACL. SACL (8)
+    refused.
+
+    .EXAMPLE
+    $rows = Get-MtAnssiAdLdapPagedRow -Connection $connection -SearchBase $base `
+        -Filter '(objectClass=group)' -Name 'member'
+
+    Returns every entry of the search.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject[]])]
+    param(
+        [Parameter(Mandatory)] [object] $Connection,
+        [Parameter(Mandatory)] [string] $SearchBase,
+        [Parameter(Mandatory)] [string] $Filter,
+        [ValidateSet('Base', 'OneLevel', 'Subtree')]
+        [string] $Scope = 'Subtree',
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Name,
+        [AllowEmptyCollection()] [string[]] $BinaryAttribute = @(),
+        [ValidateRange(0, 7)]
+        [int] $SecurityDescriptorFlags = 0
+    )
+
+    $rows = [System.Collections.Generic.List[object]]::new()
+    $cookie = [byte[]]@()
+    do {
+        $request = Get-MtAnssiAdSearchRequest -SearchBase $SearchBase -Filter $Filter `
+            -Scope $Scope -Name $Name -Cookie $cookie `
+            -SecurityDescriptorFlags $SecurityDescriptorFlags
+        $response = Send-MtAnssiAdLdapRequest -Connection $Connection -Request $request
+        foreach ($entry in $response.Entries) {
+            $rows.Add([pscustomobject]@{
+                    DistinguishedName = [string]$entry.DistinguishedName
+                    Attribute         = ConvertFrom-MtAnssiAdLdapEntry -Entry $entry `
+                        -BinaryAttribute $BinaryAttribute -Connection $Connection
+                })
+        }
+        $cookie = [byte[]]@()
+        foreach ($control in $response.Controls) {
+            $isPaging = $control -is `
+                [System.DirectoryServices.Protocols.PageResultResponseControl]
+            if ($isPaging -and $null -ne $control.Cookie) {
+                $cookie = [byte[]]$control.Cookie
+            }
+        }
+    } while ($cookie.Length -gt 0)
+    return $rows.ToArray()
+}
+
 function Search-MtAnssiAdLdap {
     <#
     .SYNOPSIS
@@ -614,41 +694,21 @@ function Search-MtAnssiAdLdap {
     $endpoint = Get-MtAnssiAdLdapEndpoint -Evidence $Evidence
     if (-not $SearchBase) { $SearchBase = $endpoint.SearchBase }
     $names = [string[]]@(@($Attribute) + @($BinaryAttribute))
-    $rows = [System.Collections.Generic.List[object]]::new()
     $attempt = 0
     while ($true) {
         try {
             $connection = Get-MtAnssiAdSharedLdapConnection -Endpoint $endpoint `
                 -Evidence $Evidence
-            $cookie = [byte[]]@()
-            do {
-                $request = Get-MtAnssiAdSearchRequest -SearchBase $SearchBase -Filter $Filter `
-                    -Scope $Scope -Name $names -Cookie $cookie `
-                    -SecurityDescriptorFlags $SecurityDescriptorFlags
-                $response = Send-MtAnssiAdLdapRequest -Connection $connection -Request $request
-                foreach ($entry in $response.Entries) {
-                    $rows.Add([pscustomobject]@{
-                            DistinguishedName = [string]$entry.DistinguishedName
-                            Attribute         = ConvertFrom-MtAnssiAdLdapEntry -Entry $entry `
-                                -BinaryAttribute $BinaryAttribute -Connection $connection
-                        })
-                }
-                $cookie = [byte[]]@()
-                foreach ($control in $response.Controls) {
-                    $isPaging = $control -is `
-                        [System.DirectoryServices.Protocols.PageResultResponseControl]
-                    if ($isPaging -and $null -ne $control.Cookie) {
-                        $cookie = [byte[]]$control.Cookie
-                    }
-                }
-            } while ($cookie.Length -gt 0)
+            $rows = @(Get-MtAnssiAdLdapPagedRow -Connection $connection `
+                    -SearchBase $SearchBase -Filter $Filter -Scope $Scope -Name $names `
+                    -BinaryAttribute $BinaryAttribute `
+                    -SecurityDescriptorFlags $SecurityDescriptorFlags)
             break
         } catch {
             if (Test-MtAnssiAdLdapTransportError -ErrorRecord $_) {
                 Close-MtAnssiAdSharedLdapConnection
                 if ($attempt -eq 0) {
                     $attempt++
-                    $rows.Clear()
                     continue
                 }
             }
@@ -656,7 +716,7 @@ function Search-MtAnssiAdLdap {
         }
     }
     Write-Verbose "Read $($rows.Count) entries under $SearchBase from $($endpoint.Server)."
-    return $rows.ToArray()
+    return $rows
 }
 
 function Search-MtAnssiAdLdapByDn {

@@ -73,9 +73,11 @@ merged into `pack/helpers/Ldap.ps1` in dependency-friendly definition order:
 
 Load time, dot-sourcing every helper in a fresh `pwsh` process, interleaved A/B runs
 (n = 5 each): before (392 files) median 1764 ms; after (381 files) median 1774 ms — no
-measurable change within run-to-run noise (±30% on this machine). Removing 11 file opens
-out of 392 with identical token volume cannot move the total; any gain can only accumulate
-over subsequent slices, and each slice should record its numbers here the same way.
+measurable change within run-to-run noise (±30% on this machine), so this slice shows no
+measurable improvement and does not meet an improvement criterion on its own. Removing 11
+file opens out of 392 with identical token volume cannot move the total; the benefit is
+judged cumulatively over all slices, each slice records its numbers here the same way, and
+consolidation stops if the later slices show no gain either.
 
 Not in this slice: the extended-DN cluster (`DnReference.ps1` above, 4 helpers),
 `Get-MtAnssiAdReadContext` / `Read-MtAnssiAdObject` (higher-level read wrappers,
