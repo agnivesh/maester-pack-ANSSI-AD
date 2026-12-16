@@ -97,6 +97,25 @@ Describe 'Test-MtAnssiAdPrivilegedMemberCount' {
         }
     }
 
+    Context 'severity' {
+        It 'passes with Critical severity (most severe ANSSI grade 1/2)' {
+            Use-Count -Count 50
+
+            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'Critical' }
+        }
+
+        It 'fails at level 1 (Critical) when the single-domain count exceeds the limit' {
+            Use-Count -Count 51
+
+            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Severity -eq 'Critical' -and
+                $Result -match 'ANSSI level 1 \(Critical\):'
+            }
+        }
+    }
+
     Context 'result text' {
         It 'gives the count and the limit' {
             Use-Count -Count 3

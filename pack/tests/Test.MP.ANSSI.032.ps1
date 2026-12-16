@@ -6,7 +6,9 @@
     .DESCRIPTION
     Counts the privileged accounts of the domain, each once, and fails when there are more than
     50, or more than 3 per domain of the forest when that is higher. The built-in Administrator
-    account (RID 500) and the domain controller accounts are not counted, as ANSSI says.
+    account (RID 500) and the domain controller accounts are not counted, as ANSSI says. In one
+    domain sAMAccountName is unique, so ANSSI's level 1 count (deduplicated by sAMAccountName)
+    and level 2 count (distinct accounts) coincide here: an over-limit result is level 1.
 
     A privileged account is a member, direct, nested or through its primary group, of a
     privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount). The pack reads the members of
@@ -75,15 +77,24 @@
     if ($privileged.RootNote) {
         $summary += ' The count leaves out the Enterprise Admins of the forest root domain.'
     }
+    # ANSSI rates this checkpoint at level 1 when the count deduplicated by sAMAccountName is
+    # over the limit and at level 2 when only the distinct count is, both forest-wide. In one
+    # domain sAMAccountName is unique, so the two counts coincide and the forest deduplicated
+    # count is at least this domain's: an over-limit result here therefore fails level 1.
     $finding = @()
-    if ($counted.Count -gt $limit) { $finding = $counted }
+    $severity = Get-MtAnssiAdSeverity -Grade 1, 2
+    if ($counted.Count -gt $limit) {
+        $finding = $counted
+        $severity = Get-MtAnssiAdSeverity -Grade 1
+    }
     $text = @{
         Scope  = 'privileged accounts'
         Unread = ''
         Skip   = "$summary The list of accounts may be incomplete, so the count may be too low."
         Pass   = $summary
-        Fail   = "$summary That is too many to keep track of: review who really needs these rights."
+        Fail   = "ANSSI level 1 ($severity): $summary That is too many to keep track of: " +
+        'review who really needs these rights.'
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding $finding `
-        -Unassessed 0 -Total $counted.Count -Text $text
+        -Unassessed 0 -Total $counted.Count -Text $text -Severity $severity
 }
