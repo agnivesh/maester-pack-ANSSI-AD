@@ -44,49 +44,61 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdUserKerberosDesKeyOnly'
 
-    $adState = Get-MtADDomainState -Categories @('Users')
+    $adState = Get-MtADDomainState -Categories @('Users', 'Computers', 'ServiceAccounts')
 
-    $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Users'
-    if ($missing) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
-        return $null
+    $collectionGap = Get-MtAnssiAdMissingDataReason -State $adState `
+        -Name @('Users', 'Computers', 'ServiceAccounts')
+    if (-not $collectionGap) {
+        $collectionGap = Get-MtAnssiAdEmptyDataReason -State $adState -Name @('Users', 'Computers')
     }
 
-    $users = @($adState.Users)
-    $unread = @(Get-MtAnssiAdIncompleteObject -InputObject $users -Property 'UseDESKeyOnly')
-    $unreadNote = "$($unread.Count) of $($users.Count) user accounts could not be assessed: the " +
-        'domain controller did not return their userAccountControl.'
-    $desOnly = @($users | Where-Object -Property UseDESKeyOnly -EQ -Value $true)
+    # Maester's Computers entries carry no ObjectClass and its ServiceAccounts list only the
+    # group managed accounts, so a standalone managed service account (a subclass of computer)
+    # can only be told from an ordinary computer by the pack's own search for them, by DN.
+    $managedRead = Read-MtAnssiAdManagedServiceAccount -State $adState
+    $searchGap = ''
+    if ($managedRead.Reason) {
+        $searchGap = " The pack's own search for managed service accounts failed, so a " +
+            "standalone managed service account may be shown as a computer. $($managedRead.Reason)"
+    }
+    $accountResult = Get-MtAnssiAdDesKeyOnlyAccount -User $adState.Users `
+        -Computer $adState.Computers -ServiceAccount $adState.ServiceAccounts `
+        -ManagedAccount $managedRead.Account
+    $candidates = @($accountResult.Account)
+    $desOnly = @($candidates | Where-Object -Property Assessed -EQ -Value $true)
+    $unread = $candidates.Count - $desOnly.Count
+    $total = $accountResult.Total
+    $unreadNote = "$unread of $total accounts could not be assessed: the domain controller " +
+        'did not return their userAccountControl.'
     $disabled = @($desOnly | Where-Object -Property Enabled -EQ -Value $false)
-    Write-Verbose "Accounts restricted to DES: $($desOnly.Count), unread: $($unread.Count)"
+    Write-Verbose "Accounts restricted to DES: $($desOnly.Count), unread: $unread"
 
     if ($desOnly.Count -eq 0) {
-        if ($unread.Count -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
+        if ($collectionGap -or $unread -gt 0) {
+            $skipReason = if ($collectionGap) { $collectionGap } else { $unreadNote }
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $skipReason
             return $null
         }
-        if ($users.Count -eq 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-                'No user account was collected: Maester may lack read access.')
-            return $null
-        }
-        $summary = 'No user account is restricted to Kerberos DES encryption.'
+        $summary = 'No user, computer, or service account is restricted to Kerberos DES encryption.'
         Add-MtTestResultDetail -Result $summary
         return $true
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $desOnly -Column ([ordered]@{
-            'Account'           = { $_.SamAccountName }
+            'Type'              = { $_.Type }
+            'Account'           = { $_.Name }
             'Enabled'           = { $_.Enabled }
             'Password last set' = { Format-MtAnssiAdDate $_.PasswordLastSet }
             'Last logon'        = { Format-MtAnssiAdDate $_.LastLogonDate }
         })
 
-    $result = "Found $($desOnly.Count) user account(s) restricted to Kerberos DES encryption, " +
+    $result = "Found $($desOnly.Count) account(s) restricted to Kerberos DES encryption, " +
         "$($disabled.Count) of them disabled. DES is a weak algorithm: tickets issued for these " +
         'accounts are much easier to crack. A disabled account keeps the flag when it is enabled ' +
         'again.'
-    if ($unread.Count -gt 0) { $result += " $unreadNote" }
+    if ($unread -gt 0) { $result += " $unreadNote" }
+    if ($collectionGap) { $result += " $collectionGap" }
+    $result += $searchGap
     $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result

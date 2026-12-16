@@ -64,6 +64,15 @@
 }
 
 Describe 'Get-MtAnssiAdSuppliedSubjectAssessment' {
+    It 'requests msPKI-Certificate-Application-Policy in the PKI search attributes' {
+        $null = Get-Assessment -Template @(Get-TemplateRow -Name 'Web' -Enroller 'S-1-5-11')
+
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Filter -eq '(objectClass=*)' -and
+            $Attribute -contains 'msPKI-Certificate-Application-Policy'
+        }
+    }
+
     It 'reports who outside the trusted set may enroll in a template naming logon certificates' {
         $result = Get-Assessment -Template @(
             Get-TemplateRow -Name 'Web' -Enroller 'S-1-5-11', 'S-1-5-21-1-2-3-512'

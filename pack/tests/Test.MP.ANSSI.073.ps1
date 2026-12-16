@@ -71,16 +71,18 @@
         'msDS-AssignedAuthNPolicySilo, taken as unset because the same read returned it for ' +
         'other accounts.'
     }
+    $dflNote = Get-MtAnssiAdDfl2012R2Note -State $adState -Feature 'Authentication Policy Silo'
+    $dflSuffix = if ($dflNote) { " $dflNote" } else { '' }
     $text = @{
         Scope  = 'privileged accounts'
         Unread = 'their assigned silo, or the enforcement or members of a silo, was not returned'
         Skip   = (Format-MtAnssiAdHiddenClassGap -Count $read.HiddenCount `
                 -Kind 'authentication policy silos').Trim()
         Pass   = "All $($accounts.Count) privileged accounts are assigned to an enforced " +
-        'authentication policy silo that lists them.'
+        "authentication policy silo that lists them.$dflSuffix"
         Fail   = "$(@($split.Finding).Count) of $($accounts.Count) privileged accounts are not " +
         'in an enforced authentication policy silo they are assigned to. The pack sees ' +
-        "$(@($read.Silo).Count - $read.HiddenCount) silos in the forest.$inferred"
+        "$(@($read.Silo).Count - $read.HiddenCount) silos in the forest.$inferred$dflSuffix"
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding @($split.Finding) `
         -Unassessed $split.Unassessed -Total $accounts.Count -Text $text -Column ([ordered]@{

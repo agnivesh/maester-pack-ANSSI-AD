@@ -9,14 +9,16 @@
             [string] $Name = 'T',
             [AllowNull()] $NameFlag = 1,
             [AllowNull()] $Eku = @('1.3.6.1.5.5.7.3.2'),
+            [AllowNull()] $AppPolicy = $null,
             [AllowNull()] $EnrollmentFlag = 0,
             [AllowNull()] $RaSignature = 0
         )
         $attribute = [ordered]@{
-            'msPKI-Certificate-Name-Flag' = $NameFlag
-            'pKIExtendedKeyUsage'         = $Eku
-            'msPKI-Enrollment-Flag'       = $EnrollmentFlag
-            'msPKI-RA-Signature'          = $RaSignature
+            'msPKI-Certificate-Name-Flag'          = $NameFlag
+            'pKIExtendedKeyUsage'                  = $Eku
+            'msPKI-Certificate-Application-Policy' = $AppPolicy
+            'msPKI-Enrollment-Flag'                = $EnrollmentFlag
+            'msPKI-RA-Signature'                   = $RaSignature
         }
         [PSCustomObject]@{
             DistinguishedName = "CN=$Name,CN=Certificate Templates,CN=Public Key Services"
@@ -112,6 +114,26 @@ Describe 'Get-MtAnssiAdAuthenticationTemplate' {
             @{ Eku = '1.3.6.1.4.1.311.10.3.4' }
         ) {
             Get-Selected -Template @(Get-TemplateFixture -Eku $Eku) | Should -BeNullOrEmpty
+        }
+
+        It 'keeps a template with a logon OID in msPKI-Certificate-Application-Policy only' {
+            $t1 = Get-TemplateFixture -Name 'A' -Eku $null -AppPolicy @($script:clientAuth)
+            $t2 = Get-TemplateFixture -Name 'B' -Eku @($script:serverAuth) `
+                -AppPolicy @($script:clientAuth)
+
+            @((Get-Selected -Template @($t1, $t2)).Name) | Should -Be @('A', 'B')
+        }
+
+        It 'keeps a template when both EKU and application policy are empty' {
+            $t = Get-TemplateFixture -Name 'BothEmpty' -Eku @() -AppPolicy @()
+
+            @((Get-Selected -Template @($t)).Name) | Should -Be @('BothEmpty')
+        }
+
+        It 'drops a template when EKU is empty and application policy has only non-logon OIDs' {
+            $t = Get-TemplateFixture -Eku @() -AppPolicy @($script:serverAuth)
+
+            Get-Selected -Template @($t) | Should -BeNullOrEmpty
         }
     }
 
