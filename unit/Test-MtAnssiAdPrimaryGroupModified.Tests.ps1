@@ -277,12 +277,28 @@ Describe 'Test-MtAnssiAdPrimaryGroupModified' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 4 -and $Categories -contains 'Computers' -and
-                $Categories -contains 'Configuration' -and $Categories -contains 'Domain' -and
-                $Categories -contains 'Groups'
+                @($Categories).Count -eq 2 -and $Categories -contains 'Computers' -and
+                $Categories -contains 'Configuration'
             }
             Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { $Evidence.ResolvedServer -eq 'dc1.contoso.com' }
+        }
+
+        It 'still reports a finding when the Domain and Groups enrichment <Case>' -ForEach @(
+            @{ Case = 'returns no state' }
+            @{ Case = 'throws' }
+        ) {
+            Use-Ad -Computer @(Get-ComputerFixture -Group 512)
+            $case = $Case
+            Mock Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Domain'
+            } -MockWith ({ if ($case -eq 'throws') { throw 'reconnect failed' } }.GetNewClosure())
+
+            Test-MtAnssiAdPrimaryGroupModified | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match '\| 512 \| Domain Admins \|'
+            }
         }
     }
 

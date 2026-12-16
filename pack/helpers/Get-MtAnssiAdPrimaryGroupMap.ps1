@@ -5,8 +5,11 @@ function Get-MtAnssiAdPrimaryGroupMap {
 
     .DESCRIPTION
     Reads the domain SID, forest root status, and collected groups from the Maester AD state and
-    returns a hashtable with DomainSid, BySid, and IsForestRoot. Missing Domain or Groups entries
-    are tolerated so callers never skip when group names cannot be resolved.
+    returns a hashtable with DomainSid, BySid, and IsForestRoot. The forest root is read from
+    the Domain object itself (its Forest property names the forest root domain, DNSRoot this
+    domain), so no separate Forest category is needed; the Forest category's RootDomain is only
+    a fallback. Missing Domain or Groups entries are tolerated so callers never skip when group
+    names cannot be resolved.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState.
@@ -26,8 +29,12 @@ function Get-MtAnssiAdPrimaryGroupMap {
     $domainSid = if ($null -ne $State -and $null -ne $State.Domain) {
         Get-MtAnssiAdDomainSid -Domain $State.Domain
     }
-    $rootDomain = if ($null -ne $State -and $null -ne $State.Forest) {
-        [string]$State.Forest.RootDomain
+    $rootDomain = ''
+    if ($null -ne $State -and $null -ne $State.Domain) {
+        $rootDomain = [string]$State.Domain.Forest
+    }
+    if (-not $rootDomain -and $null -ne $State -and $null -ne $State.Forest) {
+        $rootDomain = [string]$State.Forest.RootDomain
     }
     $dnsRoot = if ($null -ne $State -and $null -ne $State.Domain) {
         [string]$State.Domain.DNSRoot

@@ -53,7 +53,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdPrimaryGroupModified'
 
-    $adState = Get-MtADDomainState -Categories @('Computers', 'Configuration', 'Domain', 'Groups')
+    $adState = Get-MtADDomainState -Categories @('Computers', 'Configuration')
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'Computers'
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
@@ -75,7 +75,17 @@
         return $true
     }
 
-    $groupMap = Get-MtAnssiAdPrimaryGroupMap -State $adState
+    # Group names only label the findings. Fetch them separately and best-effort: asking for
+    # them with the assessment data would make Maester reconnect for the uncached categories
+    # and discard the assembled state (cached computers included) when that reconnect fails.
+    $enrichedState = $adState
+    try {
+        $enrichment = Get-MtADDomainState -Categories @('Domain', 'Groups')
+        if ($null -ne $enrichment) { $enrichedState = $enrichment }
+    } catch {
+        $enrichedState = $adState
+    }
+    $groupMap = Get-MtAnssiAdPrimaryGroupMap -State $enrichedState
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject @(
         $findings | Sort-Object -Property PrimaryGroupId, Name) -Column ([ordered]@{
             'Account'          = { $_.Name }

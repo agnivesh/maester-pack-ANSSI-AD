@@ -84,21 +84,28 @@ Describe 'Resolve-MtAnssiAdPrimaryGroupName' {
 }
 
 Describe 'Get-MtAnssiAdPrimaryGroupMap' {
-    It 'sets IsForestRoot to true when Forest.RootDomain matches Domain.DNSRoot' {
+    # The shape Maester returns for a scoped Domain request: the forest root DNS name is
+    # Domain.Forest, and the separate Forest category (State.Forest) was not requested.
+    It 'sets IsForestRoot to true when Domain.Forest matches Domain.DNSRoot' {
         $state = [PSCustomObject]@{
-            Forest = [PSCustomObject]@{ RootDomain = 'contoso.com' }
-            Domain = [PSCustomObject]@{ DNSRoot = 'contoso.com'; DomainSID = 'S-1-5-21-1-2-3' }
+            Forest = $null
+            Domain = [PSCustomObject]@{
+                DNSRoot   = 'contoso.com'
+                Forest    = 'contoso.com'
+                DomainSID = 'S-1-5-21-1-2-3'
+            }
             Groups = @()
         }
         $map = Get-GroupMap -State $state
         $map.IsForestRoot | Should -BeTrue
     }
 
-    It 'sets IsForestRoot to false when Forest.RootDomain differs from Domain.DNSRoot' {
+    It 'sets IsForestRoot to false when Domain.Forest differs from Domain.DNSRoot' {
         $state = [PSCustomObject]@{
-            Forest = [PSCustomObject]@{ RootDomain = 'contoso.com' }
+            Forest = $null
             Domain = [PSCustomObject]@{
                 DNSRoot   = 'child.contoso.com'
+                Forest    = 'contoso.com'
                 DomainSID = 'S-1-5-21-4-5-6'
             }
             Groups = @()
@@ -115,5 +122,39 @@ Describe 'Get-MtAnssiAdPrimaryGroupMap' {
         }
         $map = Get-GroupMap -State $state
         $map.IsForestRoot | Should -BeFalse
+    }
+
+    It 'resolves forest-root RID <Rid> from a scoped root state when Groups is absent' -ForEach @(
+        @{ Rid = 498; Expected = 'Enterprise Read-only Domain Controllers' }
+        @{ Rid = 518; Expected = 'Schema Admins' }
+        @{ Rid = 519; Expected = 'Enterprise Admins' }
+    ) {
+        $state = [PSCustomObject]@{
+            Forest = $null
+            Domain = [PSCustomObject]@{
+                DNSRoot   = 'contoso.com'
+                Forest    = 'contoso.com'
+                DomainSID = 'S-1-5-21-1-2-3'
+            }
+            Groups = $null
+        }
+        $map = Get-GroupMap -State $state
+
+        Resolve-GroupName -PrimaryGroupId $Rid -GroupMap $map | Should -BeExactly $Expected
+    }
+
+    It 'does not resolve forest-root RID 519 from a scoped child state' {
+        $state = [PSCustomObject]@{
+            Forest = $null
+            Domain = [PSCustomObject]@{
+                DNSRoot   = 'child.contoso.com'
+                Forest    = 'contoso.com'
+                DomainSID = 'S-1-5-21-4-5-6'
+            }
+            Groups = $null
+        }
+        $map = Get-GroupMap -State $state
+
+        Resolve-GroupName -PrimaryGroupId 519 -GroupMap $map | Should -BeExactly 'Unknown'
     }
 }
