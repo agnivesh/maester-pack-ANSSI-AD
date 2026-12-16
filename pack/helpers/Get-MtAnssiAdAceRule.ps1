@@ -22,7 +22,8 @@ function Get-MtAnssiAdAceRule {
     Writing a property set writes every attribute in it, whatever the class the set is
     documented for. Membership (bc0ac240) holds member, User-Account-Restrictions (4c164200)
     holds msDS-AllowedToActOnBehalfOfOtherIdentity, Public-Information (e48d0154) holds
-    servicePrincipalName, altSecurityIdentities and userPrincipalName. No other set that
+    servicePrincipalName, altSecurityIdentities and userPrincipalName, User-Logon (5f202010)
+    holds scriptPath and profilePath. No other set that
     Microsoft documents holds an attribute of this table (the lists end with Windows Server 2012).
     By default one such entry grants writing: the account that creates a computer may write its
     User-Account-Restrictions. It is reported when that account is not trusted.
@@ -80,6 +81,7 @@ function Get-MtAnssiAdAceRule {
         , @('WritePublicInformation', 2, 0x20, 'e48d0154-bcf8-11d1-8702-00c04fb96050', $account)
         , @('WriteManagedBy', 2, 0x20, '0296c120-40da-11d1-a9c0-0000f80367c1', ($account + 'group'))
         , @('WriteScriptPath', 2, 0x20, 'bf9679a8-0de6-11d0-a285-00aa003049e2', $account)
+        , @('WriteScriptPath', 2, 0x20, '5f202010-79a5-11d0-9020-00c04fc2d4cf', $account)
         , @('WriteUserPrincipalName', 2, 0x20, '28630ebb-41d5-11d1-a9c1-0000f80367c1', $account)
         , @('CreateChild', 2, 0x1, '*', $container)
     )

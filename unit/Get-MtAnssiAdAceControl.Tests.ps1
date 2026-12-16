@@ -899,10 +899,39 @@ Describe 'Get-MtAnssiAdAceControl' {
         $rows[0].Control | Should -BeExactly 'WriteUserPrincipalName'
     }
 
+    It 'reports WriteScriptPath for a WriteProperty allow on the User-Logon set on <On>' -ForEach @(
+        @{ On = 'user' }
+        @{ On = 'computer' }
+    ) {
+        $ace = Get-AceFixture -Mask 0x20 `
+            -ObjectType '5f202010-79a5-11d0-9020-00c04fc2d4cf'
+        $object = Get-TargetFixture -Class @('top', $On) -Ace @($ace)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 1
+        $rows[0].Control | Should -BeExactly 'WriteScriptPath'
+        $rows[0].Level | Should -Be 2
+    }
+
+    It 'does not let a deny on scriptPath alone cancel a User-Logon set allow' {
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 `
+            -ObjectType 'bf9679a8-0de6-11d0-a285-00aa003049e2'
+        $allow = Get-AceFixture -Type 'Allow' -Mask 0x20 `
+            -ObjectType '5f202010-79a5-11d0-9020-00c04fc2d4cf'
+        $object = Get-TargetFixture -Class @('top', 'user') -Ace @($deny, $allow)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 1
+        $rows[0].Control | Should -BeExactly 'WriteScriptPath'
+    }
+
     It 'does not report <Attr> WriteProperty on group objects' -ForEach @(
         @{ Attr = 'userAccountControl'; Guid = 'bf967a68-0de6-11d0-a285-00aa003049e2' }
         @{ Attr = 'scriptPath'; Guid = 'bf9679a8-0de6-11d0-a285-00aa003049e2' }
         @{ Attr = 'userPrincipalName'; Guid = '28630ebb-41d5-11d1-a9c1-0000f80367c1' }
+        @{ Attr = 'User-Logon set'; Guid = '5f202010-79a5-11d0-9020-00c04fc2d4cf' }
     ) {
         $ace = Get-AceFixture -Mask 0x20 -ObjectType $Guid
         $object = Get-TargetFixture -Class @('top', 'group') -Ace @($ace)
