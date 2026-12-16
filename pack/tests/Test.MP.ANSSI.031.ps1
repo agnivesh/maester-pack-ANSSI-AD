@@ -41,7 +41,7 @@
         Feature = 'groups',
         Area = 'privileged-access',
         ResourceType = 'User',
-        Severity = 'High',
+        Severity = 'Critical',
         UserImpact = 'Low',
         ImplementationCost = 'Low',
         Mitre = 'None',

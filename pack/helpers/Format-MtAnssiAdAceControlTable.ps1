@@ -21,7 +21,8 @@ function Format-MtAnssiAdAceControlTable {
     .EXAMPLE
     Format-MtAnssiAdAceControlTable -Row $rows -Principal @($adState.Users + $adState.Groups)
 
-    Returns a table with the Domain, Object, Trustee, Right, Severity and Inherited columns.
+    Returns a table with the Domain, Object, Trustee, Right, Severity and Inherited columns,
+    plus Published by or Applies to when a row carries them (certificate templates and GPOs).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -45,14 +46,24 @@ function Format-MtAnssiAdAceControlTable {
         [PSCustomObject]@{ Entry = $entry; Object = $object; Trustee = $trustee }
     }
     $sorted = @($view | Sort-Object -Property { $_.Entry.Level }, Object, Trustee)
+    $columns = [ordered]@{
+        'Object'    = { $_.Object }
+        'Trustee'   = { $_.Trustee }
+        'Right'     = { $_.Entry.Control }
+        'Severity'  = { Get-MtAnssiAdSeverity -Grade $_.Entry.Level }
+        'Inherited' = { if ($_.Entry.IsInherited) { 'Yes' } else { 'No' } }
+    }
+    if (@($sorted.Entry.PublishedBy | Where-Object { $_ }).Count -gt 0) {
+        $columns['Published by'] = { $_.Entry.PublishedBy }
+    }
+    if (@($sorted.Entry.AppliesTo | Where-Object { $_ }).Count -gt 0) {
+        $columns['Applies to'] = {
+            @($_.Entry.AppliesTo | ForEach-Object {
+                    Get-MtAnssiAdDnRelative -DistinguishedName ([string]$_) }) -join ', '
+        }
+    }
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $sorted `
-        -DomainSource { $_.Entry.DistinguishedName } -Column ([ordered]@{
-            'Object'    = { $_.Object }
-            'Trustee'   = { $_.Trustee }
-            'Right'     = { $_.Entry.Control }
-            'Severity'  = { Get-MtAnssiAdSeverity -Grade $_.Entry.Level }
-            'Inherited' = { if ($_.Entry.IsInherited) { 'Yes' } else { 'No' } }
-        })
+        -DomainSource { $_.Entry.DistinguishedName } -Column $columns
     $note = Get-MtAnssiAdExchangeNote -Trustee @($view.Trustee)
     if (-not $note) { return $table }
     return "$table`n$note"

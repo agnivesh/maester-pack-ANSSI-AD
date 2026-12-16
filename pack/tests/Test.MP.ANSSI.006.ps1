@@ -36,7 +36,7 @@
         Feature = 'domain-controllers',
         Area = 'infrastructure',
         ResourceType = 'DomainController',
-        Severity = 'High',
+        Severity = 'Critical',
         UserImpact = 'Low',
         ImplementationCost = 'Medium',
         Mitre = 'None',

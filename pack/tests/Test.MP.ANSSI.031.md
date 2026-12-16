@@ -7,7 +7,7 @@ The `primaryGroupID` attribute of an account grants it an implicit membership in
 
 ANSSI notes that a primaryGroupId below 1000 usually means a privileged group, that membership through this attribute does not show in the member list of some tools, and that it can be used to hide membership.
 
-ANSSI rates it level 1. Maester rates it High: it hides privilege, but whoever sets it already holds the rights to change the account.
+ANSSI rates it level 1. Maester rates it Critical: it hides privilege, but whoever sets it already holds the rights to change the account.
 
 #### Remediation action
 

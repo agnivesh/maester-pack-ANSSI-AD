@@ -50,6 +50,8 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdPkiWeakCertificate'
 
+    $now = (Get-Date).ToUniversalTime()
+
     $adState = Get-MtADDomainState -Categories @('Domain', 'Configuration')
     $read = Read-MtAnssiAdCaObject -State $adState
     if ($read.Reason) {
@@ -84,6 +86,8 @@
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $findings -Column ([ordered]@{
             'Object'      = { $_.DistinguishedName }
             'Subject'     = { $_.Subject }
+            'Issuer'      = { $_.Issuer }
+            'Expired'     = { if ($null -eq $_.NotAfter) { 'Unknown' } else { $_.NotAfter -lt $now } }
             'Valid until' = { Format-MtAnssiAdDate -Date $_.NotAfter -NullText 'Unknown' }
             'Problems'    = { $_.Problem -join '; ' }
             'Severity'    = { Get-MtAnssiAdSeverity -Grade $_.Level }

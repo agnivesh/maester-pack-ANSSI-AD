@@ -420,7 +420,7 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             Should -Invoke @detail -ParameterFilter {
                 ($Result -replace '\\', '') -match (('\| CN=NTAuthCertificates,CN=Public Key' +
                         ' Services \| ') +
-                    'CN=Old_CA \| 2019-03-05 \| DSA key; Signature sha1DSA, not SHA-2 or SHA-3 ' +
+                    'CN=Old_CA \| [^|]*\| [^|]*\| 2019-03-05 \| DSA key; Signature sha1DSA, not SHA-2 or SHA-3 ' +
                     '\| Critical \|')
             }
         }

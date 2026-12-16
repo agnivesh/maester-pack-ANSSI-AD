@@ -6,7 +6,7 @@ A domain controller is recognized by a set of attributes: the account type flags
 
 ANSSI warns that domain controllers whose attributes are inconsistent may be misconfigured by hand or by software, or may reveal malicious activity.
 
-ANSSI rates it level 1. Maester rates it High: it is a strong sign that something is wrong with a domain controller, but it does not give an attacker access by itself.
+ANSSI rates it level 1. Maester rates it Critical: it is a strong sign that something is wrong with a domain controller, but it does not give an attacker access by itself.
 
 #### Remediation action
 

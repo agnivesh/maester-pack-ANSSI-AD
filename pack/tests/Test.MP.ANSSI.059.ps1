@@ -88,7 +88,8 @@
             'Server'           = { $_.Computer.Name }
             'Operating system' = { $_.Computer.OperatingSystem }
             'Last logon'       = { Format-MtAnssiAdDate $_.Date }
-            'Age in days'      = { if ($_.Date) { [int]($now - $_.Date).TotalDays } else { 'n/a' } }
+            'Password last set' = { Format-MtAnssiAdDate $_.Computer.PasswordLastSet }
+            'Age in days'      = { if ($_.Date) { [Math]::Floor(($now - $_.Date).TotalDays) } else { 'n/a' } }
         })
 
     $result = "$($inactive.Count) of $($found.EnabledCount) enabled servers have not " +

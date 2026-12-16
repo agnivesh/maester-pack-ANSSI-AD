@@ -84,7 +84,9 @@ Describe 'Test-MtAnssiAdPkiTemplatePermission' {
 
         Test-MtAnssiAdPkiTemplatePermission | Should -Be $false
 
-        Assert-Detail -Result "\| $Right \| $Level \|" -Severity $Level
+        $expected = "\| $Right \| $Level \|"
+        if ($Published -eq 'User') { $expected = 'Published by[\s\S]*CN=CA1' }
+        Assert-Detail -Result $expected -Severity $Level
     }
 
     It 'takes a template as published by a CA object that hides its class' {

@@ -48,6 +48,10 @@ function Get-MtAnssiAdEnrollmentFinding {
         if ($null -eq $template) { continue }
         $isInPlace = Test-MtAnssiAdTemplatePlace -DistinguishedName $row.DistinguishedName
         $trusted = $isInPlace -and $Publication.Trusted.Contains([string]$row.Name)
+        $publishedBy = ''
+        if ($Publication.PublishedBy) {
+            $publishedBy = @($Publication.PublishedBy[[string]$row.Name]) -join ', '
+        }
         [PSCustomObject]@{
             DistinguishedName = $row.DistinguishedName
             Name              = $row.Name
@@ -57,6 +61,7 @@ function Get-MtAnssiAdEnrollmentFinding {
             IsInherited       = $row.IsInherited
             Published         = $isInPlace -and
             $Publication.Published.Contains([string]$row.Name)
+            PublishedBy       = $publishedBy
             Trusted           = $trusted
             ApprovalRequired  = $template.ApprovalRequired
         }

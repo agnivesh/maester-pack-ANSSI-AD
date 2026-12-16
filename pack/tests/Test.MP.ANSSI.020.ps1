@@ -30,7 +30,7 @@
         Feature = 'domain-controllers',
         Area = 'identity-lifecycle',
         ResourceType = 'DomainController',
-        Severity = 'Low',
+        Severity = 'Critical',
         UserImpact = 'Low',
         ImplementationCost = 'Low',
         Mitre = 'None',
@@ -88,6 +88,7 @@
             'Type'              = { @($controllers | Where-Object Computer -EQ $_.Computer).Type }
             'Enabled'           = { $_.Computer.Enabled ?? 'Unknown' }
             'Last logon'        = { Format-MtAnssiAdDate $_.Date }
+            'Password last set' = { Format-MtAnssiAdDate $_.Computer.PasswordLastSet }
             'Age in days'       = { [Math]::Floor(($now - $_.Date).TotalDays) }
         })
     $lead = "$($inactive.Count) of $($controllers.Count) domain controller computer accounts " +

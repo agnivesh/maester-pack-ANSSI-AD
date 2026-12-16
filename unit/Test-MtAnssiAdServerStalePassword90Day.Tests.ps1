@@ -182,8 +182,8 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
                 $Result -match '2 of 3 enabled servers' -and
                 $Result -match '\| contoso\.com \|' -and
                 $Result -match '(?s)OLDEST \| Windows Server 2022 Standard \| ' +
-                '\d{4}-\d{2}-\d{2} \| 20[01] \|.*' +
-                'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| (99|100) \|' -and
+                '\d{4}-\d{2}-\d{2} \| [^|]*\| 20[01] \|.*' +
+                'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| [^|]*\| (99|100) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -194,7 +194,7 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
             $null = Test-MtAnssiAdServerStalePassword90Day
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'SRV1 \| .* \| Never \| n/a \|'
+                $Result -match 'SRV1 \| .* \| Never \| [^|]*\| n/a \|'
             }
         }
 
@@ -204,7 +204,7 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
             $null = Test-MtAnssiAdServerStalePassword90Day
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'SRV1 \| .* \| \d{4}-\d{2}-\d{2} \| 120 \|'
+                $Result -match 'SRV1 \| .* \| \d{4}-\d{2}-\d{2} \| [^|]*\| 120 \|'
             }
         }
 

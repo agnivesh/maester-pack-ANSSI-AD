@@ -24,7 +24,8 @@ function Get-MtAnssiAdTemplatePublication {
     Get-MtAnssiAdTemplatePublication -EnrollmentService $services -CaCertificate $certificates `
         -ConfigurationNamingContext $configuration
 
-    Returns the Published and Trusted sets of template names.
+    Returns the Published and Trusted sets of template names, and PublishedBy, a map from
+    template name to the labels of the enrollment services that publish it.
     #>
     [CmdletBinding()]
     [OutputType([object])]
@@ -46,12 +47,17 @@ function Get-MtAnssiAdTemplatePublication {
     $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
     $published = [System.Collections.Generic.HashSet[string]]::new($ignoreCase)
     $trusted = [System.Collections.Generic.HashSet[string]]::new($ignoreCase)
+    $byName = [System.Collections.Generic.Dictionary[string, string[]]]::new($ignoreCase)
     foreach ($service in $EnrollmentService) {
         $isTrusted = $trustedCa.Contains([string]$service.DistinguishedName)
+        $label = Get-MtAnssiAdDnRelative -DistinguishedName ([string]$service.DistinguishedName)
         foreach ($name in $service.Attribute['certificateTemplates']) {
             $null = $published.Add([string]$name)
             if ($isTrusted) { $null = $trusted.Add([string]$name) }
+            $key = [string]$name
+            $existing = if ($byName.ContainsKey($key)) { @($byName[$key]) } else { @() }
+            $byName[$key] = @($existing + @($label) | Select-Object -Unique)
         }
     }
-    return [PSCustomObject]@{ Published = $published; Trusted = $trusted }
+    return [PSCustomObject]@{ Published = $published; Trusted = $trusted; PublishedBy = $byName }
 }

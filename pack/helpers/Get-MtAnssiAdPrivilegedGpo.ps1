@@ -12,7 +12,8 @@ function Get-MtAnssiAdPrivilegedGpo {
     3.1.1.4.3), so the GPOs found can be fewer than those that apply. Most containers have no
     link, so a missing one says nothing; but the domain root and OU=Domain Controllers hold one by
     default, and NoLink names these when the same read returned none. Returns an object with Gpo
-    (the GPOs read, each with DisplayName, empty when it was not read), OutsideGpoCount (the
+    (the GPOs read, each with DisplayName, empty when it was not read, and AppliesTo, the
+    distinguished names of the containers and sites that link it), OutsideGpoCount (the
     number of GPOs of another domain, which are not read), OutsideAccount (the accounts of other
     domains) UnreadLink (the containers whose gPLink was not read to its end) and MissingContainer
     (the containers that were not found), for the caller to count as not assessed. A link can
@@ -67,7 +68,23 @@ function Get-MtAnssiAdPrivilegedGpo {
     $inside = @($applied | Where-Object {
             Test-MtAnssiAdDnInDomain -DistinguishedName $_.DistinguishedName -DomainDn $DomainDn
         })
+    # Which containers and sites link each GPO, from the gPLink values already read.
+    $appliesTo = @{}
+    foreach ($containerItem in $containerObject) {
+        if ($null -eq $containerItem.Attribute) { continue }
+        $link = ConvertFrom-MtAnssiAdGpLink -Value ([string]@($containerItem.Attribute['gPLink'])[0])
+        foreach ($item in $link.Link) {
+            if ($item.Disabled) { continue }
+            $existing = if ($appliesTo.ContainsKey($item.Gpo)) { @($appliesTo[$item.Gpo]) } else { @() }
+            $appliesTo[$item.Gpo] = @($existing + @($containerItem.DistinguishedName) |
+                Select-Object -Unique)
+        }
+    }
     $site = Get-MtAnssiAdSiteGpo -SiteDn $SiteDn -ProtocolEvidence $ProtocolEvidence
+    foreach ($gpoDnKey in @($site.ByGpo.Keys)) {
+        $appliesTo[$gpoDnKey] = @(@($appliesTo[$gpoDnKey]) + @($site.ByGpo[$gpoDnKey]) |
+            Select-Object -Unique)
+    }
     $siteInside, $siteOutside = $site.Gpo.Where({
             Test-MtAnssiAdDnInDomain -DistinguishedName $_ -DomainDn $DomainDn }, 'Split')
     $gpoDn = @(@($inside | ForEach-Object { $_.DistinguishedName }) + @($siteInside) |
@@ -81,6 +98,9 @@ function Get-MtAnssiAdPrivilegedGpo {
             $displayName = [string]@($item.Attribute['displayName'])[0]
         }
         $copy | Add-Member -NotePropertyName DisplayName -NotePropertyValue $displayName
+        $copy | Add-Member -NotePropertyName AppliesTo `
+            -NotePropertyValue ([string[]]@($appliesTo[[string]$item.DistinguishedName] |
+                    Where-Object { $_ }))
         $copy
     }
 

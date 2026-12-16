@@ -30,7 +30,7 @@
         Feature = 'domain-controllers',
         Area = 'infrastructure',
         ResourceType = 'DomainController',
-        Severity = 'Low',
+        Severity = 'Critical',
         UserImpact = 'Low',
         ImplementationCost = 'Medium',
         Mitre = 'None',
@@ -83,6 +83,7 @@
             'Type'              = { @($controllers | Where-Object Computer -EQ $_.Computer).Type }
             'Enabled'           = { $_.Computer.Enabled ?? 'Unknown' }
             'Password last set' = { Format-MtAnssiAdDate $_.Date }
+            'Last logon'        = { Format-MtAnssiAdDate $_.Computer.LastLogonDate }
             'Age in days'       = {
                 if ($null -eq $_.Date) { 'n/a' } else { [Math]::Floor(($now - $_.Date).TotalDays) }
             }
