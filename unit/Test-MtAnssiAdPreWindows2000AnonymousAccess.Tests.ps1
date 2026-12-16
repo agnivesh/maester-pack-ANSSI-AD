@@ -257,11 +257,13 @@ Describe 'Test-MtAnssiAdPreWindows2000AnonymousAccess' {
             Use-NestedAd -GroupMap @{
                 'S-1-5-32-554' = @{
                     Dn     = $script:groupDn
-                    Member = @(Get-MemberFixture $customSid -Dn $customDn)
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn `
+                            -ObjectClass @('top', 'group') -GroupType '2147483648')
                 }
                 $customSid     = @{
-                    Dn     = $customDn
-                    Member = @(Get-MemberFixture 'S-1-5-7')
+                    Dn        = $customDn
+                    GroupType = '2147483648'
+                    Member    = @(Get-MemberFixture 'S-1-5-7')
                 }
             }
 
@@ -308,17 +310,84 @@ Describe 'Test-MtAnssiAdPreWindows2000AnonymousAccess' {
             }
         }
 
+        It 'fails when Anonymous Logon is nested via one group even if another nested lookup throws' {
+            $sidA = 'S-1-5-21-1-2-3-1001'
+            $dnA = 'CN=GroupA,OU=Groups,DC=contoso,DC=com'
+            $sidB = 'S-1-5-21-1-2-3-1002'
+            $dnB = 'CN=GroupB,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(
+                        (Get-MemberFixture $sidA -Dn $dnA),
+                        (Get-MemberFixture $sidB -Dn $dnB)
+                    )
+                }
+                $sidA          = @{
+                    Dn        = $dnA
+                    GroupType = '2147483648'
+                    Member    = @(Get-MemberFixture 'S-1-5-7')
+                }
+                $sidB          = @{ Throw = 'Nested lookup failed.' }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -Be $false
+        }
+
+        It 'is skipped when a nested security group shows no member' {
+            $customSid = 'S-1-5-21-1-2-3-1001'
+            $customDn = 'CN=NestedGroup,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn `
+                            -ObjectClass @('top', 'group') -GroupType '2147483648')
+                }
+                $customSid     = @{
+                    Dn        = $customDn
+                    GroupType = '2147483648'
+                    Member    = @()
+                }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'is skipped, not failed, when a nested group with Anonymous Logon has no readable groupType' {
+            $customSid = 'S-1-5-21-1-2-3-1009'
+            $customDn = 'CN=UnknownTypeGroup,OU=Groups,DC=contoso,DC=com'
+            Use-NestedAd -GroupMap @{
+                'S-1-5-32-554' = @{
+                    Dn     = $script:groupDn
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn `
+                            -ObjectClass @('top', 'group'))
+                }
+                $customSid     = @{
+                    Dn     = $customDn
+                    Member = @(Get-MemberFixture 'S-1-5-7')
+                }
+            }
+
+            Test-MtAnssiAdPreWindows2000AnonymousAccess | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
         It 'is skipped when a nested group has hidden members' {
             $customSid = 'S-1-5-21-1-2-3-1001'
             $customDn = 'CN=NestedGroup,OU=Groups,DC=contoso,DC=com'
             Use-NestedAd -GroupMap @{
                 'S-1-5-32-554' = @{
                     Dn     = $script:groupDn
-                    Member = @(Get-MemberFixture $customSid -Dn $customDn)
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn `
+                            -ObjectClass @('top', 'group') -GroupType '2147483648')
                 }
                 $customSid     = @{
-                    Dn     = $customDn
-                    Member = @(Get-MemberFixture 'S-1-5-11' -Unlisted)
+                    Dn        = $customDn
+                    GroupType = '2147483648'
+                    Member    = @(Get-MemberFixture 'S-1-5-11' -Unlisted)
                 }
             }
 
@@ -333,11 +402,13 @@ Describe 'Test-MtAnssiAdPreWindows2000AnonymousAccess' {
             Use-NestedAd -GroupMap @{
                 'S-1-5-32-554' = @{
                     Dn     = $script:groupDn
-                    Member = @(Get-MemberFixture $customSid -Dn $customDn)
+                    Member = @(Get-MemberFixture $customSid -Dn $customDn `
+                            -ObjectClass @('top', 'group') -GroupType '2147483648')
                 }
                 $customSid     = @{
-                    Dn     = $customDn
-                    Member = @(
+                    Dn        = $customDn
+                    GroupType = '2147483648'
+                    Member    = @(
                         Get-MemberFixture -Dn 'CN=Hidden,OU=Staff,DC=contoso,DC=com' -Unread)
                 }
             }
@@ -395,15 +466,19 @@ Describe 'Test-MtAnssiAdPreWindows2000AnonymousAccess' {
             Use-NestedAd -GroupMap @{
                 'S-1-5-32-554' = @{
                     Dn     = $script:groupDn
-                    Member = @(Get-MemberFixture $sidA -Dn $dnA)
+                    Member = @(Get-MemberFixture $sidA -Dn $dnA `
+                            -ObjectClass @('top', 'group') -GroupType '2147483648')
                 }
                 $sidA          = @{
-                    Dn     = $dnA
-                    Member = @(Get-MemberFixture $sidB -Dn $dnB)
+                    Dn        = $dnA
+                    GroupType = '2147483648'
+                    Member    = @(Get-MemberFixture $sidB -Dn $dnB `
+                            -ObjectClass @('top', 'group') -GroupType '2147483648')
                 }
                 $sidB          = @{
-                    Dn     = $dnB
-                    Member = @(
+                    Dn        = $dnB
+                    GroupType = '2147483648'
+                    Member    = @(
                         (Get-MemberFixture $sidA -Dn $dnA),
                         (Get-MemberFixture 'S-1-5-32-554' -Dn $script:groupDn),
                         (Get-MemberFixture 'S-1-5-11')

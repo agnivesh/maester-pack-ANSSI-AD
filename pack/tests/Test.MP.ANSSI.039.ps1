@@ -15,7 +15,11 @@
 
     Other members are reported by ANSSI-AD-056. The test is skipped when the group cannot be
     read or is not found, and when no Anonymous Logon member was found but a member of the domain
-    was read without its SID, or the group does not list every member to the identity. A group
+    was read without its SID, or the group does not list every member to the identity. The same
+    applies below the root: a nested group that could not be read, shows no member, or has no
+    readable groupType (so it is not proven to be a security group, whose members alone gain
+    access through it) leaves the nested read incomplete, unless Anonymous Logon was found
+    anyway. A group
     that shows no member passes when the built-in Users group lists its members to the same
     identity, which shows that it can read group membership; otherwise the test is skipped.
 
@@ -61,6 +65,7 @@
     $note = $read.Note
     $anonymous = @($group.Member | Where-Object { $_.Sid -eq 'S-1-5-7' })
     $isIncomplete = $read.IsIncomplete
+    $nestedError = $null
     if ($anonymous.Count -eq 0) {
         try {
             $nested = Get-MtAnssiAdNestedGroupMember -Evidence $adState.ProtocolEvidence `
@@ -74,11 +79,15 @@
         }
         $anonymous = @($nested.Member | Where-Object { $_.Sid -eq 'S-1-5-7' })
         $isIncomplete = $isIncomplete -or $nested.Incomplete
+        $nestedError = $nested.Error
     }
     Write-Verbose "Members: $(@($group.Member).Count), Anonymous Logon: $($anonymous.Count)"
     if ($anonymous.Count -eq 0 -and $isIncomplete) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "No member of $groupName is Anonymous Logon (S-1-5-7) among those read. $note")
+        $reason = "No member of $groupName is Anonymous Logon (S-1-5-7) among those read. $note"
+        if ($nestedError) {
+            $reason += ' A nested group could not be read: ' + (Get-MtSafeMarkdown $nestedError)
+        }
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
     }
     if ($anonymous.Count -eq 0) {

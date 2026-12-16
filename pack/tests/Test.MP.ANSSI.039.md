@@ -35,8 +35,13 @@ bind with no credential, as the identity that runs Maester. The result names tha
 Maester was given a credential, the pack cannot use it: it reads as the identity that runs Maester,
 whose read access can differ, and the result says so.
 
-Only direct members are evaluated: a membership of Anonymous Logon through another group nested in
-this one is not detected. Other members of the group, such as Everyone, are reported by ANSSI-AD-056.
+Direct and nested members are evaluated: the members of a group nested in this one are expanded in
+turn, until every reachable security group has been read. Only security-enabled groups confer
+access (Microsoft, "Group Objects": a distribution group "cannot provide any access privileges"),
+so a nested group whose `groupType` shows it is a distribution group is not expanded. A nested
+group that could not be read, shows no member, or has no readable `groupType` leaves the nested
+read incomplete: the test is then skipped when it found no Anonymous Logon member, and fails when
+it found one anyway. Other members of the group, such as Everyone, are reported by ANSSI-AD-056.
 
 The test does not pass on data it could not read:
 
