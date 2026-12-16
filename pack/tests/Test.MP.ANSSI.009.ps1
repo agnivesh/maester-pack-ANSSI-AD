@@ -4,10 +4,13 @@
     ANSSI-AD-009: No privileged account should allow resource-based constrained delegation.
 
     .DESCRIPTION
-    Fails when a domain controller, a krbtgt account or another privileged account has the
-    msDS-AllowedToActOnBehalfOfOtherIdentity attribute, whatever it holds: the accounts it allows
-    can obtain tickets to it on behalf of any user. The pack does not parse the descriptor, so the
-    allowed accounts are not listed.
+    Fails when a domain controller, a krbtgt account or another privileged account has a
+    msDS-AllowedToActOnBehalfOfOtherIdentity security descriptor with at least one effective Allow
+    ACE: the accounts it allows can obtain tickets to it on behalf of any user. Empty or deny-only
+    DACLs are ignored. Allowed principals are resolved against Users, Computers, Groups and
+    well-known SIDs, falling back to the raw SID when unresolved. Unparseable or missing
+    descriptors are treated as unassessed, as is an Allow entry an earlier Deny entry for a
+    group may cancel, since the group membership of the allowed account is not assessed.
 
     A privileged account is a member, direct, nested or through its primary group, of a
     privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount).

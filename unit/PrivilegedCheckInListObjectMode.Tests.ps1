@@ -103,7 +103,8 @@ Describe 'The checks of privileged accounts in List Object mode' {
             Attribute         = @{
                 sAMAccountName                             = @('DC1$'); objectClass = @('user')
                 'msDS-AllowedToDelegateTo'                 = @('krbtgt/CONTOSO.COM')
-                'msDS-AllowedToActOnBehalfOfOtherIdentity' = @(, [byte[]](1, 0, 4, 128))
+                'msDS-AllowedToActOnBehalfOfOtherIdentity' = @(
+                    , [byte[]](1, 0, 4, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
             }
         }
 
@@ -120,7 +121,8 @@ Describe 'The checks of privileged accounts in List Object mode' {
             Attribute         = @{
                 sAMAccountName                             = @('app'); objectClass = @('user')
                 'msDS-AllowedToDelegateTo'                 = @('cifs/app1.contoso.com')
-                'msDS-AllowedToActOnBehalfOfOtherIdentity' = @(, [byte[]](1, 0, 4, 128))
+                'msDS-AllowedToActOnBehalfOfOtherIdentity' = @(
+                    , [byte[]](1, 0, 4, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
             }
         }
 

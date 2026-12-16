@@ -26,15 +26,30 @@ function Write-MtAnssiAdResourceDelegationVerdict {
     )
 
     $findings = @($Read.Account | Where-Object { $_.Type })
-    $unassessed = @($Read.Account).Count - $findings.Count
+    $unassessedItems = @($Read.Account | Where-Object { -not $_.Type })
+    $unassessed = $unassessedItems.Count
     $note = $Read.ReadNote
     $extraGap = @($Read.ListObjectGap | Where-Object { $_ } |
             Where-Object { -not $note.Contains($_) }) -join ' '
     $note = @($extraGap, $note | Where-Object { $_ }) -join ' '
     if ($unassessed -gt 0) {
+        $why = @{
+            'Name'       = 'their account name was not read, so one of them could be a krbtgt ' +
+            'account'
+            'Descriptor' = 'their security descriptor could not be parsed'
+            'DenyGroup'  = 'an earlier deny entry for a group may cancel an allowed account, ' +
+            'and whether that account belongs to the group was not assessed'
+        }
+        $reasons = @($unassessedItems.UnassessedReason | Select-Object -Unique)
+        $detail = @($reasons | ForEach-Object { $why[$_] } | Where-Object { $_ }) -join ' or '
+        if (-not $detail) { $detail = $why['Name'] }
         $note = "$unassessed of $($Read.RowCount) objects with " +
-        'msDS-AllowedToActOnBehalfOfOtherIdentity could not be assessed: their account name ' +
-        "was not read, so one of them could be a krbtgt account. $note"
+        "msDS-AllowedToActOnBehalfOfOtherIdentity could not be assessed: $detail. $note"
+    }
+    $partial = @($findings | Where-Object { $_.UnassessedReason -eq 'DenyGroup' })
+    if ($partial.Count -gt 0) {
+        $note = "$note An earlier deny entry for a group may cancel an allowed account on " +
+        'the same descriptor, and whether that account belongs to the group was not assessed.'
     }
     Write-Verbose "Privileged accounts with resource-based delegation: $($findings.Count)"
 
@@ -55,13 +70,12 @@ function Write-MtAnssiAdResourceDelegationVerdict {
         -Column ([ordered]@{
             'Account'                 = { $_.Name }
             'Type'                    = { $_.Type }
+            'Allowed principals'      = { $_.AllowedPrincipals -join ', ' }
             'Descriptor size (bytes)' = { $_.Size }
         })
     Add-MtTestResultDetail -Result (
         "$($findings.Count) privileged accounts allow resource-based constrained delegation. " +
         'The accounts their descriptor allows can obtain tickets to them on behalf of any user ' +
-        'and take over the domain. The test does not list the accounts the descriptor allows: ' +
-        'read them with the PrincipalsAllowedToDelegateToAccount property of Get-ADComputer or ' +
-        "Get-ADUser. $note`n`n$table")
+        "and take over the domain. $note`n`n$table")
     return $false
 }
