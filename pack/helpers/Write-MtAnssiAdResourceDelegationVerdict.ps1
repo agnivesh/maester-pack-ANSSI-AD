@@ -46,6 +46,11 @@ function Write-MtAnssiAdResourceDelegationVerdict {
         $note = "$unassessed of $($Read.RowCount) objects with " +
         "msDS-AllowedToActOnBehalfOfOtherIdentity could not be assessed: $detail. $note"
     }
+    $partial = @($findings | Where-Object { $_.UnassessedReason -eq 'DenyGroup' })
+    if ($partial.Count -gt 0) {
+        $note = "$note An earlier deny entry for a group may cancel an allowed account on " +
+        'the same descriptor, and whether that account belongs to the group was not assessed.'
+    }
     Write-Verbose "Privileged accounts with resource-based delegation: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and ($unassessed -gt 0 -or $Read.TargetGap -or

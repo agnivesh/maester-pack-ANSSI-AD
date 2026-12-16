@@ -74,7 +74,7 @@ function Read-MtAnssiAdResourceDelegation {
                 -PrivilegedAccount $privileged.Account -TrusteeName $trusteeName)
         $effectiveCount = @($rows | Where-Object {
                 $sd = Get-MtAnssiAdResourceDelegationPrincipal -Value $_.Attribute[$attribute]
-                (-not $sd.Parsed) -or ($sd.Principal.Count -gt 0)
+                (-not $sd.Parsed) -or $sd.Unsettled -or ($sd.Principal.Count -gt 0)
             }).Count
         $emptyNote = $privileged.EmptyNote
     }

@@ -48,8 +48,7 @@ function Get-MtAnssiAdResourceDelegationPrincipal {
         $label = $TrusteeName[$sid]
         if ($label) { $label } else { $sid }
     }
-    $parsed = (($sids.Count -gt 0) -or ($aces.Type -notcontains 'Other')) -and
-    -not $allowed.Unsettled
+    $parsed = ($sids.Count -gt 0) -or ($aces.Type -notcontains 'Other')
     return [pscustomobject]@{
         Parsed    = $parsed
         Principal = @($resolved)

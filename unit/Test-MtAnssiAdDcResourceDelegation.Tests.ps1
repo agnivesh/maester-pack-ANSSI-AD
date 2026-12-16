@@ -455,6 +455,21 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             }
         }
 
+        It 'still fails for a settled Allow ACE before a group Deny and a later unsettled Allow' {
+            $mixed = ConvertTo-BinaryDescriptor -Ace @(
+                @{ Type = 0; Sid = 'S-1-5-21-1-2-3-1100'; Mask = 0x000F01FF }
+                @{ Type = 1; Sid = 'S-1-5-21-1-2-3-512'; Mask = 0x100 }
+                @{ Type = 0; Sid = 'S-1-5-21-1-2-3-1201'; Mask = 0x000F01FF }
+            )
+            Use-Ad -Row @(Get-Row -Descriptor $mixed)
+
+            Test-MtAnssiAdDcResourceDelegation | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| DC1\$ \| Writable domain controller \| alice \|' -and
+                $Result -match 'deny entry for a group may cancel an allowed account'
+            }
+        }
+
         It 'still reports an Allow ACE when a Deny ACE follows it' {
             $notCancelled = ConvertTo-BinaryDescriptor -Ace @(
                 @{ Type = 0; Sid = 'S-1-5-21-1-2-3-1100'; Mask = 0x000F01FF }

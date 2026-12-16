@@ -12,9 +12,11 @@ function Get-MtAnssiAdDcResourceDelegation {
     krbtgt or krbtgt_ followed by a number (the krbtgt account of a read-only domain controller,
     as Windows names it), or whose distinguished name is a privileged account, when its security
     descriptor has at least one effective Allow ACE. Empty or deny-only DACLs are ignored.
-    A row whose descriptor is missing or unparseable, or whose effective Allow ACEs could not
-    be settled against an earlier group Deny entry, or a row that is no domain controller and
+    A row whose descriptor is missing or unparseable, or whose only Allow ACEs could not be
+    settled against an earlier group Deny entry, or a row that is no domain controller and
     whose sAMAccountName was not read with an effective Allow ACE, is returned with Type $null.
+    A row with a settled Allow ACE keeps its Type even when another Allow ACE on the same
+    descriptor is unsettled; its UnassessedReason ('DenyGroup') says so.
 
     .PARAMETER Row
     The rows returned by Search-MtAnssiAdLdap with sAMAccountName and, as bytes,
@@ -69,9 +71,11 @@ function Get-MtAnssiAdDcResourceDelegation {
             $type = $null
             $reason = if ($sd.Unsettled) { 'DenyGroup' } else { 'Descriptor' }
         } elseif ($sd.Principal.Count -eq 0) {
-            continue
+            if (-not $sd.Unsettled) { continue }
+            $type = $null
+            $reason = 'DenyGroup'
         } else {
-            $reason = 'Name'
+            $reason = if ($sd.Unsettled) { 'DenyGroup' } else { 'Name' }
         }
 
         [pscustomobject]@{
