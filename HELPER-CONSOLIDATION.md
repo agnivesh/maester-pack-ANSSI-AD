@@ -1,6 +1,7 @@
 # Helper consolidation map (#47)
 
-`pack/helpers/` held 392 single-function files when this map was drawn up (the issue text
+`pack/helpers/` held 392 single-function files when this map was drawn up (386 on 2026-12-16
+before slices 2 and 3; see the notes under each slice) (the issue text
 says 346; the count has grown since). Every file was verified with the PowerShell parser:
 each contains exactly one top-level `function` definition and no other top-level
 statements, so files can be concatenated without changing dot-sourcing behaviour.
@@ -49,7 +50,7 @@ PSScriptAnalyzer after each step (see `TESTING.md`).
 | `Selection.ps1` | 4 | remaining `Select-*` helpers |
 | `DnAndNames.ps1` | 12 | DN/RDN parsing, directory entries/index and name helpers |
 | `Completeness.ps1` | 12 | unread/unseen/uncollected/missing-data and empty-result helpers |
-| **Total** | **392** | |
+| **Total** | **392** (as drawn; `pack/helpers/` held 386 files before slices 2 and 3, so re-derive each target's list from the rules rather than from these counts) | |
 
 ## First slice: `Ldap.ps1` (this PR)
 
@@ -95,3 +96,9 @@ turn, a separate file is not worth it.
 original. Presentation verbs (`Format-*`, `Convert*`, `Write-*`) and names with `Privileged`,
 `Dns`, `Sysvol`, `Rodc`, `Sid` or `Note` were left to their own groups, as the assignment rules
 require. No unit test imports a group helper by path.
+
+Load time, dot-sourcing every helper in a fresh `pwsh`, interleaved before/after runs (n = 7
+each, `main` without this slice against this branch): before (386 files) median 3737 ms; after
+(344 files) median 4208 ms. The after runs include two outliers (5629 and 5711 ms), so this is
+noise rather than a slowdown: slice 3, like slice 2, shows no measurable load-time gain. The stop rule
+above applies, so decide whether to continue before starting the remaining slices.
