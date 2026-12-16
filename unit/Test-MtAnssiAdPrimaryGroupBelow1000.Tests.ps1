@@ -61,10 +61,23 @@ BeforeAll {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
             'PSReviewUnusedParameter', 'User',
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
-        param([AllowNull()] [object[]] $Computer, [AllowNull()] [object[]] $User = @(Get-UserRow))
+        param(
+            [AllowNull()] [object[]] $Computer,
+            [AllowNull()] [object[]] $User = @(Get-UserRow),
+            [AllowNull()] [object[]] $Groups = @(
+                [PSCustomObject]@{ Name = 'Domain Admins'; Sid = 'S-1-5-21-1-2-3-512' }
+                [PSCustomObject]@{ Name = 'Domain Controllers'; Sid = 'S-1-5-21-1-2-3-516' }
+                [PSCustomObject]@{ Name = 'Enterprise Admins'; Sid = 'S-1-5-21-1-2-3-519' }
+            ),
+            [AllowNull()] [object] $Domain = [PSCustomObject]@{
+                DomainSID = 'S-1-5-21-1-2-3'
+            }
+        )
         $state = [PSCustomObject]@{
             Computers        = $Computer
             Configuration    = [PSCustomObject]@{ DsHeuristics = '0000000001' }
+            Domain           = $Domain
+            Groups           = $Groups
             ProtocolEvidence = $script:evidence
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -181,10 +194,11 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
                 $text = $Result -replace '\\', ''
                 $text.StartsWith('5 of 7 accounts (5 computer, 2 user) have a primary group') -and
                 $text -match [regex]::Escape("The 2 $($usersRead -replace '\\', '')") -and
-                $text -match ('(?s)bob\$ \| Computer \| True \| 512 \| 515 \|.*' +
-                    'eve \| User \| False \| 512 \| 513 or 514 \|.*' +
-                    'zed\$ \| Computer \| True \| 512 \|.*srv\$ \| Computer \| True \| 516 \|.*' +
-                    'abe\$ \| Computer \| False \| 519 \|') -and
+                $text -match ('(?s)bob\$ \| Computer \| True \| 512 \| Domain Admins \| 515 \|.*' +
+                    'eve \| User \| False \| 512 \| Domain Admins \| 513 or 514 \|.*' +
+                    'zed\$ \| Computer \| True \| 512 \| Domain Admins \|.*' +
+                    'srv\$ \| Computer \| True \| 516 \| Domain Controllers \|.*' +
+                    'abe\$ \| Computer \| False \| 519 \| Enterprise Admins \|') -and
                 $text -notmatch '\| ok\$ \|' -and $text -notmatch '\| alice \|'
             }
         }
@@ -199,6 +213,17 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
                 $Result -notmatch [regex]::Escape('evil.example)|x')
+            }
+        }
+
+        It 'shows Unknown for an unmapped group and does not skip when Groups is missing' {
+            Use-Ad -Computer @(Get-ComputerFixture -Name 'C1$' -Group 999) -Groups $null
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match ('\| C1\$ \| Computer \| True \| 999 \| ' +
+                    'Unknown \| 515 \|')
             }
         }
 
@@ -243,6 +268,23 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
             }
             Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { $Evidence.ResolvedServer -eq 'dc1.contoso.com' }
+        }
+
+        It 'still reports a finding when the Domain and Groups enrichment <Case>' -ForEach @(
+            @{ Case = 'returns no state' }
+            @{ Case = 'throws' }
+        ) {
+            Use-Ad -Computer @(Get-ComputerFixture -Group 512)
+            $case = $Case
+            Mock Get-MtADDomainState -ModuleName Maester -ParameterFilter {
+                $Categories -contains 'Domain'
+            } -MockWith ({ if ($case -eq 'throws') { throw 'reconnect failed' } }.GetNewClosure())
+
+            Test-MtAnssiAdPrimaryGroupBelow1000 | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                ($Result -replace '\\', '') -match '\| 512 \| Domain Admins \|'
+            }
         }
     }
 
@@ -350,7 +392,7 @@ Describe 'Test-MtAnssiAdPrimaryGroupBelow1000' {
             Should -Invoke @detail -ParameterFilter {
                 $Result.StartsWith('1 of 2 accounts (1 computer, 1 user) have') -and
                 ($Result -replace '\\', '') -match `
-                    '\| alice \| User \|  \| 512 \| 513 or 514 \|' -and
+                    '\| alice \| User \|  \| 512 \| Domain Admins \| 513 or 514 \|' -and
                 $Result -notmatch 'could not be assessed'
             }
         }

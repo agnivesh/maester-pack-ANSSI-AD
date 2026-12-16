@@ -86,7 +86,7 @@
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $relaxedTrusts -Column ([ordered]@{
             'Trust partner' = { $_.TrustPartner }
             'Direction'     = { $directionNames[[int]$_.TrustDirection] }
-            'Attributes'    = { '0x{0:X}' -f [int]$_.TrustAttributes }
+            'Attributes'    = { ConvertTo-MtAnssiAdTrustAttributeText -Value $_.TrustAttributes }
         })
 
     $result = "Found $($relaxedTrusts.Count) outbound forest trust relationship(s) with SID " +

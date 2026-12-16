@@ -59,6 +59,8 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
                 Direction = 1; Attributes = 0x18; Expected = $true }
             @{ Name = 'passes for an outbound-only trust that has the flag'
                 Direction = 2; Attributes = 0x800; Expected = $true }
+            @{ Name = 'passes for an intra-forest trust even when the flag is set'
+                Direction = 1; Attributes = 0x820; Expected = $true }
             @{ Name = 'passes for a disabled trust that has the flag'
                 Direction = 0; Attributes = 0x800; Expected = $true }
         ) {
@@ -90,6 +92,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
                     Get-TrustFixture -Partner 'good.example' -Attributes 0x200
                     Get-TrustFixture -Partner 'worse.example' -Direction 3 -Attributes 0x808
                     Get-TrustFixture -Partner 'outbound.example' -Direction 2 -Attributes 0x800
+                    Get-TrustFixture -Partner 'intra.example' -Direction 1 -Attributes 0x820
                 )
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -99,15 +102,19 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
             Test-MtAnssiAdTrustTgtDelegation | Should -Be $false
         }
 
-        It 'lists only the delegating trusts with their direction and attributes' {
+        It 'lists only the delegating trusts with their direction and decoded attributes' {
             $null = Test-MtAnssiAdTrustTgtDelegation
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'bad\.example \| Inbound \| 0x800' -and
-                $Result -match 'worse\.example \| Bidirectional \| 0x808' -and
-                $Result -match 'Found 2 inbound' -and
-                $Result -notmatch 'good\.example' -and
-                $Result -notmatch 'outbound\.example'
+                $text = $Result -replace '\\', ''
+                $text -match ('bad\.example \| Inbound \| ' +
+                    'CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION \(0x800\)') -and
+                $text -match ('worse\.example \| Bidirectional \| ' +
+                    'FOREST_TRANSITIVE, CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION \(0x808\)') -and
+                $text -match 'Found 2 inbound' -and
+                $text -notmatch 'good\.example' -and
+                $text -notmatch 'outbound\.example' -and
+                $text -notmatch 'intra\.example'
             }
         }
     }
@@ -140,7 +147,8 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
             Test-MtAnssiAdTrustTgtDelegation | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'odd\.example \| 0x5 \| 0x800 \|'
+                ($Result -replace '\\', '') -match ('odd\.example \| 0x5 \| ' +
+                    'CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION \(0x800\) \|')
             }
         }
     }
@@ -172,6 +180,20 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
     }
 
     Context 'test cannot run' {
+        It 'passes when an intra-forest trust has no TrustDirection' {
+            $state = [PSCustomObject]@{
+                Trusts = @(Get-TrustFixture -Partner 'intra.example' -Direction $null `
+                        -Attributes 0x20)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdTrustTgtDelegation | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'No inbound trust relationship allowing Kerberos delegation'
+            }
+        }
+
         It 'is skipped when a trust has no <Property>' -ForEach @(
             @{ Property = 'TrustDirection' }
             @{ Property = 'TrustAttributes' }

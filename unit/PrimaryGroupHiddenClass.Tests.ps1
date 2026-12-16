@@ -69,7 +69,7 @@ Describe '<Check> and accounts that the class does not show' -ForEach $script:ch
 
         Invoke-Check -Check $Check -Entry $eve | Should -Be $false
 
-        $script:text | Should -Match '\| eve \| User \|  \| 512 \| 513 or 514 \|'
+        $script:text | Should -Match '\| eve \| User \|  \| 512 \| Domain Admins \| 513 or 514 \|'
     }
 
     It 'reports a user that hides its class and is in a computer group: <Group>' -ForEach @(
@@ -87,7 +87,7 @@ Describe '<Check> and accounts that the class does not show' -ForEach $script:ch
 
         Invoke-Check -Check $Check -Entry $pc | Should -Be $false
 
-        $script:text | Should -Match '\| PC2 \| Computer \| True \| 513 \| 515 \|'
+        $script:text | Should -Match '\| PC2 \| Computer \| True \| 513 \| Domain Users \| 515 \|'
     }
 
     It 'reports a domain controller that hides its class and is in Domain Computers' {
@@ -95,7 +95,7 @@ Describe '<Check> and accounts that the class does not show' -ForEach $script:ch
 
         Invoke-Check -Check $Check -Entry $dc | Should -Be $false
 
-        $script:text | Should -Match '\| DC9 \| DomainController \| True \| 515 \| 516 \|'
+        $script:text | Should -Match '\| DC9 \| DomainController \| True \| 515 \| Domain Computers \| 516 \|'
     }
 
     It 'reports an account of unknown type in a group that no type has by default' {
@@ -104,7 +104,7 @@ Describe '<Check> and accounts that the class does not show' -ForEach $script:ch
         Invoke-Check -Check $Check -Entry $odd | Should -Be $false
 
         $script:text | Should -Match ('\| CN=odd,OU=Any,DC=contoso,DC=com \| Unknown \|  \| 512 ' +
-            '\| 513 or 514 or 515 or 516 or 521 \|')
+            '\| Domain Admins \| 513 or 514 or 515 or 516 or 521 \|')
     }
 
     It 'does not pass for, and names, an account of unknown type in group <Group>' -ForEach @(

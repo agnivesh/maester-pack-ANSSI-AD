@@ -77,21 +77,33 @@
         return $true
     }
 
-    $table = ConvertTo-MtAnssiAdMarkdownTable `
-        -InputObject @($findings | Sort-Object -Property PrimaryGroupId, Name) `
-        -Column ([ordered]@{
+    # Group names only label the findings. Fetch them separately and best-effort: asking for
+    # them with the assessment data would make Maester reconnect for the uncached categories
+    # and discard the assembled state (cached computers included) when that reconnect fails.
+    $enrichedState = $adState
+    try {
+        $enrichment = Get-MtADDomainState -Categories @('Domain', 'Groups')
+        if ($null -ne $enrichment) { $enrichedState = $enrichment }
+    } catch {
+        $enrichedState = $adState
+    }
+    $groupMap = Get-MtAnssiAdPrimaryGroupMap -State $enrichedState
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject @(
+        $findings | Sort-Object -Property PrimaryGroupId, Name) -Column ([ordered]@{
             'Account'          = { $_.Name }
             'Type'             = { $_.Type }
             'Enabled'          = { $_.Enabled }
             'Primary group ID' = { $_.PrimaryGroupId }
+            'Primary group'    = {
+                Resolve-MtAnssiAdPrimaryGroupName -PrimaryGroupId $_.PrimaryGroupId `
+                    -GroupMap $groupMap
+            }
             'Expected'         = { $_.Expected }
         })
-
     $result = "$($findings.Count) of $($scope.Accounts) have a primary group below 1000 that is " +
         'not the default of their type. Such a group is usually privileged, and the membership ' +
         'through the primary group does not appear in the member list of the group. ' +
         "$($scope.Detail)`n`n$table"
-
     Add-MtTestResultDetail -Result $result
     return $false
 }

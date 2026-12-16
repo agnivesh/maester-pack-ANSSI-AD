@@ -21,12 +21,13 @@ explicitly.
 
 #### How the test works
 
-The test reads the trust objects of the domain and reports a trust relationship when both of the following apply:
+The test reads the trust objects of the domain and reports a trust relationship when all of the following apply:
 
 - The trust is inbound or bidirectional (`trustDirection` is 1 or 3): another domain or forest trusts the local domain.
+- The trust is not within the forest (`WITHIN_FOREST`, `0x20`, is not set in `trustAttributes`).
 - Delegation is explicitly allowed: `CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION` (`0x800`) is set in `trustAttributes`.
 
-Trust relationships without this flag are not reported. Outbound-only trust relationships are not reported either.
+Intra-forest trust relationships (`WITHIN_FOREST`), trust relationships without this flag, and outbound-only trust relationships are not reported.
 
 The results list the trusts in the order of their partner names. A direction value other than 1 or 3
 is shown in hexadecimal.

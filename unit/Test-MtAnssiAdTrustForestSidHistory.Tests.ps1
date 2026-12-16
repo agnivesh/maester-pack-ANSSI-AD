@@ -114,15 +114,18 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
             Test-MtAnssiAdTrustForestSidHistory | Should -Be $false
         }
 
-        It 'lists only the relaxed forest trusts with their direction and attributes' {
+        It 'lists only the relaxed forest trusts with their direction and decoded attributes' {
             $null = Test-MtAnssiAdTrustForestSidHistory
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'bad\.example \| Outbound \| 0x48' -and
-                $Result -match 'worse\.example \| Bidirectional \| 0x48' -and
-                $Result -match 'Found 2 outbound' -and
-                $Result -notmatch 'good\.example' -and
-                $Result -notmatch 'external\.example'
+                $text = $Result -replace '\\', ''
+                $text -match ('bad\.example \| Outbound \| ' +
+                    'FOREST_TRANSITIVE, TREAT_AS_EXTERNAL \(0x48\)') -and
+                $text -match ('worse\.example \| Bidirectional \| ' +
+                    'FOREST_TRANSITIVE, TREAT_AS_EXTERNAL \(0x48\)') -and
+                $text -match 'Found 2 outbound' -and
+                $text -notmatch 'good\.example' -and
+                $text -notmatch 'external\.example'
             }
         }
     }
