@@ -106,7 +106,11 @@
 
 Describe 'Get-MtAnssiAdPrivilegedAccount' {
     BeforeEach {
-        InModuleScope Maester { $script:MtAnssiAdMemberCache = $null }
+        InModuleScope Maester {
+            $script:MtAnssiAdMemberCache = $null
+            $script:MtAnssiAdPrivilegedCache = $null
+            $script:MtAnssiAdPermissionCache = $null
+        }
         Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
         Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
     }
@@ -387,6 +391,116 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             $script:state = $null
 
             (Get-Privileged).Reason | Should -Match 'not returned'
+        }
+    }
+
+    Context 'cache for one run' {
+        It 'reads once for the same connection evidence' {
+            Use-Ad
+
+            $null = Get-Privileged
+            # Clear only the older member-map cache: without the privileged cache the second
+            # call would search again, so the count below isolates this cache.
+            InModuleScope Maester { $script:MtAnssiAdMemberCache = $null }
+            $null = Get-Privileged
+
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly
+        }
+
+        It 'reads again for another evidence object, even with the same values' {
+            Use-Ad
+            $null = Get-Privileged
+            $script:state.ProtocolEvidence = [PSCustomObject]@{
+                ResolvedServer       = 'dc1.contoso.com'
+                TlsMode              = 'Ldaps'
+                SkipCertificateCheck = $false
+                DefaultNamingContext = 'DC=contoso,DC=com'
+            }
+
+            $null = Get-Privileged
+
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 2 -Exactly
+        }
+
+        It 'does not keep a result with a reason: the next call reads again' {
+            Use-Ad -User @()
+
+            $null = Get-Privileged
+            Use-Ad
+
+            (Get-Privileged).Account.Count | Should -Be 1
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly
+        }
+
+        It 'does not cache without an evidence object' {
+            Use-Ad
+            $script:state.ProtocolEvidence = $null
+
+            $null = Get-Privileged
+            $null = Get-Privileged
+
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 2 -Exactly
+        }
+
+        It 'copies index entries once, so filling a SID on a copy leaves the kept result consistent' {
+            $entry = [PSCustomObject]@{
+                Kind = 'Group'; Sid = ''; PrimaryGroupId = $null
+                Item = [PSCustomObject]@{ DistinguishedName = 'CN=G,DC=x' }
+            }
+            $privileged = [PSCustomObject]@{
+                Account = @(); MemberMap = @{}; PrimaryGroup = @{}; HiddenCount = @{}
+                NoMember = $null; Group = @(); Gap = @(); Unresolved = @(); KeyAdmin = @()
+                Index = @{
+                    ByDn = @{ 'CN=G,DC=x' = $entry }; BySid = @{}
+                    ByPrimaryGroup = @{
+                        'S-1-5-21-1-2-3-513' = [System.Collections.Generic.List[object]]::new(@($entry))
+                    }
+                    UnknownPrimaryGroup = [System.Collections.Generic.List[object]]::new()
+                    NoSidGroup = [System.Collections.Generic.List[object]]::new(@($entry))
+                }
+            }
+            $copyOf = {
+                InModuleScope Maester -Parameters @{ Privileged = $privileged } {
+                    param($Privileged)
+                    Copy-MtAnssiAdPrivilegedAccount -Privileged $Privileged
+                }
+            }
+            $first = & $copyOf
+            $first.Index.ByDn['CN=G,DC=x'].Sid = 'S-1-5-21-1-2-3-1600'
+            $first.Index.BySid['S-1-5-21-1-2-3-1600'] = $first.Index.ByDn['CN=G,DC=x']
+
+            $second = & $copyOf
+            $second.Index.ByDn['CN=G,DC=x'].Sid | Should -BeExactly ''
+            $second.Index.BySid.ContainsKey('S-1-5-21-1-2-3-1600') | Should -BeFalse
+            $second.Index.NoSidGroup.Count | Should -Be 1
+            [object]::ReferenceEquals($second.Index.ByDn['CN=G,DC=x'],
+                $second.Index.NoSidGroup[0]) | Should -BeTrue
+            $entry.Sid | Should -BeExactly ''
+            $second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513'].GetType() |
+                Should -Be ([System.Collections.Generic.List[object]])
+            $second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513'].Add($second.Index.ByDn['CN=G,DC=x'])
+            @($second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513']).Count | Should -Be 2
+        }
+
+        It 'keeps the cached result when a caller changes the copy it got' {
+            Use-Ad
+            $first = Get-Privileged
+            $first.Complete = $false
+            $first.Gap = @('changed')
+            $first.Account = @()
+            $first.MemberMap.Clear()
+            $first.Index.ByDn['CN=added,CN=Users,DC=contoso,DC=com'] = @{}
+
+            $second = Get-Privileged
+
+            [object]::ReferenceEquals($first, $second) | Should -BeFalse
+            $second.Complete | Should -BeTrue
+            $second.Gap.Count | Should -Be 0
+            $second.Account.Count | Should -Be 1
+            $second.MemberMap.ContainsKey('CN=Domain Admins,CN=Users,DC=contoso,DC=com') |
+                Should -BeTrue
+            $second.Index.ByDn.ContainsKey('CN=added,CN=Users,DC=contoso,DC=com') |
+                Should -BeFalse
         }
     }
 }

@@ -134,6 +134,7 @@ Describe 'Get-MtAnssiAdPermissionContext' {
         Use-PermissionAd
         (Get-Context).NamingContext.Domain | Should -BeExactly $script:root
 
+        Initialize-PrivilegedTest
         Use-PermissionAd -State @{ RootDSE = $null }
         (Get-Context).Reason | Should -Match 'RootDSE does not name'
     }
@@ -149,5 +150,81 @@ Describe 'Get-MtAnssiAdPermissionContext' {
         Use-PermissionAd -Privileged @{ User = @() }
 
         (Get-Context).Reason | Should -Not -BeNullOrEmpty
+    }
+
+    Context 'cache for one run' {
+        It 'reads once for the same connection evidence' {
+            Use-PermissionAd
+
+            $null = Get-Context
+            # Clear only the older caches: without the permission cache the second call would
+            # rebuild (and search again), so the count below isolates this cache.
+            InModuleScope Maester {
+                $script:MtAnssiAdMemberCache = $null
+                $script:MtAnssiAdPrivilegedCache = $null
+            }
+            $null = Get-Context
+
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly
+        }
+
+        It 'reads again when only the configuration changes on the same evidence' {
+            Use-PermissionAd
+
+            (Get-Context).ListGap | Should -BeNullOrEmpty
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            (Get-Context).ListGap | Should -Match 'List Object mode is on'
+        }
+
+        It 'reads again for another evidence object, even with the same values' {
+            Use-PermissionAd
+            $null = Get-Context
+            $script:fixtureState.ProtocolEvidence = [PSCustomObject]@{
+                ResolvedServer       = 'dc1.contoso.com'
+                TlsMode              = 'Ldaps'
+                SkipCertificateCheck = $false
+                DefaultNamingContext = 'DC=contoso,DC=com'
+            }
+
+            $null = Get-Context
+
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 2 -Exactly
+        }
+
+        It 'keeps the per-check lookups of one call out of the next' {
+            Use-PermissionAd
+            $first = Get-Context
+            $first.DoubtBySid['S-1-5-18'] = 'a doubt'
+            $null = $first.RootAsked.Add('S-1-5-18')
+            $first.RootParent['CN=alice,CN=Users,DC=contoso,DC=com'] = @()
+            $first.RootLookupNote = 'a failed search'
+            $null = $first.TrustedSid.Add('S-1-5-21-9-9-9')
+            $first.Privileged.Complete = $false
+            $first.Privileged.Gap = @('changed')
+            $first.Privileged.Index.ByDn['CN=added,CN=Users,DC=contoso,DC=com'] = @{}
+
+            $second = Get-Context
+
+            [object]::ReferenceEquals($first, $second) | Should -BeFalse
+            $second.DoubtBySid.Count | Should -Be 0
+            $second.RootAsked.Count | Should -Be 0
+            $second.RootParent.Count | Should -Be 0
+            $second.RootLookupNote | Should -BeNullOrEmpty
+            $second.TrustedSid.Contains('S-1-5-21-9-9-9') | Should -BeFalse
+            $second.Privileged.Complete | Should -BeTrue
+            $second.Privileged.Gap.Count | Should -Be 0
+            $second.Privileged.Index.ByDn.ContainsKey('CN=added,CN=Users,DC=contoso,DC=com') |
+                Should -BeFalse
+        }
+
+        It 'does not keep a result with a reason: the next call reads again' {
+            Use-PermissionAd -Privileged @{ User = @() }
+
+            $null = Get-Context
+            Use-PermissionAd
+
+            (Get-Context).Reason | Should -BeNullOrEmpty
+        }
     }
 }
