@@ -130,6 +130,40 @@ Describe 'Test-MtAnssiAdNamingContextPermission' {
         Assert-Detail -Result '\| CreateChild \| High \|'
     }
 
+    It 'fails for a direct Replication grant on <On>' -ForEach @(
+        @{ On = 'DC=DomainDnsZones,DC=contoso,DC=com' }
+        @{ On = 'DC=ForestDnsZones,DC=contoso,DC=com' }
+    ) {
+        Use-Target -On $On -Ace (Get-StrangerAce -Mask 0x100 `
+                -ObjectType '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2')
+
+        Test-MtAnssiAdNamingContextPermission | Should -Be $false
+
+        Assert-Detail -Result '\| Replication \| Critical \|'
+    }
+
+    It 'does not report an inherit-only Replication grant on a DNS partition scoped to user' {
+        $ace = Get-StrangerAce -Mask 0x100 `
+            -ObjectType '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2'
+        $ace.Flags = 10
+        $ace.InheritedObjectType = 'bf967aba-0de6-11d0-a285-00aa003049e2'
+        Use-Target -On 'DC=DomainDnsZones,DC=contoso,DC=com' -Ace $ace
+
+        Test-MtAnssiAdNamingContextPermission | Should -Be $true
+    }
+
+    It 'fails for an inherit-only gPLink grant on the domain root scoped to descendant organizational units' {
+        $ace = Get-StrangerAce -Mask 0x20 `
+            -ObjectType 'f30e3bbe-9ff0-11d1-b603-0000f80367c1'
+        $ace.Flags = 10
+        $ace.InheritedObjectType = 'bf967aa5-0de6-11d0-a285-00aa003049e2'
+        Use-Target -Ace $ace
+
+        Test-MtAnssiAdNamingContextPermission | Should -Be $false
+
+        Assert-Detail -Result '\| GpLink \| Critical \|'
+    }
+
     It 'does not report the replication right without the secrets' {
         Use-Target -Ace (Get-StrangerAce -Mask 0x100 `
                 -ObjectType '1131f6aa-9c07-11d1-f79f-00c04fc2dcd2')

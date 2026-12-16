@@ -58,23 +58,18 @@ function ConvertFrom-MtAnssiAdBinaryAce {
     $inheritedObjectType = ''
     $sidOffset = $Offset + 8
     if ($aceType -in 5, 6, 11, 12) {
-        $objectFlags = [BitConverter]::ToUInt32($Bytes, $Offset + 8)
-        $sidOffset = $Offset + 12
-        if ($objectFlags -band 1) {
-            $guidBytes = [byte[]]$Bytes[$sidOffset..($sidOffset + 15)]
-            $objectType = [guid]::new($guidBytes).ToString()
-            $sidOffset += 16
-        }
-        if ($objectFlags -band 2) {
-            $guidBytes = [byte[]]$Bytes[$sidOffset..($sidOffset + 15)]
-            $inheritedObjectType = [guid]::new($guidBytes).ToString()
-            $sidOffset += 16
-        }
+        $objectAce = Read-MtAnssiAdObjectAceGuid -Bytes $Bytes -Offset $Offset `
+            -End ($Offset + $size) -Index $Index
+        $objectType = $objectAce.ObjectType
+        $inheritedObjectType = $objectAce.InheritedObjectType
+        $sidOffset = $objectAce.SidOffset
     }
 
     $sid = $null
     if ($type -ne 'Other') {
-        # An index past the bytes reads as 0 here; the SID header then does not fit anyway.
+        if ($sidOffset + 8 -gt $Offset + $size) {
+            throw "The SID of entry $Index does not fit in the entry."
+        }
         $sidEnd = $sidOffset + 8 + 4 * [int]$Bytes[$sidOffset + 1]
         if ($sidEnd -gt $Offset + $size) {
             throw "The SID of entry $Index does not fit in the entry."

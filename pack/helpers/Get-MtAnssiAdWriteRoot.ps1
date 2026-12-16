@@ -37,5 +37,6 @@ function Get-MtAnssiAdWriteRoot {
             if ((Get-MtAnssiAdClassGuid -ObjectClass $class) -eq $type) { return $type }
         }
     }
+    if ($Ace.InheritOnly) { return '' }
     return Get-MtAnssiAdClassGuid -ObjectClass $ObjectClass
 }

@@ -49,7 +49,7 @@ function Test-MtAnssiAdDenied {
 
     $own = Get-MtAnssiAdClassGuid -ObjectClass $ObjectClass
     $isHere = $WriteRoot -eq $own -and
-    ($null -eq $Rule.Class -or $Rule.Class.Overlaps($ObjectClass))
+    (Test-MtAnssiAdAceAppliesHere -Ace $Ace -Rule $Rule -ObjectClass $ObjectClass)
     $isBelow = $Ace.Inherits -and @($ObjectClass)[-1] -in 'domainDNS', 'organizationalUnit',
     'configuration', 'dMD', 'container', 'builtinDomain'
 
@@ -59,8 +59,6 @@ function Test-MtAnssiAdDenied {
                     -ClassGuid $own)) { return $false }
     }
     if (-not $isBelow) { return $isHere }
-    $below = @($Deny | Where-Object {
-            $_.Inherits -and $_.InheritedObjectType -in @('', $Ace.InheritedObjectType) })
-    return [bool](Get-MtAnssiAdCancellingDeny -Ace $Ace -Deny $below -Bit $Rule.Mask `
-            -ClassGuid $Ace.InheritedObjectType)
+    return Test-MtAnssiAdDeniedBelow -Ace $Ace -Deny $Deny -Rule $Rule `
+        -ObjectClass $ObjectClass -WriteRoot $WriteRoot
 }

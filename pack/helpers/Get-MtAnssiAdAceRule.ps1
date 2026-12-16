@@ -48,6 +48,7 @@ function Get-MtAnssiAdAceRule {
     $account = @('user', 'computer')
     $group = @('group')
     $linked = @('site', 'domainDNS', 'organizationalUnit')
+    $ncRoot = @('domainDNS', 'configuration', 'dMD')
     $gpo = @('groupPolicyContainer')
     $enrollmentRight = @('0e10c968-78fb-11d2-90d4-00c04f79dc55',
         'a05b8cc2-17bc-4802-a710-e7c15ab866a2')
@@ -60,7 +61,7 @@ function Get-MtAnssiAdAceRule {
         , @('GenericWrite', 1, 0x20, '', $null)
         , @('AllExtendedRights', 1, 0x100, '', $null)
         , @('ResetPassword', 1, 0x100, '00299570-246d-11d0-a768-00aa006e0529', $account)
-        , @('Replication', 1, 0x100, '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2', $null)
+        , @('Replication', 1, 0x100, '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2', $ncRoot)
         , @('WriteMember', 1, 0x20, 'bf9679c0-0de6-11d0-a285-00aa003049e2', $group)
         , @('WriteMember', 1, 0x8, 'bf9679c0-0de6-11d0-a285-00aa003049e2', $group)
         , @('WriteMember', 1, 0x8, '', @('group'))

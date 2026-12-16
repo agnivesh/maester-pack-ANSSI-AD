@@ -246,7 +246,7 @@ Describe 'Get-MtAnssiAdAceControl' {
     It 'lets an inherited deny typed <Deny> cancel a write for <To>: <Count> left' -ForEach @(
         @{ Deny = 'domainDNS'; To = 'all'; Count = 1 }
         @{ Deny = ''; To = 'all'; Count = 0 }
-        @{ Deny = 'group'; To = 'all'; Count = 1 }
+        @{ Deny = 'group'; To = 'all'; Count = 0 }
         @{ Deny = 'group'; To = 'group'; Count = 0 }
     ) {
         $type = $script:guid['Member']
@@ -384,6 +384,151 @@ Describe 'Get-MtAnssiAdAceControl' {
         @($rows.Control) -join ',' | Should -BeExactly 'WriteDacl'
     }
 
+    It 'evaluates inherit-only inherited <Want> on domainDNS for <Target>' -ForEach @(
+        @{ Mask = 0x40000; Type = ''; Target = 'user'; Want = 'WriteDacl' }
+        @{ Mask = 0x10000000; Type = ''; Target = 'user'; Want = 'GenericAll' }
+        @{ Mask = 0x100; Type = 'Reset'; Target = 'user'; Want = 'ResetPassword' }
+        @{ Mask = 0x20; Type = 'Member'; Target = 'group'; Want = 'WriteMember' }
+    ) {
+        $objectType = ''
+        if ($Type) { $objectType = $script:guid[$Type] }
+        $ace = Get-AceFixture -Mask $Mask -ObjectType $objectType -Inherits $true `
+            -InheritOnly $true -InheritedObjectType (Get-ClassGuid $Target)
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($ace)
+
+        @((Get-Control -Object @($object)).Control) | Should -Be @($Want)
+    }
+
+    It 'skips inherit-only inherited <Name> on domainDNS scoped to contact' -ForEach @(
+        @{ Name = 'WriteDacl'; Mask = 0x40000 }
+        @{ Name = 'GenericAll'; Mask = 0x10000000 }
+    ) {
+        $ace = Get-AceFixture -Mask $Mask -Inherits $true -InheritOnly $true `
+            -InheritedObjectType (Get-ClassGuid 'contact')
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'does not match WriteProperty on domainDNS GUID as GenericWrite when inherit-only' {
+        $ace = Get-AceFixture -Mask 0x20 -ObjectType (Get-ClassGuid 'domainDNS') `
+            -Inherits $true -InheritOnly $true -InheritedObjectType (Get-ClassGuid 'user')
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'evaluates inherit-only inherited allow on <On> for <Target>' -ForEach @(
+        @{
+            On = 'organizationalUnit'; Target = 'user'; Mask = 0x100
+            Type = 'Reset'; Want = 'ResetPassword'
+        }
+        @{
+            On = 'configuration'; Target = 'site'; Mask = 0x20
+            Type = 'GpLink'; Want = 'GpLink'
+        }
+        @{
+            On = 'domainDNS'; Target = 'organizationalUnit'; Mask = 0x20
+            Type = 'GpLink'; Want = 'GpLink'
+        }
+        @{
+            On = 'organizationalUnit'; Target = 'organizationalUnit'; Mask = 0x20
+            Type = 'GpLink'; Want = 'GpLink'
+        }
+    ) {
+        $ace = Get-AceFixture -Mask $Mask -ObjectType $script:guid[$Type] `
+            -Inherits $true -InheritOnly $true -InheritedObjectType (Get-ClassGuid $Target)
+        $object = Get-TargetFixture -Class @('top', $On) -Ace @($ace)
+
+        @((Get-Control -Object @($object)).Control) | Should -Be @($Want)
+    }
+
+    It 'cancels inherit-only inherited allow on domainDNS only with an inheriting deny' -ForEach @(
+        @{ Name = 'non-inheriting deny'; Inherits = $false; DeniedTo = ''; Count = 1 }
+        @{ Name = 'inheriting deny for all'; Inherits = $true; DeniedTo = ''; Count = 0 }
+        @{ Name = 'inheriting deny for user'; Inherits = $true; DeniedTo = 'user'; Count = 0 }
+        @{ Name = 'inheriting deny for group'; Inherits = $true; DeniedTo = 'group'; Count = 1 }
+    ) {
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x40000 -Inherits $Inherits `
+            -InheritOnly $Inherits -InheritedObjectType (Get-ClassGuid $DeniedTo)
+        $allow = Get-AceFixture -Mask 0x40000 -Inherits $true -InheritOnly $true `
+            -InheritedObjectType (Get-ClassGuid 'user')
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($deny, $allow)
+
+        @(Get-Control -Object @($object)).Count | Should -Be $Count
+    }
+
+    It 'skips inherit-only allow with Inherits on a leaf user object' {
+        $ace = Get-AceFixture -Mask 0x40000 -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'person', 'organizationalPerson', 'user') `
+            -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'skips inherit-only allow with Inherits on a container object' {
+        $ace = Get-AceFixture -Mask 0x40000 -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'container') -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'skips inherit-only ResetPassword allow on domainDNS scoped to organizationalUnit' {
+        $ace = Get-AceFixture -Mask 0x100 -ObjectType $script:guid.Reset `
+            -Inherits $true -InheritOnly $true `
+            -InheritedObjectType (Get-ClassGuid 'organizationalUnit')
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'skips inherit-only Replication allow on domainDNS scoped to user' {
+        $ace = Get-AceFixture -Mask 0x100 -ObjectType $script:guid.Replicate `
+            -Inherits $true -InheritOnly $true -InheritedObjectType (Get-ClassGuid 'user')
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'cancels inherit-only class-root GenericWrite on domainDNS with a deny on that class' {
+        $groupGuid = Get-ClassGuid 'group'
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 -Inherits $true `
+            -InheritedObjectType $groupGuid
+        $allow = Get-AceFixture -Mask 0x20 -ObjectType $groupGuid `
+            -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($deny, $allow)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'cancels empty-scope inherit-only allow only when deny covers all reached classes' -ForEach @(
+        @{ Mask = 0x20; TypeKey = 'Member'; Want = 0 }
+        @{ Mask = 0x40000; TypeKey = ''; Want = 1 }
+    ) {
+        $objType = if ($TypeKey) { $script:guid[$TypeKey] } else { '' }
+        $deny = Get-AceFixture -Type 'Deny' -Mask $Mask -ObjectType $objType `
+            -Inherits $true -InheritOnly $true -InheritedObjectType (Get-ClassGuid 'group')
+        $allow = Get-AceFixture -Mask $Mask -ObjectType $objType `
+            -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($deny, $allow)
+
+        @(Get-Control -Object @($object)).Count | Should -Be $Want
+    }
+
+    It 'cancels empty-scope inherit-only Member allow with a class-wide deny on <DenyClass> only' -ForEach @(
+        @{ DenyClass = 'group'; Want = 0 }
+        @{ DenyClass = 'user'; Want = 1 }
+    ) {
+        $denyGuid = Get-ClassGuid $DenyClass
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 -ObjectType $denyGuid `
+            -Inherits $true -InheritOnly $true -InheritedObjectType $denyGuid
+        $allow = Get-AceFixture -Mask 0x20 -ObjectType $script:guid.Member `
+            -Inherits $true -InheritOnly $true
+        $object = Get-TargetFixture -Class @('top', 'domainDNS') -Ace @($deny, $allow)
+
+        @(Get-Control -Object @($object)).Count | Should -Be $Want
+    }
+
     It 'keeps the inherited flag of the entry' {
         $object = Get-TargetFixture -Ace @(Get-AceFixture -Mask 0x40000 -IsInherited $true)
 
@@ -499,7 +644,7 @@ Describe 'Get-MtAnssiAdAceControl' {
 
     It 'lets a deny on the class cancel a property write (<Want> row left for <Name>)' -ForEach @(
         @{ Name = 'a write of one attribute'; Want = 0; Class = 'group'; Mask = 0x20 }
-        @{ Name = 'another class'; Want = 1; Class = 'organizationalUnit'; Mask = 0x20 }
+        @{ Name = 'the class of the objects below'; Want = 0; Class = 'organizationalUnit'; Mask = 0x20 }
         @{ Name = 'a validated write'; Want = 1; Class = 'group'; Mask = 0x8 }
     ) {
         $object = Get-TargetFixture -Class @('top', $Class) -Ace @(

@@ -5,8 +5,10 @@ function Get-MtAnssiAdCarriedClass {
 
     .DESCRIPTION
     The domain root and the organizational units hold accounts and groups, the domain root holds
-    the GPOs, and the root of the Configuration partition holds the sites. The classes derived
-    from user and computer are named too, since an entry is inherited by exact class.
+    the GPOs and the organizational units below it, an organizational unit holds the nested
+    organizational units below it, and the root of the Configuration partition holds the sites.
+    The classes derived from user and computer are named too, since an entry is inherited by
+    exact class.
 
     .PARAMETER ObjectClass
     The values of objectClass of the object, the most specific last.
@@ -27,9 +29,10 @@ function Get-MtAnssiAdCarriedClass {
     $principal = @('user', 'computer', 'inetOrgPerson', 'msDS-ManagedServiceAccount',
         'msDS-GroupManagedServiceAccount', 'msDS-DelegatedManagedServiceAccount', 'group')
     $carried = @{
-        'domainDNS'          = $principal + 'groupPolicyContainer'
-        'organizationalUnit' = $principal
+        'domainDNS'          = $principal + @('groupPolicyContainer', 'organizationalUnit')
+        'organizationalUnit' = $principal + 'organizationalUnit'
         'configuration'      = @('site')
     }
-    $carried[[string]@($ObjectClass)[-1]]
+    $key = [string]@($ObjectClass)[-1]
+    if ($carried.ContainsKey($key)) { return $carried[$key] }
 }
