@@ -68,7 +68,7 @@
         }
     }
     $findings = @($candidates | Where-Object {
-            -not (Test-MtAnssiAdSpnException -Candidate $_ `
+            -not (Test-MtAnssiAdSpnException `
                     -AccountRow $rowByDn[[string]$_.Item.DistinguishedName] `
                     -PsoByDn $psoByDn -PsoReadable $exceptionData.PsoReadable)
         })

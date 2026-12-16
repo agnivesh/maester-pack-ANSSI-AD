@@ -20,7 +20,7 @@ ANSSI accepts a privileged user account with an SPN only when all four condition
 - The account's password was changed after the last modification of that PSO (`PasswordLastSet > PSO.whenChanged`).
 - The account supports only AES for Kerberos (`msDS-SupportedEncryptionTypes` enables AES128 or AES256, enables neither DES nor RC4, and `UserAccountControl` does not set `USE_DES_KEY_ONLY`).
 
-When at least one privileged user account has an SPN, the pack reads `msDS-ResultantPSO` and `msDS-SupportedEncryptionTypes` on those accounts and reads the PSOs and their container to verify readability. If PSOs are not readable by the identity or the LDAP search fails, the test fails closed: it reports the accounts and notes that the exception could not be verified.
+When at least one privileged user account has an SPN, the pack reads `msDS-ResultantPSO`, `msDS-SupportedEncryptionTypes`, `userAccountControl` and `pwdLastSet` on those accounts in one search and reads the PSOs and their container to verify readability, so the exception is judged on one consistent read rather than on values Maester cached earlier. If PSOs are not readable by the identity or the LDAP search fails, the test fails closed: it reports the accounts and notes that the exception could not be verified.
 
 How the test finds the privileged accounts:
 

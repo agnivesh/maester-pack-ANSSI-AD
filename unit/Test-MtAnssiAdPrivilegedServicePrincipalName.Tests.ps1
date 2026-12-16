@@ -54,7 +54,9 @@
             [bool] $ThrowOnExceptionRead = $false,
             [switch] $OmitMinLength,
             [switch] $OmitMaxAge,
-            [switch] $OmitWhenChanged
+            [switch] $OmitWhenChanged,
+            [switch] $HasFreshUac,
+            [AllowNull()] [object] $FreshUac
         )
         Use-PrivilegedAd -User $User -Computer $Computer -Group $Group -Member $Member
         $names = $Resultant.Keys + $EncTypes.Keys | Select-Object -Unique
@@ -63,6 +65,12 @@
             if ($null -ne $Resultant[$name]) { $attr['msDS-ResultantPSO'] = @($Resultant[$name]) }
             if ($null -ne $EncTypes[$name]) {
                 $attr['msDS-SupportedEncryptionTypes'] = @([string]$EncTypes[$name])
+            }
+            $freshUser = $User | Where-Object { $_.Name -eq $name } | Select-Object -First 1
+            $freshUac = if ($HasFreshUac) { $FreshUac } else { $freshUser.UserAccountControl }
+            if ($null -ne $freshUac) { $attr['userAccountControl'] = @([string]$freshUac) }
+            if ($null -ne $freshUser.PasswordLastSet) {
+                $attr['pwdLastSet'] = @([string]$freshUser.PasswordLastSet.ToFileTimeUtc())
             }
             [PSCustomObject]@{ DistinguishedName = Get-FixtureDn $name; Attribute = $attr }
         }
@@ -233,6 +241,14 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
                 -MinLength $(if ($Min) { $Min } else { 32 }) `
                 -MaxAge $(if ($Age) { $Age } else { '-315360000000000' }) `
                 -WhenChanged $whenChangedStr
+
+            Test-MtAnssiAdPrivilegedServicePrincipalName | Should -Be $false
+        }
+
+        It 'fails when the fresh LDAP row has USE_DES_KEY_ONLY but the cached user does not' {
+            Use-SpnAd -User @(Get-User -Spn 'http/web1' -UserAccountControl 512) `
+                -Resultant @{ alice = $script:psoDn } -EncTypes @{ alice = 0x18 } `
+                -HasFreshUac -FreshUac (512 -bor 0x200000)
 
             Test-MtAnssiAdPrivilegedServicePrincipalName | Should -Be $false
         }

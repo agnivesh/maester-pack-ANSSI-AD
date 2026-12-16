@@ -4,9 +4,12 @@ function Read-MtAnssiAdSpnExceptionData {
     Reads the resultant PSO, encryption types, and PSOs for privileged users with SPNs.
 
     .DESCRIPTION
-    Only queries LDAP when Candidate is non-empty. Reads msDS-ResultantPSO and
-    msDS-SupportedEncryptionTypes on the candidate accounts, and reads the PSOs and their
-    container to verify PSO readability (Test-MtAnssiAdPsoReadable). Fails closed on any LDAP
+    Only queries LDAP when Candidate is non-empty. Reads msDS-ResultantPSO,
+    msDS-SupportedEncryptionTypes, userAccountControl and pwdLastSet on the candidate accounts
+    in one search, so the exception is judged on one consistent read rather than mixing the
+    fresh encryption types with the userAccountControl and password date Maester cached
+    earlier, and reads the PSOs and their container to verify PSO readability
+    (Test-MtAnssiAdPsoReadable). Fails closed on any LDAP
     error or unreadable PSOs, returning a Note explaining why the exception could not be verified.
 
     .PARAMETER State
@@ -45,7 +48,8 @@ function Read-MtAnssiAdSpnExceptionData {
     )
     try {
         $result.AccountRow = @(Search-MtAnssiAdLdapByDn -Evidence $State.ProtocolEvidence `
-                -Attribute 'msDS-ResultantPSO', 'msDS-SupportedEncryptionTypes' `
+                -Attribute 'msDS-ResultantPSO', 'msDS-SupportedEncryptionTypes',
+            'userAccountControl', 'pwdLastSet' `
                 -DistinguishedName $dns)
         $result.PsoRow = @(Search-MtAnssiAdLdap -Evidence $State.ProtocolEvidence `
                 -Filter $psoFilter -Attribute $psoAttrs)
