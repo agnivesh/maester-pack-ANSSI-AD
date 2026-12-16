@@ -25,7 +25,8 @@ function Get-MtAnssiAdPermissionContext {
     privileged group holds a group of ordinary accounts.
 
     A result without a Reason is kept for the run in a variable of the pack's module, with the
-    ProtocolEvidence object it was read for. A later call with the same object gets a copy
+    ProtocolEvidence object it was read for and the configuration signature (its DsHeuristics
+    value, or that configuration is missing). A later call with the same object gets a copy
     (Copy-MtAnssiAdPermissionContext): the immutable parts are shared, TrustedSid is a new set,
     and DoubtBySid, RootAsked, RootParent and RootLookupNote are new and empty, so the lookups
     of one check cannot leak into the next. Any other object reads again. A result with a Reason
@@ -49,11 +50,17 @@ function Get-MtAnssiAdPermissionContext {
     )
 
     $evidence = $null
+    $configKey = '<missing>'
     if ($null -ne $State) {
         try { $evidence = $State.ProtocolEvidence } catch { $evidence = $null }
+        try {
+            if ($null -ne $State.Configuration) {
+                $configKey = [string]$State.Configuration.DsHeuristics
+            }
+        } catch { $configKey = '<missing>' }
     }
     $cache = $script:MtAnssiAdPermissionCache
-    if ($null -ne $cache -and $null -ne $evidence -and
+    if ($null -ne $cache -and $null -ne $evidence -and $cache.Key -eq $configKey -and
         [object]::ReferenceEquals($cache.Evidence, $evidence)) {
         Write-Verbose 'Permission context taken from this run.'
         return Copy-MtAnssiAdPermissionContext -Context $cache.Data
@@ -100,7 +107,8 @@ function Get-MtAnssiAdPermissionContext {
     $result.BroadNote = Format-MtAnssiAdBroadNote -Broad $trust.Reach.Broad `
         -Principal $result.Principal
     if ($null -ne $evidence) {
-        $script:MtAnssiAdPermissionCache = [pscustomobject]@{ Evidence = $evidence; Data = $result }
+        $script:MtAnssiAdPermissionCache = [pscustomobject]@{
+            Evidence = $evidence; Key = $configKey; Data = $result }
         return Copy-MtAnssiAdPermissionContext -Context $result
     }
     return $result

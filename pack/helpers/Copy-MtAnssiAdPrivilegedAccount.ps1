@@ -4,13 +4,14 @@ function Copy-MtAnssiAdPrivilegedAccount {
     Copies the result of Get-MtAnssiAdPrivilegedAccount so a caller cannot change the kept result.
 
     .DESCRIPTION
-    The copy is shallow: its scalar fields and arrays are its own, and its tables (MemberMap,
-    PrimaryGroup, HiddenCount, NoMember and the hashtables and lists of Index) are new tables
-    holding the same entries. A caller that replaces Gap, Complete, MemberMap or an index table,
-    or that adds an entry to Index, does not change the object it was copied from. The entries of
-    Index, and the accounts in Account, are shared: no helper changes an entry it did not create,
-    except to fill the SID that only the pack read (Add-MtAnssiAdPackReadGroup), the same answer
-    for the same connection on every call.
+    The copy is shallow except for the entries of Index: its scalar fields and arrays are its
+    own, its tables (MemberMap, PrimaryGroup, HiddenCount, NoMember and the hashtables and lists
+    of Index) are new tables, and each index entry is copied once and re-pointed to from ByDn,
+    BySid, ByPrimaryGroup, UnknownPrimaryGroup and NoSidGroup, so the tables of a copy stay
+    consistent with each other. A caller that replaces Gap, Complete, MemberMap or an index
+    table, adds an entry to Index, or fills the SID of an entry it copied
+    (Add-MtAnssiAdPackReadGroup), does not change the object it was copied from. The accounts
+    in Account, and the Item of each entry, are shared.
 
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount, or $null.
@@ -41,20 +42,33 @@ function Copy-MtAnssiAdPrivilegedAccount {
         if ($null -ne $copy.$name) { $copy.$name = @($copy.$name) }
     }
     if ($null -ne $copy.Index) {
+        $entryByItemDn = @{}
+        $copyEntry = {
+            param($entry)
+            $itemDn = [string]$entry.Item.DistinguishedName
+            if (-not $itemDn) { return $entry }
+            if (-not $entryByItemDn.ContainsKey($itemDn)) {
+                $entryByItemDn[$itemDn] = $entry.PSObject.Copy()
+            }
+            $entryByItemDn[$itemDn]
+        }
         $index = @{}
         foreach ($key in @($copy.Index.Keys)) {
             $value = $copy.Index[$key]
             if ($value -is [System.Collections.IDictionary]) {
-                $index[$key] = $value.Clone()
-                if ($key -eq 'ByPrimaryGroup') {
-                    foreach ($groupSid in @($index[$key].Keys)) {
+                $table = @{}
+                foreach ($entryKey in @($value.Keys)) {
+                    $table[$entryKey] = if ($key -eq 'ByPrimaryGroup') {
                         $list = [System.Collections.Generic.List[object]]::new()
-                        foreach ($entry in $value[$groupSid]) { $list.Add($entry) }
-                        $index[$key][$groupSid] = $list
-                    }
+                        foreach ($entry in $value[$entryKey]) { $list.Add((& $copyEntry $entry)) }
+                        $list
+                    } else { & $copyEntry $value[$entryKey] }
                 }
+                $index[$key] = $table
             } elseif ($value -is [System.Collections.Generic.List[object]]) {
-                $index[$key] = [System.Collections.Generic.List[object]]::new($value)
+                $list = [System.Collections.Generic.List[object]]::new()
+                foreach ($entry in $value) { $list.Add((& $copyEntry $entry)) }
+                $index[$key] = $list
             } else {
                 $index[$key] = $value
             }

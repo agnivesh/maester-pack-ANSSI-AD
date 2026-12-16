@@ -399,6 +399,9 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             Use-Ad
 
             $null = Get-Privileged
+            # Clear only the older member-map cache: without the privileged cache the second
+            # call would search again, so the count below isolates this cache.
+            InModuleScope Maester { $script:MtAnssiAdMemberCache = $null }
             $null = Get-Privileged
 
             Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly
@@ -437,6 +440,39 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             $null = Get-Privileged
 
             Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 2 -Exactly
+        }
+
+        It 'copies index entries once, so filling a SID on a copy leaves the kept result consistent' {
+            $entry = [PSCustomObject]@{
+                Kind = 'Group'; Sid = ''; PrimaryGroupId = $null
+                Item = [PSCustomObject]@{ DistinguishedName = 'CN=G,DC=x' }
+            }
+            $privileged = [PSCustomObject]@{
+                Account = @(); MemberMap = @{}; PrimaryGroup = @{}; HiddenCount = @{}
+                NoMember = $null; Group = @(); Gap = @(); Unresolved = @(); KeyAdmin = @()
+                Index = @{
+                    ByDn = @{ 'CN=G,DC=x' = $entry }; BySid = @{}; ByPrimaryGroup = @{}
+                    UnknownPrimaryGroup = [System.Collections.Generic.List[object]]::new()
+                    NoSidGroup = [System.Collections.Generic.List[object]]::new(@($entry))
+                }
+            }
+            $copyOf = {
+                InModuleScope Maester -Parameters @{ Privileged = $privileged } {
+                    param($Privileged)
+                    Copy-MtAnssiAdPrivilegedAccount -Privileged $Privileged
+                }
+            }
+            $first = & $copyOf
+            $first.Index.ByDn['CN=G,DC=x'].Sid = 'S-1-5-21-1-2-3-1600'
+            $first.Index.BySid['S-1-5-21-1-2-3-1600'] = $first.Index.ByDn['CN=G,DC=x']
+
+            $second = & $copyOf
+            $second.Index.ByDn['CN=G,DC=x'].Sid | Should -BeExactly ''
+            $second.Index.BySid.ContainsKey('S-1-5-21-1-2-3-1600') | Should -BeFalse
+            $second.Index.NoSidGroup.Count | Should -Be 1
+            [object]::ReferenceEquals($second.Index.ByDn['CN=G,DC=x'],
+                $second.Index.NoSidGroup[0]) | Should -BeTrue
+            $entry.Sid | Should -BeExactly ''
         }
 
         It 'keeps the cached result when a caller changes the copy it got' {

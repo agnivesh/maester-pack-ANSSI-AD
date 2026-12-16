@@ -157,9 +157,24 @@ Describe 'Get-MtAnssiAdPermissionContext' {
             Use-PermissionAd
 
             $null = Get-Context
+            # Clear only the older caches: without the permission cache the second call would
+            # rebuild (and search again), so the count below isolates this cache.
+            InModuleScope Maester {
+                $script:MtAnssiAdMemberCache = $null
+                $script:MtAnssiAdPrivilegedCache = $null
+            }
             $null = Get-Context
 
             Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly
+        }
+
+        It 'reads again when only the configuration changes on the same evidence' {
+            Use-PermissionAd
+
+            (Get-Context).ListGap | Should -BeNullOrEmpty
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            (Get-Context).ListGap | Should -Match 'List Object mode is on'
         }
 
         It 'reads again for another evidence object, even with the same values' {
