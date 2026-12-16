@@ -485,6 +485,43 @@ Describe 'Search-MtAnssiAdLdap' {
             $script:connection.Disposed | Should -Be 0
         }
 
+        It 'opens a new connection for a new evidence object with the same values' {
+            Use-FakeConnection -Respond { New-FakeResponse }
+            $null = Search-Ldap -Parameter $user
+            $other = [PSCustomObject]@{
+                ResolvedServer       = 'dc1.contoso.com'
+                TlsMode              = 'Ldaps'
+                SkipCertificateCheck = $false
+                DefaultNamingContext = 'DC=contoso,DC=com'
+            }
+            $null = Search-Ldap -Parameter @{ Evidence = $other; Filter = '(objectClass=user)'
+                Attribute = @('sAMAccountName') }
+
+            Should -Invoke Open-MtAnssiAdLdapConnection -ModuleName Maester -Times 2 -Exactly
+            $script:connection.Disposed | Should -Be 1
+        }
+
+        It 'retries after a transport failure while opening the connection' {
+            $fake = New-FakeConnection -Respond {
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=a,DC=x')
+            }
+            $holder = [PSCustomObject]@{ Fake = $fake; Calls = 0 }
+            InModuleScope Maester { Close-MtAnssiAdSharedLdapConnection }
+            Mock Open-MtAnssiAdLdapConnection -ModuleName Maester -MockWith ({
+                    $holder.Calls += 1
+                    if ($holder.Calls -eq 1) {
+                        throw [System.DirectoryServices.Protocols.LdapException]::new(
+                            81, 'The server is down.')
+                    }
+                    $holder.Fake
+                }.GetNewClosure())
+
+            $rows = Search-Ldap -Parameter $user
+
+            @($rows.DistinguishedName) | Should -Be @('CN=a,DC=x')
+            Should -Invoke Open-MtAnssiAdLdapConnection -ModuleName Maester -Times 2 -Exactly
+        }
+
         It 'disposes of the connection and opens a new one when the endpoint changes' {
             $script:connections = @(
                 New-FakeConnection -Respond { New-FakeResponse }

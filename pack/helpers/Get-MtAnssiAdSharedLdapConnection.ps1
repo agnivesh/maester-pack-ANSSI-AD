@@ -10,7 +10,11 @@ function Get-MtAnssiAdSharedLdapConnection {
     later run under another principal does not reuse the old bind. The search base is not part of
     the key, because it does not open the connection. Authentication is fixed by
     Open-MtAnssiAdLdapConnection (Negotiate, as the identity running Maester, no credential).
-    The connection is disposed when the module is removed (OnRemove, registered once here).
+    The connection is also scoped to one evidence object: reuse requires the same
+    ProtocolEvidence reference, so a new collection (a new run, or after Disconnect-Maester
+    cleared the cached state) never inherits the previous bind, whose Kerberos principal the
+    pack cannot read off Windows. The connection is disposed when the module is removed
+    (OnRemove, registered once here).
 
     A later call with the same key returns the kept connection instead of binding again. A call
     with another key disposes of the kept connection and opens a new one. When the opening fails,
@@ -23,8 +27,12 @@ function Get-MtAnssiAdSharedLdapConnection {
     .PARAMETER Endpoint
     The endpoint returned by Get-MtAnssiAdLdapEndpoint.
 
+    .PARAMETER Evidence
+    The ProtocolEvidence of the search. Reuse requires the same object, as in the run caches.
+
     .EXAMPLE
-    $connection = Get-MtAnssiAdSharedLdapConnection -Endpoint $endpoint
+    $connection = Get-MtAnssiAdSharedLdapConnection -Endpoint $endpoint `
+        -Evidence $adState.ProtocolEvidence
 
     Returns the bound connection for that endpoint, reused across the searches of a run.
     #>
@@ -32,14 +40,18 @@ function Get-MtAnssiAdSharedLdapConnection {
     [OutputType([object])]
     param(
         [Parameter(Mandatory)]
-        [pscustomobject] $Endpoint
+        [pscustomobject] $Endpoint,
+
+        [Parameter(Mandatory)] [AllowNull()]
+        [object] $Evidence
     )
 
     $parts = @([string]$Endpoint.Server, [string]$Endpoint.Port, [string]$Endpoint.TlsMode,
         [string]$Endpoint.SkipCertificateCheck, (Get-MtAnssiAdCurrentIdentity))
     $key = ($parts | ForEach-Object { $_.ToLowerInvariant() }) -join [char]0
     $shared = $script:MtAnssiAdSharedLdapConnection
-    if ($null -ne $shared -and $shared.Key -eq $key) {
+    if ($null -ne $shared -and $shared.Key -eq $key -and
+        [object]::ReferenceEquals($shared.Evidence, $Evidence)) {
         return $shared.Connection
     }
     if ($null -ne $shared) {
@@ -55,6 +67,7 @@ function Get-MtAnssiAdSharedLdapConnection {
     $connection = Open-MtAnssiAdLdapConnection -Endpoint $Endpoint
     $script:MtAnssiAdSharedLdapConnection = [pscustomobject]@{
         Key        = $key
+        Evidence   = $Evidence
         Connection = $connection
     }
     return $connection

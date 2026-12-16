@@ -58,8 +58,9 @@ function Search-MtAnssiAdLdap {
     $rows = [System.Collections.Generic.List[object]]::new()
     $attempt = 0
     while ($true) {
-        $connection = Get-MtAnssiAdSharedLdapConnection -Endpoint $endpoint
         try {
+            $connection = Get-MtAnssiAdSharedLdapConnection -Endpoint $endpoint `
+                -Evidence $Evidence
             $cookie = [byte[]]@()
             do {
                 $request = Get-MtAnssiAdSearchRequest -SearchBase $SearchBase -Filter $Filter `
