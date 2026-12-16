@@ -52,8 +52,18 @@
         $collectionGap = Get-MtAnssiAdEmptyDataReason -State $adState -Name @('Users', 'Computers')
     }
 
+    # Maester's Computers entries carry no ObjectClass and its ServiceAccounts list only the
+    # group managed accounts, so a standalone managed service account (a subclass of computer)
+    # can only be told from an ordinary computer by the pack's own search for them, by DN.
+    $managedRead = Read-MtAnssiAdManagedServiceAccount -State $adState
+    $searchGap = ''
+    if ($managedRead.Reason) {
+        $searchGap = " The pack's own search for managed service accounts failed, so a " +
+            "standalone managed service account may be shown as a computer. $($managedRead.Reason)"
+    }
     $accountResult = Get-MtAnssiAdDesKeyOnlyAccount -User $adState.Users `
-        -Computer $adState.Computers -ServiceAccount $adState.ServiceAccounts
+        -Computer $adState.Computers -ServiceAccount $adState.ServiceAccounts `
+        -ManagedAccount $managedRead.Account
     $candidates = @($accountResult.Account)
     $desOnly = @($candidates | Where-Object -Property Assessed -EQ -Value $true)
     $unread = $candidates.Count - $desOnly.Count
@@ -88,6 +98,7 @@
         'again.'
     if ($unread -gt 0) { $result += " $unreadNote" }
     if ($collectionGap) { $result += " $collectionGap" }
+    $result += $searchGap
     $result += "`n`n$table"
 
     Add-MtTestResultDetail -Result $result

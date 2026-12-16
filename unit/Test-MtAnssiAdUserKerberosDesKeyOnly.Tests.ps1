@@ -297,6 +297,42 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
             }
         }
 
+        It 'labels a standalone MSA found by the pack search as MSA even without ObjectClass' {
+            $dn = 'CN=samsa$,CN=Managed Service Accounts,DC=contoso,DC=com'
+            $comp = Get-ComputerFixture -Name 'samsa$' -Uac 2101248 -DistinguishedName $dn
+            $state = New-State -Computer @($comp)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            Mock Read-MtAnssiAdManagedServiceAccount -ModuleName Maester -MockWith ({
+                    [PSCustomObject]@{
+                        Account = @([PSCustomObject]@{
+                                DistinguishedName = $dn; Type = 'MSA' })
+                        Note = ''; Reason = $null
+                    } }.GetNewClosure())
+
+            Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 account\(s\) restricted' -and
+                $Result -match '\| MSA \| samsa\$ \|'
+            }
+        }
+
+        It 'still reports a DES computer when the managed-account search cannot confirm its type' {
+            $state = New-State -Computer @(Get-ComputerFixture -Name 'OLDPC$' -Uac 2101248)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            Mock Read-MtAnssiAdManagedServiceAccount -ModuleName Maester -MockWith {
+                [PSCustomObject]@{ Account = @(); Note = $null; Reason = 'Search failed.' }
+            }
+
+            Test-MtAnssiAdUserKerberosDesKeyOnly | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 account\(s\) restricted' -and
+                $Result -match '\| Computer \| OLDPC\$ \|' -and
+                $Result -match 'may be shown as a computer'
+            }
+        }
+
         It 'uses deduplicated population as denominator for unread fraction' {
             $dn = 'CN=gmsa-dup$,CN=Managed Service Accounts,DC=contoso,DC=com'
             $sid = 'S-1-5-21-1-2-3-8001'
