@@ -93,8 +93,10 @@ turn, a separate file is not worth it.
 43 helpers (37 `Format-*` files and 6 `*Note` producers) are merged verbatim into
 `pack/helpers/Formatting.ps1`; the PowerShell AST text of every function is identical to its
 original. `unit/Format-MtAnssiAdSourceGap.Tests.ps1` now imports `Formatting.ps1`.
-`pack/helpers/` holds 344 files (386 before).
+`pack/helpers/` holds 344 files (386 before: the 381 left by the first slice plus five
+single-function files added since by #44, #45 and later fixes; counted with `ls`, so the map's
+392 total is out of date).
 
-Load time, dot-sourcing every helper in a fresh `pwsh` (n = 5, a before block then an after
-block, not interleaved): before median 5031 ms; after median 3792 ms. The machine was noisier
-than for slice 1 (before runs ranged 4154-5650 ms), so treat the difference as indicative only.
+Load time, dot-sourcing every helper in a fresh `pwsh`, interleaved before/after runs (n = 7
+each): before (386 files) median 3858 ms; after (344 files) median 3945 ms. There is no
+measurable change within run-to-run noise (runs ranged 3642-5013 ms), as in the first slice.
