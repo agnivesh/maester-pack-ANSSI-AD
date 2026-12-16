@@ -1,0 +1,75 @@
+# Helper consolidation map (#47)
+
+`pack/helpers/` held 392 single-function files when this map was drawn up (the issue text
+says 346; the count has grown since). Every file was verified with the PowerShell parser:
+each contains exactly one top-level `function` definition and no other top-level
+statements, so files can be concatenated without changing dot-sourcing behaviour.
+
+Both loaders dot-source every `pack/helpers/*.ps1` (`unit/Initialize-AnssiPackTest.ps1`
+and the installed pack), so consolidating files needs no caller, test or mock changes:
+target files in priority order total 392 helpers. Assignment is by first matching
+rule in the table order: presentation verbs (`Format-*`, `Convert*`, `Write-*`) win over
+subject keywords, so e.g. `Format-MtAnssiAdCaHostGap` lands in `Formatting.ps1`, not `Pki.ps1`.
+Consolidate one target per PR, keeping every function byte-for-byte, and re-run the full
+Pester suite, `Test-MtPack` and PSScriptAnalyzer after each step (see `TESTING.md`).
+
+| Target file | Helpers | Rule |
+|---|---|---|
+| `Ldap.ps1` | 12 | explicit LDAP transport/search core (see below) |
+| `DnReference.ps1` | 4 | extended-DN request/response and DN-reference resolution |
+| `Formatting.ps1` | 43 | `Format-*` presenters and `*Note` text producers |
+| `Conversion.ps1` | 20 | remaining `ConvertTo-*` / `ConvertFrom-*` value converters |
+| `Verdicts.ps1` | 14 | `Write-*` verdict emitters, severity and verdict-gap helpers |
+| `Rodc.ps1` | 11 | names containing `Rodc` |
+| `Pki.ps1` | 28 | CA, certificate, enrolment, RSA/public-key, template and signature helpers |
+| `Dns.ps1` | 11 | names containing `Dns` |
+| `Krbtgt.ps1` | 1 | remaining `Krbtgt` logic helper after verb groups (candidate to fold into `Privileged.ps1`) |
+| `Privileged.ps1` | 17 | names containing `Privileged` |
+| `SecurityDescriptor.ps1` | 16 | security descriptors, ACE rules/controls and DACL helpers |
+| `Sid.ps1` | 17 | names containing `Sid` (history, resolution, risk) |
+| `Trust.ps1` | 7 | names containing `Trust` |
+| `DomainController.ps1` | 15 | domain controllers, DC crypto/delegation and DS heuristics |
+| `SysvolGpo.ps1` | 16 | SYSVOL, DFSR, GPO/group-policy and UNC location helpers |
+| `GroupMembership.ps1` | 43 | group, group-member, nested-group, primary-group and traversal helpers |
+| `Delegation.ps1` | 3 | remaining delegation helpers after verb/subject groups above |
+| `Spn.ps1` | 5 | names containing `Spn` |
+| `Silo.ps1` | 4 | names containing `Silo` |
+| `PasswordAndUac.ps1` | 8 | password policy, UAC, pre-authentication, DES keys, PSO and encryption helpers |
+| `PermissionContext.ps1` | 22 | permission, deny, owner, trustee, reveal and supplied-subject context |
+| `ForestScope.ps1` | 15 | forest root, naming context, scanned domain, server and root-scope helpers |
+| `AccountClassification.ps1` | 16 | account/computer type, managed-service-account and dormancy classification |
+| `ObjectClass.ps1` | 8 | object-class and display-specifier helpers |
+| `DirectoryRead.ps1` | 8 | remaining `Read-*` / `Search-*` wrappers plus read context and current identity |
+| `Selection.ps1` | 4 | remaining `Select-*` helpers |
+| `DnAndNames.ps1` | 12 | DN/RDN parsing, directory entries/index and name helpers |
+| `Completeness.ps1` | 12 | unread/unseen/uncollected/missing-data and empty-result helpers |
+| **Total** | **392** | |
+
+## First slice: `Ldap.ps1` (this PR)
+
+The LDAP transport/search core is a closed cluster: its internal calls stay inside the
+group (`Search-MtAnssiAdLdap` -> open/search-request/send/entry-conversion;
+`ConvertFrom-MtAnssiAdLdapEntry` -> ranged values -> range selection). The 12 files are
+merged into `pack/helpers/Ldap.ps1` in dependency-friendly definition order:
+
+1. `Get-MtAnssiAdLdapEndpoint`
+2. `Open-MtAnssiAdLdapConnection`
+3. `Send-MtAnssiAdLdapRequest`
+4. `Get-MtAnssiAdSearchRequest`
+5. `ConvertTo-MtAnssiAdLdapFilterValue`
+6. `ConvertTo-MtAnssiAdSidFilter`
+7. `Select-MtAnssiAdLdapRange`
+8. `Get-MtAnssiAdNextRangeStart`
+9. `Get-MtAnssiAdLdapRangedValue`
+10. `ConvertFrom-MtAnssiAdLdapEntry`
+11. `Search-MtAnssiAdLdap`
+12. `Search-MtAnssiAdLdapByDn`
+
+Not in this slice: the extended-DN cluster (`DnReference.ps1` above, 4 helpers),
+`Get-MtAnssiAdReadContext` / `Read-MtAnssiAdObject` (higher-level read wrappers,
+`DirectoryRead.ps1`), and the LDAP-user helpers (`Search-MtAnssiAdLdapUser`,
+`ConvertTo-MtAnssiAdLdapUser`, `DirectoryRead.ps1` / `Conversion.ps1`).
+
+Small targets (`Krbtgt.ps1`, `Delegation.ps1`, `Silo.ps1`, `Spn.ps1`, `DnReference.ps1`)
+stay separate while they are cohesive; fold them into a neighbour instead if, at their
+turn, a separate file is not worth it.
