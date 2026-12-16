@@ -87,6 +87,7 @@ Describe 'Test-MtAnssiAdPrivilegedPasswordPolicy' {
         It 'fails when the domain policy allows <Label>' -ForEach @(
             @{ Label = 'passwords shorter than 8'; Length = 7; Days = 365 }
             @{ Label = 'passwords that never expire'; Length = 12; Days = 0 }
+            @{ Label = 'negative max age (passwords never expire)'; Length = 12; Days = -1 }
             @{ Label = 'passwords older than 3 years'; Length = 12; Days = 1100 }
         ) {
             Use-Policy -Length $Length -Days $Days
@@ -104,6 +105,15 @@ Describe 'Test-MtAnssiAdPrivilegedPasswordPolicy' {
             Use-Policy -Pso @(Get-Pso -Length 6) -Resultant @{ alice = $script:psoDn }
 
             Test-MtAnssiAdPrivilegedPasswordPolicy | Should -Be $false
+        }
+
+        It 'treats negative MaxAge as passwords never expire' {
+            $weakness = InModuleScope Maester {
+                Get-MtAnssiAdPasswordPolicyWeakness -MinLength 12 `
+                    -MaxAge ([timespan]::FromDays(-1))
+            }
+
+            $weakness.Weakness | Should -Contain 'passwords never expire'
         }
     }
 

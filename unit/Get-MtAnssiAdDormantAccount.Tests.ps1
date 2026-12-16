@@ -133,6 +133,21 @@ Describe 'Get-MtAnssiAdDormantAccount' {
         @($result.Dormant).Count | Should -Be 0
     }
 
+    It 'counts an enabled account with null LastLogonDate and Created as unassessed' {
+        $result = InModuleScope Maester -Parameters @{ Now = $script:now } {
+            $unreadable = [PSCustomObject]@{
+                SamAccountName = 'nodates'; Enabled = $true; Created = $null
+                PasswordLastSet = $Now.AddDays(-1500); LastLogonDate = $null
+            }
+            Get-MtAnssiAdDormantAccount -Account @($unreadable) -Type User `
+                -PasswordCutoff $Now.AddYears(-3) -ActivityCutoff $Now.AddYears(-1)
+        }
+
+        $result.UnassessedCount | Should -Be 1
+        $result.EnabledCount | Should -Be 1
+        @($result.Dormant).Count | Should -Be 0
+    }
+
     It 'accepts null and empty input' {
         $results = InModuleScope Maester -Parameters @{ Now = $script:now } {
             $cutoffs = @{ PasswordCutoff = $Now.AddYears(-3); ActivityCutoff = $Now.AddYears(-1) }

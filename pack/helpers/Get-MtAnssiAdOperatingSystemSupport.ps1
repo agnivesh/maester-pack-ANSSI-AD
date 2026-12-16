@@ -43,10 +43,14 @@ function Get-MtAnssiAdOperatingSystemSupport {
     # keep each row an array instead of letting the outer array flatten it. A third item is the
     # name returned when it differs from the text matched.
     $table = @(
+        ,@('Windows NT', '2004-12-31')
         ,@('Windows 2000', '2010-07-13')
         ,@('Windows Server 2003', '2015-07-14')
         ,@('Windows Server 2008 R2', '2020-01-14')
         ,@('Windows Server 2008', '2020-01-14')
+        ,@('Windows Small Business Server 2011', '2020-01-14')
+        ,@('Windows Small Business Server 2008', '2020-01-14')
+        ,@('Windows Small Business Server', '2015-07-14')
         ,@('Windows Server 2012 R2', '2023-10-10')
         ,@('Windows Server 2012', '2023-10-10')
         ,@('Windows Server 2016', '2027-01-12')

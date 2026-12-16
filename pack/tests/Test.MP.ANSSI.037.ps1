@@ -66,7 +66,7 @@
 
     $accountCount = @($adState.Users).Count + @($adState.Computers).Count
     $unreadNote = "$unassessedCount of $accountCount accounts could not be assessed: the domain " +
-        'controller did not return their userAccountControl.'
+        'controller did not return their userAccountControl or activity dates.'
     $largestEnabledCount = $enabledCount + $unassessedCount
     $percentage = [Math]::Round(100 * $dormantAccounts.Count / $enabledCount, 1)
     $summary = "$($dormantAccounts.Count) of $enabledCount enabled accounts ($percentage%) " +
