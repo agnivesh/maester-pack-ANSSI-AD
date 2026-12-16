@@ -6,12 +6,18 @@ each contains exactly one top-level `function` definition and no other top-level
 statements, so files can be concatenated without changing dot-sourcing behaviour.
 
 Both loaders dot-source every `pack/helpers/*.ps1` (`unit/Initialize-AnssiPackTest.ps1`
-and the installed pack), so consolidating files needs no caller, test or mock changes:
-target files in priority order total 392 helpers. Assignment is by first matching
+and the installed pack), so consolidating files needs no caller or mock changes. One
+exception: a few unit tests import a single helper file directly by path
+(`Import-AnssiPackFile -Path .../pack/helpers/<file>.ps1`, for example
+`unit/Format-MtAnssiAdSourceGap.Tests.ps1`), so before deleting files in a later slice,
+find those direct-path imports and point them at the consolidated file. For the LDAP slice
+below no such import existed, which the per-slice verification confirmed.
+Target files in priority order total 392 helpers. Assignment is by first matching
 rule in the table order: presentation verbs (`Format-*`, `Convert*`, `Write-*`) win over
 subject keywords, so e.g. `Format-MtAnssiAdCaHostGap` lands in `Formatting.ps1`, not `Pki.ps1`.
-Consolidate one target per PR, keeping every function byte-for-byte, and re-run the full
-Pester suite, `Test-MtPack` and PSScriptAnalyzer after each step (see `TESTING.md`).
+Consolidate one target per PR, keeping every function byte-for-byte, updating any
+direct-path imports found, and re-run the full Pester suite, `Test-MtPack` and
+PSScriptAnalyzer after each step (see `TESTING.md`).
 
 | Target file | Helpers | Rule |
 |---|---|---|
