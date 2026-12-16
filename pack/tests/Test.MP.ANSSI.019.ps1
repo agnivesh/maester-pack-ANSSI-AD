@@ -83,7 +83,7 @@
             'Type'              = { @($controllers | Where-Object Computer -EQ $_.Computer).Type }
             'Enabled'           = { $_.Computer.Enabled ?? 'Unknown' }
             'Password last set' = { Format-MtAnssiAdDate $_.Date }
-            'Last logon'        = { Format-MtAnssiAdDate $_.Computer.LastLogonDate }
+            'Last logon'        = { Format-MtAnssiAdDate $_.Computer.LastLogonDate -NullText 'Unknown' }
             'Age in days'       = {
                 if ($null -eq $_.Date) { 'n/a' } else { [Math]::Floor(($now - $_.Date).TotalDays) }
             }

@@ -88,7 +88,7 @@
             'Type'              = { @($controllers | Where-Object Computer -EQ $_.Computer).Type }
             'Enabled'           = { $_.Computer.Enabled ?? 'Unknown' }
             'Last logon'        = { Format-MtAnssiAdDate $_.Date }
-            'Password last set' = { Format-MtAnssiAdDate $_.Computer.PasswordLastSet }
+            'Password last set' = { Format-MtAnssiAdDate $_.Computer.PasswordLastSet -NullText 'Never/Unknown' }
             'Age in days'       = { [Math]::Floor(($now - $_.Date).TotalDays) }
         })
     $lead = "$($inactive.Count) of $($controllers.Count) domain controller computer accounts " +

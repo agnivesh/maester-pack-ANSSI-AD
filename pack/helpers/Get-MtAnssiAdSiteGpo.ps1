@@ -46,7 +46,7 @@ function Get-MtAnssiAdSiteGpo {
         foreach ($item in $link.Link) {
             if ($item.Disabled) { continue }
             $gpo.Add($item.Gpo)
-            $existing = if ($byGpo.ContainsKey($item.Gpo)) { @($byGpo[$item.Gpo]) } else { @() }
+            [string[]]$existing = if ($byGpo.ContainsKey($item.Gpo)) { @($byGpo[$item.Gpo]) } else { @() }
             $byGpo[$item.Gpo] = @($existing + @($site.DistinguishedName) | Select-Object -Unique)
         }
     }

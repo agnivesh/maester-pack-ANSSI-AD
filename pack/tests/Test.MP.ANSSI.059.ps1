@@ -88,7 +88,7 @@
             'Server'           = { $_.Computer.Name }
             'Operating system' = { $_.Computer.OperatingSystem }
             'Last logon'       = { Format-MtAnssiAdDate $_.Date }
-            'Password last set' = { Format-MtAnssiAdDate $_.Computer.PasswordLastSet }
+            'Password last set' = { Format-MtAnssiAdDate $_.Computer.PasswordLastSet -NullText 'Never/Unknown' }
             'Age in days'      = { if ($_.Date) { [Math]::Floor(($now - $_.Date).TotalDays) } else { 'n/a' } }
         })
 

@@ -55,7 +55,7 @@ function Get-MtAnssiAdTemplatePublication {
             $null = $published.Add([string]$name)
             if ($isTrusted) { $null = $trusted.Add([string]$name) }
             $key = [string]$name
-            $existing = if ($byName.ContainsKey($key)) { @($byName[$key]) } else { @() }
+            [string[]]$existing = if ($byName.ContainsKey($key)) { @($byName[$key]) } else { @() }
             $byName[$key] = @($existing + @($label) | Select-Object -Unique)
         }
     }

@@ -76,7 +76,7 @@ function Get-MtAnssiAdPrivilegedGpo {
         $link = ConvertFrom-MtAnssiAdGpLink -Value ([string]@($containerItem.Attribute['gPLink'])[0])
         foreach ($item in $link.Link) {
             if ($item.Disabled) { continue }
-            $existing = if ($linkedAt.ContainsKey($item.Gpo)) { @($linkedAt[$item.Gpo]) } else { @() }
+            [string[]]$existing = if ($linkedAt.ContainsKey($item.Gpo)) { @($linkedAt[$item.Gpo]) } else { @() }
             $linkedAt[$item.Gpo] = @($existing + @($containerItem.DistinguishedName) |
                 Select-Object -Unique)
         }

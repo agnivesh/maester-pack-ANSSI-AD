@@ -318,7 +318,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
                 $Result -match '1 of 1 enabled servers' -and
                 $Result -match '1 of 2 servers could not be assessed' -and
                 $Result -match '\| OLD \|' -and
-                $Result -notmatch '\| UNKNOWN \|'
+                $Result -notmatch '\| contoso\.com \| UNKNOWN \|'
             }
         }
     }

@@ -70,6 +70,6 @@
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding @($split.Finding) `
         -Unassessed $split.Unassessed -Total $accounts.Count -Text $text -Column ([ordered]@{
             'Password last set' = { Format-MtAnssiAdDate $_.Item.PasswordLastSet }
-            'Last logon'        = { Format-MtAnssiAdDate $_.Item.LastLogonDate }
+            'Last logon'        = { Format-MtAnssiAdDate $_.Item.LastLogonDate -NullText 'Unknown' }
         })
 }

@@ -116,7 +116,7 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '1 cluster account\(s\) could not be assessed' -and
-                $Result -match 'OLD \|' -and $Result -notmatch 'UNKNOWN \|'
+                $Result -match 'OLD \|' -and $Result -notmatch '\| contoso\.com \| UNKNOWN \|'
             }
         }
 
@@ -148,10 +148,13 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
         }
 
         It 'lists stale accounts with date and age, oldest first' {
+            $zoldest = Get-ComputerFixture -Name 'ZOLDEST' -PasswordDaysAgo 2000
+            $logonDate = [datetime]::new(2026, 1, 15, 0, 0, 0, [System.DateTimeKind]::Utc)
+            $zoldest | Add-Member -NotePropertyName LastLogonDate -NotePropertyValue $logonDate
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'FINE'
                 Get-ComputerFixture -Name 'ANEWER' -PasswordDaysAgo 1200
-                Get-ComputerFixture -Name 'ZOLDEST' -PasswordDaysAgo 2000
+                $zoldest
             )
 
             $null = Test-MtAnssiAdClusterStalePassword
@@ -159,8 +162,8 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '2 of 3 enabled cluster accounts' -and
                 $Result -match '\| contoso\.com \|' -and
-                $Result -match '(?s)ZOLDEST \| \d{4}-\d{2}-\d{2} \| Never \| 200[01] \|.*' +
-                'ANEWER \| \d{4}-\d{2}-\d{2} \| Never \| (1199|1200) \|' -and
+                $Result -match '(?s)ZOLDEST \| \d{4}-\d{2}-\d{2} \| 2026-01-15 \| 200[01] \|.*' +
+                'ANEWER \| \d{4}-\d{2}-\d{2} \| Unknown \| (1199|1200) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -171,17 +174,20 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
             $null = Test-MtAnssiAdClusterStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'CLUSTER1 \| Never \| Never \| n/a \|'
+                $Result -match 'CLUSTER1 \| Never \| Unknown \| n/a \|'
             }
         }
 
         It 'shows the age in whole days elapsed, rounded down' {
-            Use-Ad -Computer @(Get-ComputerFixture -PasswordDaysAgo 1500.7)
+            $cluster1 = Get-ComputerFixture -PasswordDaysAgo 1500.7
+            $logonDate = [datetime]::new(2026, 1, 15, 0, 0, 0, [System.DateTimeKind]::Utc)
+            $cluster1 | Add-Member -NotePropertyName LastLogonDate -NotePropertyValue $logonDate
+            Use-Ad -Computer @($cluster1)
 
             $null = Test-MtAnssiAdClusterStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'CLUSTER1 \| \d{4}-\d{2}-\d{2} \| Never \| 1500 \|'
+                $Result -match 'CLUSTER1 \| \d{4}-\d{2}-\d{2} \| 2026-01-15 \| 1500 \|'
             }
         }
 

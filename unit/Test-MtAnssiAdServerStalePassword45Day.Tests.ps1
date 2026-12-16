@@ -142,12 +142,15 @@ Describe 'Test-MtAnssiAdServerStalePassword45Day' {
         }
 
         It 'lists stale servers with system, date and age, oldest first' {
+            $oldest = Get-ComputerFixture -Name 'OLDEST' -PasswordDaysAgo 120 `
+                -OperatingSystem 'Windows Server 2022 Standard'
+            $logonDate = [datetime]::new(2026, 1, 15, 0, 0, 0, [System.DateTimeKind]::Utc)
+            $oldest | Add-Member -NotePropertyName LastLogonDate -NotePropertyValue $logonDate
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'FINE'
                 Get-ComputerFixture -Name 'NEWER' -PasswordDaysAgo 60 `
                     -OperatingSystem 'Windows Server 2016 Standard'
-                Get-ComputerFixture -Name 'OLDEST' -PasswordDaysAgo 120 `
-                    -OperatingSystem 'Windows Server 2022 Standard'
+                $oldest
             )
 
             $null = Test-MtAnssiAdServerStalePassword45Day
@@ -156,8 +159,8 @@ Describe 'Test-MtAnssiAdServerStalePassword45Day' {
                 $Result -match '2 of 3 enabled servers' -and
                 $Result -match '\| contoso\.com \|' -and
                 $Result -match '(?s)OLDEST \| Windows Server 2022 Standard \| ' +
-                '\d{4}-\d{2}-\d{2} \| Never \| 12[01] \|.*' +
-                'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| Never \| (59|60) \|' -and
+                '\d{4}-\d{2}-\d{2} \| 2026-01-15 \| 12[01] \|.*' +
+                'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| Unknown \| (59|60) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -168,7 +171,7 @@ Describe 'Test-MtAnssiAdServerStalePassword45Day' {
             $null = Test-MtAnssiAdServerStalePassword45Day
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'SRV1 \| .* \| Never \| Never \| n/a \|'
+                $Result -match 'SRV1 \| .* \| Never \| Unknown \| n/a \|'
             }
         }
 
@@ -239,7 +242,7 @@ Describe 'Test-MtAnssiAdServerStalePassword45Day' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '1 of 1 enabled servers' -and
                 $Result -match '1 of 2 servers could not be assessed' -and
-                $Result -notmatch '\| UNKNOWN \|'
+                $Result -notmatch '\| contoso\.com \| UNKNOWN \|'
             }
         }
     }

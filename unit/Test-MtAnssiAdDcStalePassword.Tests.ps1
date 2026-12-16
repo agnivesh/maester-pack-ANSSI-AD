@@ -158,10 +158,13 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
         }
 
         It 'lists stale controllers with type, date and age, oldest first' {
+            $oldest = Get-ComputerFixture -Name 'OLDEST' -PasswordDaysAgo 120
+            $logonDate = [datetime]::new(2026, 1, 15, 0, 0, 0, [System.DateTimeKind]::Utc)
+            $oldest | Add-Member -NotePropertyName LastLogonDate -NotePropertyValue $logonDate
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'FINE'
                 Get-ComputerFixture -Name 'NEWER' -PrimaryGroupId 521 -PasswordDaysAgo 60
-                Get-ComputerFixture -Name 'OLDEST' -PasswordDaysAgo 120
+                $oldest
             )
 
             $null = Test-MtAnssiAdDcStalePassword
@@ -170,20 +173,23 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
                 $Result -match '2 of 3 domain controller computer accounts' -and
                 $Result -match '\| contoso\.com \|' -and
                 $Result -match '\| Password last set \| Last logon \| Age in days \|' -and
-                $Result -match '(?s)OLDEST \| Writable \| True \| \d{4}-\d{2}-\d{2} \| Never \| ' +
+                $Result -match '(?s)OLDEST \| Writable \| True \| \d{4}-\d{2}-\d{2} \| 2026-01-15 \| ' +
                 '12[01] \|.*' +
-                'NEWER \| ReadOnly \| True \| \d{4}-\d{2}-\d{2} \| Never \| (59|60) \|' -and
+                'NEWER \| ReadOnly \| True \| \d{4}-\d{2}-\d{2} \| Unknown \| (59|60) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
 
         It 'shows the age in whole days elapsed, rounded down' {
-            Use-Ad -Computer @(Get-ComputerFixture -PasswordDaysAgo 60.7)
+            $dc1 = Get-ComputerFixture -PasswordDaysAgo 60.7
+            $logonDate = [datetime]::new(2026, 1, 15, 0, 0, 0, [System.DateTimeKind]::Utc)
+            $dc1 | Add-Member -NotePropertyName LastLogonDate -NotePropertyValue $logonDate
+            Use-Ad -Computer @($dc1)
 
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'DC1 \| Writable \| True \| \d{4}-\d{2}-\d{2} \| Never \| 60 \|'
+                $Result -match 'DC1 \| Writable \| True \| \d{4}-\d{2}-\d{2} \| 2026-01-15 \| 60 \|'
             }
         }
 
@@ -205,7 +211,7 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'DC1 \| Writable \| True \| Never \| Never \| n/a \|'
+                $Result -match 'DC1 \| Writable \| True \| Never \| Unknown \| n/a \|'
             }
         }
 

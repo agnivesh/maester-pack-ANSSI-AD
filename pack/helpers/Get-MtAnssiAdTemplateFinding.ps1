@@ -44,7 +44,7 @@ function Get-MtAnssiAdTemplateFinding {
         foreach ($name in $service.Attribute['certificateTemplates']) {
             $null = $published.Add([string]$name)
             $key = [string]$name
-            $existing = if ($byName.ContainsKey($key)) { @($byName[$key]) } else { @() }
+            [string[]]$existing = if ($byName.ContainsKey($key)) { @($byName[$key]) } else { @() }
             $byName[$key] = @($existing + @($label) | Select-Object -Unique)
         }
     }
