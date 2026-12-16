@@ -19,5 +19,7 @@ function Close-MtAnssiAdSharedLdapConnection {
     $shared = $script:MtAnssiAdSharedLdapConnection
     if ($null -eq $shared) { return }
     $script:MtAnssiAdSharedLdapConnection = $null
-    $shared.Connection.Dispose()
+    try { $shared.Connection.Dispose() } catch {
+        Write-Verbose "Disposing the shared LDAP connection failed: $($_.Exception.Message)"
+    }
 }

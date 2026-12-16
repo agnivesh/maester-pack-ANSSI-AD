@@ -8,7 +8,9 @@ function Test-MtAnssiAdLdapTransportError {
     timed out) makes the client library throw a LdapException whose ErrorCode is a Windows LDAP
     client code, not a ResultCode of the directory: 81 (serverDown), 85 (timeout) or 91
     (connectError). The ResultCode enum has no names for these codes, so they are compared as
-    integers, as Test-MtAnssiAdInvalidName does for its code. The whole exception chain is walked,
+    integers, as Test-MtAnssiAdInvalidName does for its code. Off Windows the transport failures
+    can carry the libldap codes behind them (-1, -5, -11) instead, which are accepted too. The
+    whole exception chain is walked,
     because a .NET method call surfaces wrapped in a MethodInvocationException. Returns $false for
     any other error, including a search the directory answered with a failure code: its connection
     is still usable.
@@ -28,7 +30,7 @@ function Test-MtAnssiAdLdapTransportError {
         [System.Management.Automation.ErrorRecord] $ErrorRecord
     )
 
-    $transportCodes = @(81, 85, 91)
+    $transportCodes = @(81, 85, 91, -1, -5, -11)
     $exception = $ErrorRecord.Exception
     while ($null -ne $exception) {
         if ($exception -is [System.DirectoryServices.Protocols.LdapException] -and

@@ -286,4 +286,8 @@ Describe 'Search-MtAnssiAdLdapUser' {
             $script:connection.Disposed | Should -Be 0
         }
     }
+
+    AfterAll {
+        InModuleScope Maester { Close-MtAnssiAdSharedLdapConnection }
+    }
 }

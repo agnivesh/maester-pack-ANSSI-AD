@@ -5,10 +5,12 @@ function Get-MtAnssiAdSharedLdapConnection {
 
     .DESCRIPTION
     Keeps one bound connection in a variable of the pack's module, with a key made of everything
-    that decides how the connection is opened: the server, the port, the TLS mode and whether the
-    certificate check is skipped. The search base is not part of the key, because it does not open
-    the connection. Authentication is fixed by Open-MtAnssiAdLdapConnection (Negotiate, as the
-    identity running Maester, no credential), so it needs no part in the key.
+    that decides how the connection is opened: the server, the port, the TLS mode, whether the
+    certificate check is skipped, and the current identity (Get-MtAnssiAdCurrentIdentity), so a
+    later run under another principal does not reuse the old bind. The search base is not part of
+    the key, because it does not open the connection. Authentication is fixed by
+    Open-MtAnssiAdLdapConnection (Negotiate, as the identity running Maester, no credential).
+    The connection is disposed when the module is removed (OnRemove, registered once here).
 
     A later call with the same key returns the kept connection instead of binding again. A call
     with another key disposes of the kept connection and opens a new one. When the opening fails,
@@ -34,7 +36,7 @@ function Get-MtAnssiAdSharedLdapConnection {
     )
 
     $parts = @([string]$Endpoint.Server, [string]$Endpoint.Port, [string]$Endpoint.TlsMode,
-        [string]$Endpoint.SkipCertificateCheck)
+        [string]$Endpoint.SkipCertificateCheck, (Get-MtAnssiAdCurrentIdentity))
     $key = ($parts | ForEach-Object { $_.ToLowerInvariant() }) -join [char]0
     $shared = $script:MtAnssiAdSharedLdapConnection
     if ($null -ne $shared -and $shared.Key -eq $key) {
@@ -42,7 +44,13 @@ function Get-MtAnssiAdSharedLdapConnection {
     }
     if ($null -ne $shared) {
         $script:MtAnssiAdSharedLdapConnection = $null
-        $shared.Connection.Dispose()
+        try { $shared.Connection.Dispose() } catch {
+            Write-Verbose "Disposing the shared LDAP connection failed: $($_.Exception.Message)"
+        }
+    }
+    if (-not $script:MtAnssiAdSharedLdapCleanupRegistered) {
+        $script:MtAnssiAdSharedLdapCleanupRegistered = $true
+        $ExecutionContext.SessionState.Module.OnRemove = { Close-MtAnssiAdSharedLdapConnection }
     }
     $connection = Open-MtAnssiAdLdapConnection -Endpoint $Endpoint
     $script:MtAnssiAdSharedLdapConnection = [pscustomobject]@{

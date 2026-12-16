@@ -530,6 +530,28 @@ Describe 'Search-MtAnssiAdLdap' {
             $script:connections[1].Requests.Count | Should -Be 1
         }
 
+        It 'retries a paged search from page one, without keeping rows of the failed attempt' {
+            $first = New-FakeConnection -Respond {
+                if ($args[1] -eq 1) {
+                    New-FakeResponse -Cookie 7, 8 -Entry @(New-FakeEntry -Dn 'CN=a,DC=x')
+                } else {
+                    throw [System.DirectoryServices.Protocols.LdapException]::new(
+                        81, 'The server is down.')
+                }
+            }
+            $second = New-FakeConnection -Respond {
+                New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=a,DC=x')
+            }
+            Use-SwitchingFakeConnection -Connection @($first, $second)
+
+            $rows = Search-Ldap -Parameter $user
+
+            @($rows.DistinguishedName) | Should -Be @('CN=a,DC=x')
+            $first.Disposed | Should -Be 1
+            $first.Requests.Count | Should -Be 2
+            $second.Requests.Count | Should -Be 1
+        }
+
         It 'throws after a second transport failure, and drops both connections' {
             $down = {
                 throw [System.DirectoryServices.Protocols.LdapException]::new(
@@ -611,5 +633,9 @@ Describe 'Search-MtAnssiAdLdap' {
 
             $script:connection.Disposed | Should -Be 0
         }
+    }
+
+    AfterAll {
+        InModuleScope Maester { Close-MtAnssiAdSharedLdapConnection }
     }
 }
