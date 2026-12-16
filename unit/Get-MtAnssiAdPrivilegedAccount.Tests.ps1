@@ -477,7 +477,7 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
                 $second.Index.NoSidGroup[0]) | Should -BeTrue
             $entry.Sid | Should -BeExactly ''
             $second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513'].GetType() |
-                Should -BeOfType [System.Collections.Generic.List[object]]
+                Should -Be ([System.Collections.Generic.List[object]])
             $second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513'].Add($second.Index.ByDn['CN=G,DC=x'])
             @($second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513']).Count | Should -Be 2
         }
