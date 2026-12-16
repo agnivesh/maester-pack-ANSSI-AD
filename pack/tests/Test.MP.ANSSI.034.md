@@ -14,10 +14,13 @@ by design, and managed service accounts (sMSA) and group managed service account
 ANSSI accepts, are computer objects. Maester returns an empty list both when the account has no SPN
 and when the attribute could not be read; the test cannot tell the two apart.
 
-ANSSI also accepts a privileged user account with an SPN when a fine-grained password policy (PSO)
-with a length of 32 characters or more and an expiry of less than 3 years applies to it, its
-password changed after the last change of that policy, and it can use only AES. The test does not
-evaluate this exception: such an account is reported, and you can document it.
+ANSSI accepts a privileged user account with an SPN only when all four conditions hold:
+- A resultant fine-grained password policy (PSO) applies to the account with a minimum password length of 32 characters or more (`msDS-MinimumPasswordLength >= 32`).
+- That PSO enforces a password expiry greater than 0 and strictly less than 3 years (`msDS-MaximumPasswordAge < 1095 days`).
+- The account's password was changed after the last modification of that PSO (`PasswordLastSet > PSO.whenChanged`).
+- The account supports only AES for Kerberos (`msDS-SupportedEncryptionTypes` enables AES128 or AES256, enables neither DES nor RC4, and `UserAccountControl` does not set `USE_DES_KEY_ONLY`).
+
+When at least one privileged user account has an SPN, the pack reads `msDS-ResultantPSO`, `msDS-SupportedEncryptionTypes`, `userAccountControl` and `pwdLastSet` on those accounts in one search and reads the PSOs and their container to verify readability, so the exception is judged on one consistent read rather than on values Maester cached earlier. If PSOs are not readable by the identity or the LDAP search fails, the test fails closed: it reports the accounts and notes that the exception could not be verified.
 
 How the test finds the privileged accounts:
 

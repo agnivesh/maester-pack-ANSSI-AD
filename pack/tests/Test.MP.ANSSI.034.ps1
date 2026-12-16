@@ -57,15 +57,37 @@
     }
 
     $accounts = @($privileged.Account | Where-Object { $_.Kind -eq 'User' })
-    $findings = @($accounts | Where-Object { @($_.Item.ServicePrincipalName).Count -gt 0 })
+    $candidates = @($accounts | Where-Object { @($_.Item.ServicePrincipalName).Count -gt 0 })
+    $exceptionData = Read-MtAnssiAdSpnExceptionData -State $adState -Candidate $candidates
+    $rowByDn = @{}
+    foreach ($row in $exceptionData.AccountRow) { $rowByDn[[string]$row.DistinguishedName] = $row }
+    $psoByDn = @{}
+    foreach ($row in $exceptionData.PsoRow) {
+        if (@($row.Attribute['objectClass']) -contains 'msDS-PasswordSettings') {
+            $psoByDn[[string]$row.DistinguishedName] = $row
+        }
+    }
+    $findings = @($candidates | Where-Object {
+            -not (Test-MtAnssiAdSpnException `
+                    -AccountRow $rowByDn[[string]$_.Item.DistinguishedName] `
+                    -PsoByDn $psoByDn -PsoReadable $exceptionData.PsoReadable)
+        })
+    $exemptCount = $candidates.Count - $findings.Count
+    $passText = "None of the $($accounts.Count) privileged user accounts has a service " +
+    'principal name.'
+    if ($exemptCount -gt 0) {
+        $passText = "None of the $($accounts.Count) privileged user accounts has a non-exempted " +
+        "service principal name ($exemptCount met the ANSSI PSO and AES-only exception)."
+    }
+    $failText = "$($findings.Count) of $($accounts.Count) privileged user accounts have a " +
+    'service principal name. Any domain user can request a ticket for them and try to crack ' +
+    'their password offline.'
+    if ($exceptionData.Note) { $failText = "$failText $($exceptionData.Note)" }
     $text = @{
         Scope  = 'privileged user accounts'
         Unread = ''
-        Pass   = "None of the $($accounts.Count) privileged user accounts has a service " +
-        'principal name.'
-        Fail   = "$($findings.Count) of $($accounts.Count) privileged user accounts have a " +
-        'service principal name. Any domain user can request a ticket for them and try to crack ' +
-        'their password offline.'
+        Pass   = $passText
+        Fail   = $failText
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding $findings `
         -Unassessed 0 -Total $accounts.Count -Text $text -Column ([ordered]@{
