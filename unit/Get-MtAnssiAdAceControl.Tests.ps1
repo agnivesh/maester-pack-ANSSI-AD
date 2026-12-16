@@ -811,4 +811,145 @@ Describe 'Get-MtAnssiAdAceControl' {
 
         @($rows.Control) | Should -Be @('WriteDacl')
     }
+
+    It 'reports <Want> (level <Level>) for WriteProperty on <Attr> on <On>' -ForEach @(
+        @{
+            Attr = 'userAccountControl'; Guid = 'bf967a68-0de6-11d0-a285-00aa003049e2'
+            On = 'user'; Want = 'WriteUserAccountControl'; Level = 1
+        }
+        @{
+            Attr = 'userAccountControl'; Guid = 'bf967a68-0de6-11d0-a285-00aa003049e2'
+            On = 'computer'; Want = 'WriteUserAccountControl'; Level = 1
+        }
+        @{
+            Attr = 'scriptPath'; Guid = 'bf9679a8-0de6-11d0-a285-00aa003049e2'
+            On = 'user'; Want = 'WriteScriptPath'; Level = 2
+        }
+        @{
+            Attr = 'scriptPath'; Guid = 'bf9679a8-0de6-11d0-a285-00aa003049e2'
+            On = 'computer'; Want = 'WriteScriptPath'; Level = 2
+        }
+        @{
+            Attr = 'userPrincipalName'; Guid = '28630ebb-41d5-11d1-a9c1-0000f80367c1'
+            On = 'user'; Want = 'WriteUserPrincipalName'; Level = 2
+        }
+        @{
+            Attr = 'userPrincipalName'; Guid = '28630ebb-41d5-11d1-a9c1-0000f80367c1'
+            On = 'computer'; Want = 'WriteUserPrincipalName'; Level = 2
+        }
+    ) {
+        $ace = Get-AceFixture -Mask 0x20 -ObjectType $Guid
+        $object = Get-TargetFixture -Class @('top', $On) -Ace @($ace)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 1
+        $rows[0].Control | Should -BeExactly $Want
+        $rows[0].Level | Should -Be $Level
+    }
+
+    It 'does not report lockoutTime WriteProperty as WriteUserPrincipalName' {
+        $ace = Get-AceFixture -Mask 0x20 -ObjectType '28630ebf-41d5-11d1-a9c1-0000f80367c1'
+        $object = Get-TargetFixture -Class @('top', 'user') -Ace @($ace)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 0
+    }
+
+    It 'lets a property-set deny on <SetName> cancel <Control>' -ForEach @(
+        @{
+            Control = 'WriteUserAccountControl'
+            AttrGuid = 'bf967a68-0de6-11d0-a285-00aa003049e2'
+            SetName = 'User-Account-Restrictions'
+            SetGuid = '4c164200-20c0-11d0-a768-00aa006e0529'
+        }
+        @{
+            Control = 'WriteScriptPath'
+            AttrGuid = 'bf9679a8-0de6-11d0-a285-00aa003049e2'
+            SetName = 'User-Logon'
+            SetGuid = '5f202010-79a5-11d0-9020-00c04fc2d4cf'
+        }
+        @{
+            Control = 'WriteUserPrincipalName'
+            AttrGuid = '28630ebb-41d5-11d1-a9c1-0000f80367c1'
+            SetName = 'Public-Information'
+            SetGuid = 'e48d0154-bcf8-11d1-8702-00c04fb96050'
+        }
+    ) {
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 -ObjectType $SetGuid
+        $allow = Get-AceFixture -Type 'Allow' -Mask 0x20 -ObjectType $AttrGuid
+        $object = Get-TargetFixture -Class @('top', 'user') -Ace @($deny, $allow)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 0
+    }
+
+    It 'does not let a property-set deny on User-Logon cancel WriteUserPrincipalName' {
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 `
+            -ObjectType '5f202010-79a5-11d0-9020-00c04fc2d4cf'
+        $allow = Get-AceFixture -Type 'Allow' -Mask 0x20 `
+            -ObjectType '28630ebb-41d5-11d1-a9c1-0000f80367c1'
+        $object = Get-TargetFixture -Class @('top', 'user') -Ace @($deny, $allow)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 1
+        $rows[0].Control | Should -BeExactly 'WriteUserPrincipalName'
+    }
+
+    It 'reports WriteScriptPath for a WriteProperty allow on the User-Logon set on <On>' -ForEach @(
+        @{ On = 'user' }
+        @{ On = 'computer' }
+    ) {
+        $ace = Get-AceFixture -Mask 0x20 `
+            -ObjectType '5f202010-79a5-11d0-9020-00c04fc2d4cf'
+        $object = Get-TargetFixture -Class @('top', $On) -Ace @($ace)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 1
+        $rows[0].Control | Should -BeExactly 'WriteScriptPath'
+        $rows[0].Level | Should -Be 2
+    }
+
+    It 'lets a deny on scriptPath cancel a User-Logon set allow for WriteScriptPath' {
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 `
+            -ObjectType 'bf9679a8-0de6-11d0-a285-00aa003049e2'
+        $allow = Get-AceFixture -Type 'Allow' -Mask 0x20 `
+            -ObjectType '5f202010-79a5-11d0-9020-00c04fc2d4cf'
+        $object = Get-TargetFixture -Class @('top', 'user') -Ace @($deny, $allow)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 0
+    }
+
+    It 'does not let a deny on profilePath cancel a User-Logon set allow for WriteScriptPath' {
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 `
+            -ObjectType 'bf967a05-0de6-11d0-a285-00aa003049e2'
+        $allow = Get-AceFixture -Type 'Allow' -Mask 0x20 `
+            -ObjectType '5f202010-79a5-11d0-9020-00c04fc2d4cf'
+        $object = Get-TargetFixture -Class @('top', 'user') -Ace @($deny, $allow)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 1
+        $rows[0].Control | Should -BeExactly 'WriteScriptPath'
+    }
+
+    It 'does not report <Attr> WriteProperty on group objects' -ForEach @(
+        @{ Attr = 'userAccountControl'; Guid = 'bf967a68-0de6-11d0-a285-00aa003049e2' }
+        @{ Attr = 'scriptPath'; Guid = 'bf9679a8-0de6-11d0-a285-00aa003049e2' }
+        @{ Attr = 'userPrincipalName'; Guid = '28630ebb-41d5-11d1-a9c1-0000f80367c1' }
+        @{ Attr = 'User-Logon set'; Guid = '5f202010-79a5-11d0-9020-00c04fc2d4cf' }
+    ) {
+        $ace = Get-AceFixture -Mask 0x20 -ObjectType $Guid
+        $object = Get-TargetFixture -Class @('top', 'group') -Ace @($ace)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 0
+    }
 }

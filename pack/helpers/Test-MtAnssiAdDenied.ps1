@@ -52,13 +52,21 @@ function Test-MtAnssiAdDenied {
     (Test-MtAnssiAdAceAppliesHere -Ace $Ace -Rule $Rule -ObjectClass $ObjectClass)
     $isBelow = $Ace.Inherits -and @($ObjectClass)[-1] -in 'domainDNS', 'organizationalUnit',
     'configuration', 'dMD', 'container', 'builtinDomain'
+    # When the allow entry is on the property set of the rule's attribute, a deny on that
+    # attribute cancels it for this rule (Get-MtAnssiAdCancellingDeny).
+    $attributeGuid = ''
+    if ($Rule.Mask -eq 0x20 -and $Ace.ObjectType -and
+        (Get-MtAnssiAdAttributeSet -AttributeGuid ([string]$Rule.ObjectType)) -eq
+        [string]$Ace.ObjectType) {
+        $attributeGuid = [string]$Rule.ObjectType
+    }
 
     if ($isHere) {
         $here = @($Deny | Where-Object { -not $_.InheritOnly })
         if (-not (Get-MtAnssiAdCancellingDeny -Ace $Ace -Deny $here -Bit $Rule.Mask `
-                    -ClassGuid $own)) { return $false }
+                    -ClassGuid $own -AttributeGuid $attributeGuid)) { return $false }
     }
     if (-not $isBelow) { return $isHere }
     return Test-MtAnssiAdDeniedBelow -Ace $Ace -Deny $Deny -Rule $Rule `
-        -ObjectClass $ObjectClass -WriteRoot $WriteRoot
+        -ObjectClass $ObjectClass -WriteRoot $WriteRoot -AttributeGuid $attributeGuid
 }

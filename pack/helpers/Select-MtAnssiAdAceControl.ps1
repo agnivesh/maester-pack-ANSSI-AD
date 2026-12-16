@@ -10,7 +10,9 @@ function Select-MtAnssiAdAceControl {
     (IgnoreType) and, for a rule limited to some classes, the object has one of them or passes the
     entry on to objects that do (Test-MtAnssiAdRuleClass). For a property write (0x20), an entry
     whose object type is the class of the object itself counts as one without object type: the
-    class is the root of the object type tree, above every property (MS-ADTS 5.1.3.3.3). The class
+    class is the root of the object type tree, above every property (MS-ADTS 5.1.3.3.3). An entry
+    whose object type is the property set of the rule's attribute counts the same way (the set
+    stands above the attribute in that tree). The class
     of objects below that inherit the entry counts too (Get-MtAnssiAdWriteRoot). Parent and
     auxiliary classes are not in that tree, and it does not hold for control access rights and
     validated writes (5.1.3.3.4 and 5.1.3.3.5). A matched rule is cancelled when
@@ -53,6 +55,7 @@ function Select-MtAnssiAdAceControl {
     )
 
     $classGuid = Get-MtAnssiAdWriteRoot -Ace $Ace -ObjectClass $ObjectClass
+    $ruleObjectTypes = @($Rule.ObjectType)
     $typeByIsWrite = @{
         $true  = $Ace.ObjectType -replace "^$classGuid$", ''
         $false = $Ace.ObjectType
@@ -60,7 +63,11 @@ function Select-MtAnssiAdAceControl {
     foreach ($row in $Rule) {
         if (($Ace.Mask -band $row.Mask) -ne $row.Mask) { continue }
         $type = $typeByIsWrite[$row.Mask -eq 0x20]
-        if ($row.ObjectType -notin @('*', $type)) { continue }
+        # A set with a rule row of its own (Membership, Public-Information, ...) keeps matching
+        # that row; the expansion only fills sets no row covers, such as User-Logon for scriptPath.
+        $setMatch = $row.Mask -eq 0x20 -and $type -and $type -notin $ruleObjectTypes -and
+        (Get-MtAnssiAdAttributeSet -AttributeGuid ([string]$row.ObjectType)) -eq $type
+        if ($row.ObjectType -notin @('*', $type) -and -not $setMatch) { continue }
         if ($Ace.ObjectType -in $row.IgnoreType) { continue }
         if (-not (Test-MtAnssiAdRuleClass -Ace $Ace -Rule $row -ObjectClass $ObjectClass)) {
             continue
