@@ -87,3 +87,14 @@ Not in this slice: the extended-DN cluster (`DnReference.ps1` above, 4 helpers),
 Small targets (`Krbtgt.ps1`, `Delegation.ps1`, `Silo.ps1`, `Spn.ps1`, `DnReference.ps1`)
 stay separate while they are cohesive; fold them into a neighbour instead if, at their
 turn, a separate file is not worth it.
+
+## Second slice: Formatting.ps1
+
+43 helpers (37 `Format-*` files and 6 `*Note` producers) are merged verbatim into
+`pack/helpers/Formatting.ps1`; the PowerShell AST text of every function is identical to its
+original. `unit/Format-MtAnssiAdSourceGap.Tests.ps1` now imports `Formatting.ps1`.
+`pack/helpers/` holds 344 files (386 before).
+
+Load time, dot-sourcing every helper in a fresh `pwsh` (n = 5, a before block then an after
+block, not interleaved): before median 5031 ms; after median 3792 ms. The machine was noisier
+than for slice 1 (before runs ranged 4154-5650 ms), so treat the difference as indicative only.
