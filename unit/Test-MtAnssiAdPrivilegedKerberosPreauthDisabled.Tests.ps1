@@ -82,6 +82,8 @@ Describe 'Test-MtAnssiAdPrivilegedKerberosPreauthDisabled' {
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '1 of 1 privileged accounts have Kerberos preauthentication' -and
                 $Result -match '\| al\\_ice \| User \| False \|' -and
+                $Result -match '\| Password last set \| Last logon \| Privileged through \|' -and
+                $Result -match '\| al\\_ice \| User \| False \| \d{4}-\d{2}-\d{2} \| \d{4}-\d{2}-\d{2} \| Domain Admins \|$' -and
                 $Result -match '\| Domain Admins \|$'
             }
         }

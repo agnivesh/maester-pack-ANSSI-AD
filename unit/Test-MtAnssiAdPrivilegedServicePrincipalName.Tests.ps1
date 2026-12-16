@@ -160,7 +160,9 @@ Describe 'Test-MtAnssiAdPrivilegedServicePrincipalName' {
 
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '1 of 1 privileged user accounts have a service principal name' -and
-                $Result -match '\| http/web\\_1, cifs/x \|'
+                $Result -match '\| http/web\\_1, cifs/x \|' -and
+                $Result -match '\| Password last set \| Last logon \| Privileged through \|' -and
+                $Result -match '\| http/web\\_1, cifs/x \| \d{4}-\d{2}-\d{2} \| \d{4}-\d{2}-\d{2} \|'
             }
         }
     }
