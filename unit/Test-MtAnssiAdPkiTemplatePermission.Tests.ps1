@@ -85,7 +85,7 @@ Describe 'Test-MtAnssiAdPkiTemplatePermission' {
         Test-MtAnssiAdPkiTemplatePermission | Should -Be $false
 
         $expected = "\| $Right \| $Level \|"
-        if ($Published -eq 'User') { $expected = 'Published by[\s\S]*CN=CA1' }
+        if ($Published -eq 'User') { $expected = "\| $Right \| $Level \| [^|]*\| CA1 \|" }
         Assert-Detail -Result $expected -Severity $Level
     }
 

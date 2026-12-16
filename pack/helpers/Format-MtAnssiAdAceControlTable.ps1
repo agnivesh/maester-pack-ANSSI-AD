@@ -22,7 +22,7 @@ function Format-MtAnssiAdAceControlTable {
     Format-MtAnssiAdAceControlTable -Row $rows -Principal @($adState.Users + $adState.Groups)
 
     Returns a table with the Domain, Object, Trustee, Right, Severity and Inherited columns,
-    plus Published by or Applies to when a row carries them (certificate templates and GPOs).
+    plus Published by or Linked at when a row carries them (certificate templates and GPOs).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -56,9 +56,9 @@ function Format-MtAnssiAdAceControlTable {
     if (@($sorted.Entry.PublishedBy | Where-Object { $_ }).Count -gt 0) {
         $columns['Published by'] = { $_.Entry.PublishedBy }
     }
-    if (@($sorted.Entry.AppliesTo | Where-Object { $_ }).Count -gt 0) {
-        $columns['Applies to'] = {
-            @($_.Entry.AppliesTo | ForEach-Object {
+    if (@($sorted.Entry.LinkedAt | Where-Object { $_ }).Count -gt 0) {
+        $columns['Linked at'] = {
+            @($_.Entry.LinkedAt | ForEach-Object {
                     Get-MtAnssiAdDnRelative -DistinguishedName ([string]$_) }) -join ', '
         }
     }

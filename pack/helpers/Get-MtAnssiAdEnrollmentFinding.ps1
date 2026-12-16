@@ -49,8 +49,11 @@ function Get-MtAnssiAdEnrollmentFinding {
         $isInPlace = Test-MtAnssiAdTemplatePlace -DistinguishedName $row.DistinguishedName
         $trusted = $isInPlace -and $Publication.Trusted.Contains([string]$row.Name)
         $publishedBy = ''
-        if ($Publication.PublishedBy) {
-            $publishedBy = @($Publication.PublishedBy[[string]$row.Name]) -join ', '
+        $labels = $null
+        if ($isInPlace -and $Publication.Published.Contains([string]$row.Name) -and
+            $Publication.PublishedBy -and
+            $Publication.PublishedBy.TryGetValue([string]$row.Name, [ref]$labels)) {
+            $publishedBy = @($labels) -join '; '
         }
         [PSCustomObject]@{
             DistinguishedName = $row.DistinguishedName

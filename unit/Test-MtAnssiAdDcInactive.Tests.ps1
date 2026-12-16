@@ -227,8 +227,8 @@ Describe 'Test-MtAnssiAdDcInactive' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '2 of 3 domain controller computer accounts' -and
                 $Result -match '\| contoso\.com \|' -and
-                $Result -match '(?s)OLDEST \| Writable \| True \| \d{4}-\d{2}-\d{2} \| [^|]*\| ' +
-                '12[01] \|.*NEWER \| ReadOnly \| True \| \d{4}-\d{2}-\d{2} \| [^|]*\| (59|60) \|' -and
+                $Result -match '(?s)OLDEST \| Writable \| True \| \d{4}-\d{2}-\d{2} \| \d{4}-\d{2}-\d{2} \| ' +
+                '12[01] \|.*NEWER \| ReadOnly \| True \| \d{4}-\d{2}-\d{2} \| \d{4}-\d{2}-\d{2} \| (59|60) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -239,7 +239,7 @@ Describe 'Test-MtAnssiAdDcInactive' {
             $null = Test-MtAnssiAdDcInactive
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'DC1 \| Writable \| True \| \d{4}-\d{2}-\d{2} \| [^|]*\| 60 \|'
+                $Result -match 'DC1 \| Writable \| True \| \d{4}-\d{2}-\d{2} \| \d{4}-\d{2}-\d{2} \| 60 \|'
             }
         }
 

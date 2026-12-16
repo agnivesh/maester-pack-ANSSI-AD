@@ -78,8 +78,8 @@
     $objectByDn = @{}
     foreach ($gpoObject in $read.Object) { $objectByDn[[string]$gpoObject.DistinguishedName] = $gpoObject }
     foreach ($finding in $findings) {
-        $finding | Add-Member -NotePropertyName AppliesTo `
-            -NotePropertyValue ([string[]]@($objectByDn[[string]$finding.DistinguishedName].AppliesTo |
+        $finding | Add-Member -NotePropertyName LinkedAt `
+            -NotePropertyValue ([string[]]@($objectByDn[[string]$finding.DistinguishedName].LinkedAt |
                     Where-Object { $_ })) -Force
     }
     Write-Verbose "GPOs: $($read.Object.Count), dangerous rights: $($findings.Count)"

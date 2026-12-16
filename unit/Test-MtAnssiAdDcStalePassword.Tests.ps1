@@ -169,9 +169,10 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '2 of 3 domain controller computer accounts' -and
                 $Result -match '\| contoso\.com \|' -and
-                $Result -match '(?s)OLDEST \| Writable \| True \| \d{4}-\d{2}-\d{2} \| [^|]*\| ' +
+                $Result -match '\| Password last set \| Last logon \| Age in days \|' -and
+                $Result -match '(?s)OLDEST \| Writable \| True \| \d{4}-\d{2}-\d{2} \| Never \| ' +
                 '12[01] \|.*' +
-                'NEWER \| ReadOnly \| True \| \d{4}-\d{2}-\d{2} \| [^|]*\| (59|60) \|' -and
+                'NEWER \| ReadOnly \| True \| \d{4}-\d{2}-\d{2} \| Never \| (59|60) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -182,7 +183,7 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'DC1 \| Writable \| True \| \d{4}-\d{2}-\d{2} \| [^|]*\| 60 \|'
+                $Result -match 'DC1 \| Writable \| True \| \d{4}-\d{2}-\d{2} \| Never \| 60 \|'
             }
         }
 
@@ -204,7 +205,7 @@ Describe 'Test-MtAnssiAdDcStalePassword' {
             $null = Test-MtAnssiAdDcStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'DC1 \| Writable \| True \| Never \| [^|]*\| n/a \|'
+                $Result -match 'DC1 \| Writable \| True \| Never \| Never \| n/a \|'
             }
         }
 

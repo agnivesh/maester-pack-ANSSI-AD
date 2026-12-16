@@ -40,7 +40,7 @@ function Get-MtAnssiAdTemplateFinding {
     $byName = [System.Collections.Generic.Dictionary[string, string[]]]::new(
         [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($service in $EnrollmentService) {
-        $label = Get-MtAnssiAdDnRelative -DistinguishedName ([string]$service.DistinguishedName)
+        $label = ([string]$service.DistinguishedName -split '(?<!\\),', 2)[0] -replace '^CN=', ''
         foreach ($name in $service.Attribute['certificateTemplates']) {
             $null = $published.Add([string]$name)
             $key = [string]$name
@@ -55,6 +55,11 @@ function Get-MtAnssiAdTemplateFinding {
         (Test-MtAnssiAdTemplatePlace -DistinguishedName $item.DistinguishedName)
         $level = 2
         if ($isPublished -and $item.Level -eq 1) { $level = 1 }
+        $publishedBy = ''
+        $labels = $null
+        if ($isPublished -and $byName.TryGetValue([string]$item.Name, [ref]$labels)) {
+            $publishedBy = @($labels) -join '; '
+        }
         [PSCustomObject]@{
             DistinguishedName = $item.DistinguishedName
             Name              = $item.Name
@@ -63,7 +68,7 @@ function Get-MtAnssiAdTemplateFinding {
             Level             = $level
             IsInherited       = $item.IsInherited
             Published         = $isPublished
-            PublishedBy       = @($byName[[string]$item.Name]) -join ', '
+            PublishedBy       = $publishedBy
         }
     }
 }

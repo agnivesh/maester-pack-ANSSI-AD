@@ -165,6 +165,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '2 of 3 enabled servers' -and
                 $Result -match '\| contoso\.com \|' -and
+                $Result -match '\| Last logon \| Password last set \| Age in days \|' -and
                 $Result -match '(?s)OLDEST \| Windows Server 2022 Standard \| ' +
                 '\d{4}-\d{2}-\d{2} \| [^|]*\| 20[01] \|.*' +
                 'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| [^|]*\| (99|100) \|' -and

@@ -50,7 +50,7 @@ function Get-MtAnssiAdTemplatePublication {
     $byName = [System.Collections.Generic.Dictionary[string, string[]]]::new($ignoreCase)
     foreach ($service in $EnrollmentService) {
         $isTrusted = $trustedCa.Contains([string]$service.DistinguishedName)
-        $label = Get-MtAnssiAdDnRelative -DistinguishedName ([string]$service.DistinguishedName)
+        $label = ([string]$service.DistinguishedName -split '(?<!\\),', 2)[0] -replace '^CN=', ''
         foreach ($name in $service.Attribute['certificateTemplates']) {
             $null = $published.Add([string]$name)
             if ($isTrusted) { $null = $trusted.Add([string]$name) }

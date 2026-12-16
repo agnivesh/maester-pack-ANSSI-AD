@@ -159,8 +159,8 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '2 of 3 enabled cluster accounts' -and
                 $Result -match '\| contoso\.com \|' -and
-                $Result -match '(?s)ZOLDEST \| \d{4}-\d{2}-\d{2} \| [^|]*\| 200[01] \|.*' +
-                'ANEWER \| \d{4}-\d{2}-\d{2} \| [^|]*\| (1199|1200) \|' -and
+                $Result -match '(?s)ZOLDEST \| \d{4}-\d{2}-\d{2} \| Never \| 200[01] \|.*' +
+                'ANEWER \| \d{4}-\d{2}-\d{2} \| Never \| (1199|1200) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -171,7 +171,7 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
             $null = Test-MtAnssiAdClusterStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'CLUSTER1 \| Never \| [^|]*\| n/a \|'
+                $Result -match 'CLUSTER1 \| Never \| Never \| n/a \|'
             }
         }
 
@@ -181,7 +181,7 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
             $null = Test-MtAnssiAdClusterStalePassword
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'CLUSTER1 \| \d{4}-\d{2}-\d{2} \| [^|]*\| 1500 \|'
+                $Result -match 'CLUSTER1 \| \d{4}-\d{2}-\d{2} \| Never \| 1500 \|'
             }
         }
 

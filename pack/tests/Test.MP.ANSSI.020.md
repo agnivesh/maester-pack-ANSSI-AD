@@ -6,7 +6,7 @@ Domain controllers must authenticate and change their password at least every 30
 
 ANSSI states that domain controllers must authenticate and change their password at least every 30 days. One that has not authenticated for more than 45 days is out of sync and must be reinstalled or removed.
 
-ANSSI rates it level 1. Maester rates it Critical: an out-of-sync domain controller is an untidy, unhealthy machine rather than a direct attack path.
+ANSSI rates it level 1, and Maester rates it Critical to match: an out-of-sync domain controller's secrets and state can no longer be trusted, so it is treated with level 1 urgency.
 
 #### Remediation action
 
