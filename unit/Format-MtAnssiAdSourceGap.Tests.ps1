@@ -1,6 +1,6 @@
 BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
-    Import-AnssiPackFile -Path "$PSScriptRoot/../pack/helpers/Format-MtAnssiAdSourceGap.ps1"
+    Import-AnssiPackFile -Path "$PSScriptRoot/../pack/helpers/Formatting.ps1"
 }
 
 Describe 'Format-MtAnssiAdSourceGap' {
