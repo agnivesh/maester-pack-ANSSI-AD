@@ -2,10 +2,21 @@
 
 ![ANSSI Active Directory pack banner](pack/assets/banner.png)
 
-A [Maester](https://maester.dev) pack that assesses Active Directory security against the ANSSI
-and CERT-FR checklist [“Points de contrôle Active Directory”](https://www.cert.ssi.gouv.fr/dur/CERTFR-2020-DUR-001)
-(CERTFR-2020-DUR-001): **75 checks, `MP.ANSSI.001` to `MP.ANSSI.075`**, one per numbered
-checkpoint. 61 cover their checkpoint fully and 14 in part (see [Coverage](#coverage-and-limitations)).
+**Assess your Active Directory against the French national hardening checklist — inside a
+Maester run you already know.**
+
+This pack turns the ANSSI/CERT-FR [“Points de contrôle Active Directory”](https://www.cert.ssi.gouv.fr/dur/CERTFR-2020-DUR-001)
+(CERTFR-2020-DUR-001) into 75 automated checks, `MP.ANSSI.001` to `MP.ANSSI.075`, one for each
+numbered checkpoint. Install it like any other Maester pack and the findings appear in your
+normal Maester report, each tied to the checkpoint it implements, with the accounts, templates
+or GPOs involved and the triage details — last logon, password age, publishing CA, linked
+containers — already filled in.
+
+It concentrates on the places attackers go in Active Directory: who can change privileged
+accounts and the objects that copy permissions onto them, who can delegate to a domain
+controller, which templates let anyone request a logon certificate, and where passwords and
+Kerberos keys have gone stale or weak. Sixty-one checkpoints are covered in full and fourteen
+in part (see [Coverage](#coverage-and-limitations)).
 
 The pack is **read-only** and rates **Low** risk: it reads the directory and reports; it changes
 nothing. It is an independent project, not endorsed by ANSSI, CERT-FR, Maester or Microsoft.
