@@ -25,6 +25,10 @@ function Test-MtAnssiAdDeniedBelow {
     .PARAMETER WriteRoot
     The result of Get-MtAnssiAdWriteRoot for the allow entry.
 
+    .PARAMETER AttributeGuid
+    The attribute the matched rule checks, when the allow entry is on its property set. Empty
+    otherwise (see Test-MtAnssiAdDenied).
+
     .EXAMPLE
     Test-MtAnssiAdDeniedBelow -Ace $ace -Deny $deny -Rule $row -ObjectClass $class -WriteRoot $guid
 
@@ -37,7 +41,8 @@ function Test-MtAnssiAdDeniedBelow {
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Deny,
         [Parameter(Mandatory)] [object] $Rule,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $ObjectClass,
-        [Parameter(Mandatory)] [AllowEmptyString()] [string] $WriteRoot
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $WriteRoot,
+        [AllowEmptyString()] [string] $AttributeGuid = ''
     )
 
     $targets = @($Ace.InheritedObjectType)
@@ -52,7 +57,7 @@ function Test-MtAnssiAdDeniedBelow {
         $below = @($Deny | Where-Object {
                 $_.Inherits -and $_.InheritedObjectType -in @('', $guid) })
         if (-not (Get-MtAnssiAdCancellingDeny -Ace $Ace -Deny $below -Bit $Rule.Mask `
-                    -ClassGuid $guid)) { return $false }
+                    -ClassGuid $guid -AttributeGuid $AttributeGuid)) { return $false }
     }
     return $true
 }

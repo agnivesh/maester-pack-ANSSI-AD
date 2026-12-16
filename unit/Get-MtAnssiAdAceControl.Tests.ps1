@@ -914,9 +914,21 @@ Describe 'Get-MtAnssiAdAceControl' {
         $rows[0].Level | Should -Be 2
     }
 
-    It 'does not let a deny on scriptPath alone cancel a User-Logon set allow' {
+    It 'lets a deny on scriptPath cancel a User-Logon set allow for WriteScriptPath' {
         $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 `
             -ObjectType 'bf9679a8-0de6-11d0-a285-00aa003049e2'
+        $allow = Get-AceFixture -Type 'Allow' -Mask 0x20 `
+            -ObjectType '5f202010-79a5-11d0-9020-00c04fc2d4cf'
+        $object = Get-TargetFixture -Class @('top', 'user') -Ace @($deny, $allow)
+
+        $rows = Get-Control -Object @($object)
+
+        $rows.Count | Should -Be 0
+    }
+
+    It 'does not let a deny on profilePath cancel a User-Logon set allow for WriteScriptPath' {
+        $deny = Get-AceFixture -Type 'Deny' -Mask 0x20 `
+            -ObjectType 'bf967a05-0de6-11d0-a285-00aa003049e2'
         $allow = Get-AceFixture -Type 'Allow' -Mask 0x20 `
             -ObjectType '5f202010-79a5-11d0-9020-00c04fc2d4cf'
         $object = Get-TargetFixture -Class @('top', 'user') -Ace @($deny, $allow)

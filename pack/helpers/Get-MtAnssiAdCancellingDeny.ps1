@@ -10,7 +10,10 @@ function Get-MtAnssiAdCancellingDeny {
     may also be one that stands above the attribute (MS-ADTS 5.1.3.3.3): the class of the object,
     which stands for all its properties, or the property set of the attribute
     (Get-MtAnssiAdAttributeSet). The opposite does not hold: a deny on one attribute leaves the
-    rest of a set. Returns that deny entry, or nothing.
+    rest of a set. When the allow entry is on a property set instead, a deny on the attribute the
+    rule checks (AttributeGuid, given by the caller) does cancel it for that rule: that deny
+    leaves the rest of the set writable, but not that attribute. Returns that deny entry, or
+    nothing.
 
     .PARAMETER Ace
     The allow entry.
@@ -23,6 +26,10 @@ function Get-MtAnssiAdCancellingDeny {
 
     .PARAMETER ClassGuid
     The schemaIDGUID of the class of the object, empty when it is not known.
+
+    .PARAMETER AttributeGuid
+    The attribute the matched rule checks, when the allow entry is on its property set. Empty
+    otherwise.
 
     .EXAMPLE
     Get-MtAnssiAdCancellingDeny -Ace $ace -Deny $deny -Bit 0x40000
@@ -41,7 +48,10 @@ function Get-MtAnssiAdCancellingDeny {
         [Parameter(Mandatory)]
         [uint32] $Bit,
 
-        [string] $ClassGuid = ''
+        [string] $ClassGuid = '',
+
+        [AllowEmptyString()]
+        [string] $AttributeGuid = ''
     )
 
     $denySid = Get-MtAnssiAdDenyScope -Sid $Ace.Sid
@@ -49,6 +59,7 @@ function Get-MtAnssiAdCancellingDeny {
     if ($Bit -eq 0x20) {
         $above = @($ClassGuid, (Get-MtAnssiAdAttributeSet -AttributeGuid $Ace.ObjectType))
         $type += @($above | Where-Object { $_ })
+        if ($AttributeGuid) { $type += $AttributeGuid }
     }
     foreach ($entry in $Deny) {
         if ($entry.Sid -in $denySid -and $entry.ObjectType -in $type -and
