@@ -2,15 +2,16 @@
 
 ![ANSSI Active Directory pack banner](pack/assets/banner.png)
 
-**Assess your Active Directory against the French national hardening checklist — inside a
-Maester run you already know.**
+This pack automates the 75 controls in the ANSSI/CERT-FR hardening checklist, [“Points de
+contrôle Active Directory”](https://cert.cyber.gouv.fr/uploads/ad_checklist.html)
+(CERTFR-2020-DUR-001), and gives you a security posture for your Active Directory in the
+process. Instead of working through the checklist by hand, you run one assessment and get a
+report that shows, checkpoint by checkpoint, where your directory stands.
 
-This pack turns the ANSSI/CERT-FR [“Points de contrôle Active Directory”](https://www.cert.ssi.gouv.fr/dur/CERTFR-2020-DUR-001)
-(CERTFR-2020-DUR-001) into 75 automated checks, `MP.ANSSI.001` to `MP.ANSSI.075`, one for each
-numbered checkpoint. Install it like any other Maester pack and the findings appear in your
-normal Maester report, each tied to the checkpoint it implements, with the accounts, templates
-or GPOs involved and the triage details — last logon, password age, publishing CA, linked
-containers — already filled in.
+Install it next to Maester and run it with your usual checks. Every finding lands in the same
+Maester report, tied to the checkpoint it implements. The relevant accounts, templates or GPOs
+are named in each finding, along with the last-logon dates, password ages, publishing CAs and
+linked containers you need to start triage.
 
 It concentrates on the places attackers go in Active Directory: who can change privileged
 accounts and the objects that copy permissions onto them, who can delegate to a domain
@@ -46,6 +47,28 @@ See [Maester Packs](https://maester.dev/docs/packs) for the full install/run opt
 > forest, run the pack against every domain and combine the results; each check’s page says
 > exactly what its single-domain result does and does not establish.
 
+### Running in a multi-domain forest
+
+One Maester connection resolves one domain, so one run collects that domain’s users, computers
+and groups. The pack therefore assesses a single domain per run, and checkpoints that ANSSI
+defines forest-wide are covered only in part from inside one domain. `COVERAGE.csv` marks
+these Partial and says what is missing.
+
+The checks still account for the forest around the scanned domain where a single run allows
+it. MP.ANSSI.032 scales its limit by the number of domains in the forest
+(`max(50, 3 × domains)`), and several checks treat the forest root specially, for example the
+Enterprise Admins and Schema Admins groups and the trustees of the forest root. Accounts and
+groups from other domains that appear in a privileged group are reported as not assessed
+rather than silently passed over, and a child-domain run says plainly that the forest root’s
+Enterprise Admins were not checked there: run the pack against the root domain as well.
+
+To cover a forest, run the pack once against each domain (against the forest root in
+particular) and combine the reports. For MP.ANSSI.032, adding the per-domain distinct account
+counts establishes the level 2 total; establishing level 1 additionally requires
+deduplicating account names across all domains, which only the combined reports can show. A
+future multi-domain mode would collect several domain states in one run and aggregate across
+them; that is an architecture change, not a setting, and it is not planned for 0.1.0.
+
 ## What it checks
 
 | Area (Maester tag) | Checks | Focus |
@@ -70,8 +93,8 @@ Highlights include:
   in DACL order, including inherit-only ACEs propagated to descendant classes
   (MP.ANSSI.027’s DNS partitions included) and deny cancellation per reached class.
 - **Resource-based constrained delegation** (009): the pack parses
-  `msDS-AllowedToActOnBehalfOfOtherIdentity` security descriptors itself — including group-Deny
-  uncertainty, reported as *not assessed* rather than allowed — and names the effective
+  `msDS-AllowedToActOnBehalfOfOtherIdentity` security descriptors itself, including group-Deny
+  uncertainty (reported as *not assessed* rather than allowed), and names the effective
   principals on privileged targets.
 - **Privileged-account hygiene** (031–033, 037, 050, 051): modified primary groups, the
   privileged-account count limit (50, or 3 per forest domain), permissions on privileged
@@ -86,8 +109,8 @@ Highlights include:
 
 - Maester collects the domain state (`Get-MtADDomainState`); where Maester does not collect an
   attribute (group `member`, user `primaryGroupID`, security descriptors, `msDS-ResultantPSO`,
-  …), the pack reads it itself over LDAP **as the identity running Maester** — never with a
-  credential Maester was given — and every result names that identity, the domain controller
+  …), the pack reads it itself over LDAP **as the identity running Maester**, never with a
+  credential Maester was given, and every result names that identity, the domain controller
   and the TLS mode used.
 - **Fail closed.** When data was not returned, a check skips with the reason instead of passing.
   When only some objects could not be assessed, it still fails if it found a real problem and
@@ -104,7 +127,7 @@ Highlights include:
 unnumbered row explaining that last item). The partials are mostly scope, not shallowness:
 
 - Single-domain runs: forest-wide counts and other domains’ objects are out of scope
-  (005, 009, 010, 027, 030, 032, 033, 037, 049, 053) — run the pack in every domain.
+  (005, 009, 010, 027, 030, 032, 033, 037, 049, 053): run the pack in every domain.
 - Narrower reads: 004 reads only `CN=Services`, 014 checks only the zone property ANSSI names,
   006/008/010 recognize DCs of the scanned domain only.
 - A group that hides its `member`/`memberOf` in both reads, List Object mode hiding an object
@@ -113,7 +136,7 @@ unnumbered row explaining that last item). The partials are mostly scope, not sh
 
 **Status: 0.1.0, not yet released.** All 75 checks are covered by Pester unit tests on mocked
 data; none has yet run against a real forest. Lab validation against a wipeable multi-domain
-forest is planned (#46, see `TESTING.md`) and gates the first release — treat results as
+forest is planned (#46, see `TESTING.md`) and gates the first release, so treat results as
 pre-release until then.
 
 ## Repository layout
@@ -144,8 +167,8 @@ Test-MtPack -Path ./pack            # must be valid, risk Low
 ./tools/Invoke-PackAnalyzer.ps1     # PSScriptAnalyzer on pack, unit and tools
 ```
 
-Write the failing test first. Checks follow the checklist text and Microsoft documentation —
-never a single lab’s behaviour — fail closed, stay at cyclomatic complexity ≤ 8 and ≤ 100 lines
+Write the failing test first. Checks follow the checklist text and Microsoft documentation,
+never a single lab’s behaviour, and fail closed. They stay at cyclomatic complexity ≤ 8 and ≤ 100 lines
 per function, and use Conventional Commits (`fix(anssi): …`). `prek install` wires the analyzer
 as a pre-commit hook. See `CONTRIBUTING.md` for the full rules.
 
