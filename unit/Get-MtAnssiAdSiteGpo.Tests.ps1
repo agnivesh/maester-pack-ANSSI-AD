@@ -17,7 +17,7 @@ BeforeAll {
 Describe 'Get-MtAnssiAdSiteGpo' {
     It 'keeps two sites linking the same GPO as separate ByGpo entries' {
         $sites = @(
-            (Get-SiteFixture -Dn $script:parisDn -Value "[LDAP://$script:gpoDn;0]")
+            (Get-SiteFixture -Dn $script:parisDn -Value "[LDAP://$script:gpoDn;0][LDAP://$script:gpoDn;0]")
             (Get-SiteFixture -Dn $script:berlinDn -Value "[LDAP://$script:gpoDn;0]")
         )
         Mock Get-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith ({ $sites }.GetNewClosure())
