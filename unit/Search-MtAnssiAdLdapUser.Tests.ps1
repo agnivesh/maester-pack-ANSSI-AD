@@ -74,6 +74,7 @@
             $this.Disposed++
         }
         $fake = $script:connection
+        InModuleScope Maester { Close-MtAnssiAdSharedLdapConnection }
         Mock Open-MtAnssiAdLdapConnection -ModuleName Maester -MockWith ({ $fake }.GetNewClosure())
     }
 
@@ -238,22 +239,22 @@ Describe 'Search-MtAnssiAdLdapUser' {
             (Search-User).Count | Should -Be 0
         }
 
-        It 'disposes of the connection after the search' {
+        It 'keeps the shared connection after the search, without disposing of it' {
             Use-FakeConnection
 
             $null = Search-User
 
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
     }
 
     Context 'search that fails' {
-        It 'throws and disposes of the connection when the request fails' {
+        It 'throws and keeps the connection when the request fails without losing it' {
             Use-FakeConnection -Throw 'The LDAP server is unavailable.'
 
             { Search-User } | Should -Throw '*server is unavailable*'
 
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
 
         It 'throws, not the rows of the first page, when a later page fails' {
@@ -269,7 +270,7 @@ Describe 'Search-MtAnssiAdLdapUser' {
 
             $script:connection.Requests.Count | Should -Be 2
             $script:rows | Should -BeNullOrEmpty
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
 
         It 'throws, not a partial answer, when the search ends with <Code>' -ForEach @(
@@ -282,7 +283,7 @@ Describe 'Search-MtAnssiAdLdapUser' {
 
             { Search-User } | Should -Throw "*$Code*"
 
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
     }
 }

@@ -70,7 +70,44 @@
             $this.Disposed++
         }
         $fake = $script:connection
+        InModuleScope Maester { Close-MtAnssiAdSharedLdapConnection }
         Mock Open-MtAnssiAdLdapConnection -ModuleName Maester -MockWith ({ $fake }.GetNewClosure())
+    }
+
+    # One stand-in connection, as in Use-FakeConnection, without mocking the opening.
+    function New-FakeConnection {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
+        param([scriptblock] $Respond)
+        $connection = [PSCustomObject]@{
+            Requests = [System.Collections.Generic.List[object]]::new()
+            Disposed = 0
+            Respond  = $Respond
+        }
+        $connection | Add-Member -MemberType ScriptMethod -Name SendRequest -Value {
+            param($Request)
+            $this.Requests.Add($Request)
+            & $this.Respond $Request $this.Requests.Count
+        }
+        $connection | Add-Member -MemberType ScriptMethod -Name Dispose -Value {
+            $this.Disposed++
+        }
+        $connection
+    }
+
+    # Hands out the given connections in order, one per opening, and keeps them in
+    # $script:connections: the last one is handed out again once they are exhausted.
+    function Use-SwitchingFakeConnection {
+        param([object[]] $Connection)
+        $script:connections = $Connection
+        $holder = [PSCustomObject]@{ Fakes = $Connection; Index = 0 }
+        InModuleScope Maester { Close-MtAnssiAdSharedLdapConnection }
+        Mock Open-MtAnssiAdLdapConnection -ModuleName Maester -MockWith ({
+                $fake = $holder.Fakes[[Math]::Min($holder.Index, $holder.Fakes.Count - 1)]
+                $holder.Index++
+                $fake
+            }.GetNewClosure())
     }
 
     function Search-Ldap {
@@ -436,21 +473,98 @@ Describe 'Search-MtAnssiAdLdap' {
         }
     }
 
+    Context 'shared connection' {
+        It 'opens once and reuses the connection for the next search on the same endpoint' {
+            Use-FakeConnection -Respond { New-FakeResponse }
+
+            $null = Search-Ldap -Parameter $user
+            $null = Search-Ldap -Parameter $user
+
+            Should -Invoke Open-MtAnssiAdLdapConnection -ModuleName Maester -Times 1 -Exactly
+            $script:connection.Requests.Count | Should -Be 2
+            $script:connection.Disposed | Should -Be 0
+        }
+
+        It 'disposes of the connection and opens a new one when the endpoint changes' {
+            $script:connections = @(
+                New-FakeConnection -Respond { New-FakeResponse }
+                New-FakeConnection -Respond { New-FakeResponse }
+            )
+            Use-SwitchingFakeConnection -Connection $script:connections
+            $other = [PSCustomObject]@{
+                ResolvedServer = 'dc2.contoso.com'; TlsMode = 'Ldaps'
+                SkipCertificateCheck = $false; DefaultNamingContext = 'DC=contoso,DC=com'
+            }
+
+            $otherSearch = @{ Evidence = $other; Filter = '(objectClass=user)'
+                Attribute = @('sAMAccountName') }
+            $null = Search-Ldap -Parameter $user
+            $null = Search-Ldap -Parameter $otherSearch
+
+            Should -Invoke Open-MtAnssiAdLdapConnection -ModuleName Maester -Times 2 -Exactly
+            $script:connections[0].Disposed | Should -Be 1
+            $script:connections[1].Disposed | Should -Be 0
+            $script:connections[1].Requests.Count | Should -Be 1
+        }
+
+        It 'retries once on a fresh connection after a transport failure' {
+            $down = {
+                throw [System.DirectoryServices.Protocols.LdapException]::new(
+                    81, 'The server is down.')
+            }
+            $script:connections = @(
+                New-FakeConnection -Respond $down
+                New-FakeConnection -Respond {
+                    New-FakeResponse -Entry @(New-FakeEntry -Dn 'CN=a,DC=x')
+                }
+            )
+            Use-SwitchingFakeConnection -Connection $script:connections
+
+            $rows = Search-Ldap -Parameter $user
+
+            @($rows.DistinguishedName) | Should -Be @('CN=a,DC=x')
+            Should -Invoke Open-MtAnssiAdLdapConnection -ModuleName Maester -Times 2 -Exactly
+            $script:connections[0].Disposed | Should -Be 1
+            $script:connections[0].Requests.Count | Should -Be 1
+            $script:connections[1].Disposed | Should -Be 0
+            $script:connections[1].Requests.Count | Should -Be 1
+        }
+
+        It 'throws after a second transport failure, and drops both connections' {
+            $down = {
+                throw [System.DirectoryServices.Protocols.LdapException]::new(
+                    81, 'The server is down.')
+            }
+            $script:connections = @(
+                New-FakeConnection -Respond $down
+                New-FakeConnection -Respond $down
+            )
+            Use-SwitchingFakeConnection -Connection $script:connections
+
+            { Search-Ldap -Parameter $user } | Should -Throw '*server is down*'
+
+            Should -Invoke Open-MtAnssiAdLdapConnection -ModuleName Maester -Times 2 -Exactly
+            $script:connections[0].Disposed | Should -Be 1
+            $script:connections[1].Disposed | Should -Be 1
+            $script:connections[1].Requests.Count | Should -Be 1
+        }
+    }
+
     Context 'search that fails' {
-        It 'disposes of the connection after the search' {
+        It 'keeps the shared connection after the search, without disposing of it' {
             Use-FakeConnection -Respond { New-FakeResponse }
 
             $null = Search-Ldap -Parameter $user
 
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
 
-        It 'throws and disposes of the connection when the request fails' {
+        It 'throws and keeps the connection when the request fails without losing it' {
             Use-FakeConnection -Respond { throw 'The LDAP server is unavailable.' }
 
             { Search-Ldap -Parameter $user } | Should -Throw '*server is unavailable*'
 
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
 
         It 'throws, not a partial answer, when a page ends with <Code>' -ForEach @(
@@ -464,7 +578,7 @@ Describe 'Search-MtAnssiAdLdap' {
 
             { Search-Ldap -Parameter $user } | Should -Throw "*$Code*"
 
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
 
         It 'throws, not the rows of the first page, when a later page fails' {
@@ -479,7 +593,7 @@ Describe 'Search-MtAnssiAdLdap' {
             { $script:rows = Search-Ldap -Parameter $user } | Should -Throw '*unavailable*'
 
             $script:rows | Should -BeNullOrEmpty
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
 
         It 'throws when a range of a ranged attribute cannot be read' {
@@ -495,7 +609,7 @@ Describe 'Search-MtAnssiAdLdap' {
             { Search-Ldap -Parameter $group } |
                 Should -Throw '*InsufficientAccessRights*'
 
-            $script:connection.Disposed | Should -Be 1
+            $script:connection.Disposed | Should -Be 0
         }
     }
 }

@@ -4,13 +4,13 @@ function Search-MtAnssiAdLdap {
     Searches the directory over the pack's own LDAP connection (Maester's DC and TLS mode).
 
     .DESCRIPTION
-    Opens a connection with Open-MtAnssiAdLdapConnection, as the identity running Maester, and
-    runs one paged search (Get-MtAnssiAdSearchRequest). Each entry becomes an object with its
-    DistinguishedName and an Attribute table from ConvertFrom-MtAnssiAdLdapEntry, which reads
-    ranged attributes to their end. The connection is always disposed.
-
-    It throws when the connection details are not usable, the bind or a request fails, or a page
-    or a range does not end with Success: a caller never works on part of the data.
+    Takes the shared connection of Get-MtAnssiAdSharedLdapConnection, as the identity running
+    Maester, and runs one paged search (Get-MtAnssiAdSearchRequest). Each entry becomes an object
+    with its DistinguishedName and an Attribute table from ConvertFrom-MtAnssiAdLdapEntry, which
+    reads ranged attributes to their end. The shared connection is reused across a run and not
+    disposed here; after a transport failure it is dropped and the search retried once on a fresh
+    connection. It throws when the details are not usable, the bind or a request fails, or a page
+    or range does not end with Success, so no caller works on part of the data.
 
     .PARAMETER Evidence
     The ProtocolEvidence property of the state returned by Get-MtADDomainState.
@@ -31,35 +31,23 @@ function Search-MtAnssiAdLdap {
     Base, OneLevel or Subtree (the default).
 
     .PARAMETER SecurityDescriptorFlags
-    The parts of nTSecurityDescriptor to read through BinaryAttribute: 1 owner, 2 group, 4 DACL,
-    added. The SACL (8) is refused: it needs a right the identity running Maester usually lacks.
+    Parts of nTSecurityDescriptor via BinaryAttribute: 1 owner, 2 group, 4 DACL. SACL (8) refused.
 
     .EXAMPLE
     Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence -Filter '(objectClass=group)' `
         -Attribute member
-
-    Returns every group of the domain with all its members.
     #>
     [CmdletBinding(PositionalBinding = $false)]
     [OutputType([pscustomobject[]])]
     param(
-        [Parameter(Mandatory)] [AllowNull()]
-        [object] $Evidence,
-
-        [Parameter(Mandatory)]
-        [string] $Filter,
-
-        [Parameter(Mandatory)] [AllowEmptyCollection()]
-        [string[]] $Attribute,
-
+        [Parameter(Mandatory)] [AllowNull()] [object] $Evidence,
+        [Parameter(Mandatory)] [string] $Filter,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Attribute,
         [AllowEmptyCollection()]
         [string[]] $BinaryAttribute = @(),
-
         [string] $SearchBase,
-
         [ValidateSet('Base', 'OneLevel', 'Subtree')]
         [string] $Scope = 'Subtree',
-
         [ValidateRange(1, 7)]
         [int] $SecurityDescriptorFlags = 0
     )
@@ -67,34 +55,46 @@ function Search-MtAnssiAdLdap {
     $endpoint = Get-MtAnssiAdLdapEndpoint -Evidence $Evidence
     if (-not $SearchBase) { $SearchBase = $endpoint.SearchBase }
     $names = [string[]]@(@($Attribute) + @($BinaryAttribute))
-    $sdFlags = $SecurityDescriptorFlags
     $rows = [System.Collections.Generic.List[object]]::new()
-    $connection = Open-MtAnssiAdLdapConnection -Endpoint $endpoint
-    try {
-        $cookie = [byte[]]@()
-        do {
-            $request = Get-MtAnssiAdSearchRequest -SearchBase $SearchBase -Filter $Filter `
-                -Scope $Scope -Name $names -Cookie $cookie -SecurityDescriptorFlags $sdFlags
-            $response = Send-MtAnssiAdLdapRequest -Connection $connection -Request $request
-            foreach ($entry in $response.Entries) {
-                $rows.Add([pscustomobject]@{
-                        DistinguishedName = [string]$entry.DistinguishedName
-                        Attribute         = ConvertFrom-MtAnssiAdLdapEntry -Entry $entry `
-                            -BinaryAttribute $BinaryAttribute -Connection $connection
-                    })
-            }
-
+    $attempt = 0
+    while ($true) {
+        $connection = Get-MtAnssiAdSharedLdapConnection -Endpoint $endpoint
+        try {
             $cookie = [byte[]]@()
-            foreach ($control in $response.Controls) {
-                $isPaging = $control -is `
-                    [System.DirectoryServices.Protocols.PageResultResponseControl]
-                if ($isPaging -and $null -ne $control.Cookie) { $cookie = [byte[]]$control.Cookie }
+            do {
+                $request = Get-MtAnssiAdSearchRequest -SearchBase $SearchBase -Filter $Filter `
+                    -Scope $Scope -Name $names -Cookie $cookie `
+                    -SecurityDescriptorFlags $SecurityDescriptorFlags
+                $response = Send-MtAnssiAdLdapRequest -Connection $connection -Request $request
+                foreach ($entry in $response.Entries) {
+                    $rows.Add([pscustomobject]@{
+                            DistinguishedName = [string]$entry.DistinguishedName
+                            Attribute         = ConvertFrom-MtAnssiAdLdapEntry -Entry $entry `
+                                -BinaryAttribute $BinaryAttribute -Connection $connection
+                        })
+                }
+                $cookie = [byte[]]@()
+                foreach ($control in $response.Controls) {
+                    $isPaging = $control -is `
+                        [System.DirectoryServices.Protocols.PageResultResponseControl]
+                    if ($isPaging -and $null -ne $control.Cookie) {
+                        $cookie = [byte[]]$control.Cookie
+                    }
+                }
+            } while ($cookie.Length -gt 0)
+            break
+        } catch {
+            if (Test-MtAnssiAdLdapTransportError -ErrorRecord $_) {
+                Close-MtAnssiAdSharedLdapConnection
+                if ($attempt -eq 0) {
+                    $attempt++
+                    $rows.Clear()
+                    continue
+                }
             }
-        } while ($cookie.Length -gt 0)
-    } finally {
-        $connection.Dispose()
+            throw
+        }
     }
-
     Write-Verbose "Read $($rows.Count) entries under $SearchBase from $($endpoint.Server)."
     return $rows.ToArray()
 }
