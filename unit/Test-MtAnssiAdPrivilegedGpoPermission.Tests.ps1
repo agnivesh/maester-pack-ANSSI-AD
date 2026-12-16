@@ -117,7 +117,10 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
 
         Test-MtAnssiAdPrivilegedGpoPermission | Should -Be $false
 
-        Assert-Detail -Result "^1 dangerous[\s\S]*CN=$On,CN=Policies,CN=System \\\(The $On policy" `
+        $linkedAt = @{ Default = 'DC=contoso,DC=com'; Tier0 = 'OU=Admin'
+            Controllers = 'OU=Domain Controllers'
+            Site = 'CN=Paris,CN=Sites,CN=Configuration' }[$On]
+        Assert-Detail -Result "^1 dangerous[\s\S]*CN=$On,CN=Policies,CN=System \\\(The $On policy[\s\S]*$([regex]::Escape($linkedAt))" `
             -Severity 'Critical'
     }
 

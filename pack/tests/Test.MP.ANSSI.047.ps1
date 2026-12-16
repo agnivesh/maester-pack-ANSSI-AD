@@ -85,6 +85,7 @@
         -Column ([ordered]@{
             'Cluster account'   = { $_.Computer.Name }
             'Password last set' = { Format-MtAnssiAdDate $_.Date }
+            'Last logon'        = { Format-MtAnssiAdDate $_.Computer.LastLogonDate -NullText 'Unknown' }
             'Age in days'       = {
                 if ($null -eq $_.Date) { 'n/a' } else { [Math]::Floor(($now - $_.Date).TotalDays) }
             }

@@ -11,7 +11,7 @@ Dormant accounts are either legitimate accounts that are rarely used, or obsolet
 
 ANSSI raises this finding when more than 25% of the accounts of the forest are dormant: enabled accounts whose password is more than three years old and that have not authenticated for more than a year. It says obsolete accounts give illegitimate access and make accountability harder.
 
-ANSSI rates it level 1. Maester rates it Low: dormant accounts are an identity hygiene problem that raises exposure, not an attack path on its own.
+ANSSI rates it level 1, and Maester rates it Critical to match: dormant accounts raise exposure and undermine accountability, so they are treated with level 1 urgency.
 
 #### Remediation action
 

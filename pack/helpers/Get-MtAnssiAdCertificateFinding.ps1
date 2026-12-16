@@ -39,6 +39,7 @@ function Get-MtAnssiAdCertificateFinding {
             [PSCustomObject]@{
                 DistinguishedName = $item.DistinguishedName
                 Subject           = $assessment.Subject
+                Issuer            = $assessment.Issuer
                 NotAfter          = $assessment.NotAfter
                 Problem           = $assessment.Problem
                 Level             = $assessment.Level

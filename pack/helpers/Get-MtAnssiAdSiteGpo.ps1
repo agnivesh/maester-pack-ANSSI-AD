@@ -5,7 +5,8 @@ function Get-MtAnssiAdSiteGpo {
 
     .DESCRIPTION
     Reads the gPLink attribute of each site and returns Gpo, the distinguished names of the GPOs
-    with an enabled link, and UnreadLink, the sites that were not found or whose gPLink was not
+    with an enabled link, ByGpo (each such GPO's distinguished name to the sites that link it),
+    and UnreadLink, the sites that were not found or whose gPLink was not
     read to its end. Blocking inheritance in an organizational unit stops the links of a site
     that are not enforced; that is not taken into account, so the list can hold a GPO that does
     not apply. Throws when a search fails.
@@ -33,6 +34,7 @@ function Get-MtAnssiAdSiteGpo {
     )
 
     $gpo = [System.Collections.Generic.List[string]]::new()
+    $byGpo = @{}
     $unread = [System.Collections.Generic.List[string]]::new()
     $sites = @(Get-MtAnssiAdObjectSecurity -DistinguishedName $SiteDn -Attribute 'gPLink' `
             -ProtocolEvidence $ProtocolEvidence)
@@ -41,7 +43,12 @@ function Get-MtAnssiAdSiteGpo {
         $value = [string]@($site.Attribute['gPLink'])[0]
         $link = ConvertFrom-MtAnssiAdGpLink -Value $value
         if ($link.Unparsed) { $unread.Add($site.DistinguishedName) }
-        foreach ($item in $link.Link) { if (-not $item.Disabled) { $gpo.Add($item.Gpo) } }
+        foreach ($item in $link.Link) {
+            if ($item.Disabled) { continue }
+            $gpo.Add($item.Gpo)
+            [string[]]$existing = if ($byGpo.ContainsKey($item.Gpo)) { @($byGpo[$item.Gpo]) } else { @() }
+            $byGpo[$item.Gpo] = @($existing + @($site.DistinguishedName) | Select-Object -Unique)
+        }
     }
-    return [pscustomobject]@{ Gpo = $gpo.ToArray(); UnreadLink = $unread.ToArray() }
+    return [pscustomobject]@{ Gpo = $gpo.ToArray(); ByGpo = $byGpo; UnreadLink = $unread.ToArray() }
 }

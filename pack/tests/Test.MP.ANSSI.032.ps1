@@ -87,6 +87,15 @@
         $finding = $counted
         $severity = Get-MtAnssiAdSeverity -Grade 1
     }
+    $byGroup = @($counted | ForEach-Object { $_.Group } | Where-Object { $_ } |
+            Group-Object | Sort-Object -Property @{ Expression = 'Count'; Descending = $true }, Name)
+    $leadTable = ''
+    if ($byGroup.Count -gt 0) {
+        $leadTable = ConvertTo-MtAnssiAdMarkdownTable -InputObject $byGroup -Column ([ordered]@{
+                'Privileged group' = { $_.Name }
+                'Accounts'         = { $_.Count }
+            })
+    }
     $text = @{
         Scope  = 'privileged accounts'
         Unread = ''
@@ -96,5 +105,5 @@
         'review who really needs these rights.'
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding $finding `
-        -Unassessed 0 -Total $counted.Count -Text $text -Severity $severity
+        -Unassessed 0 -Total $counted.Count -Text $text -Severity $severity -LeadTable $leadTable
 }

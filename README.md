@@ -1,19 +1,126 @@
-# maester-pack-ANSSI-AD
+# ANSSI Active Directory for Maester
 
-Maester Pack with Active Directory checks based on the ANSSI Active Directory security checklist.
-It has 75 checks, one for each numbered checkpoint: 60 cover their checkpoint fully and 15 in part.
+![ANSSI Active Directory pack banner](pack/assets/banner.png)
 
-- `pack/` is the pack. Install it with `Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack`.
-- `unit/` holds the Pester unit tests. They sit outside `pack/` because a pack may contain only function definitions.
-  Run them with `MAESTER_PSD1=<path to Maester.psd1> Invoke-Pester unit`.
-- `TESTING.md` explains how to run the pack against a lab forest, and what each check must give on a
-  default installation.
-- `COVERAGE.csv` lists every ANSSI checkpoint, the pack test that implements it, and its coverage:
-  Full, Partial or None, with what is missing. Maester reads one domain per run, so the coverage
-  assumes the pack runs in every domain of the forest. `unit/Coverage.Tests.ps1` keeps the file in
-  step with `pack/tests/`.
+A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain against all **75 checkpoints** of the ANSSI/CERT-FR hardening checklist, [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
 
-Status: early and not released. The checks have been tested on mocked data only.
+The pack surfaces common attacker paths into a domain: unauthorized control over privileged accounts and permission-bearing objects, delegation to domain controllers, abusable certificate templates, and stale or weak passwords and Kerberos keys. Each finding integrates into your standard Maester report, mapped to its ANSSI checkpoint and enriched with triage context (affected accounts, templates, GPOs, last-logon dates, password ages, and linked containers).
 
-The checks follow the ANSSI and CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). The pack is an
-independent project and is not endorsed by ANSSI. Sources and licences: see `pack/NOTICE.md`.
+- **Read-only & Low risk:** Inspects directory configuration without making any changes.
+- **Independent project:** Not affiliated with or endorsed by ANSSI, CERT-FR, Maester, or Microsoft.
+
+> [!WARNING]
+> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data but has not yet been validated against a live Active Directory forest. Lab validation gates the first official release, so treat current results as pre-release.
+
+---
+
+## Quick start
+
+**Prerequisites:** PowerShell 7.4+ and Maester 3.0+.
+
+Run the following from the root of a cloned copy of this repository:
+
+```powershell
+Install-Module -Name Maester -RequiredVersion 3.0.0 -Scope CurrentUser
+
+# Review permissions requested by the pack and approve installation
+Install-MtPack ./pack
+
+Connect-Maester -Service ActiveDirectory
+Invoke-Maester -Pack ANSSI -SkipBuiltIn
+```
+
+- **After `0.1.0` is released:** Install directly from GitHub with `Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack`.
+- **CI/CD pipelines:** Commit `maester-config.json` and `maester-packs.lock.json`, then run `Restore-MtPack` before `Invoke-Maester`.
+- **More options:** See the [Maester Packs documentation](https://maester.dev/docs/packs).
+
+---
+
+## What it checks
+
+| Maester tag | Checks | Scope |
+| --- | ---: | --- |
+| `privileged-access` | 39 | Control over privileged accounts, groups, GPOs, `AdminSDHolder`, schema, naming contexts, PKI templates, and delegation targets |
+| `access-control` | 11 | Delegation, primary-group manipulation, GPO linking, DNS, and RODC password-replication ACLs |
+| `infrastructure` | 10 | Domain controller configuration, exposure, and DC account password hygiene |
+| `identity-lifecycle` | 10 | Dormant, stale, and non-expiring accounts, password age, and accounts without passwords |
+| `authentication` | 5 | Kerberos encryption (DES-only, pre-authentication), SPNs on privileged accounts, smart-card enforcement, and reversible passwords |
+
+Checks are also tagged by feature (`permissions`, `domain-controllers`, `account-security`, `certificate-services`, `trusts`, `dns`, and others), so you can target subsets using `-Tag`:
+
+```powershell
+Invoke-Maester -Pack ANSSI -SkipBuiltIn -Tag 'certificate-services'
+```
+
+---
+
+## How it works
+
+- **Read-only LDAP fallback:** The pack only reads directory data and never makes changes. When an attribute isn't provided by Maester, it queries Active Directory directly over LDAP as the identity running Maester. Results that read the directory name that identity, the domain controller, and the TLS mode used.
+- **Fail-closed evaluation:** Checks never pass on missing data. If required data cannot be retrieved, the check skips and explains why. If only a subset of objects is unreadable, the check still fails on confirmed findings and reports how many objects could not be assessed.
+- **ANSSI severity mapping:** Checkpoints map directly to Maester severities: Level 1 (`Critical`), Level 2 (`High`), Level 3 (`Medium`), and Level 4 (`Low`). When a checkpoint spans multiple levels, the highest severity applies.
+
+---
+
+## Coverage & multi-domain forests
+
+Every ANSSI checkpoint is tracked in [`COVERAGE.csv`](COVERAGE.csv) and kept in sync with `pack/tests/` by `unit/Coverage.Tests.ps1`. Each check's result page documents its pass/fail criteria and remediation steps in the terminology of the checklist.
+
+- **61 Full / 14 Partial:** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (used by ANSSI to flag its own collection failures) is not planned.
+- **Multi-domain forests:** Each run scans a single domain. In multi-domain forests, run the pack against every domain, including the forest root, and review the reports together.
+
+Partial coverage reflects scope boundaries rather than reduced check depth:
+
+- **Forest-wide checkpoints (`005`, `009`, `010`, `027`, `030`, `032`, `033`, `037`, `049`, `053`):** Require running the pack across all domains to confirm forest-wide limits (for example, the privileged-account cap in `MP.ANSSI.032`).
+- **Scoped directory reads:** `004` reads only `CN=Services`; `014` evaluates only the zone property specified by ANSSI; `006`, `008`, and `010` evaluate domain controllers in the scanned domain only.
+- **Hidden objects:** Groups that conceal membership from all reads, or objects hidden from the scanning account, cannot be inspected. Affected checks flag this explicitly in their output (see [`TESTING.md`](TESTING.md)).
+
+---
+
+## Repository layout
+
+| Path | Description |
+| --- | --- |
+| `pack/` | Distributable pack: `maester-pack.json`, checks in `pack/tests/` (`Test.MP.ANSSI.<n>.ps1` + `.md`), helpers in `pack/helpers/`, banner, and `NOTICE.md` |
+| `unit/` | Pester unit tests (kept outside `pack/` because Maester packs may contain only function definitions) |
+| `tools/` | `Invoke-PackAnalyzer.ps1` wrapper for PSScriptAnalyzer (used locally and in CI) |
+| `COVERAGE.csv` | Checkpoint-by-checkpoint implementation status and partial-coverage notes |
+| `TESTING.md` | Lab forest validation guide and expected baseline results on a default AD install |
+| `CHANGELOG.md` | Version history and release notes |
+
+---
+
+## Development
+
+Install the exact module versions pinned in `.github/workflows/test-pack.yml`, then run the test suite from the repository root:
+
+```powershell
+Install-Module -Name Maester -RequiredVersion 3.0.0 -Scope CurrentUser
+Install-Module -Name Pester -RequiredVersion 6.3.0 -Scope CurrentUser -SkipPublisherCheck
+Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
+
+$env:MAESTER_PSD1 = (Get-Module -ListAvailable Maester | Where-Object Version -EQ '3.0.0').Path
+
+Invoke-Pester -Path ./unit          # Unit tests (mocked data, no sign-in required)
+Test-MtPack -Path ./pack            # Validate pack manifest and confirm Low risk rating
+./tools/Invoke-PackAnalyzer.ps1     # Run PSScriptAnalyzer across pack/, unit/, and tools/
+```
+
+**Contribution standards** (full guidelines in [`CONTRIBUTING.md`](CONTRIBUTING.md)):
+- Write a failing test first; base checks on the ANSSI checklist and Microsoft documentation rather than single-lab quirks.
+- Keep checks fail-closed, at cyclomatic complexity ≤ 8, and ≤ 100 lines per function.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `fix(anssi): ...`).
+- Run `prek install` to wire `Invoke-PackAnalyzer.ps1` as a pre-commit hook.
+
+### Releases
+
+Bump `Version` in `pack/maester-pack.json`, document the changes under that version in `CHANGELOG.md`, and merge to `main`. When the `PACK_RELEASES` repository variable is `true` and no release exists for that version yet, `.github/workflows/release.yml` tags `v<Version>` and publishes a GitHub Release using that changelog section.
+
+---
+
+## Links
+
+- **ANSSI/CERT-FR checklist:** [CERTFR-2020-DUR-001](https://www.cert.ssi.gouv.fr/dur/CERTFR-2020-DUR-001)
+- **Maester documentation:** [Maester Packs](https://maester.dev/docs/packs)
+- **Licensing & notices:** MIT License ([`pack/maester-pack.json`](pack/maester-pack.json)) · Third-party notices ([`pack/NOTICE.md`](pack/NOTICE.md))
+- **Support:** [Open an issue](https://github.com/agnivesh/maester-pack-ANSSI-AD/issues) · [Report a security vulnerability](https://github.com/agnivesh/maester-pack-ANSSI-AD/security/advisories/new)

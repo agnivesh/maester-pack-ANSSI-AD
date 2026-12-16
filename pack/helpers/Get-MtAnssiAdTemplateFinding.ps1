@@ -9,7 +9,8 @@ function Get-MtAnssiAdTemplateFinding {
     so a CA issues certificates from it) and the right is level 1 in the control table, 2
     otherwise. AllExtendedRights is left out: on a template it grants enrollment, not control.
     Template names are compared without regard to case. Only a template where a CA looks for it
-    counts as published (Test-MtAnssiAdTemplatePlace).
+    counts as published (Test-MtAnssiAdTemplatePlace). PublishedBy names the enrollment
+    services that publish the template.
 
     .PARAMETER Row
     The rows of Get-MtAnssiAdAceControl for the template objects.
@@ -36,9 +37,15 @@ function Get-MtAnssiAdTemplateFinding {
 
     $published = [System.Collections.Generic.HashSet[string]]::new(
         [System.StringComparer]::OrdinalIgnoreCase)
+    $byName = [System.Collections.Generic.Dictionary[string, string[]]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($service in $EnrollmentService) {
+        $label = ([string]$service.DistinguishedName -split '(?<!\\),', 2)[0] -replace '^CN=', ''
         foreach ($name in $service.Attribute['certificateTemplates']) {
             $null = $published.Add([string]$name)
+            $key = [string]$name
+            [string[]]$existing = if ($byName.ContainsKey($key)) { @($byName[$key]) } else { @() }
+            $byName[$key] = @($existing + @($label) | Select-Object -Unique)
         }
     }
 
@@ -48,6 +55,11 @@ function Get-MtAnssiAdTemplateFinding {
         (Test-MtAnssiAdTemplatePlace -DistinguishedName $item.DistinguishedName)
         $level = 2
         if ($isPublished -and $item.Level -eq 1) { $level = 1 }
+        $publishedBy = ''
+        $labels = $null
+        if ($isPublished -and $byName.TryGetValue([string]$item.Name, [ref]$labels)) {
+            $publishedBy = @($labels) -join '; '
+        }
         [PSCustomObject]@{
             DistinguishedName = $item.DistinguishedName
             Name              = $item.Name
@@ -56,6 +68,7 @@ function Get-MtAnssiAdTemplateFinding {
             Level             = $level
             IsInherited       = $item.IsInherited
             Published         = $isPublished
+            PublishedBy       = $publishedBy
         }
     }
 }

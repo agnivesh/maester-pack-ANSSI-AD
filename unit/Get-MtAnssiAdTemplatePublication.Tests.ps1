@@ -55,6 +55,19 @@ Describe 'Get-MtAnssiAdTemplatePublication' {
         @($result.Trusted | Sort-Object) | Should -Be @('A', 'B')
     }
 
+    It 'keeps two publishing CAs as separate PublishedBy labels, deduplicated' {
+        $services = @(
+            (Get-ServiceFixture -Name 'CA1' -Template @('A'))
+            (Get-ServiceFixture -Name 'CA2' -Template @('A', 'B'))
+            (Get-ServiceFixture -Name 'CA1' -Template @('A'))
+        )
+
+        $result = Get-Publication -Service $services -Certificate @()
+
+        @($result.PublishedBy['A']) | Should -Be @('CA1', 'CA2')
+        @($result.PublishedBy['B']) | Should -Be @('CA2')
+    }
+
     It 'lists the templates of a CA that is not in the NTAuth store as published only' {
         $service = Get-ServiceFixture -Name 'CA1' -Template @('A')
         $certificate = @(

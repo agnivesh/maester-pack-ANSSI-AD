@@ -33,6 +33,9 @@ function Write-MtAnssiAdPrivilegedVerdict {
     .PARAMETER Severity
     Optional Maester severity for the test result ('Critical', 'High', 'Medium', 'Low', 'Info').
 
+    .PARAMETER LeadTable
+    Optional markdown table shown before the findings table of a failure.
+
     .EXAMPLE
     Write-MtAnssiAdPrivilegedVerdict -Privileged $p -Finding $f -Unassessed 0 -Total 3 `
         -Text $text -Column $column
@@ -49,7 +52,8 @@ function Write-MtAnssiAdPrivilegedVerdict {
         [Parameter(Mandatory)] [hashtable] $Text,
         [System.Collections.IDictionary] $Column = [ordered]@{},
         [ValidateSet('Critical', 'High', 'Medium', 'Low', 'Info', '')]
-        [string] $Severity = ''
+        [string] $Severity = '',
+        [AllowEmptyString()] [string] $LeadTable = ''
     )
 
     $gaps = [System.Collections.Generic.List[string]]::new()
@@ -76,6 +80,7 @@ function Write-MtAnssiAdPrivilegedVerdict {
     $table = ConvertTo-MtAnssiAdMarkdownTable `
         -InputObject @($Finding | Sort-Object -Property { $_.Item.SamAccountName }) `
         -Column (Get-MtAnssiAdPrivilegedColumn -Column $Column)
-    Add-MtTestResultDetail @severityParam -Result "$($Text.Fail) $tail`n`n$table"
+    $lead = if ($LeadTable) { "$LeadTable`n`n" } else { '' }
+    Add-MtTestResultDetail @severityParam -Result "$($Text.Fail) $tail`n`n$lead$table"
     return $false
 }

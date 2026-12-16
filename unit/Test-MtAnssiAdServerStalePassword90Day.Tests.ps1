@@ -117,7 +117,7 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '1 of 2 servers could not be assessed' -and
-                $Result -match 'OLD \|' -and $Result -notmatch 'UNKNOWN \|'
+                $Result -match 'OLD \|' -and $Result -notmatch '\| contoso\.com \| UNKNOWN \|'
             }
         }
 
@@ -168,12 +168,15 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
         }
 
         It 'lists stale servers with system, date and age, oldest first' {
+            $oldest = Get-ComputerFixture -Name 'OLDEST' -PasswordDaysAgo 200 `
+                -OperatingSystem 'Windows Server 2022 Standard'
+            $logonDate = [datetime]::new(2026, 1, 15, 0, 0, 0, [System.DateTimeKind]::Utc)
+            $oldest | Add-Member -NotePropertyName LastLogonDate -NotePropertyValue $logonDate
             Use-Ad -Computer @(
                 Get-ComputerFixture -Name 'FINE'
                 Get-ComputerFixture -Name 'NEWER' -PasswordDaysAgo 100 `
                     -OperatingSystem 'Windows Server 2016 Standard'
-                Get-ComputerFixture -Name 'OLDEST' -PasswordDaysAgo 200 `
-                    -OperatingSystem 'Windows Server 2022 Standard'
+                $oldest
             )
 
             $null = Test-MtAnssiAdServerStalePassword90Day
@@ -182,8 +185,8 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
                 $Result -match '2 of 3 enabled servers' -and
                 $Result -match '\| contoso\.com \|' -and
                 $Result -match '(?s)OLDEST \| Windows Server 2022 Standard \| ' +
-                '\d{4}-\d{2}-\d{2} \| 20[01] \|.*' +
-                'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| (99|100) \|' -and
+                '\d{4}-\d{2}-\d{2} \| 2026-01-15 \| 20[01] \|.*' +
+                'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| Unknown \| (99|100) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -194,17 +197,20 @@ Describe 'Test-MtAnssiAdServerStalePassword90Day' {
             $null = Test-MtAnssiAdServerStalePassword90Day
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'SRV1 \| .* \| Never \| n/a \|'
+                $Result -match 'SRV1 \| .* \| Never \| Unknown \| n/a \|'
             }
         }
 
         It 'shows the age in whole days elapsed, rounded down' {
-            Use-Ad -Computer @(Get-ComputerFixture -PasswordDaysAgo 120.7)
+            $srv1 = Get-ComputerFixture -PasswordDaysAgo 120.7
+            $logonDate = [datetime]::new(2026, 1, 15, 0, 0, 0, [System.DateTimeKind]::Utc)
+            $srv1 | Add-Member -NotePropertyName LastLogonDate -NotePropertyValue $logonDate
+            Use-Ad -Computer @($srv1)
 
             $null = Test-MtAnssiAdServerStalePassword90Day
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'SRV1 \| .* \| \d{4}-\d{2}-\d{2} \| 120 \|'
+                $Result -match 'SRV1 \| .* \| \d{4}-\d{2}-\d{2} \| 2026-01-15 \| 120 \|'
             }
         }
 

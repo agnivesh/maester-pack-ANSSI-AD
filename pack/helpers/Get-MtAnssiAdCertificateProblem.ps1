@@ -10,7 +10,7 @@ function Get-MtAnssiAdCertificateProblem {
     other are kept and the error is added after them.
     Level 3: an RSA key under 2048 bits, a public exponent under 65537, a signature hash other
     than SHA-2 or SHA-3. Elliptic curve keys are not judged beyond their signature. Returns
-    Subject, NotAfter (UTC), Key, Problem (the problem texts), and Level (the most severe level,
+    Subject, Issuer, NotAfter (UTC), Key, Problem (the problem texts), and Level (the most severe level,
     $null when there is no problem).
 
     .PARAMETER Certificate
@@ -30,6 +30,7 @@ function Get-MtAnssiAdCertificateProblem {
     )
 
     $subject = ''
+    $issuer = ''
     $notAfter = $null
     $keyName = ''
     $problem = [System.Collections.Generic.List[object]]::new()
@@ -38,6 +39,7 @@ function Get-MtAnssiAdCertificateProblem {
     try {
         $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Certificate)
         $subject = $x509.Subject
+        $issuer = $x509.Issuer
         $notAfter = $x509.NotAfter.ToUniversalTime()
         $keyName = $x509.PublicKey.Oid.FriendlyName
         try {
@@ -71,6 +73,7 @@ function Get-MtAnssiAdCertificateProblem {
     }
     [PSCustomObject]@{
         Subject  = $subject
+        Issuer   = $issuer
         NotAfter = $notAfter
         Key      = $keyName
         Problem  = [string[]]@($problem | ForEach-Object -MemberName Text)

@@ -6,7 +6,7 @@ By default, domain controllers change their password automatically every 30 days
 
 ANSSI states that domain controllers change their password every 30 days by default, so one that has not changed it for more than 45 days has secrets that are not renewed, and the cause must be investigated because it may indicate a compromise.
 
-ANSSI rates it level 1. Maester rates it Low: in practice it is most often a configuration or health fault, and it is not an attack path on its own.
+ANSSI rates it level 1, and Maester rates it Critical to match: a domain controller that stops rotating its password may be compromised, so the cause is investigated with level 1 urgency.
 
 #### Remediation action
 

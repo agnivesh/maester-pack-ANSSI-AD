@@ -61,6 +61,22 @@ Describe 'Get-MtAnssiAdPrivilegedGpo' {
         }
     }
 
+    It 'lists every container with an enabled link to a GPO once in LinkedAt, and no disabled link' {
+        Use-Ldap -GpLink @{
+            'DC=x'       = '[LDAP://cn={D},cn=policies,cn=system,DC=x;0]' +
+            '[LDAP://cn={E},cn=policies,cn=system,DC=x;1]'
+            'OU=t0,DC=x' = '[LDAP://cn={D},cn=policies,cn=system,DC=x;0]'
+            'OU=t1,DC=x' = '[LDAP://cn={D},cn=policies,cn=system,DC=x;0]' +
+            '[LDAP://cn={D},cn=policies,cn=system,DC=x;0]'
+        }
+
+        $result = Get-PrivilegedGpo -Account @('CN=alice,OU=t0,DC=x', 'CN=bob,OU=t1,DC=x')
+
+        @($result.Gpo.DistinguishedName) | Should -Be @('cn={D},cn=policies,cn=system,DC=x')
+        @($result.Gpo[0].LinkedAt | Sort-Object) |
+            Should -Be @('DC=x', 'OU=t0,DC=x', 'OU=t1,DC=x')
+    }
+
     It 'counts no outside GPO when every GPO is in the domain' {
         Use-Ldap -GpLink @{ 'DC=x' = '[LDAP://cn={D},cn=policies,cn=system,dc=X;0]' }
 

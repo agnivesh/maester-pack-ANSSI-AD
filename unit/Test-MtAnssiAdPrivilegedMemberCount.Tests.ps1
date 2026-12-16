@@ -137,6 +137,8 @@ Describe 'Test-MtAnssiAdPrivilegedMemberCount' {
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'The domain has 51 privileged accounts' -and
                 $Result -match '\| admin1 \| User \| True \| Domain Admins \|' -and
+                $Result -match '\| Privileged group \| Accounts \|' -and
+                $Result -match '\| Domain Admins \| 51 \|' -and
                 $Result -notmatch '\| Administrator \|'
             }
         }

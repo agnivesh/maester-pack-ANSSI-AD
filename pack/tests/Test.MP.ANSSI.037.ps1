@@ -26,7 +26,7 @@
         Feature = 'users',
         Area = 'identity-lifecycle',
         ResourceType = 'User',
-        Severity = 'Low',
+        Severity = 'Critical',
         UserImpact = 'Low',
         ImplementationCost = 'High',
         Mitre = 'T1078',

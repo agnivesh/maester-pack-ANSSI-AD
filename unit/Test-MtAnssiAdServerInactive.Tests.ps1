@@ -165,9 +165,10 @@ Describe 'Test-MtAnssiAdServerInactive' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '2 of 3 enabled servers' -and
                 $Result -match '\| contoso\.com \|' -and
+                $Result -match '\| Last logon \| Password last set \| Age in days \|' -and
                 $Result -match '(?s)OLDEST \| Windows Server 2022 Standard \| ' +
-                '\d{4}-\d{2}-\d{2} \| 20[01] \|.*' +
-                'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| (99|100) \|' -and
+                '\d{4}-\d{2}-\d{2} \| [^|]*\| 20[01] \|.*' +
+                'NEWER \| Windows Server 2016 Standard \| \d{4}-\d{2}-\d{2} \| [^|]*\| (99|100) \|' -and
                 $Result -notmatch 'FINE'
             }
         }
@@ -230,7 +231,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
 
             Should -Invoke @detail -ParameterFilter {
                 $Result -match '1 of 2 enabled servers' -and
-                $Result -match '\| ORPHAN \| Windows Server 2022 Standard \| Never \| n/a \|'
+                $Result -match '\| ORPHAN \| Windows Server 2022 Standard \| Never \| [^|]*\| n/a \|'
             }
         }
 
@@ -247,7 +248,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
             Test-MtAnssiAdServerInactive | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '\| ORPHAN \| Windows Server 2022 Standard \| Never \| n/a \|'
+                $Result -match '\| ORPHAN \| Windows Server 2022 Standard \| Never \| [^|]*\| n/a \|'
             }
         }
     }
@@ -317,7 +318,7 @@ Describe 'Test-MtAnssiAdServerInactive' {
                 $Result -match '1 of 1 enabled servers' -and
                 $Result -match '1 of 2 servers could not be assessed' -and
                 $Result -match '\| OLD \|' -and
-                $Result -notmatch '\| UNKNOWN \|'
+                $Result -notmatch '\| contoso\.com \| UNKNOWN \|'
             }
         }
     }
