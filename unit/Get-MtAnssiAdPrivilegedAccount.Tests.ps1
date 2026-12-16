@@ -451,7 +451,10 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
                 Account = @(); MemberMap = @{}; PrimaryGroup = @{}; HiddenCount = @{}
                 NoMember = $null; Group = @(); Gap = @(); Unresolved = @(); KeyAdmin = @()
                 Index = @{
-                    ByDn = @{ 'CN=G,DC=x' = $entry }; BySid = @{}; ByPrimaryGroup = @{}
+                    ByDn = @{ 'CN=G,DC=x' = $entry }; BySid = @{}
+                    ByPrimaryGroup = @{
+                        'S-1-5-21-1-2-3-513' = [System.Collections.Generic.List[object]]::new(@($entry))
+                    }
                     UnknownPrimaryGroup = [System.Collections.Generic.List[object]]::new()
                     NoSidGroup = [System.Collections.Generic.List[object]]::new(@($entry))
                 }
@@ -473,6 +476,10 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             [object]::ReferenceEquals($second.Index.ByDn['CN=G,DC=x'],
                 $second.Index.NoSidGroup[0]) | Should -BeTrue
             $entry.Sid | Should -BeExactly ''
+            $second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513'].GetType() |
+                Should -BeOfType [System.Collections.Generic.List[object]]
+            $second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513'].Add($second.Index.ByDn['CN=G,DC=x'])
+            @($second.Index.ByPrimaryGroup['S-1-5-21-1-2-3-513']).Count | Should -Be 2
         }
 
         It 'keeps the cached result when a caller changes the copy it got' {

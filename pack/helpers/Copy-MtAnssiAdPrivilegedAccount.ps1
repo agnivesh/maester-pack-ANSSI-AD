@@ -58,11 +58,13 @@ function Copy-MtAnssiAdPrivilegedAccount {
             if ($value -is [System.Collections.IDictionary]) {
                 $table = @{}
                 foreach ($entryKey in @($value.Keys)) {
-                    $table[$entryKey] = if ($key -eq 'ByPrimaryGroup') {
+                    if ($key -eq 'ByPrimaryGroup') {
                         $list = [System.Collections.Generic.List[object]]::new()
                         foreach ($entry in $value[$entryKey]) { $list.Add((Copy-IndexEntry $entry)) }
-                        $list
-                    } else { Copy-IndexEntry $value[$entryKey] }
+                        $table[$entryKey] = $list
+                    } else {
+                        $table[$entryKey] = Copy-IndexEntry $value[$entryKey]
+                    }
                 }
                 $index[$key] = $table
             } elseif ($value -is [System.Collections.Generic.List[object]]) {
