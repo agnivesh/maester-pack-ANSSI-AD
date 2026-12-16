@@ -72,7 +72,9 @@ The test does not pass on data it could not read:
   tell this from a compliant domain. The result names the identity that read.
 - An object with the attribute that is no domain controller and whose `sAMAccountName` was not read
   could be a krbtgt account, so it cannot be assessed. An object whose security descriptor bytes are
-  missing or cannot be parsed cannot be assessed either. When the test finds nothing but such
+  missing or cannot be parsed cannot be assessed either, and neither can one whose Allow entry an
+  earlier Deny entry for a group may cancel: an access check matches Deny entries against every
+  group of the allowed account, and that membership is not assessed. When the test finds nothing but such
   objects exist, it is skipped and gives their number. When it finds an account anyway, it fails
   and gives their number in the result.
 

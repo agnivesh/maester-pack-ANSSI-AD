@@ -9,7 +9,8 @@
     ACE: the accounts it allows can obtain tickets to it on behalf of any user. Empty or deny-only
     DACLs are ignored. Allowed principals are resolved against Users, Computers, Groups and
     well-known SIDs, falling back to the raw SID when unresolved. Unparseable or missing
-    descriptors are treated as unassessed.
+    descriptors are treated as unassessed, as is an Allow entry an earlier Deny entry for a
+    group may cancel, since the group membership of the allowed account is not assessed.
 
     A privileged account is a member, direct, nested or through its primary group, of a
     privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount).

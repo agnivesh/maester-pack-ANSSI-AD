@@ -37,6 +37,8 @@ function Write-MtAnssiAdResourceDelegationVerdict {
             'Name'       = 'their account name was not read, so one of them could be a krbtgt ' +
             'account'
             'Descriptor' = 'their security descriptor could not be parsed'
+            'DenyGroup'  = 'an earlier deny entry for a group may cancel an allowed account, ' +
+            'and whether that account belongs to the group was not assessed'
         }
         $reasons = @($unassessedItems.UnassessedReason | Select-Object -Unique)
         $detail = @($reasons | ForEach-Object { $why[$_] } | Where-Object { $_ }) -join ' or '

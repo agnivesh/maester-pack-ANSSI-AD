@@ -441,6 +441,20 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Test-MtAnssiAdDcResourceDelegation | Should -Be $true
         }
 
+        It 'does not list an Allow ACE that an earlier group Deny may cancel' {
+            $groupDenied = ConvertTo-BinaryDescriptor -Ace @(
+                @{ Type = 1; Sid = 'S-1-5-21-1-2-3-512'; Mask = 0x100 }
+                @{ Type = 0; Sid = 'S-1-5-21-1-2-3-1100'; Mask = 0x000F01FF }
+            )
+            Use-Ad -Row @(Get-Row -Descriptor $groupDenied)
+
+            Test-MtAnssiAdDcResourceDelegation | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'could not be assessed' -and
+                $SkippedCustomReason -match 'deny entry for a group'
+            }
+        }
+
         It 'still reports an Allow ACE when a Deny ACE follows it' {
             $notCancelled = ConvertTo-BinaryDescriptor -Ace @(
                 @{ Type = 0; Sid = 'S-1-5-21-1-2-3-1100'; Mask = 0x000F01FF }
