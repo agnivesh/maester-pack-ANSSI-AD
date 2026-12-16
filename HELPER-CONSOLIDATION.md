@@ -87,3 +87,11 @@ Not in this slice: the extended-DN cluster (`DnReference.ps1` above, 4 helpers),
 Small targets (`Krbtgt.ps1`, `Delegation.ps1`, `Silo.ps1`, `Spn.ps1`, `DnReference.ps1`)
 stay separate while they are cohesive; fold them into a neighbour instead if, at their
 turn, a separate file is not worth it.
+
+## Third slice: GroupMembership.ps1
+
+43 group, member, nested-group and primary-group helpers are merged verbatim into
+`pack/helpers/GroupMembership.ps1`; the PowerShell AST text of every function is identical to its
+original. Presentation verbs (`Format-*`, `Convert*`, `Write-*`) and names with `Privileged`,
+`Dns`, `Sysvol`, `Rodc`, `Sid` or `Note` were left to their own groups, as the assignment rules
+require. No unit test imports a group helper by path.
