@@ -52,6 +52,15 @@ Describe 'Test-MtAnssiAdAdminSdHolderPermission' {
             Ace = @{ Mask = 0x20; ObjectType = 'bf967a86-0de6-11d0-a285-00aa003049e2' } }
         @{ Name = 'the service principal name'; Right = 'WriteSpn'; Level = 'High'
             Ace = @{ Mask = 0x20; ObjectType = 'f3a64788-5306-11d1-a9c5-0000f80367c1' } }
+        @{ Name = 'a write of userAccountControl, which only accounts have'
+            Right = 'WriteUserAccountControl'; Level = 'Critical'
+            Ace = @{ Mask = 0x20; ObjectType = 'bf967a68-0de6-11d0-a285-00aa003049e2' } }
+        @{ Name = 'a write of scriptPath, which only accounts have'; Right = 'WriteScriptPath'
+            Level = 'High'
+            Ace = @{ Mask = 0x20; ObjectType = 'bf9679a8-0de6-11d0-a285-00aa003049e2' } }
+        @{ Name = 'a write of userPrincipalName, which only accounts have'
+            Right = 'WriteUserPrincipalName'; Level = 'High'
+            Ace = @{ Mask = 0x20; ObjectType = '28630ebb-41d5-11d1-a9c1-0000f80367c1' } }
     ) {
         Use-Target -Ace (Get-StrangerAce @Ace)
 

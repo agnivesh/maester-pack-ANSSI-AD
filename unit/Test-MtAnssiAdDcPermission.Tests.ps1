@@ -101,6 +101,21 @@ Describe 'Test-MtAnssiAdDcPermission' {
         Assert-Detail -Result "\| WriteManagedBy \| $Level \|" -Severity $Level
     }
 
+    It 'rates a write of <Attr> as <Level>' -ForEach @(
+        @{ Attr = 'userAccountControl'; Guid = 'bf967a68-0de6-11d0-a285-00aa003049e2'
+            Right = 'WriteUserAccountControl'; Level = 'Critical' }
+        @{ Attr = 'scriptPath'; Guid = 'bf9679a8-0de6-11d0-a285-00aa003049e2'
+            Right = 'WriteScriptPath'; Level = 'High' }
+        @{ Attr = 'userPrincipalName'; Guid = '28630ebb-41d5-11d1-a9c1-0000f80367c1'
+            Right = 'WriteUserPrincipalName'; Level = 'High' }
+    ) {
+        Use-Target -Ace (Get-StrangerAce -Mask 0x20 -ObjectType $Guid)
+
+        Test-MtAnssiAdDcPermission | Should -Be $false
+
+        Assert-Detail -Result "\| $Right \| $Level \|" -Severity $Level
+    }
+
     It 'fails for a manager of a read-only domain controller who is not privileged' {
         Use-Target -ManagedBy "CN=bob,CN=Users,$script:root"
 

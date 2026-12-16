@@ -123,6 +123,30 @@ Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
         Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $true
     }
 
+    It 'fails for a write of <Attr> on a privileged account' -ForEach @(
+        @{ Attr = 'userAccountControl'; Guid = 'bf967a68-0de6-11d0-a285-00aa003049e2'
+            Right = 'WriteUserAccountControl'; Level = 'Critical' }
+        @{ Attr = 'scriptPath'; Guid = 'bf9679a8-0de6-11d0-a285-00aa003049e2'
+            Right = 'WriteScriptPath'; Level = 'High' }
+        @{ Attr = 'userPrincipalName'; Guid = '28630ebb-41d5-11d1-a9c1-0000f80367c1'
+            Right = 'WriteUserPrincipalName'; Level = 'High' }
+    ) {
+        Use-Target -Ace (Get-StrangerAce -Mask 0x20 -ObjectType $Guid)
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $false
+
+        Assert-Detail -Result "\| $Right \| $Level \|" -Severity $Level
+    }
+
+    It 'accepts a write of userAccountControl that a deny on User-Account-Restrictions takes away' {
+        $deny = @{ Type = 6; Flags = 0; Mask = 0x20; Sid = 'S-1-1-0'
+            ObjectType = '4c164200-20c0-11d0-a768-00aa006e0529' }
+        Use-Target -Ace $deny, (Get-StrangerAce -Mask 0x20 `
+                -ObjectType 'bf967a68-0de6-11d0-a285-00aa003049e2')
+
+        Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $true
+    }
+
     It 'judges a domain controller whose account Maester did not return' {
         $other = Get-FixtureObject -Name 'PC1' -Rid '1200' -Extra @{ PrimaryGroupId = 515 }
         Use-Target -On 'DC1' -Ace (Get-StrangerAce) -Computer @($other)
