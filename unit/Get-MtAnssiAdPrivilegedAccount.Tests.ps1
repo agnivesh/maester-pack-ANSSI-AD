@@ -106,7 +106,11 @@
 
 Describe 'Get-MtAnssiAdPrivilegedAccount' {
     BeforeEach {
-        InModuleScope Maester { $script:MtAnssiAdMemberCache = $null }
+        InModuleScope Maester {
+            $script:MtAnssiAdMemberCache = $null
+            $script:MtAnssiAdPrivilegedCache = $null
+            $script:MtAnssiAdPermissionCache = $null
+        }
         Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
         Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
     }
@@ -387,6 +391,73 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             $script:state = $null
 
             (Get-Privileged).Reason | Should -Match 'not returned'
+        }
+    }
+
+    Context 'cache for one run' {
+        It 'reads once for the same connection evidence' {
+            Use-Ad
+
+            $null = Get-Privileged
+            $null = Get-Privileged
+
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly
+        }
+
+        It 'reads again for another evidence object, even with the same values' {
+            Use-Ad
+            $null = Get-Privileged
+            $script:state.ProtocolEvidence = [PSCustomObject]@{
+                ResolvedServer       = 'dc1.contoso.com'
+                TlsMode              = 'Ldaps'
+                SkipCertificateCheck = $false
+                DefaultNamingContext = 'DC=contoso,DC=com'
+            }
+
+            $null = Get-Privileged
+
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 2 -Exactly
+        }
+
+        It 'does not keep a result with a reason: the next call reads again' {
+            Use-Ad -User @()
+
+            $null = Get-Privileged
+            Use-Ad
+
+            (Get-Privileged).Account.Count | Should -Be 1
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 1 -Exactly
+        }
+
+        It 'does not cache without an evidence object' {
+            Use-Ad
+            $script:state.ProtocolEvidence = $null
+
+            $null = Get-Privileged
+            $null = Get-Privileged
+
+            Should -Invoke Search-MtAnssiAdLdapUser -ModuleName Maester -Times 2 -Exactly
+        }
+
+        It 'keeps the cached result when a caller changes the copy it got' {
+            Use-Ad
+            $first = Get-Privileged
+            $first.Complete = $false
+            $first.Gap = @('changed')
+            $first.Account = @()
+            $first.MemberMap.Clear()
+            $first.Index.ByDn['CN=added,CN=Users,DC=contoso,DC=com'] = @{}
+
+            $second = Get-Privileged
+
+            [object]::ReferenceEquals($first, $second) | Should -BeFalse
+            $second.Complete | Should -BeTrue
+            $second.Gap.Count | Should -Be 0
+            $second.Account.Count | Should -Be 1
+            $second.MemberMap.ContainsKey('CN=Domain Admins,CN=Users,DC=contoso,DC=com') |
+                Should -BeTrue
+            $second.Index.ByDn.ContainsKey('CN=added,CN=Users,DC=contoso,DC=com') |
+                Should -BeFalse
         }
     }
 }

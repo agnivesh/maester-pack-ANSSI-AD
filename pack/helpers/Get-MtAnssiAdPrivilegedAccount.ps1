@@ -29,6 +29,13 @@ function Get-MtAnssiAdPrivilegedAccount {
     It is not part of ReadNote: only a check that relies on the list gives it. KeyAdmin holds the
     groups of Search-MtAnssiAdKeyAdminGroup.
 
+    The result is kept for the run in a variable of the pack's module, with the ProtocolEvidence
+    object it was read for, as in Read-MtAnssiAdGroupMemberMap. A later call with the same object
+    (the same connection) gets a copy of the kept result (Copy-MtAnssiAdPrivilegedAccount), so a
+    caller that changes Gap, Complete or a table of the copy does not change the kept result or
+    the next call. Any other object reads again. A result with a Reason is not kept, and a call
+    without an evidence object never uses or fills the kept result.
+
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain, Users, Computers, Groups and
     Configuration categories.
@@ -45,6 +52,17 @@ function Get-MtAnssiAdPrivilegedAccount {
         [AllowNull()]
         [object] $State
     )
+
+    $evidence = $null
+    if ($null -ne $State) {
+        try { $evidence = $State.ProtocolEvidence } catch { $evidence = $null }
+    }
+    $cache = $script:MtAnssiAdPrivilegedCache
+    if ($null -ne $cache -and $null -ne $evidence -and
+        [object]::ReferenceEquals($cache.Evidence, $evidence)) {
+        Write-Verbose 'Privileged accounts taken from this run.'
+        return Copy-MtAnssiAdPrivilegedAccount -Privileged $cache.Data
+    }
 
     $result = [pscustomobject]@{
         Reason = $null; Account = @(); Unresolved = @(); UnknownPrimaryGroup = 0
@@ -65,5 +83,9 @@ function Get-MtAnssiAdPrivilegedAccount {
         $result = Read-MtAnssiAdPrivilegedMember -Result $result -State $State
     }
     if ($result.Reason) { $result.Reason = "$($result.RootNote)$($result.Reason)" }
+    if ($null -ne $evidence -and -not $result.Reason) {
+        $script:MtAnssiAdPrivilegedCache = [pscustomobject]@{ Evidence = $evidence; Data = $result }
+        return Copy-MtAnssiAdPrivilegedAccount -Privileged $result
+    }
     return $result
 }

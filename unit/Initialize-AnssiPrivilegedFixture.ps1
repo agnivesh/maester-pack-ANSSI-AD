@@ -228,9 +228,13 @@ function Use-ChildAd {
     $script:fixtureState.Domain.Forest = 'root.com'
 }
 
-# Resets the run cache and the identity before each test.
+# Resets the run caches and the identity before each test.
 function Initialize-PrivilegedTest {
-    InModuleScope Maester { $script:MtAnssiAdMemberCache = $null }
+    InModuleScope Maester {
+        $script:MtAnssiAdMemberCache = $null
+        $script:MtAnssiAdPrivilegedCache = $null
+        $script:MtAnssiAdPermissionCache = $null
+    }
     $script:outsideSid = @{ $script:enterpriseAdmins = "$script:forestSid-519" }
     $script:partitionSid = $script:forestSid
     $script:unseen = @()
