@@ -50,17 +50,19 @@
         $given.Computer = @(Get-FixtureObject -Name 'CA1' -Rid '1300' -Extra @{
                 DnsHostName = 'ca1.contoso.com'; SamAccountName = 'CA1$'; PrimaryGroupId = 515 })
         $full = @{ Type = 0; Flags = 0; Mask = 0xF01FF }
+        $pub = @($full + @{ Sid = "$RootSid-517" })
         $own = @(($full + @{ Sid = $HostSid }), ($full + @{ Sid = "$RootSid-517" }))
         $certificate = @{ cACertificate = , [byte[]](0x30, 1, 2) }
         $service = $certificate + @{ dNSHostName = @($HostName) }
         $items = [ordered]@{
             'CN=NTAuthCertificates' = @('certificationAuthority', @(), $certificate)
-            'CN=AIA'                = @('container', @(), @{})
-            'CN=CDP'                = @('container', @(), @{})
+            'CN=AIA'                = @('container', $pub, @{})
+            'CN=CDP'                = @('container', $pub, @{})
             "CN=$CaName,CN=AIA"     = @('certificationAuthority', $own, $certificate)
-            'CN=CA1,CN=CDP'         = @('container', @(), @{})
+            'CN=CA1,CN=CDP'         = @('container', $pub, @{})
             "CN=$CaName,CN=CA1,CN=CDP" = @('cRLDistributionPoint', $own, @{})
-            "CN=$CaName,CN=Enrollment Services" = @('pKIEnrollmentService', $own, $service)
+            "CN=$CaName,CN=Enrollment Services" = @(
+                'pKIEnrollmentService', @($full + @{ Sid = $HostSid }), $service)
         }
         Use-PermissionAd -Privileged $given -State $State -Object @(
             Get-Template -Name 'Any' -Ace (Get-StrangerAce)
@@ -128,6 +130,8 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
         @{ On = 'CN=NTAuthCertificates'; Right = 'WriteCaCertificate'
             Ace = @{ Mask = 0x20; ObjectType = 'bf967932-0de6-11d0-a285-00aa003049e2' } }
         @{ On = 'CN=CA1,CN=Enrollment Services'; Right = 'GenericAll'; Ace = @{ Mask = 0xF01FF } }
+        @{ On = 'CN=CA1,CN=Enrollment Services'; Right = 'WriteCertificateTemplates'
+            Ace = @{ Mask = 0x20; ObjectType = '2a39c5b1-8960-11d1-aebc-0000f80367c1' } }
     ) {
         Use-Target -On $On -Ace (Get-StrangerAce @Ace)
 
@@ -143,11 +147,47 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
         Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
     }
 
-    It 'does not count the right to change which templates a CA publishes' {
-        Use-Target -On 'CN=CA1,CN=Enrollment Services' -Ace (Get-StrangerAce -Mask 0x20 `
+    It 'does not count WriteCertificateTemplates on an object that is not an enrollment service' {
+        Use-Target -On 'CN=AIA' -Ace (Get-StrangerAce -Mask 0x20 `
                 -ObjectType '2a39c5b1-8960-11d1-aebc-0000f80367c1')
 
         Test-MtAnssiAdPkiAuthorityControl | Should -Be $true
+    }
+
+    It 'fails when Cert Publishers holds rights on <Name>' -ForEach @(
+        @{ Name = 'CN=NTAuthCertificates'; Dn = 'CN=NTAuthCertificates' }
+        @{ Name = 'CN=Certification Authorities'; Dn = 'CN=Certification Authorities' }
+    ) {
+        Use-PermissionAd -Object @(
+            Get-DirectoryObject -Dn "$Dn,$script:pks" -Class 'container' `
+                -Default 'container' -Ace (Get-StrangerAce -Sid "$script:domainSid-517")
+        )
+
+        Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+
+        Assert-Detail -Result "\| $script:domainSid-517 \| GenericAll \| Critical \|" `
+            -Severity 'Critical'
+    }
+
+    It 'fails when Cert Publishers of the forest root holds rights on CN=NTAuthCertificates' {
+        $trust = [PSCustomObject]@{
+            TrustPartner = 'root.com'; TrustAttributes = 0x20; Sid = $script:otherDomain }
+        Use-Target -RootSid $script:otherDomain -State @{ Trusts = @($trust) } `
+            -On 'CN=NTAuthCertificates' -Ace (Get-StrangerAce -Sid "$script:otherDomain-517")
+        $script:fixtureState.Domain.Forest = 'root.com'
+
+        Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+    }
+
+    It 'fails when Cert Publishers holds WriteCertificateTemplates on an enrollment service' {
+        Use-Target -On 'CN=CA1,CN=Enrollment Services' -Ace (
+            Get-StrangerAce -Sid "$script:domainSid-517" -Mask 0x20 `
+                -ObjectType '2a39c5b1-8960-11d1-aebc-0000f80367c1')
+
+        Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+
+        Assert-Detail -Severity 'Critical' -Result (
+            "\| $script:domainSid-517 \| WriteCertificateTemplates \| Critical \|")
     }
 
     It 'is skipped for the host of a CA in another domain, and names it, escaped' {

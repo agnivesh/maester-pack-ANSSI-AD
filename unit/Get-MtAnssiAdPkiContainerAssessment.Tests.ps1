@@ -106,19 +106,54 @@ Describe 'Get-MtAnssiAdPkiContainerAssessment' {
         $result.UnverifiedHost[0].Reason | Should -Not -BeNullOrEmpty
     }
 
-    It 'reports an untrusted writer and accepts Cert Publishers' {
+    It 'reports an untrusted writer and Cert Publishers on shared containers' {
         $result = Get-Assessment -Row @(
             Get-PkiRow -Name 'NTAuthCertificates' -Class 'certificationAuthority' `
                 -Writer 'S-1-5-21-1-2-3-1105', 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'Certification Authorities' -Writer 'S-1-5-21-1-2-3-517'
         )
 
-        @($result.Object).Count | Should -Be 1
-        @($result.Finding.Sid) | Should -Be @('S-1-5-21-1-2-3-1105')
+        @($result.Object).Count | Should -Be 2
+        @($result.Finding.Sid) | Should -Be @(
+            'S-1-5-21-1-2-3-1105', 'S-1-5-21-1-2-3-517', 'S-1-5-21-1-2-3-517')
         @($result.Unread).Count | Should -Be 0
         Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
             $SearchBase -eq $script:pks -and $SecurityDescriptorFlags -eq 7 -and
             $Filter -eq '(objectClass=*)'
         }
+    }
+
+    It 'accepts Cert Publishers on AIA and CDP containers and their descendants' {
+        $cert = [byte[]](0x30, 1, 2)
+        $result = Get-Assessment -Row @(
+            Get-PkiRow -Name 'AIA' -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' -In 'CN=AIA,' `
+                -Certificate $cert -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CDP' -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CA1' -In 'CN=CDP,' -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CA1' -Class 'cRLDistributionPoint' -In 'CN=CA1,CN=CDP,' `
+                -Writer 'S-1-5-21-1-2-3-517'
+        )
+
+        @($result.Finding).Count | Should -Be 0
+    }
+
+    It 'reports Cert Publishers on pKIEnrollmentService and Certification Authorities' {
+        $cert = [byte[]](0x30, 1, 2)
+        $result = Get-Assessment -Row @(
+            Get-PkiRow -Name 'CA1' -Class 'pKIEnrollmentService' -In 'CN=Enrollment Services,' `
+                -HostName 'CA1.contoso.com' -Certificate $cert -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' -In 'CN=AIA,' `
+                -Certificate $cert
+            Get-PkiRow -Name 'CA1' -Class 'cRLDistributionPoint' -In 'CN=CA1,CN=CDP,'
+            Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' `
+                -In 'CN=Certification Authorities,' -Writer 'S-1-5-21-1-2-3-517'
+        )
+
+        @($result.Finding.DistinguishedName) | Should -Be @(
+            "CN=CA1,CN=Enrollment Services,$script:pks"
+            "CN=CA1,CN=Certification Authorities,$script:pks"
+        )
     }
 
     It 'returns an object whose descriptor was not read as not assessed, and judges the others' {

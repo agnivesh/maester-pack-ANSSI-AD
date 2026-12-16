@@ -1,6 +1,6 @@
 ﻿This test checks that only privileged principals can control the certificate containers and the certification authority objects of the forest.
 
-Active Directory tells every computer of the forest which certification authorities (CAs) to trust, and which of them may issue certificates for logon. Whoever can write to these containers can add a CA of their own, then issue a certificate for any user or service and log on with it.
+Active Directory tells every computer of the forest which certification authorities (CAs) to trust, and which of them may issue certificates for logon. Whoever can write to these containers can add a CA of their own or publish certificate templates on an enrollment service, then issue a certificate for any user or service and log on with it.
 
 #### Remediation action
 
@@ -29,8 +29,9 @@ enrollment services, the CRL distribution points and the key recovery agents. Th
 the subject of ANSSI-AD-002.
 
 ANSSI describes the danger as adding a malicious CA. The test therefore reports full control, the
-rights to change the permissions, the owner or all attributes, to write `cACertificate`, and to
-create child objects. ANSSI gives this finding one level, so every right is Critical.
+rights to change the permissions, the owner or all attributes, to write `cACertificate`, to write
+`certificateTemplates` on an enrollment service, and to create child objects. ANSSI gives this
+finding one level, so every right is Critical.
 
 Then it compares each entry that allows something with a fixed list of dangerous rights, since
 ANSSI does not publish its own. An entry that only applies to child objects is left out, and so is
@@ -39,10 +40,12 @@ Authenticated Users. An owner outside the privileged set is reported too: an own
 rewrite the permissions. On a partition root, an organizational unit or a container, an entry that
 the objects below inherit is only taken away by a deny entry that they inherit too.
 
-Two more principals have rights on these objects after the installation of an enterprise CA, and
-are expected:
+Two more principals have rights after the installation of an enterprise CA, and are expected only
+where documented (never on shared objects such as `NTAuthCertificates` or
+`CN=Certification Authorities`):
 
-- the Cert Publishers group of the scanned domain and of the forest root domain;
+- the Cert Publishers group of the scanned domain and of the forest root domain, on the `CN=AIA`
+  and `CN=CDP` containers and the objects below them (never on `pKIEnrollmentService` objects);
 - the server of a CA, on the objects of that CA only. Microsoft documents this right for its AIA
   object and its CRL distribution points. The server is accepted when the enrollment service names
   it, shares a certificate with the AIA object of the CA, and the CA has a CRL distribution point
@@ -75,8 +78,6 @@ and the result says so.
 
 Some things are not checked:
 
-- the right to write `certificateTemplates` of an enrollment service alone: it changes which
-  templates a CA publishes and adds no CA, which is what this checkpoint is about;
 - the certificates that the containers hold (ANSSI-AD-004);
 - the Domain Admins of the domain that was scanned stay in the privileged set, so a right held by
   those of a child domain is not reported when the test runs there;
