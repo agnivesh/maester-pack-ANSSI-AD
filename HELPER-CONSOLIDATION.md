@@ -89,6 +89,19 @@ Small targets (`Krbtgt.ps1`, `Delegation.ps1`, `Silo.ps1`, `Spn.ps1`, `DnReferen
 stay separate while they are cohesive; fold them into a neighbour instead if, at their
 turn, a separate file is not worth it.
 
+## Second slice: Formatting.ps1
+
+43 helpers (37 `Format-*` files and 6 `*Note` producers) are merged verbatim into
+`pack/helpers/Formatting.ps1`; the PowerShell AST text of every function is identical to its
+original. `unit/Format-MtAnssiAdSourceGap.Tests.ps1` now imports `Formatting.ps1`.
+`pack/helpers/` holds 344 files (386 before: the 381 left by the first slice plus five
+single-function files added since by #44, #45 and later fixes; counted with `ls`, so the map's
+392 total is out of date).
+
+Load time, dot-sourcing every helper in a fresh `pwsh`, interleaved before/after runs (n = 7
+each): before (386 files) median 3858 ms; after (344 files) median 3945 ms. There is no
+measurable change within run-to-run noise (runs ranged 3642-5013 ms), as in the first slice.
+
 ## Third slice: GroupMembership.ps1
 
 43 group, member, nested-group and primary-group helpers are merged verbatim into
