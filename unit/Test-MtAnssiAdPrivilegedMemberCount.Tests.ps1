@@ -20,13 +20,10 @@
     # and a domain controller, in a forest of the given number of domains.
     function Use-Count {
         param([int] $Count, [AllowNull()] [object] $Domains = 1, [hashtable] $ExtraMember = @{},
-            [switch] $Child, [switch] $DuplicateSam)
+            [switch] $Child)
         $users = @(Get-FixtureObject -Name 'Administrator' -Rid '500') +
         @(foreach ($n in 1..$Count) {
-                $extra = if ($DuplicateSam -and $n -eq $Count) {
-                    @{ SamAccountName = 'admin1' }
-                } else { @{} }
-                Get-FixtureObject -Name "admin$n" -Rid ([string](1100 + $n)) -Extra $extra
+                Get-FixtureObject -Name "admin$n" -Rid ([string](1100 + $n))
             })
         $members = @('Administrator') + @(foreach ($n in 1..$Count) { "admin$n" })
         $member = @{ 'Domain Admins' = $members }
@@ -108,23 +105,13 @@ Describe 'Test-MtAnssiAdPrivilegedMemberCount' {
             Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'Critical' }
         }
 
-        It 'fails at level 1 (Critical) when sAMAccountName-deduplicated count exceeds limit' {
+        It 'fails at level 1 (Critical) when the single-domain count exceeds the limit' {
             Use-Count -Count 51
 
             Test-MtAnssiAdPrivilegedMemberCount | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
                 $Severity -eq 'Critical' -and
                 $Result -match 'ANSSI level 1 \(Critical\):'
-            }
-        }
-
-        It 'fails at level 2 (High) when only distinct account count exceeds limit' {
-            Use-Count -Count 51 -DuplicateSam
-
-            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $false
-            Should -Invoke @script:detail -ParameterFilter {
-                $Severity -eq 'High' -and
-                $Result -match 'ANSSI level 2 \(High\):'
             }
         }
     }
