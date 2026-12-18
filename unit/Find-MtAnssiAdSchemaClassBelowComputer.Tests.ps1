@@ -1,0 +1,170 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    # A classSchema object as the pack's search returns it.
+    function Get-ClassRow {
+        param([string] $Name, [string] $Sub = 'top', [string[]] $Poss = @(),
+            [string[]] $System = @(), [int] $Category = 1, [string] $Defunct)
+        $attribute = @{
+            lDAPDisplayName = @($Name); subClassOf = @($Sub); possSuperiors = $Poss
+            systemPossSuperiors = $System; objectClassCategory = @("$Category")
+        }
+        if ($Defunct) { $attribute['isDefunct'] = @($Defunct) }
+        [PSCustomObject]@{
+            DistinguishedName = "CN=$Name,CN=Schema,CN=Configuration,DC=x"; Attribute = $attribute
+        }
+    }
+
+    # The classes of a clean schema that matter here, as Microsoft documents them.
+    function Get-CleanSchema {
+        @(
+            Get-ClassRow -Name 'top' -Sub 'top' -Category 2
+            Get-ClassRow -Name 'person' -Category 0 -System 'container', 'organizationalUnit'
+            Get-ClassRow -Name 'organizationalPerson' -Sub 'person' -Category 0 `
+                -System 'organizationalUnit', 'container'
+            Get-ClassRow -Name 'user' -Sub 'organizationalPerson' `
+                -System 'organizationalUnit', 'domainDNS', 'builtinDomain', 'container'
+            Get-ClassRow -Name 'computer' -Sub 'user'
+            Get-ClassRow -Name 'groupPolicyContainer' -Sub 'container' -System 'container'
+            Get-ClassRow -Name 'container' `
+                -System 'organizationalUnit', 'container', 'domainDNS', 'server', 'subnet'
+            Get-ClassRow -Name 'organizationalUnit' -System 'domainDNS', 'organizationalUnit'
+            Get-ClassRow -Name 'domainDNS' -System 'domainDNS'
+            Get-ClassRow -Name 'builtinDomain' -System 'domainDNS'
+            Get-ClassRow -Name 'serviceConnectionPoint' -Sub 'connectionPoint' `
+                -System 'computer', 'container'
+            Get-ClassRow -Name 'connectionPoint' -Category 2 -System 'computer', 'container'
+            Get-ClassRow -Name 'msDFSR-LocalSettings' -System 'computer'
+            Get-ClassRow -Name 'printQueue' -Sub 'connectionPoint' -System 'computer'
+        )
+    }
+
+    function Find-Below {
+        param([object[]] $Add = @(), [string[]] $Without = @())
+        $rows = @(Get-CleanSchema | Where-Object {
+                $_.Attribute['lDAPDisplayName'][0] -notin $Without }) + $Add
+        InModuleScope Maester -Parameters @{ Rows = $rows } {
+            param($Rows)
+            Find-MtAnssiAdSchemaClassBelowComputer -SchemaClass $Rows
+        }
+    }
+}
+
+Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
+    It 'finds nothing in the classes of a clean schema' {
+        $result = Find-Below
+
+        $result.Reason | Should -BeNullOrEmpty
+        @($result.Finding).Count | Should -Be 0
+        @($result.Unassessed).Count | Should -Be 0
+    }
+
+    It 'finds a class derived from container that is allowed below computer' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'ms-Exch-Storage-Group' -Sub 'container' `
+                -Poss 'computer')
+
+        @($result.Finding).Count | Should -Be 1
+        $result.Finding[0].Class | Should -Be 'ms-Exch-Storage-Group'
+        $result.Finding[0].Target | Should -Be 'computer, groupPolicyContainer, user'
+        $result.Finding[0].Path | Should -Be 'computer > ms-Exch-Storage-Group > computer'
+    }
+
+    It 'compares class names without regard to case' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'CONTAINER' -Poss 'Computer')
+
+        @($result.Finding).Count | Should -Be 1
+    }
+
+    It 'takes the possible superiors of a superclass, which a class inherits' {
+        $result = Find-Below -Add (
+            Get-ClassRow -Name 'base' -Sub 'container' -Poss 'computer'),
+        (Get-ClassRow -Name 'derived' -Sub 'base')
+
+        @($result.Finding.Class | Sort-Object) | Should -Be @('base', 'derived')
+    }
+
+    It 'finds a class allowed below user, the superclass of computer' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'user')
+
+        @($result.Finding).Count | Should -Be 1
+    }
+
+    It 'finds a class that can hold a user although it is not derived from container' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Poss 'computer'),
+        (Get-ClassRow -Name 'inetOrgPerson' -Sub 'user' -Poss 'x')
+
+        @($result.Finding).Count | Should -Be 1
+        $result.Finding[0].Class | Should -Be 'x'
+        $result.Finding[0].Path | Should -Be 'computer > x > inetOrgPerson'
+    }
+
+    It 'finds a class that can hold a subclass of groupPolicyContainer' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Poss 'computer'),
+        (Get-ClassRow -Name 'gpoHolder' -Sub 'groupPolicyContainer' -Poss 'x')
+
+        $result.Finding[0].Class | Should -Be 'x'
+        $result.Finding[0].Target | Should -Match 'gpoHolder'
+    }
+
+    It 'finds a user class that is allowed below computer itself' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'inetOrgPerson' -Sub 'user' -Poss 'computer')
+
+        $result.Finding[0].Path | Should -Be 'computer > inetOrgPerson'
+        $result.Finding[0].Class | Should -Be 'inetOrgPerson'
+    }
+
+    It 'follows a chain of classes, and reports the class below computer' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'a' -Poss 'computer'),
+        (Get-ClassRow -Name 'b' -Poss 'a'), (Get-ClassRow -Name 'c' -Sub 'container' -Poss 'b')
+
+        $result.Finding[0].Class | Should -Be 'a'
+        $result.Finding[0].Path | Should -Be 'computer > a > b > c > computer'
+    }
+
+    It 'ignores a <Kind> class' -ForEach @(
+        @{ Kind = 'auxiliary'; Row = @{ Category = 3 } }
+        @{ Kind = 'abstract'; Row = @{ Category = 2 } }
+        @{ Kind = 'defunct'; Row = @{ Defunct = 'TRUE' } }
+    ) {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer' @Row)
+
+        @($result.Finding).Count | Should -Be 0
+    }
+
+    It 'keeps a class that is not defunct' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer' `
+                -Defunct 'FALSE')
+
+        @($result.Finding).Count | Should -Be 1
+    }
+
+    It 'counts a class whose superclass was not returned as not assessed' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'missing' -Poss 'computer')
+
+        @($result.Finding).Count | Should -Be 0
+        @($result.Unassessed) | Should -Be @('x')
+    }
+
+    It 'counts a class with a loop in its superclasses as not assessed, and ends' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'p' -Sub 'q'),
+        (Get-ClassRow -Name 'q' -Sub 'p')
+
+        @($result.Unassessed | Sort-Object) | Should -Be @('p', 'q')
+    }
+
+    It 'counts an object without a name as not assessed' {
+        $nameless = [PSCustomObject]@{
+            DistinguishedName = 'CN=odd,CN=Schema,CN=Configuration,DC=x'; Attribute = @{} }
+
+        $result = Find-Below -Add $nameless
+
+        @($result.Unassessed) | Should -Be @('CN=odd,CN=Schema,CN=Configuration,DC=x')
+    }
+
+    It 'gives a reason when the computer class was not returned' {
+        $result = Find-Below -Without 'computer'
+
+        $result.Reason | Should -Match 'computer class'
+        @($result.Finding).Count | Should -Be 0
+    }
+}
