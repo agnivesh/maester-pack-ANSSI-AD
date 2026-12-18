@@ -56,7 +56,8 @@
     if (-not $reason) {
         $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'DomainControllers'
     }
-    $domains = @($adState.Forest.Domains | Where-Object { $_ }).Count
+    $domainName = [string[]]@($adState.Forest.Domains | Where-Object { $_ })
+    $domains = $domainName.Count
     if (-not $reason -and $domains -eq 0) {
         $reason = 'The domains of the forest were not read (Forest not returned or empty), so ' +
         'the limit cannot be set.'
@@ -72,7 +73,7 @@
             -Controller $controllers)
     $limit = [Math]::Max(50, 3 * $domains)
     $part = Get-MtAnssiAdPrivilegedCountText -Counted $counted -Limit $limit `
-        -DomainCount $domains -DomainName $adState.Forest.Domains `
+        -DomainCount $domains -DomainName $domainName `
         -RootNote ([bool]$privileged.RootNote)
     $summary = $part.Summary
     # ANSSI rates this checkpoint at level 1 when the count deduplicated by sAMAccountName is

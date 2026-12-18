@@ -115,6 +115,16 @@ Describe 'Test-MtAnssiAdPrivilegedMemberCount' {
             Should -Invoke @script:detail -ParameterFilter { $Result -notmatch 'd11\.com' }
         }
 
+        It 'leaves a domain without a name out of the count and of the names' {
+            Use-Count -Count 3 -Domains 3 -DomainName 'd1.com', '', 'd2.com'
+
+            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $true
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '2-domain forest \(d1\.com, d2\.com\)'
+            }
+        }
+
         It 'escapes markdown in the name of a domain' {
             Use-Count -Count 3 -Domains 1 -DomainName 'a_b[x](https://e.example)'
 
