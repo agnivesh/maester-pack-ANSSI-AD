@@ -14,12 +14,9 @@
 
     A member that cannot be followed cannot be assessed. When the protected groups may not be
     read completely, an account that looks unprotected may be protected, so it is not a finding:
-    the test is skipped and names it. Group Policy Creator Owners always holds the built-in
-    Administrator by default, so one returned without members is taken as unreadable.
-
-    ANSSI lists this point as a warning, not as a vulnerability. Its English text is a wrong copy
-    of the previous warning; the French text, which this test follows, is about default groups
-    with important privileges that adminSDHolder does not protect.
+    the test is skipped and names it. Hyper-V Administrators not being among the groups skips the
+    test unless a finding exists. ANSSI lists this point as a warning, not as a vulnerability.
+    Its English text is a wrong copy of the previous warning; this test follows the French text.
 
     Corresponds to the ANSSI Active Directory warning warning_privileged_members_builtin_notpriv.
 
@@ -60,37 +57,41 @@
         return $null
     }
 
-    $found = Get-MtAnssiAdUnprotectedMember -Privileged $privileged
+    $context = Get-MtAnssiAdReadContext -State $adState
+    try {
+        $view = Read-MtAnssiAdDefaultGroupMember -Privileged $privileged `
+            -Evidence $adState.ProtocolEvidence
+    } catch {
+        $failure = Format-MtAnssiAdReadFailure -ErrorRecord $_ -SafeIdentity $context.SafeIdentity `
+            -Subject 'The members of the default groups'
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $failure
+        return $null
+    }
+    $found = Get-MtAnssiAdUnprotectedMember -Privileged $view
     if ("$($privileged.DomainSid)-520" -in $found.Absent) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             'The group Group Policy Creator Owners is not among the groups Maester returned, ' +
             'although every domain holds it: the identity may lack read access.')
         return $null
     }
-
-    $finding = @($found.Finding)
-    $unassessed = @($found.Unresolved)
-    $doubt = Get-MtAnssiAdMemberListDoubt -Privileged $privileged -Placed @() `
+    $finding = @($found.Finding); $unassessed = @($found.Unresolved)
+    $doubt = Get-MtAnssiAdMemberListDoubt -Privileged $view -Placed @() `
         -Additional $found.Additional -CountPrimaryGroup
     if ($doubt) {
         $unassessed += $finding
         $finding = @()
     }
-    $absent = ''
-    if ('S-1-5-32-578' -in $found.Absent) {
-        $absent = ' Hyper-V Administrators was not among the groups, which Windows has from ' +
-            'Windows Server 2012.'
-    }
     $text = @{
         Unread = 'member(s) of the default groups could not be judged: they could not be ' +
         'followed, or the protected groups may not be read completely'
         Pass   = 'Every member of Group Policy Creator Owners and Hyper-V Administrators is in ' +
-        "a protected group.$absent"
+        'a protected group.'
         Fail   = "$($finding.Count) account(s) in default groups with wide privileges are in no " +
-        "group that adminSDHolder protects, so it does not protect them.$absent"
+        'group that adminSDHolder protects, so it does not protect them.'
     }
-    return Write-MtAnssiAdMemberVerdict -Privileged $privileged -Finding $finding `
-        -Unassessed $unassessed -Doubt $doubt -Text $text -Column ([ordered]@{
+    return Write-MtAnssiAdMemberVerdict -Privileged $view -Finding $finding `
+        -Unassessed $unassessed -Doubt "$doubt $($found.Note)".Trim() -Text $text `
+        -Column ([ordered]@{
             'Account'       = { $_.Item.SamAccountName }
             'Type'          = { $_.Kind }
             'Enabled'       = { $_.Item.Enabled }

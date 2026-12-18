@@ -38,13 +38,13 @@
     # given members are added to the groups named in Member.
     function Use-Default {
         param([hashtable] $Member = @{}, [object[]] $Group = @(Get-DefaultGroup),
-            [object[]] $User = @())
+            [object[]] $User = @(), [hashtable] $MemberOf = @{})
         $users = @((Get-Account -Name 'Administrator' -Rid '500'),
             (Get-Account -Name 'bob' -Rid '1101')) + $User
         $map = @{ 'Domain Admins' = @('Administrator')
             'Group Policy Creator Owners' = @('Administrator') }
         foreach ($key in $Member.Keys) { $map[$key] = $Member[$key] }
-        Use-PrivilegedAd -User $users -Group $Group -Member $map
+        Use-PrivilegedAd -User $users -Group $Group -Member $map -MemberOf $MemberOf
     }
 }
 
@@ -138,12 +138,99 @@ Describe 'Test-MtAnssiAdDefaultGroupMemberUnprotected' {
             Should -Invoke @script:detail -ParameterFilter { $Result -match '\| al\\_ice \|' }
         }
 
-        It 'says when Hyper-V Administrators is not among the groups' {
+        It 'is skipped, with the reason, when Hyper-V Administrators is not among the groups' {
             Use-Default -Group (Get-DefaultGroup -NoHyperV)
 
-            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -Be $true
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Hyper-V Administrators was not among the groups' -and
+                $SkippedCustomReason -match 'Windows Server 2012'
+            }
+        }
+
+        It 'fails for a finding in Group Policy Creator Owners and names the missing group' {
+            Use-Default -Group (Get-DefaultGroup -NoHyperV) -Member @{
+                'Group Policy Creator Owners' = @('Administrator', 'bob') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'Hyper-V Administrators was not among the groups'
+            }
+        }
+    }
+
+    Context 'members that only memberOf shows' {
+        BeforeAll {
+            $script:hyperV = 'CN=Hyper-V Administrators,CN=Users,DC=contoso,DC=com'
+        }
+
+        It 'finds a member of Hyper-V Administrators whose member attribute is hidden' {
+            Use-Default -Member @{ 'Hyper-V Administrators' = $null } -MemberOf @{
+                bob = @('Hyper-V Administrators') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| bob \|' -and $Result -match 'found only by their memberOf'
+            }
+        }
+
+        It 'does not pass when a default group hides members, although none is found' {
+            Use-Default -Member @{ 'Hyper-V Administrators' = $null } -MemberOf @{
+                Administrator = @('Hyper-V Administrators') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'found only by their memberOf'
+            }
+        }
+
+        It 'does not fail when Replicator hides members that may protect the account' {
+            $replicator = Get-FixtureObject -Name 'Replicator' -Rid 'S-1-5-32-552'
+            Use-Default -Group (@(Get-DefaultGroup) + $replicator) -User @(
+                Get-Account -Name 'carol' -Rid '1104') -Member @{
+                'Group Policy Creator Owners' = @('Administrator', 'bob'); 'Replicator' = $null
+            } -MemberOf @{ carol = @('Replicator') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'bob' -and $SkippedCustomReason -match 'memberOf'
+            }
+        }
+
+        It 'counts Group Policy Creator Owners as read when memberOf shows a member' {
+            Use-Default -Member @{ 'Group Policy Creator Owners' = $null } -MemberOf @{
+                Administrator = @('Group Policy Creator Owners') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -notmatch 'could not be judged' -and
+                $SkippedCustomReason -match 'found only by their memberOf'
+            }
+        }
+
+        It 'does not change the privileged accounts kept for the run' {
+            Use-Default -Member @{ 'Hyper-V Administrators' = $null } -MemberOf @{
+                bob = @('Hyper-V Administrators') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected
+
+            $kept = InModuleScope Maester -Parameters @{ State = $script:fixtureState } {
+                param($State)
+                (Get-MtAnssiAdPrivilegedAccount -State $State).MemberMap
+            }
+            @($kept[$script:hyperV]).Count | Should -Be 0
+        }
+
+        It 'is skipped with the identity when the search by memberOf fails' {
+            Use-Default
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -like '(|(memberOf=*' -and $Filter -like '*Group Policy Creator Owners*'
+            } -MockWith { throw 'denied' }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'denied' -and
+                $SkippedCustomReason -match 'CONTOSO\\\\scanner'
             }
         }
     }
