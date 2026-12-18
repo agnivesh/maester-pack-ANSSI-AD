@@ -11,9 +11,10 @@
     needed. ANSSI lists this as a warning (point d'attention, grade 1), not as a vulnerability.
     Entries on other file shares are judged by ANSSI-AD-012.
 
-    A command that holds several paths, one at least on another share, and mentions SYSVOL or
-    NETLOGON is not judged: it is counted as not assessed, so the test is skipped when it finds
-    nothing else.
+    Each path of a command is judged on its own: one clear SYSVOL or NETLOGON path is a finding,
+    whatever the other paths are. A path whose share starts with SYSVOL or NETLOGON and a space
+    may be another share: when no other path is clear, it is counted as not assessed, so the
+    test is skipped when it finds nothing else.
 
     The pack reads the display specifiers itself, as the identity running Maester, on the
     domain controller and with the TLS mode of Maester's connection; the result names it. The
@@ -71,8 +72,8 @@
     $gap = (Format-MtAnssiAdHiddenClassGap -Count $read.Hidden.Count `
             -Kind 'display specifiers') + $listObject.Gap
     if ($unclear.Count -gt 0) {
-        $gap += "Not assessed: $($unclear.Count) context menu entries run several programs, one " +
-        'of them possibly on SYSVOL or NETLOGON. '
+        $gap += "Not assessed: $($unclear.Count) context menu entries have a share that " +
+        'may be SYSVOL or NETLOGON. '
     }
     $note = "$($gap.Trim()) $($read.Note) $($listObject.Note)".Trim()
 

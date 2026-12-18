@@ -102,8 +102,17 @@ Describe 'Test-MtAnssiAdDisplaySpecifierSysvol' {
             }
         }
 
-        It 'counts a command with a SYSVOL path and a path on another share as not assessed' {
-            Use-Ad -Specifier @(Get-Specifier -Admin '1,&A,cmd /c \\dc1\SYSVOL\a.cmd & \\fs1\b.cmd')
+        It 'fails for a command with a SYSVOL path and a path on another share' {
+            Use-Ad -Specifier @(
+                Get-Specifier -Admin '1,&A,cmd /c \\dc1\SYSVOL\a.cmd & \\fs1\tools\b.cmd')
+
+            Test-MtAnssiAdDisplaySpecifierSysvol | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter { $Result -match '^1 context menu entries' }
+        }
+
+        It 'counts a share that may take arguments as not assessed' {
+            Use-Ad -Specifier @(Get-Specifier -Admin '1,&A,\\dc1\SYSVOL tools\a.cmd')
 
             Test-MtAnssiAdDisplaySpecifierSysvol | Should -BeNullOrEmpty
 
@@ -116,7 +125,7 @@ Describe 'Test-MtAnssiAdDisplaySpecifierSysvol' {
         It 'fails and counts the entries that were not assessed' {
             Use-Ad -Specifier @(
                 Get-Specifier -Admin '1,&A,\\dc1\SYSVOL\a.cmd'
-                Get-Specifier -Name 'b-Display' -Admin '1,&A,cmd /c \\dc1\SYSVOL\a.cmd & \\fs1\b.cmd'
+                Get-Specifier -Name 'b-Display' -Admin '1,&A,\\dc1\SYSVOL tools\a.cmd'
             )
 
             Test-MtAnssiAdDisplaySpecifierSysvol | Should -Be $false
