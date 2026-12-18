@@ -22,6 +22,13 @@ Describe 'Read-MtAnssiAdKeyCredentialEntry' {
         $read.Field[4] | Should -Be 1
     }
 
+    It 'is not valid when an identifier repeats, so that no entry replaces another' {
+        $read = Read-Entry ([byte[]]@(0, 2, 0, 0, 1, 0, 4, 1, 1, 0, 4, 7))
+
+        $read.Valid | Should -BeFalse
+        $read.Reason | Should -Match 'repeats'
+    }
+
     It 'is not valid when an entry runs past the end' {
         $read = Read-Entry ([byte[]]@(0, 2, 0, 0, 5, 0, 4, 1))
 

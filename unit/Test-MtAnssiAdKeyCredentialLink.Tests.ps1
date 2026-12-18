@@ -275,6 +275,19 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
     }
 
     Context 'values that cannot be read' {
+        It 'is skipped for a value that repeats the device id, so that it cannot be listed' {
+            $value = New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid `
+                -ExtraEntry ([byte[]](@(16, 0, 6) + @(9) * 16))
+            Use-Ad -DeviceRows @(New-DeviceRow -Guid $script:pcGuid) -Rows @(
+                New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
+                    -Value $value)
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'repeats'
+            }
+        }
+
         It 'is skipped, never a pass, for a value that does not follow the specification' {
             Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
                     -Value 'garbage')

@@ -6,7 +6,10 @@ function Read-MtAnssiAdKeyCredentialEntry {
     .DESCRIPTION
     Walks the entries of MS-ADTS 2.2.20.3 (length 2 bytes, identifier 1 byte, value) from byte 4.
     Returns Valid, Reason and Field, a hashtable from the identifier to the bytes of its value.
-    The blob is not valid when an entry runs past the end of the bytes, or when KeyUsage (0x04),
+    The blob is not valid when an identifier repeats (MS-ADTS 2.2.20.2 sorts the entries by
+    identifier, and each identifier describes one aspect, so a repeat is a value that does not
+    follow the specification, and a later entry must not replace an earlier one), when an entry
+    runs past the end of the bytes, or when KeyUsage (0x04),
     KeySource (0x05), DeviceId (0x06), KeyApproximateLastLogonTimeStamp (0x08) or KeyCreationTime
     (0x09) does not have the length that MS-ADTS 2.2.20.6 gives (1, 1, 16, 8 and 8 bytes).
 
@@ -37,6 +40,10 @@ function Read-MtAnssiAdKeyCredentialEntry {
         $wrong = $length.ContainsKey($id) -and $length[$id] -ne $size
         if ($position + $size -gt $Bytes.Length -or $wrong) {
             $result.Reason = "the entry $id has a length that the specification does not give"
+            return $result
+        }
+        if ($result.Field.ContainsKey($id)) {
+            $result.Reason = "the identifier $id repeats, and an entry cannot replace another"
             return $result
         }
         $result.Field[$id] = [byte[]]::new($size)

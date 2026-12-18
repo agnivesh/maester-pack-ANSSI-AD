@@ -12,6 +12,7 @@ function New-KeyCredentialValue {
         [guid] $Device = [guid]::Empty,
         [datetime] $Created = [datetime]::new(2026, 3, 1, 0, 0, 0, [DateTimeKind]::Utc),
         [AllowNull()] [object] $CreatedTicks = $null,
+        [byte[]] $ExtraEntry = @(),
         [switch] $NoUsage,
         [switch] $Truncate,
         [int] $Version = 0x200
@@ -33,6 +34,7 @@ function New-KeyCredentialValue {
         $bytes.Add([byte][int]$id)
         $bytes.AddRange([byte[]]$entries[$id])
     }
+    $bytes.AddRange([byte[]]$ExtraEntry)
     $blob = $bytes.ToArray()
     if ($Truncate) { $blob = $blob[0..($blob.Length - 4)] }
     $hex = -join ($blob | ForEach-Object { $_.ToString('X2') })

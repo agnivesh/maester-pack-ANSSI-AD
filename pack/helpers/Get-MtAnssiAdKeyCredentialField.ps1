@@ -6,8 +6,8 @@ function Get-MtAnssiAdKeyCredentialField {
     .DESCRIPTION
     Returns Usage (KeyUsage), Source (KeySource), DeviceId (a GUID as text, empty for all zeros),
     Created (KeyCreationTime) and LastLogon (KeyApproximateLastLogonTimeStamp, UTC). A field
-    that the blob does not hold, or a time that is no valid FILETIME, is $null, and DeviceId is
-    then empty.
+    that the blob does not hold, or a time that cannot be decoded for the source of the key
+    (ConvertFrom-MtAnssiAdKeyCredentialTime), is $null, and DeviceId is then empty.
 
     .PARAMETER Field
     The Field of Read-MtAnssiAdKeyCredentialEntry.
@@ -30,7 +30,8 @@ function Get-MtAnssiAdKeyCredentialField {
     if ($Field.ContainsKey(6) -and @($Field[6] | Where-Object { $_ -ne 0 }).Count -gt 0) {
         $result.DeviceId = ([guid]::new([byte[]]$Field[6])).ToString()
     }
-    $result.LastLogon = ConvertFrom-MtAnssiAdKeyCredentialTime -Bytes $Field[8]
-    $result.Created = ConvertFrom-MtAnssiAdKeyCredentialTime -Bytes $Field[9]
+    $source = $result.Source
+    $result.LastLogon = ConvertFrom-MtAnssiAdKeyCredentialTime -Bytes $Field[8] -Source $source
+    $result.Created = ConvertFrom-MtAnssiAdKeyCredentialTime -Bytes $Field[9] -Source $source
     return $result
 }

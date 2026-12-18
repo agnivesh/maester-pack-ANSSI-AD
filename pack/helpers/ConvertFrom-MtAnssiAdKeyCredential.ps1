@@ -34,14 +34,16 @@ function ConvertFrom-MtAnssiAdKeyCredential {
         return $result
     }
     $stated = 0
-    $bytes = $null
-    if ([int]::TryParse($Matches[1], [ref]$stated)) {
-        $bytes = ConvertFrom-MtAnssiAdKeyCredentialHex -Hex $Matches[2] -Length $stated
-    }
-    if ($null -eq $bytes) {
-        $result.Reason = 'its length does not match its content'
+    if (-not [int]::TryParse($Matches[1], [ref]$stated)) {
+        $result.Reason = 'the length it states is beyond the integer range'
         return $result
     }
+    $decoded = ConvertFrom-MtAnssiAdKeyCredentialHex -Hex $Matches[2] -Length $stated
+    if ($null -eq $decoded.Bytes) {
+        $result.Reason = $decoded.Reason
+        return $result
+    }
+    $bytes = $decoded.Bytes
     if ([BitConverter]::ToUInt32($bytes, 0) -ne 0x200) {
         $result.Reason = 'its version is not 0x200'
         return $result

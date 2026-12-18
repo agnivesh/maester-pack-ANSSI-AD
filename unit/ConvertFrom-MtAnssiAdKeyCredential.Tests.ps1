@@ -42,6 +42,49 @@ Describe 'ConvertFrom-MtAnssiAdKeyCredential' {
         $read.Created | Should -BeNullOrEmpty
     }
 
+    It 'reads the times of a key from Entra ID in the DateTime binary format' {
+        $when = [datetime]::new(2026, 3, 1, 0, 0, 0, [DateTimeKind]::Utc)
+        $read = Read-Credential (New-KeyCredentialValue -Source 1 -CreatedTicks $when.ToBinary())
+
+        $read.Created | Should -Be $when
+    }
+
+    It 'reads the time of a key from AD as a FILETIME, whatever the binary format would give' {
+        $when = [datetime]::new(2026, 3, 1, 0, 0, 0, [DateTimeKind]::Utc)
+        $ticks = $when.ToFileTimeUtc()
+        $read = Read-Credential (New-KeyCredentialValue -Source 0 -CreatedTicks $ticks)
+
+        $read.Created | Should -Be $when
+    }
+
+    It 'reads a time that cannot be decoded for the source as absent, without throwing' {
+        $read = Read-Credential (New-KeyCredentialValue -Source 1 -CreatedTicks ([long]::MaxValue))
+
+        $read.Valid | Should -BeTrue
+        $read.Created | Should -BeNullOrEmpty
+    }
+
+    It 'is not valid when an identifier repeats: <Name>' -ForEach @(
+        @{ Name = 'KeyUsage'; Extra = [byte[]]@(1, 0, 4, 7) }
+        @{ Name = 'KeySource'; Extra = [byte[]]@(1, 0, 5, 1) }
+        @{ Name = 'DeviceId'; Extra = [byte[]](@(16, 0, 6) + @(9) * 16) }
+    ) {
+        $read = Read-Credential (New-KeyCredentialValue -ExtraEntry $Extra)
+
+        $read.Valid | Should -BeFalse
+        $read.Reason | Should -Match 'repeats'
+    }
+
+    It 'gives its own reason: <Name>' -ForEach @(
+        @{ Name = 'an odd number of digits'; Value = 'B:3:abc:CN=a,DC=b'; Reason = 'odd number' }
+        @{ Name = 'too few digits for a version'; Value = 'B:4:0002:CN=a,DC=b'
+            Reason = 'shorter than the version' }
+        @{ Name = 'a stated length that differs'; Value = 'B:10:00020000:CN=a,DC=b'
+            Reason = 'does not match' }
+    ) {
+        (Read-Credential $Value).Reason | Should -Match $Reason
+    }
+
     It 'is not valid, and does not throw, for a stated length beyond the integer range' {
         $read = Read-Credential 'B:99999999999:00020000:CN=a,DC=b'
 
