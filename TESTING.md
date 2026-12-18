@@ -1,7 +1,10 @@
 # Testing the pack on a lab forest
 
-The 75 checks have passed unit tests on mocked data only. This lab run is the first time they read a
-real directory. Do it before any release. It takes one person and five virtual machines, or six with
+The 98 checks have passed unit tests on mocked data. Checks 001 to 090 have run once on a real
+domain, with one Windows Server 2022 domain controller and no certification authority, read by a domain
+administrator: no check ended with an error, and two gave a wrong result, which is fixed (014 and 089).
+Checks 101 to 109 have not run on a real domain yet. That run replaces none of the runs below. Do them
+before any release. It takes one person and five virtual machines, or six with
 run K, and more than a week in all, because one check ignores objects younger than 7 days.
 
 Use a forest you can wipe. Never make the changes of run I, or run a tool that fills a directory with
@@ -292,7 +295,8 @@ changes as `LAB\Administrator`, and run the pack as `LAB\t-reader`. Replace the 
 Go back to **clean** and set `dSHeuristics` to `001`. In this mode an object can be hidden from a
 search without a trace. Checks 001, 002, 003, 004, 008, 009, 010, 012, 013, 014, 015, 018, 021, 024,
 025, 026, 028, 029, 030, 031, 032, 033, 034, 049, 050, 051, 052, 057, 058, 061, 062, 063, 065, 066,
-069, 072 and 073 must not pass any more, and those that are skipped must name the mode.
+069, 072 and 073 must not pass any more, and those that are skipped must name the mode. The same holds
+for the checks from 076 on whose page names List Object mode.
 
 ### Run J: a large domain
 
@@ -336,7 +340,8 @@ administrator of the domain. The forest root holds the CA and the RODC; the chil
 result.
 
 Some checks fail on a default installation, and that is right: ANSSI asks for more than the defaults
-give. In both domains these are 015, 016, 040, 041, 050, 062, 073, 075. In the domain of the CA, 056
+give. In both domains these are 015, 016, 040, 041, 050, 062, 073, 075 and, in the first 30
+days, 076. In the domain of the CA, 056
 fails too. On Windows Server 2016, 038 fails too.
 
 | Test | Forest root | Child domain | Why |
@@ -416,6 +421,29 @@ fails too. On Windows Server 2016, 038 fails too.
 | 073 | Fail | Fail | A new forest has no authentication policy silo. |
 | 074 | Pass | Pass | Microsoft switches this on in new domains at the functional level Windows Server 2016. A domain raised from a lower level fails. |
 | 075 | Fail | Fail | `ms-DS-MachineAccountQuota` is 10 by default. |
+| 076 | Fail | Fail | The built-in administrator was used to build the domain. Passes when it was not used for 30 days. |
+| 077 | Pass | Pass | No privileged group has a member from outside the forest. |
+| 078 | Pass | Pass | No such member. Child: Enterprise Admins of the forest root is a default member of Administrators and is left out. |
+| 079 | Pass | Pass | The only member of Group Policy Creator Owners is the built-in administrator, and Hyper-V Administrators is empty. |
+| 080 | Pass | Pass | No privileged account has a logon script. |
+| 081 | Pass | Pass | Only protected accounts have `adminCount` 1. |
+| 082 | Pass | Pass | No password is older than 3 years. The result counts accounts with `pwdLastSet` 0, such as Guest. |
+| 083 | Pass | Pass | No account has the flag. |
+| 084 | Pass | Pass | The clocks must be synchronized. |
+| 085 | Pass | Pass | One zone per name. `RootDNSServers` can be stored twice and is not counted. |
+| 086 | Pass | Pass | The default permissions of the partition roots give no finding. |
+| 087 | Pass | Pass | AdminSDHolder is protected from inheritance. |
+| 089 | Pass | Pass | The result names the group managed service account class as a default that was left out. Windows Server 2025: to be found out, because the possible superiors of its delegated managed service account class are not documented. |
+| 090 | Pass | Pass | No menu entry of the default display specifiers runs a script. |
+| 101 | Pass | Pass | Windows Server 2022: not applicable, the schema has no such class. Windows Server 2025: no right outside the privileged set. |
+| 102 | Pass | Pass | No account has constrained delegation. |
+| 103 | Pass | Pass | No issuance policy is linked to a group. Skipped if a default OID object returns no policy OID: to be found out. |
+| 104 | Pass | Pass | No default template for any purpose is left to this check: `SubCA`, `CA` and `CrossCA` belong to 003. |
+| 105 | Pass | Pass | Ordinary accounts cannot enroll in the enrollment agent templates, and no CA publishes them. |
+| 106 | Pass | Pass | No enabled account has the flag. |
+| 107 | Pass | Pass | No account of seamless single sign-on. |
+| 108 | Pass | Pass | Needs an administrator. A key that a domain controller registered for itself is only listed. |
+| 109 | Pass | Pass | Without the LAPS schema extension there is nothing to judge. Windows Server 2025: to be found out. |
 
 In a child domain, the pack recognizes the Enterprise Admins of the root by their SID. When the domain
 controller does not return that SID, the list of privileged accounts is incomplete, and 018, 021, 030,
@@ -449,6 +477,10 @@ Note the answer to each, also when the check gave the expected result.
   computers included, and 072 searches for `(member=*)`. A request stops after two minutes.
 - 058 and 072: does a search for `(!(objectClass=top))` return the objects that hide their class? It
   could replace slower searches.
+- 003 and 103 to 105: do the default templates return `revision` and `flags`, and who may enroll in them?
+- 103: does every default object below `CN=OID` return `msPKI-Cert-Template-OID`?
+- 089, 101 and 109: what do they say on a Windows Server 2025 schema?
+- 108: does `tokenGroups` of the root DSE hold the administrator groups when the run is not elevated?
 - 065, 066 and 069: do they pass with the RODC of the default installation? Does an RODC account created
   in advance, before a server uses it, have the flag `PARTIAL_SECRETS_ACCOUNT` (0x4000000) in
   `userAccountControl`?

@@ -4,8 +4,9 @@ A [Maester Pack](https://maester.dev/docs/packs) with checks for Active Director
 the ANSSI and CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001, last updated
 17 April 2024, Licence Ouverte v2.0). Each test page links to the checkpoint it follows. See NOTICE.md.
 
-**Status: early, not released.** These checks have passed unit tests on mocked data only. They have not
-yet been run against a real directory. Do not rely on them yet.
+**Status: early, not released.** These checks have passed unit tests on mocked data. 001 to 090
+have run once on a real domain, with one Windows Server 2022 domain controller and no certification
+authority. 101 to 109 have not run on a real domain yet. Do not rely on the results yet.
 
 ```powershell
 Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack
@@ -15,7 +16,7 @@ Invoke-Maester -Pack ANSSI
 
 ## What the pack reads itself
 
-17 of the 75 tests use only the data that Maester collects. The other 58 also need data that Maester
+19 of the 98 tests use only the data that Maester collects. The other 79 also need data that Maester
 does not collect, such as the members of groups, the permissions of objects, certificates and DNS
 zones, so the pack reads it with its own LDAP searches. These searches only read. They use the domain
 controller and the TLS mode of Maester's connection, and bind with no credential, as the identity
@@ -33,7 +34,7 @@ the forest root domain only. In a child domain, the tests of privileged accounts
 the Enterprise Admins group of the root, and the result says so. The run against the root judges the
 members that belong to the root; a member from a child domain is named there and prevents a pass.
 
-## Tests (75)
+## Tests (98)
 
 The level is ANSSI's, from 1 (most severe) to 4; several levels mean that it depends on what the test
 finds. Coverage says how much of ANSSI's checkpoint the test covers. What a Partial test leaves out is
@@ -117,3 +118,38 @@ page of the test.
 | MP.ANSSI.073 | Privileged accounts should be in an enforced authentication policy silo | 4 | Full |
 | MP.ANSSI.074 | Passwords of smart card only accounts should expire | 4 | Full |
 | MP.ANSSI.075 | Authenticated users should not be able to join computers to the domain | 4 | Full |
+| MP.ANSSI.076 | The built-in administrator account should not be used day to day | 1 | Full |
+| MP.ANSSI.077 | Privileged groups should not have members from outside the forest | 1 | Full |
+| MP.ANSSI.078 | Members of other domains in privileged groups should be protected there | 2 | Partial |
+| MP.ANSSI.079 | Members of default groups with wide privileges should be in a protected group | 2 | Partial |
+| MP.ANSSI.080 | Privileged accounts should not have a logon script | 2 | Full |
+| MP.ANSSI.081 | Accounts outside the protected groups should not have adminCount set | 1/3 | Full |
+| MP.ANSSI.082 | Accounts should change their password at least every 3 years | 1 | Full |
+| MP.ANSSI.083 | No account should store its password with reversible encryption | 3 | Full |
+| MP.ANSSI.084 | No object should be dated later than the domain controller time | 1 | Full |
+| MP.ANSSI.085 | A DNS zone should be stored in a single Active Directory partition | 1 | Partial |
+| MP.ANSSI.086 | Only privileged principals should hold replica installation and topology rights | 2 | Partial |
+| MP.ANSSI.087 | AdminSDHolder should not inherit permissions | 2 | Full |
+| MP.ANSSI.089 | No schema class should allow user, computer or GPO objects below a computer | 2 | Full |
+| MP.ANSSI.090 | Display specifiers should not point to scripts on SYSVOL or NETLOGON | 1 | Full |
+
+MP.ANSSI.076 to 090 cover points that ANSSI lists as warnings, below vulnerabilities. They have the
+Maester severity Medium for the grades 1 and 2 and Low for the grades 3 and 4. The number 088 is not used yet.
+
+### Beyond the ANSSI checklist
+
+These checks are not from ANSSI. The
+[README of the repository](https://github.com/agnivesh/maester-pack-ANSSI-AD#beyond-the-anssi-checklist)
+says why each was added. The severity can be lower than the one shown, depending on what the test finds.
+
+| ID | Title | Severity |
+| --- | --- | --- |
+| MP.ANSSI.101 | Only privileged principals should be able to create or control a dMSA | High |
+| MP.ANSSI.102 | Constrained delegation should not name a service that no account holds | Medium |
+| MP.ANSSI.103 | Ordinary accounts should not be able to get group rights from a certificate | High |
+| MP.ANSSI.104 | Ordinary accounts should not be able to get an any-purpose certificate | High |
+| MP.ANSSI.105 | Ordinary accounts should not be able to get an enrollment agent certificate | High |
+| MP.ANSSI.106 | Enabled accounts should not be allowed to have no password | Medium |
+| MP.ANSSI.107 | The account of Entra seamless single sign-on should be protected | High |
+| MP.ANSSI.108 | Key credentials on privileged accounts should come from a known device | Medium |
+| MP.ANSSI.109 | The LAPS password attributes should stay confidential | High |

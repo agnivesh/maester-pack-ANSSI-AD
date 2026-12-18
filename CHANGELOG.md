@@ -7,9 +7,11 @@ version, which is the `Version` in `pack/maester-pack.json`.
 
 First release (not published yet).
 
-75 checks (`MP.ANSSI.001` to `MP.ANSSI.075`), one for each numbered checkpoint of the ANSSI and
-CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 60 cover their
-checkpoint fully and 15 in part. `COVERAGE.csv` in the repository says what is missing.
+98 checks. `MP.ANSSI.001` to `MP.ANSSI.075` are one for each numbered checkpoint of the ANSSI and
+CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 61 cover their
+checkpoint fully and 14 in part. `MP.ANSSI.076` to `MP.ANSSI.090` cover 14 of the points that
+ANSSI lists as warnings (088 is not implemented). `COVERAGE.csv` in the repository says what is
+missing. `MP.ANSSI.101` to `MP.ANSSI.109` are not from ANSSI; the README says why each was added.
 
 ### Checks
 
@@ -41,10 +43,18 @@ checkpoint fully and 15 in part. `COVERAGE.csv` in the repository says what is m
 - Domain and forest settings: `dSHeuristics`, functional level, domain preparation, display
   specifiers, reversible encryption, smart card password rotation and the right to join computers
   (012, 016, 017, 038, 064, 074, 075).
+- Warnings of ANSSI: use of the built-in administrator, members of privileged groups from outside the
+  forest or without protection, logon scripts, `adminCount`, old passwords, reversible encryption, dates
+  in the future, DNS zones stored twice, replication rights, AdminSDHolder inheritance, schema classes
+  below computers, and menu scripts on SYSVOL (076 to 087, 089, 090).
+- Beyond the checklist: rights to create or control delegated managed service accounts, constrained
+  delegation to a service name that nobody holds, certificate templates that give group rights, any
+  purpose or an enrollment agent certificate, accounts that need no password, the account of Entra
+  seamless single sign-on, key credentials, and the confidentiality of LAPS passwords (101 to 109).
 
 ### How the checks work
 
-- 17 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 58 also read
+- 19 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 79 also read
   the directory with LDAP searches of the pack: same domain controller and TLS mode as Maester's
   connection, no credential, as the identity that runs Maester. The result names that identity.
 - Checks 006, 007, 019, 020, 024, 040 and 054 exclude the Microsoft Entra Kerberos server object
@@ -82,5 +92,5 @@ checkpoint fully and 15 in part. `COVERAGE.csv` in the repository says what is m
 - A banner image for the pack index.
 - A guide (prerequisites, connection and run steps) and a report menu with views of the results.
 - Each test links to its documentation page in this repository.
-- The checks have been tested on mocked data only; they have not yet been run against a real
-  directory. `TESTING.md` describes the lab run that comes before the release.
+- The checks have been tested on mocked data. 001 to 090 have run once on a real domain with one
+  Windows Server 2022 domain controller, 101 to 109 not yet. `TESTING.md` describes the lab run that comes before the release.

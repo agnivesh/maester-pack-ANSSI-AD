@@ -2,7 +2,7 @@
 
 ![ANSSI Active Directory pack banner](pack/assets/banner.png)
 
-A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain against all **75 checkpoints** of the ANSSI/CERT-FR hardening checklist, [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
+A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **98 checks**: all 75 checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI lists as warnings, and 9 checks [beyond the checklist](#beyond-the-anssi-checklist). The checklist is [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
 
 The pack surfaces common attacker paths into a domain: unauthorized control over privileged accounts and permission-bearing objects, delegation to domain controllers, abusable certificate templates, and stale or weak passwords and Kerberos keys. Each finding integrates into your standard Maester report, mapped to its ANSSI checkpoint and enriched with triage context (affected accounts, templates, GPOs, last-logon dates, password ages, and linked containers).
 
@@ -10,7 +10,7 @@ The pack surfaces common attacker paths into a domain: unauthorized control over
 - **Independent project:** Not affiliated with or endorsed by ANSSI, CERT-FR, Maester, or Microsoft.
 
 > [!WARNING]
-> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data but has not yet been validated against a live Active Directory forest. Lab validation gates the first official release, so treat current results as pre-release.
+> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data. Checks `001` to `090` have run once on a real domain, with one Windows Server 2022 domain controller and no certification authority; `101` to `109` have not run on a real domain yet. The full lab validation in [`TESTING.md`](TESTING.md) gates the first official release, so treat current results as pre-release.
 
 ---
 
@@ -84,7 +84,9 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 
 Every ANSSI checkpoint is tracked in [`COVERAGE.csv`](COVERAGE.csv) and kept in sync with `pack/tests/` by `unit/Coverage.Tests.ps1`. Each check's result page documents its pass/fail criteria and remediation steps in the terminology of the checklist.
 
-- **61 Full / 14 Partial:** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (used by ANSSI to flag its own collection failures) is not planned.
+- **Checkpoints, 61 Full / 14 Partial:** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (used by ANSSI to flag its own collection failures) is not planned.
+- **Warnings, 10 Full / 4 Partial:** `MP.ANSSI.076` to `MP.ANSSI.090` cover 14 of the points that ANSSI lists as warnings, below vulnerabilities. ANSSI lists more of them: the others are covered by a checkpoint, or the pack does not check them. `088` (default permissions in the schema) is planned and not implemented yet.
+- **Beyond the checklist:** `MP.ANSSI.101` to `MP.ANSSI.109` have no ANSSI level and are not counted here.
 - **Multi-domain forests:** Each run scans a single domain. In multi-domain forests, run the pack against every domain, including the forest root, and review the reports together.
 
 Partial coverage reflects scope boundaries rather than reduced check depth:
