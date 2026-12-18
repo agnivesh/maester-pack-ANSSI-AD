@@ -46,7 +46,7 @@
 
     $maxPercentage = 10
 
-    $adState = Get-MtADDomainState -Categories @('Users')
+    $adState = Get-MtADDomainState -Categories @('Users', 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Users'
     if ($missing) {
@@ -78,8 +78,8 @@
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
             return $null
         }
-        Add-MtTestResultDetail -Result "$summary The limit is $maxPercentage%."
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result (
+            "$summary The limit is $maxPercentage%.")
     }
 
     $oldestFirst = @($neverExpiring | Sort-Object -Property PasswordLastSet)
@@ -93,7 +93,7 @@
     $result = "$summary This is more than the $maxPercentage% limit. An attacker who " +
         'compromises one of these accounts can keep long-term access to the domain.'
     if ($unread.Count -gt 0) { $result += " $unreadNote Even so, the limit is exceeded." }
-    $result += "`n`n$table"
+    $result += " $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

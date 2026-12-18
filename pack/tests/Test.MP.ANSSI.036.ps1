@@ -49,7 +49,7 @@
     $directionOutbound = 0x2
     $relaxedForestTrust = 0x48  # FOREST_TRANSITIVE (0x8) and TREAT_AS_EXTERNAL (0x40)
 
-    $adState = Get-MtADDomainState -Categories @('Trusts', 'Domain')
+    $adState = Get-MtADDomainState -Categories @('Trusts', 'Domain', 'Configuration')
 
     $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Trusts', 'Domain'
     if (-not $reason) { $reason = Get-MtAnssiAdForestRootReason -Domain $adState.Domain }
@@ -78,8 +78,7 @@
         if ($trusts.Count -eq 0) {
             $summary = 'No trust relationship is configured in the domain.'
         }
-        Add-MtTestResultDetail -Result $summary
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result $summary
     }
 
     $directionNames = @{ 2 = 'Outbound'; 3 = 'Bidirectional' }
@@ -93,7 +92,7 @@
         'history enabled. An attacker having compromised a trusted forest can spoof users and ' +
         'computers of the local forest.'
     if ($unread.Count -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
+    $result += " $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

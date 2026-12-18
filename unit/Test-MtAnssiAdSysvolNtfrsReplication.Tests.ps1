@@ -60,7 +60,9 @@ BeforeAll {
     function Use-Ad {
         param([object[]] $Computer, [AllowNull()] [object[]] $Subscription)
         $state = [PSCustomObject]@{
-            Domain            = [PSCustomObject]@{ Name = 'contoso' }
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+            Domain            = [PSCustomObject]@{ Name = 'contoso'
+        }
             Computers         = $Computer
             DomainControllers = @()
             DfsrSubscriptions = $Subscription
@@ -349,7 +351,9 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 4 -and $Categories -contains 'Computers' -and
+                @($Categories).Count -eq 5 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Computers' -and
                 $Categories -contains 'Domain' -and
                 $Categories -contains 'DomainControllers' -and
                 $Categories -contains 'DfsrSubscriptions'
@@ -393,6 +397,7 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
 
         It 'fails for a controller known only from its DomainControllers entry' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain            = [PSCustomObject]@{ Name = 'contoso' }
                 Computers         = @(
                     Get-ComputerFixture
@@ -443,6 +448,7 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
             $entra | Add-Member -NotePropertyName Sid `
                 -NotePropertyValue ([PSCustomObject]@{ Value = "$domainSid-1105" })
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain            = [PSCustomObject]@{
                     Name = 'contoso'; DomainSID = [PSCustomObject]@{ Value = $domainSid }
                 }
@@ -491,6 +497,7 @@ Describe 'Test-MtAnssiAdSysvolNtfrsReplication' {
             $rogue | Add-Member -NotePropertyName Sid `
                 -NotePropertyValue ([PSCustomObject]@{ Value = "$domainSid-9999" })
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain            = [PSCustomObject]@{
                     Name = 'contoso'; DomainSID = [PSCustomObject]@{ Value = $domainSid }
                 }

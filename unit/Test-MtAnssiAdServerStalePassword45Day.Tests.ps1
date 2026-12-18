@@ -46,7 +46,10 @@ BeforeAll {
             [AllowNull()] [object[]] $Computer,
             [AllowNull()] [object[]] $DomainController = @()
         )
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $DomainController }
+        $state = [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+            Computers = $Computer; DomainControllers = $DomainController
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -196,7 +199,9 @@ Describe 'Test-MtAnssiAdServerStalePassword45Day' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 3 -and $Categories -contains 'Computers' -and
+                @($Categories).Count -eq 4 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Computers' -and
                 $Categories -contains 'ServiceAccounts' -and
                 $Categories -contains 'DomainControllers'
             }

@@ -47,7 +47,8 @@
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
 
-    $adState = Get-MtADDomainState -Categories 'Computers', 'DomainControllers', 'ServiceAccounts'
+    $adState = Get-MtADDomainState -Categories (
+        'Computers', 'DomainControllers', 'ServiceAccounts', 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
@@ -75,10 +76,9 @@
     }
 
     if ($inactive.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
+        return Write-MtAnssiAdListPass -State $adState -Table $doubt.Table -Result (
             "All $($found.EnabledCount) enabled servers authenticated within the last " +
-            "$maxAgeDays days.$($doubt.Note)$($doubt.Table)")
-        return $true
+            "$maxAgeDays days.$($doubt.Note)")
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -92,10 +92,12 @@
             'Age in days'      = { if ($_.Date) { [Math]::Floor(($now - $_.Date).TotalDays) } else { 'n/a' } }
         })
 
+    $listNote = Get-MtAnssiAdListObjectNote -State $adState
     $result = "$($inactive.Count) of $($found.EnabledCount) enabled servers have not " +
         "authenticated for more than $maxAgeDays days. Servers must authenticate and change " +
         'their password at least every 30 days: a lack of authentication reveals an ' +
         'out-of-sync machine.'
-    Add-MtTestResultDetail -Result "$result$($doubt.Note)`n`n$table$($doubt.Table)"
+    Add-MtTestResultDetail -Result (
+        "$result$($doubt.Note) $listNote`n`n$table$($doubt.Table)")
     return $false
 }

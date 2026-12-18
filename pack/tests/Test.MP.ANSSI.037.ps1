@@ -43,7 +43,7 @@
     $now = (Get-Date).ToUniversalTime()
     $cutoffs = @{ PasswordCutoff = $now.AddYears(-3); ActivityCutoff = $now.AddYears(-1) }
 
-    $adState = Get-MtADDomainState -Categories @('Users', 'Computers')
+    $adState = Get-MtADDomainState -Categories @('Users', 'Computers', 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Users', 'Computers'
     if ($missing) {
@@ -77,8 +77,8 @@
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
             return $null
         }
-        Add-MtTestResultDetail -Result "$summary The limit is $maxPercentage%."
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result (
+            "$summary The limit is $maxPercentage%.")
     }
 
     $oldestFirst = @($dormantAccounts | Sort-Object -Property PasswordLastSet)
@@ -93,7 +93,7 @@
     $result = "$summary This is more than the $maxPercentage% limit. Obsolete accounts grant " +
         'illegitimate access and can be used stealthily by an attacker.'
     if ($unassessedCount -gt 0) { $result += " $unreadNote Even so, the limit is exceeded." }
-    $result += "`n`n$table"
+    $result += " $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

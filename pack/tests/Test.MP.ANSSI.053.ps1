@@ -70,16 +70,16 @@
     Write-Verbose "With SID history: $($objects.Count), dangerous SIDs: $($dangerous.Count)"
 
     $unread = Get-MtAnssiAdSidHistoryUnreadReason -Object $all -Found $objects
-    $notes = (@($unread, $listNote) | Where-Object { $_ }) -join ' '
+    $modeNote = Get-MtAnssiAdListObjectNote -State $adState
+    $notes = (@($unread, $listNote, $modeNote) | Where-Object { $_ }) -join ' '
     if ($dangerous.Count -eq 0) {
         if ($unread) {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $notes
             return $null
         }
-        Add-MtTestResultDetail -Result (
+        return Write-MtAnssiAdListPass -State $adState -Result (
             ("None of the $($objects.Count) users, computers and groups with a SID history has " +
             "a well-known or privileged SID in it. $listNote").TrimEnd())
-        return $true
     }
 
     $affected = @($dangerous | Group-Object -Property Type, Name, DistinguishedName).Count

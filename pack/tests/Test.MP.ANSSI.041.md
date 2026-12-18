@@ -39,6 +39,8 @@ never counted as compliant. When the limit is exceeded even if all these account
 the test fails and gives their number; otherwise it is skipped. The verdict does not need the
 enabled state, so an account whose enabled state was not returned is still counted.
 
+In List Object mode (third character of `dSHeuristics` is 1, which is not the default), an account can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When the limit is exceeded among the accounts it was given, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Accounts with never-expiring passwords](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_dont_expire)

@@ -72,6 +72,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
                 Direction = 2; Type = 4; Attributes = 0x0; Expected = $true }
         ) {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(Get-TrustFixture -Partner 'partner.example' -Direction $Direction `
                         -Type $Type -Attributes $Attributes)
             }
@@ -81,19 +82,25 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
         }
 
         It 'reads only the Trusts category of the AD state' {
-            $state = [PSCustomObject]@{ Trusts = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Trusts = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdTrustDomainNotFiltered
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
-                -ParameterFilter { @($Categories).Count -eq 1 -and $Categories -contains 'Trusts' }
+                -ParameterFilter { @($Categories).Count -eq 2 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Trusts' }
         }
     }
 
     Context 'several trust relationships' {
         BeforeEach {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example'
                     Get-TrustFixture -Partner 'good.example' -Attributes 0x4
@@ -133,7 +140,10 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
 
     Context 'no trust relationship' {
         It 'passes and says so when the trust list is empty' {
-            $state = [PSCustomObject]@{ Trusts = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Trusts = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustDomainNotFiltered | Should -Be $true
@@ -145,6 +155,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
 
         It 'says no unfiltered trust was found when all trusts are filtered' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(Get-TrustFixture -Partner 'good.example' -Attributes 0x4)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -166,6 +177,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
             $trust = Get-TrustFixture -Partner 'unread.example' -Attributes 0x4
             $trust.$Property = $null
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @($trust, (Get-TrustFixture -Partner 'good.example' -Attributes 0x4))
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -179,7 +191,10 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
         }
 
         It 'is skipped when the trust list holds a null entry' {
-            $state = [PSCustomObject]@{ Trusts = @($null) }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Trusts = @($null)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustDomainNotFiltered | Should -Be $null
@@ -192,6 +207,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
 
         It 'fails and counts the trusts it could not assess when an unfiltered trust is found' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example'
                     Get-TrustFixture -Partner 'unread.example' -Direction $null
@@ -221,6 +237,7 @@ Describe 'Test-MtAnssiAdTrustDomainNotFiltered' {
     Context 'trust names come from the directory' {
         It 'escapes markdown in the trust partner name' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(Get-TrustFixture -Partner '[click](https://evil.example)|x')
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())

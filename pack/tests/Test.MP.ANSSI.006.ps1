@@ -49,7 +49,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdDcInconsistentAttribute'
     $categories = @('Computers', 'DomainControllers')
-    $adState = Get-MtADDomainState -Categories (@('Domain') + $categories)
+    $adState = Get-MtADDomainState -Categories (@('Domain', 'Configuration') + $categories)
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
             -DomainController $adState.DomainControllers)
@@ -79,8 +79,8 @@
     if ($problems.Count -eq 0) {
         $pass = "All $($controllers.Count) domain controller computer accounts have the " +
             'expected attributes.'
-        Add-MtTestResultDetail -Result ((@($pass, $entraNote) -ne '') -join ' ')
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result (
+            (@($pass, $entraNote) -ne '') -join ' ')
     }
 
     $affected = @($problems | Select-Object -ExpandProperty Name -Unique).Count
@@ -94,7 +94,8 @@
     $lead = "$affected of $($controllers.Count) domain controller computer accounts have " +
         'inconsistent attributes. They can come from a manual or software-induced ' +
         'misconfiguration, or reveal malicious activity.'
-    $head = (@($lead, $(if ($unread -gt 0) { $unreadText }), $entraNote) -ne '') -join ' '
+    $head = (@($lead, $(if ($unread -gt 0) { $unreadText }), $entraNote,
+            (Get-MtAnssiAdListObjectNote -State $adState)) -ne '') -join ' '
     Add-MtTestResultDetail -Result "$head`n`n$table"
     return $false
 }

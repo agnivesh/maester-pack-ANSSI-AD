@@ -48,7 +48,7 @@
     Write-Verbose 'Starting Test-MtAnssiAdSysvolNtfrsReplication'
 
     $categories = 'Computers', 'DomainControllers', 'DfsrSubscriptions', 'Domain'
-    $adState = Get-MtADDomainState -Categories $categories
+    $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name $categories
     if ($missing) {
@@ -77,5 +77,5 @@
     $read = Read-MtAnssiAdSysvolMigration -State $adState -Controller $controllers `
         -Missing $missing
     return Write-MtAnssiAdSysvolVerdict -Controller $controllers -Missing $missing `
-        -Unknown $unknown -Read $read -EntraNote $entraNote
+        -Unknown $unknown -Read $read -EntraNote $entraNote -State $adState
 }

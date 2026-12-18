@@ -47,7 +47,7 @@
     $withinForest = 0x20
     $filteredOrOutOfScope = $quarantinedDomain -bor $forestTransitive -bor $withinForest
 
-    $adState = Get-MtADDomainState -Categories @('Trusts')
+    $adState = Get-MtADDomainState -Categories @('Trusts', 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Trusts'
     if ($missing) {
@@ -76,8 +76,7 @@
         if ($trusts.Count -eq 0) {
             $summary = 'No trust relationship is configured in the domain.'
         }
-        Add-MtTestResultDetail -Result $summary
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result $summary
     }
 
     $directionNames = @{ 2 = 'Outbound'; 3 = 'Bidirectional' }
@@ -93,7 +92,7 @@
         'quarantine. An attacker having compromised a trusted domain can spoof users and ' +
         'computers of the local domain.'
     if ($unread.Count -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
+    $result += " $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

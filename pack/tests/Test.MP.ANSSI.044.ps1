@@ -45,7 +45,7 @@
     Write-Verbose 'Starting Test-MtAnssiAdUserKerberosPreauthDisabled'
 
     $categories = @('Users', 'Computers')
-    $adState = Get-MtADDomainState -Categories $categories
+    $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
 
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     if ($reason) {
@@ -68,9 +68,8 @@
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
             return $null
         }
-        Add-MtTestResultDetail -Result (
+        return Write-MtAnssiAdListPass -State $adState -Result (
             'No user or computer account has Kerberos preauthentication disabled.')
-        return $true
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $withoutPreauth -Column ([ordered]@{
@@ -87,7 +86,7 @@
         'try to crack the password offline. A disabled account keeps the flag when it is ' +
         'enabled again.'
     if ($unread -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
+    $result += " $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

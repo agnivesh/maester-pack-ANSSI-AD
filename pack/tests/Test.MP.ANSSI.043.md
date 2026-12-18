@@ -24,6 +24,8 @@ If the read of `Users`, `Computers`, or `ServiceAccounts` fails, the domain cont
 
 An account whose `USE_DES_KEY_ONLY` flag was not returned cannot be assessed, and it is never counted as compliant. When another account is reported, the test fails and gives the number of accounts it could not assess; otherwise it is skipped. The verdict does not need the enabled state, so an account whose enabled state was not returned is still assessed.
 
+In List Object mode (third character of `dSHeuristics` is 1, which is not the default), an account can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Use of Kerberos with weak encryption](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_kerberos_properties_deskey)

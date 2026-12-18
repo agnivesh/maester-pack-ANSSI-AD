@@ -52,7 +52,7 @@
 
     $mostSevere = Get-MtAnssiAdSeverity -Grade 2, 3, 4
     $categories = @('Computers', 'DomainControllers')
-    $adState = Get-MtADDomainState -Categories (@('Domain') + $categories)
+    $adState = Get-MtADDomainState -Categories (@('Domain', 'Configuration') + $categories)
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     $controllers = @()
     if (-not $reason) {
@@ -90,5 +90,6 @@
     $readNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject 'The encryption types and account flags of the domain controllers'
     $note = (@($readNote, $entraNote) -ne '') -join ' '
-    return Write-MtAnssiAdDcCryptoVerdict -Controller $all -ReadNote $note -Severity $mostSevere
+    return Write-MtAnssiAdDcCryptoVerdict -Controller $all -ReadNote $note -Severity $mostSevere `
+        -State $adState
 }

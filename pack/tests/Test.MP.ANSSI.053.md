@@ -50,6 +50,8 @@ SID history the domain controller did not return. When a well-known or privilege
 the test fails and the result says how many SID histories were not returned and how many values
 could not be assessed. Otherwise it is skipped with those numbers instead of passing.
 
+In List Object mode (third character of `dSHeuristics` is 1, which is not the default), an object can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Accounts or groups with unexpected SID history](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_sidhistory_dangerous)

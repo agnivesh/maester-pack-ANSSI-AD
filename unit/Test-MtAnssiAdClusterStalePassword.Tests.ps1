@@ -41,10 +41,13 @@ BeforeAll {
         }
     }
 
-    # The test reads only the Computers category: a failed DomainControllers read must not matter.
+    # The test does not read the DomainControllers category: a failed read of it must not matter.
     function Use-Ad {
         param([object[]] $Computer)
-        $state = [PSCustomObject]@{ Computers = $Computer; DomainControllers = $null }
+        $state = [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+            Computers = $Computer; DomainControllers = $null
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -212,7 +215,9 @@ Describe 'Test-MtAnssiAdClusterStalePassword' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 1 -and $Categories -contains 'Computers'
+                @($Categories).Count -eq 2 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Computers'
             }
         }
     }

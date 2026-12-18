@@ -96,6 +96,7 @@ BeforeAll {
             [AllowNull()] [object[]] $ServiceAccount = @()
         )
         [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
             Users           = $User
             Computers       = $Computer
             ServiceAccounts = $ServiceAccount
@@ -134,7 +135,9 @@ Describe 'Test-MtAnssiAdUserKerberosDesKeyOnly' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 3 -and $Categories -contains 'Users' -and
+                @($Categories).Count -eq 4 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Users' -and
                 $Categories -contains 'Computers' -and $Categories -contains 'ServiceAccounts'
             }
         }

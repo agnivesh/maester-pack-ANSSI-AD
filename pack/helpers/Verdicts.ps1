@@ -104,8 +104,11 @@ function Write-MtAnssiAdDcCryptoVerdict {
     .PARAMETER Severity
     The severity to report when the test passes: the most severe the test can raise.
 
+    .PARAMETER State
+    The state returned by Get-MtADDomainState with the Configuration category.
+
     .EXAMPLE
-    Write-MtAnssiAdDcCryptoVerdict -Controller $all -ReadNote $note -Severity 'High'
+    Write-MtAnssiAdDcCryptoVerdict -Controller $all -ReadNote $note -Severity 'High' -State $s
 
     Returns $true, $false or $null, after it adds the result detail.
     #>
@@ -120,7 +123,10 @@ function Write-MtAnssiAdDcCryptoVerdict {
         [string] $ReadNote,
 
         [Parameter(Mandatory)]
-        [string] $Severity
+        [string] $Severity,
+
+        [Parameter(Mandatory)]
+        [object] $State
     )
 
     $findings = @($Controller | Where-Object { $null -ne $_.Grade })
@@ -136,9 +142,8 @@ function Write-MtAnssiAdDcCryptoVerdict {
         return $null
     }
     if ($findings.Count -eq 0) {
-        Add-MtTestResultDetail -Severity $Severity -Result (
+        return Write-MtAnssiAdListPass -State $State -Severity $Severity -Result (
             "All $($Controller.Count) domain controllers support only AES for Kerberos. $ReadNote")
-        return $true
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -151,11 +156,12 @@ function Write-MtAnssiAdDcCryptoVerdict {
             'Severity'          = { Get-MtAnssiAdSeverity -Grade $_.Grade }
         })
     $worst = Get-MtAnssiAdSeverity -Grade @($findings | ForEach-Object { $_.Grade })
+    $listNote = Get-MtAnssiAdListObjectNote -State $State
     $note = if ($unassessed -gt 0) { " $unassessedText" } else { '' }
     Add-MtTestResultDetail -Severity $worst -Result (
         "$($findings.Count) of $($Controller.Count) domain controllers support a weak Kerberos " +
         'encryption algorithm. DES is obsolete, a controller without AES cannot use modern ' +
-        "tickets, and RC4 weakens the keys it protects.$note $ReadNote`n`n$table")
+        "tickets, and RC4 weakens the keys it protects.$note $ReadNote $listNote`n`n$table")
     return $false
 }
 
@@ -943,8 +949,11 @@ function Write-MtAnssiAdSysvolVerdict {
     The sentence from Format-MtAnssiAdEntraKerberosNote, when an Entra Kerberos object was left
     out or could not be told apart.
 
+    .PARAMETER State
+    The state returned by Get-MtADDomainState with the Configuration category.
+
     .EXAMPLE
-    Write-MtAnssiAdSysvolVerdict -Controller $c -Missing $m -Unknown @() -Read $read
+    Write-MtAnssiAdSysvolVerdict -Controller $c -Missing $m -Unknown @() -Read $read -State $s
 
     Returns $true, $false or $null, after it adds the result detail.
     #>
@@ -955,6 +964,7 @@ function Write-MtAnssiAdSysvolVerdict {
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Missing,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Unknown,
         [Parameter(Mandatory)] [object] $Read,
+        [Parameter(Mandatory)] [object] $State,
         [AllowEmptyString()] [string] $EntraNote = ''
     )
 
@@ -965,7 +975,8 @@ function Write-MtAnssiAdSysvolVerdict {
     if ($Missing.Count -gt 0 -or $migration.Failure) {
         $text = Format-MtAnssiAdSysvolFailure -Controller $Controller `
             -Missing $Missing -Unknown $Unknown -Migration $migration -ReadReason $Read.Reason
-        Add-MtTestResultDetail -Result ((@($text, $EntraNote) -ne '') -join "`n`n")
+        Add-MtTestResultDetail -Result ((@($text, $EntraNote,
+                    (Get-MtAnssiAdListObjectNote -State $State)) -ne '') -join "`n`n")
         return $false
     }
     if ($Unknown.Count -gt 0) {
@@ -989,6 +1000,6 @@ function Write-MtAnssiAdSysvolVerdict {
     }
     $pass = "All $($Controller.Count) domain controllers have a SYSVOL DFS Replication " +
     "subscription. $($migration.Pass)"
-    Add-MtTestResultDetail -Result ((@($pass, $EntraNote) -ne '') -join ' ')
-    return $true
+    return Write-MtAnssiAdListPass -State $State `
+        -Result ((@($pass, $EntraNote) -ne '') -join ' ')
 }

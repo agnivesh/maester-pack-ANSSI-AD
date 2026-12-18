@@ -45,7 +45,8 @@
 
     $maxAgeDays = 45
     $now = (Get-Date).ToUniversalTime()
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories (
+        'Domain', 'Computers', 'DomainControllers', 'Configuration')
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
@@ -71,8 +72,8 @@
     if ($stale.Count -eq 0) {
         $pass = "All $($controllers.Count) domain controller computer accounts changed their " +
             "password within the last $maxAgeDays days."
-        Add-MtTestResultDetail -Result ((@($pass, $entraNote) -ne '') -join ' ')
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result (
+            (@($pass, $entraNote) -ne '') -join ' ')
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -91,7 +92,8 @@
     $lead = "$($stale.Count) of $($controllers.Count) domain controller computer accounts " +
         "have not changed their password for more than $maxAgeDays days, so their secrets are " +
         'not renewed. The cause must be investigated: it may be a sign of compromise.'
-    $result = (@($lead, $entraNote) -ne '') -join ' '
+    $listNote = Get-MtAnssiAdListObjectNote -State $adState
+    $result = (@($lead, $entraNote, $listNote) -ne '') -join ' '
     Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false
 }
