@@ -61,6 +61,7 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 | ID | Check | Why it was added | Source |
 | --- | --- | --- | --- |
 | `MP.ANSSI.106` | Enabled accounts should not be allowed to have no password | An account with the PASSWD_NOTREQD flag may have an empty password, and a pre-created computer account may still have a password that anyone can guess. | [Microsoft: userAccountControl flags](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties) |
+| `MP.ANSSI.107` | The account of Entra seamless single sign-on should be protected | The Kerberos key of the account AZUREADSSOACC$ lets its holder sign in as any synchronized user, so Microsoft asks for it to be changed at least every 30 days and for delegation to be off. | [Microsoft: Seamless SSO](https://learn.microsoft.com/entra/identity/hybrid/connect/how-to-connect-sso-how-it-works) |
 | `MP.ANSSI.109` | The LAPS password attributes should stay confidential | Without the confidential bit, anyone who can read a computer object can read its local administrator password. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
 
 ---
