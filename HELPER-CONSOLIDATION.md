@@ -170,3 +170,21 @@ they were re-derived from the assignment rules against the files present now.
 No unit test imports one of these helpers by path.
 
 Load time: measured together with the slice for #85, see there.
+
+## Slice for #86: PermissionContext.ps1, Privileged.ps1, Sid.ps1
+
+58 helpers are merged verbatim into three files: 21 into `pack/helpers/PermissionContext.ps1`, 20
+into `pack/helpers/Privileged.ps1` and 17 into `pack/helpers/Sid.ps1`. The PowerShell AST text of
+every function is identical to its original (398 functions compared, 0 different).
+
+The assignment gives 21, 20 and 17, not the 22, 17 and 17 of the issue text. `Privileged.ps1`
+includes `Add-MtAnssiAdBuiltInAdministrator` and `Get-MtAnssiAdWalkRoot` because they serve the
+list of privileged accounts. The two deep-copy helpers from #44 moved unchanged:
+`Copy-MtAnssiAdPermissionContext` into `PermissionContext.ps1` and `Copy-MtAnssiAdPrivilegedAccount`
+into `Privileged.ps1`. No unit test imports one of these helpers by path.
+
+A byte-order mark at the start of one of the source files was dropped.
+It marks the encoding of a file and is not part of the function; in the middle of a file it would
+hide the function after it.
+
+Load time: measured together with the slice for #85, see there.
