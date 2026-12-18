@@ -1,0 +1,258 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    # A native test is not part of the module: define its function in the module scope so that
+    # the mocks of the internal helpers apply, and call it through a proxy of the same name.
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.082.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdPasswordAge {
+        InModuleScope Maester { Test-MtAnssiAdPasswordAge }
+    }
+
+    $script:detail = @{
+        CommandName = 'Add-MtTestResultDetail'
+        ModuleName  = 'Maester'
+        Times       = 1
+        Exactly     = $true
+    }
+
+    function Get-AccountFixture {
+        param(
+            [string] $Name = 'user',
+            [AllowNull()] [object] $Enabled = $true,
+            [AllowNull()] [object] $DaysAgo = 30
+        )
+        $set = $null
+        if ($null -ne $DaysAgo) { $set = (Get-Date).ToUniversalTime().AddDays(-$DaysAgo) }
+        [PSCustomObject]@{
+            SamAccountName = $Name
+            Enabled        = $Enabled
+            PasswordLastSet = $set
+            LastLogonDate  = $null
+        }
+    }
+
+    function New-State {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Builds a test object in memory and changes no system state.')]
+        param(
+            [AllowNull()] [object[]] $User,
+            [AllowNull()] [object[]] $Computer = @(Get-AccountFixture -Name 'FINEPC$')
+        )
+        [PSCustomObject]@{ Users = $User; Computers = $Computer }
+    }
+}
+
+Describe 'Test-MtAnssiAdPasswordAge' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail -ModuleName Maester { }
+    }
+
+    Context 'the three year limit' {
+        It 'a password set <Days> days ago <Name>' -ForEach @(
+            @{ Days = 1200; Name = 'fails'; Expected = $false }
+            @{ Days = 1100; Name = 'fails'; Expected = $false }
+            @{ Days = 1090; Name = 'passes'; Expected = $true }
+            @{ Days = 400; Name = 'passes'; Expected = $true }
+        ) {
+            $state = New-State -User @(Get-AccountFixture -DaysAgo $Days)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $Expected
+        }
+
+        It 'reads only the Users and Computers categories of the AD state' {
+            $state = New-State -User @(Get-AccountFixture)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdPasswordAge
+
+            Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                @($Categories).Count -eq 2 -and $Categories -contains 'Users' -and
+                $Categories -contains 'Computers'
+            }
+        }
+    }
+
+    Context 'which accounts count' {
+        It 'fails for a disabled account with an old password and shows its state' {
+            $state = New-State -User @(Get-AccountFixture -Name 'gone' -Enabled $false -DaysAgo 2000)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 account' -and $Result -match '1 of them disabled' -and
+                $Result -match 'User \| gone \| False \|'
+            }
+        }
+
+        It 'fails for a computer with an old password' {
+            $state = New-State -User @(Get-AccountFixture) `
+                -Computer @(Get-AccountFixture -Name 'OLDPC$' -DaysAgo 2000)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Computer \| OLDPC\$ \| True \|' -and $Result -notmatch 'FINEPC'
+            }
+        }
+
+        It 'lists the oldest password first and leaves out the recent ones' {
+            $state = New-State -User @(
+                Get-AccountFixture -Name 'middle' -DaysAgo 1500
+                Get-AccountFixture -Name 'fine'
+                Get-AccountFixture -Name 'oldest' -DaysAgo 4000
+            )
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdPasswordAge
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 2 account' -and $Result -match '0 of them disabled' -and
+                $Result -match '(?s)oldest.*middle' -and $Result -notmatch 'fine'
+            }
+        }
+    }
+
+    Context 'no account with an old password' {
+        It 'passes and says so' {
+            $state = New-State -User @(Get-AccountFixture -Name 'fine')
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -eq 'No user or computer account has a password older than 3 years.'
+            }
+        }
+    }
+
+    Context 'accounts that cannot be assessed' {
+        It 'is skipped when a user has no password date (<Enabled>)' -ForEach @(
+            @{ Enabled = $true }
+            @{ Enabled = $false }
+        ) {
+            $state = New-State -User @(
+                Get-AccountFixture -Name 'unset' -Enabled $Enabled -DaysAgo $null
+                Get-AccountFixture -Name 'fine'
+            )
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 3 user and computer accounts could not'
+            }
+        }
+
+        It 'is skipped when a computer has no password date' {
+            $state = New-State -User @(Get-AccountFixture) `
+                -Computer @(Get-AccountFixture -Name 'UNSET$' -DaysAgo $null)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $null
+        }
+
+        It 'is skipped when the user list holds a null entry' {
+            $state = New-State -User @($null, (Get-AccountFixture))
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $null
+        }
+
+        It 'does not need the enabled state to pass or to report' {
+            $state = New-State -User @(Get-AccountFixture -Name 'unknown' -Enabled $null)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $true
+        }
+
+        It 'reports an old password whose enabled state was not returned' {
+            $state = New-State -User @(
+                Get-AccountFixture -Name 'unknown' -Enabled $null -DaysAgo 2000)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 account' -and $Result -match 'unknown \|  \|'
+            }
+        }
+
+        It 'fails and counts the accounts it could not assess when one is found' {
+            $state = New-State -User @(
+                Get-AccountFixture -Name 'old' -DaysAgo 2000
+                Get-AccountFixture -Name 'unset' -DaysAgo $null
+            ) -Computer @(Get-AccountFixture -Name 'UNSET$' -DaysAgo $null)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 account' -and
+                $Result -match '2 of 3 user and computer accounts could not be assessed' -and
+                $Result -notmatch 'unset' -and $Result -notmatch 'UNSET'
+            }
+        }
+    }
+
+    Context 'test cannot run' {
+        It 'is skipped when the <Collection> list is empty' -ForEach @(
+            @{ Collection = 'Users' }
+            @{ Collection = 'Computers' }
+        ) {
+            $state = New-State -User @(Get-AccountFixture)
+            $state.$Collection = @()
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $null
+
+            $filter = [scriptblock]::Create(
+                "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match 'No $Collection'")
+            Should -Invoke @detail -ParameterFilter $filter
+        }
+
+        It 'is skipped when the <Collection> collection was not returned' -ForEach @(
+            @{ Collection = 'Users' }
+            @{ Collection = 'Computers' }
+        ) {
+            $props = [ordered]@{ Users = @(); Computers = @() }
+            $props[$Collection] = $null
+            $state = [PSCustomObject]$props
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $null
+
+            $filter = [scriptblock]::Create(
+                "`$SkippedBecause -eq 'Custom' -and `$SkippedCustomReason -match '$Collection'")
+            Should -Invoke @detail -ParameterFilter $filter
+        }
+
+        It 'lets the exception reach the engine when reading the AD state fails' {
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith { throw 'LDAP bind failed' }
+
+            { Test-MtAnssiAdPasswordAge } | Should -Throw 'LDAP bind failed'
+        }
+    }
+
+    Context 'account names come from the directory' {
+        It 'escapes markdown in the account name' {
+            $evil = '[click](https://evil.example)|x'
+            $state = New-State -User @(Get-AccountFixture -Name $evil -DaysAgo 2000)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdPasswordAge
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
+                $Result -notmatch [regex]::Escape('evil.example)|x')
+            }
+        }
+    }
+}
