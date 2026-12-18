@@ -29,6 +29,8 @@ Maester gives no password date for an account in two cases: `pwdLastSet` is 0, o
 
 The test is skipped when the users or the computers were not returned, or when none was: a domain always has some of both, so the account that ran Maester may not be allowed to read them.
 
+In List Object mode (third character of `dSHeuristics` is 1), an account can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing. When it finds an account, it fails and says so in the result.
+
 Each row of the result table starts with the domain that holds the object, read from its distinguished name. A table is capped, and says how many rows it shows when there are more.
 
 A newly installed Windows Server 2022 or 2025 domain has no password older than 3 years, and the accounts with `pwdLastSet` 0 (such as Guest) do not block the pass, so the test passes and says how many accounts it did not judge. This is inferred from the defaults and is not yet confirmed in a lab.
