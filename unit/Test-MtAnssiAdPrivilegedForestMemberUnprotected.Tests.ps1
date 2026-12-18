@@ -77,11 +77,18 @@ Describe 'Test-MtAnssiAdPrivilegedForestMemberUnprotected' {
             Test-MtAnssiAdPrivilegedForestMemberUnprotected | Should -Be $true
         }
 
-        It 'passes for an object of the domain that Maester did not return' {
+        It 'is skipped for an object of the domain that Maester did not return' {
             $dn = 'CN=ghost,CN=Users,DC=contoso,DC=com'
             Use-Member -Sid @{ $dn = 'S-1-5-21-1-2-3-4000' }
 
-            Test-MtAnssiAdPrivilegedForestMemberUnprotected | Should -Be $true
+            Test-MtAnssiAdPrivilegedForestMemberUnprotected | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped for a domain SID when a cross-reference gave no SID' {
+            Use-Member -Sid @{ $script:childDn = 'S-1-5-21-7-7-7-1105' }
+            Use-ForestDomain -Sid @('S-1-5-21-1-2-3', '')
+
+            Test-MtAnssiAdPrivilegedForestMemberUnprotected | Should -BeNullOrEmpty
         }
 
         It 'decides by SID, not by the domain in the name' {

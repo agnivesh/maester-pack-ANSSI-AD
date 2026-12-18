@@ -27,7 +27,9 @@ function Get-MtAnssiAdOutsideCandidate {
         $name = [string]$Privileged.Index.ByDn[$groupDn].Item.Name
         foreach ($dn in $Privileged.MemberMap[$groupDn]) {
             if ($Privileged.Index.ByDn.ContainsKey([string]$dn)) { continue }
-            $groupsOf[[string]$dn] = @($groupsOf[[string]$dn]) + $name
+            $key = [string]$dn
+            if (-not $groupsOf.ContainsKey($key)) { $groupsOf[$key] = @() }
+            $groupsOf[$key] = @($groupsOf[$key]) + $name
         }
     }
     return $groupsOf

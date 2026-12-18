@@ -66,7 +66,7 @@ Describe 'Test-MtAnssiAdPrivilegedForeignMember' {
             Test-MtAnssiAdPrivilegedForeignMember | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '1 member\(s\) of the privileged groups come from outside' -and
-                $Result -match 'S-1-5-21-5-5-5-1105' -and $Result -match 'Domain Admins'
+                $Result -match '\| S-1-5-21-5-5-5-1105 \| Domain Admins \|'
             }
         }
 
@@ -86,11 +86,15 @@ Describe 'Test-MtAnssiAdPrivilegedForeignMember' {
             Test-MtAnssiAdPrivilegedForeignMember | Should -Be $false
         }
 
-        It 'passes for an object of the domain that Maester did not return' {
+        It 'is skipped for an object of the domain that Maester did not return' {
             $dn = 'CN=ghost,CN=Users,DC=contoso,DC=com'
             Use-Member -Sid @{ $dn = 'S-1-5-21-1-2-3-4000' }
 
-            Test-MtAnssiAdPrivilegedForeignMember | Should -Be $true
+            Test-MtAnssiAdPrivilegedForeignMember | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'could not be followed' -and
+                $SkippedCustomReason -match 'ghost'
+            }
         }
     }
 
@@ -128,12 +132,11 @@ Describe 'Test-MtAnssiAdPrivilegedForeignMember' {
             Test-MtAnssiAdPrivilegedForeignMember | Should -BeNullOrEmpty
         }
 
-        It 'still passes for the own domain when the domains of the forest cannot be read' {
-            $dn = 'CN=ghost,CN=Users,DC=contoso,DC=com'
-            Use-Member -Sid @{ $dn = 'S-1-5-21-1-2-3-4000' }
-            Use-ForestDomain -Fail
+        It 'is skipped for a domain SID when a cross-reference gave no SID' {
+            Use-Member -Sid @{ $script:foreignDn = 'S-1-5-21-5-5-5-1105' }
+            Use-ForestDomain -Sid @('S-1-5-21-1-2-3', '')
 
-            Test-MtAnssiAdPrivilegedForeignMember | Should -Be $true
+            Test-MtAnssiAdPrivilegedForeignMember | Should -BeNullOrEmpty
         }
 
         It 'is skipped when the SIDs of the members cannot be read' {

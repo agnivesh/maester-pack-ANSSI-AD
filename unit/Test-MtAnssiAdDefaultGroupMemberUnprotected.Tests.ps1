@@ -198,6 +198,29 @@ Describe 'Test-MtAnssiAdDefaultGroupMemberUnprotected' {
             }
         }
 
+        It 'is skipped when the primary group of a user was not read' {
+            $user = Get-Account -Name 'dave' -Rid '1103'
+            Use-PrivilegedAd -User @((Get-Account -Name 'Administrator' -Rid '500'), $user) `
+                -Group (Get-DefaultGroup) -PrimaryGroup @{ dave = $null } -Member @{
+                'Domain Admins' = @('Administrator')
+                'Group Policy Creator Owners' = @('Administrator') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'primary group that was not read'
+            }
+        }
+
+        It 'does not fail on a primary group that was not read, which may protect the member' {
+            $user = Get-Account -Name 'dave' -Rid '1103'
+            Use-PrivilegedAd -User @((Get-Account -Name 'Administrator' -Rid '500'), $user) `
+                -Group (Get-DefaultGroup) -PrimaryGroup @{ dave = $null } -Member @{
+                'Domain Admins' = @('Administrator')
+                'Group Policy Creator Owners' = @('Administrator', 'dave') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -BeNullOrEmpty
+        }
+
         It 'is skipped with the reason when the privileged accounts cannot be listed' {
             Use-PrivilegedAd -Group @(Get-FixtureObject -Name 'Administrators' -Rid 'S-1-5-32-544')
 

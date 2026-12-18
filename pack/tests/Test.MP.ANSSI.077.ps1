@@ -61,7 +61,8 @@
     $foreign = @($member | Where-Object { $_.Origin -eq 'Foreign' })
     $inForest = @($member | Where-Object { $_.Origin -eq 'Forest' })
     $doubt = Get-MtAnssiAdMemberListDoubt -Privileged $privileged `
-        -Placed @($member | ForEach-Object { $_.DistinguishedName })
+        -Placed @($member | Where-Object { $_.Origin -ne 'Domain' } |
+            ForEach-Object { $_.DistinguishedName })
     if ($outside.Failure) {
         $doubt = "The SIDs of the members of other domains could not be read " +
             "($(Get-MtSafeMarkdown $outside.Failure)). $doubt".Trim()

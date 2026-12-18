@@ -71,7 +71,7 @@
     $finding = @($found.Finding)
     $unassessed = @($found.Unresolved)
     $doubt = Get-MtAnssiAdMemberListDoubt -Privileged $privileged -Placed @() `
-        -Additional $found.Additional
+        -Additional $found.Additional -CountPrimaryGroup
     if ($doubt) {
         $unassessed += $finding
         $finding = @()

@@ -11,7 +11,9 @@ function Get-MtAnssiAdForestDomainSid {
     is always part of the list.
 
     Returns Sid, the domain SIDs read, and Reason, why the list may be incomplete: empty when the
-    cross-references were read, the error otherwise. A SID that is not a domain SID is left out.
+    cross-references were read, the error otherwise. A SID that is not a domain SID is left out,
+    and a reference without one, no cross-reference at all, or an unknown SID of the scanned
+    domain also give a Reason.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Domain category; RootDSE gives the
@@ -46,6 +48,11 @@ function Get-MtAnssiAdForestDomainSid {
     }
     $found = @($rows.Reference | ForEach-Object { $_.Sid } |
             Where-Object { $_ -match '^S-1-5-21-\d+-\d+-\d+$' })
+    $unusable = @($rows.Reference | Where-Object { $_.Sid -notin $found }).Count +
+    @($rows | Where-Object { @($_.Reference).Count -eq 0 }).Count
+    if ($rows.Count -eq 0 -or $unusable -gt 0 -or -not $own) {
+        $result.Reason = 'a cross-reference of a domain came back without a usable SID'
+    }
     $result.Sid = @($result.Sid + $found | Sort-Object -Unique)
     return $result
 }
