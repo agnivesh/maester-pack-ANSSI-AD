@@ -349,7 +349,8 @@ function Get-MtAnssiAdServerDoubt {
     be a server. These computers are listed without preventing a pass, unless no domain controller
     shows an operating system either. Managed service accounts in ServiceAccount or found by one
     pack search (Select-MtAnssiAdUnmanagedComputer, run only when needed) are left out; if that
-    search fails, they stay listed and Note says so. Returns Note, Table and Reason.
+    search fails, they stay listed and Note says so. Returns Note, Table and Reason, which also
+    names List Object mode when it may hide a server.
 
     .PARAMETER Server
     The result of Get-MtAnssiAdServer.
@@ -430,7 +431,9 @@ function Get-MtAnssiAdServerDoubt {
     } elseif ($EnabledCount -eq 0) {
         $reason = "No enabled server computer account was found in the collected data.$note"
     }
-    if ($reason) { $reason += $table }
+    if ($reason) {
+        $reason = "$reason $(Get-MtAnssiAdListObjectNote -State $State)".TrimEnd() + $table
+    }
     return [pscustomobject]@{ Note = $note; Table = $table; Reason = $reason }
 }
 

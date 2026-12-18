@@ -191,17 +191,23 @@ Describe 'List Object mode and MP.ANSSI.<Id>' -ForEach $script:check {
     }
 }
 
-Describe 'A cluster check without a cluster' {
-    It 'names List Object mode in the reason when the mode is on' {
+Describe 'A check of servers or clusters when none is visible' {
+    It 'names List Object mode in the reason of MP.ANSSI.<Id> when <Name>' -ForEach @(
+        foreach ($id in '046', '047', '059', '060') {
+            @{ Id = $id; Name = 'the mode is on'
+                Configuration = [PSCustomObject]@{ DsHeuristics = '001' } }
+            @{ Id = $id; Name = 'Maester returned no configuration'; Configuration = $null }
+        }
+    ) {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
         $directory = Get-DirectoryFixture
         $directory.State.Computers = @($directory.Controller)
-        $directory.State.Configuration.DsHeuristics = '001'
+        $directory.State.Configuration = $Configuration
         Use-Directory -Directory $directory
 
-        Invoke-Check -Id '047' | Should -BeNullOrEmpty
+        Invoke-Check -Id $Id | Should -BeNullOrEmpty
         Should -Invoke @script:detail -ParameterFilter {
-            $SkippedCustomReason -match 'No enabled cluster.*List Object mode is on'
+            $SkippedCustomReason -match 'No enabled (cluster|server) .*List Object mode'
         }
     }
 }
