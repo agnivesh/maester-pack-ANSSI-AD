@@ -90,6 +90,7 @@ Describe 'Get-MtAnssiAdAuthenticationTemplate' {
             @{ Name = 'PKINIT client authentication'; Eku = '1.3.6.1.5.2.3.4' }
             @{ Name = 'smart card logon'; Eku = '1.3.6.1.4.1.311.20.2.2' }
             @{ Name = 'any purpose'; Eku = '2.5.29.37.0' }
+            @{ Name = 'any application policy'; Eku = '1.3.6.1.4.1.311.10.12.1' }
         ) {
             $single = Get-Selected -Template @(Get-TemplateFixture -Name 'X' -Eku $Eku)
             $list = Get-Selected -Template @(

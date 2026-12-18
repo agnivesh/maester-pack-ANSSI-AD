@@ -8,8 +8,8 @@ function Get-MtAnssiAdAuthenticationTemplate {
     supply the name: msPKI-Certificate-Name-Flag has the subject bit (0x1) or the subject
     alternative name bit (0x10000). The certificate can be used to log on to Windows: the union
     of pKIExtendedKeyUsage and msPKI-Certificate-Application-Policy holds Client Authentication,
-    PKINIT Client Authentication, Smart Card Logon or Any Purpose, or is empty, which places no
-    restriction on the use. The directory
+    PKINIT Client Authentication, Smart Card Logon, Any Purpose or Any Application Policy
+    (Get-MtAnssiAdAnyPurposeOid), or is empty, which places no restriction on the use. The directory
     omits an attribute the identity cannot read (MS-ADTS 3.1.1.4.3), so a template that can be
     used to log on and whose name flags are missing or not a number is returned with Unread
     set: the caller counts it as not assessed. Each kept template also says whether it needs
@@ -35,7 +35,8 @@ function Get-MtAnssiAdAuthenticationTemplate {
         [object[]] $Template
     )
 
-    $logon = '1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2', '2.5.29.37.0'
+    $logon = @('1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2') +
+    (Get-MtAnssiAdAnyPurposeOid)
     foreach ($item in $Template) {
         $attribute = $item.Attribute
         if ($null -eq $attribute) { $attribute = @{} }

@@ -34,8 +34,9 @@ and judges those for which both of these hold:
   or 0x10000);
 - the certificate can be used to log on: either its extended key usage (`pKIExtendedKeyUsage`) or
   its application policy (`msPKI-Certificate-Application-Policy`) contains Client Authentication,
-  PKINIT Client Authentication, Smart Card Logon or Any Purpose, or both attributes are empty,
-  which sets no limit.
+  PKINIT Client Authentication, Smart Card Logon, Any Purpose or Any Application Policy
+  (1.3.6.1.4.1.311.10.12.1, "no restrictions on the applications that can use the certificate"),
+  or both attributes are empty, which sets no limit.
 
 Every right to enroll that a principal outside the privileged set holds on such a template is a
 finding: the enrollment right, all extended rights, or full control.
