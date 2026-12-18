@@ -64,6 +64,16 @@ Describe 'ConvertFrom-MtAnssiAdKeyCredential' {
         $read.Created | Should -BeNullOrEmpty
     }
 
+    It 'reads a time of zero as absent for source <Source>: nothing was recorded' -ForEach @(
+        @{ Source = 0 }
+        @{ Source = 1 }
+    ) {
+        $read = Read-Credential (New-KeyCredentialValue -Source $Source -CreatedTicks 0)
+
+        $read.Valid | Should -BeTrue
+        $read.Created | Should -BeNullOrEmpty
+    }
+
     It 'is not valid when an identifier repeats: <Name>' -ForEach @(
         @{ Name = 'KeyUsage'; Extra = [byte[]]@(1, 0, 4, 7) }
         @{ Name = 'KeySource'; Extra = [byte[]]@(1, 0, 5, 1) }

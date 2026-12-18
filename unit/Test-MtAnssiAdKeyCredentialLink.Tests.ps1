@@ -375,6 +375,19 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
             }
         }
 
+        It 'shows the listed values in the reason of a skip, with their table' {
+            Use-Ad -Token @('S-1-5-11') -Rows @(
+                New-HolderRow -Dn $script:dcDn -Name 'DC1$' -Guid $script:dcGuid `
+                    -Value (New-KeyCredentialValue -OwnerDn $script:dcDn -Device $script:dcGuid))
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match "(?s)Listed values:\r?\n\r?\n\| Domain \|" -and
+                $SkippedCustomReason -match 'DC1\$' -and
+                $SkippedCustomReason -match '1 of 1 key credential'
+            }
+        }
+
         It 'does not take values of privileged accounts as proof either' {
             Use-Ad -Token @('S-1-5-11') -Rows @(
                 New-HolderRow -Dn $script:dcDn -Name 'DC1$' -Guid $script:dcGuid `

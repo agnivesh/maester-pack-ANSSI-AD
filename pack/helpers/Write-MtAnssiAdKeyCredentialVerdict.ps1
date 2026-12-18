@@ -87,7 +87,8 @@ function Write-MtAnssiAdKeyCredentialVerdict {
         return $false
     }
     if ($gaps.Count -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "$other$limit $tail"
+        Add-MtTestResultDetail -SkippedBecause Custom `
+            -SkippedCustomReason "$other$limit $tail$listed"
         return $null
     }
     Add-MtTestResultDetail -Result ('No key credential on a privileged account or domain ' +
