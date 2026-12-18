@@ -60,6 +60,7 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 
 | ID | Check | Why it was added | Source |
 | --- | --- | --- | --- |
+| `MP.ANSSI.109` | The LAPS password attributes should stay confidential | Without the confidential bit, anyone who can read a computer object can read its local administrator password. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
 
 ---
 
