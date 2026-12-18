@@ -9,6 +9,8 @@ function Read-MtAnssiAdDmsaObject {
     one of the places where the schema lets a dMSA be created (the filter names the classes, and
     objectClass holds the superclasses too, so a subclass of container is found), and the objects
     of the class msDS-DelegatedManagedServiceAccount. The searches do not read the accounts.
+    Group policy containers (a subclass of container, one for each GPO) are left out of the
+    first, since a domain can hold thousands of them. Each search pages by 1000 objects.
 
     A third search finds the objects that hide their class: a search by class does not see them.
     It asks for every object that is none of a user, a group, a foreign security principal or one
@@ -44,6 +46,8 @@ function Read-MtAnssiAdDmsaObject {
     $read = Get-MtAnssiAdReadContext -State $State
     $result.Note = Format-MtAnssiAdReadNote -Context $read `
         -Subject 'The permissions of the places where a dMSA can be created and of the dMSAs'
+    $result.Note += ' Group policy containers, which can be thousands and are a subclass of ' +
+    'container, are not read.'
     $term = @($Schema.Parent | ForEach-Object {
             "(objectClass=$(ConvertTo-MtAnssiAdLdapFilterValue -Value $_))" })
     $other = @('user', 'group', 'foreignSecurityPrincipal') | ForEach-Object { "(objectClass=$_)" }
@@ -51,8 +55,9 @@ function Read-MtAnssiAdDmsaObject {
     $base = [string]$Context.NamingContext.Domain
     try {
         $evidence = $State.ProtocolEvidence
+        $parentFilter = "(&(|$($term -join ''))(!(objectClass=groupPolicyContainer)))"
         $result.Container = @(Search-MtAnssiAdObjectSecurity -Evidence $evidence `
-                -SearchBase $base -Scope Subtree -Filter "(|$($term -join ''))")
+                -SearchBase $base -Scope Subtree -Filter $parentFilter)
         $result.Dmsa = @(Search-MtAnssiAdObjectSecurity -Evidence $evidence -SearchBase $base `
                 -Scope Subtree -Filter '(objectClass=msDS-DelegatedManagedServiceAccount)')
         $blind = @(Search-MtAnssiAdLdap -Evidence $evidence -SearchBase $base -Filter $hidden `

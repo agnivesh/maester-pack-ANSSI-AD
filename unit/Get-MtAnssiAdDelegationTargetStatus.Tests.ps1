@@ -60,12 +60,40 @@ Describe 'Get-MtAnssiAdDelegationTargetStatus' {
     It 'is not assessed for a host outside the namespace of the domain' -ForEach @(
         @{ Spn = 'cifs/ghost.fabrikam.com' }
         @{ Spn = 'cifs/notcontoso.com' }
-        @{ Spn = 'cifs/10.0.0.5' }
     ) {
         $status = Get-Status -Spn $Spn
 
         $status.Status | Should -Be 'NotAssessed'
         $status.Reason | Should -Match 'outside'
+    }
+
+    It 'is not assessed for a host that is an IP address' {
+        $status = Get-Status -Spn 'cifs/10.0.0.5'
+
+        $status.Status | Should -Be 'NotAssessed'
+        $status.Reason | Should -Match 'IP address'
+    }
+
+    It 'marks a target with <Case> that is held only through HOST as assumed' -ForEach @(
+        @{ Case = 'a port'; Spn = 'cifs/a.contoso.com:445' }
+        @{ Case = 'an instance name'; Spn = 'cifs/a.contoso.com/inst' }
+    ) {
+        $status = Get-Status -Spn $Spn -Registered @{ 'host/a.contoso.com' = $true }
+
+        $status.Status | Should -Be 'Registered'
+        $status.Assumed | Should -BeTrue
+    }
+
+    It 'does not mark a held target as assumed: <Case>' -ForEach @(
+        @{ Case = 'plain target through HOST'; Spn = 'cifs/a.contoso.com'
+            Held = 'host/a.contoso.com' }
+        @{ Case = 'port held exactly'; Spn = 'cifs/a.contoso.com:445'
+            Held = 'cifs/a.contoso.com:445' }
+    ) {
+        $status = Get-Status -Spn $Spn -Registered @{ $Held = $true }
+
+        $status.Status | Should -Be 'Registered'
+        $status.Assumed | Should -BeFalse
     }
 
     It 'is not assessed for a value that is not a service principal name' {

@@ -43,6 +43,9 @@ function Get-MtAnssiAdUnsettledReason {
         return 'the forest has other domains, or its domains were not read, and the service ' +
         'principal name may belong to an account of one of them'
     }
+    if ($HostName -match '^\d{1,3}(\.\d{1,3}){3}$') {
+        return 'the host is an IP address, which names no account'
+    }
     if ($HostName.Contains('.') -and $HostName -ne $root -and -not $HostName.EndsWith(".$root")) {
         return "the host is outside the DNS name of the domain ($root) and may belong to " +
         'another forest'

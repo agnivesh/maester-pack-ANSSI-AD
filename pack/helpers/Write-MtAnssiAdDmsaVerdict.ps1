@@ -38,24 +38,29 @@ function Write-MtAnssiAdDmsaVerdict {
 
     $guid = @{ ClassGuid = $Schema.ClassGuid; LinkGuid = $Schema.LinkGuid
         StateGuid = $Schema.StateGuid }
-    $finding = @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $Read.Container `
-            -Rule @(Get-MtAnssiAdDmsaRule -For Container @guid) -Level 2) +
+    $severity = Get-MtAnssiAdDmsaSeverity -State $State
+    $level = $severity.Level
+    $found = @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $Read.Container `
+            -Rule @(Get-MtAnssiAdDmsaRule -For Container @guid) -Level $level) +
     @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $Read.Dmsa `
-            -Rule @(Get-MtAnssiAdDmsaRule -For Dmsa @guid) -Level 2)
+            -Rule @(Get-MtAnssiAdDmsaRule -For Dmsa @guid) -Level $level)
+    $finding = @(Merge-MtAnssiAdInheritedRight -Row $found)
     Write-Verbose ("Places: $($Read.Container.Count), dMSAs: $($Read.Dmsa.Count), " +
-        "rights: $($finding.Count)")
+        "rights: $($found.Count), shown: $($finding.Count)")
     $listObject = Get-MtAnssiAdListObjectGap -State $State
     $gap = @(Format-MtAnssiAdHiddenClassGap -Count $Read.Hidden -Kind 'objects of the domain') +
     @($listObject.Gap) + @($Schema.Gap)
     $advice = Format-MtAnssiAdDmsaAdvice -Control @($finding.Control | Where-Object { $_ })
-    $risk = 'Such a principal can create a dMSA, or control one, and make it the successor of ' +
-    'an account, which gives the rights of that account. After the update of August 2025 ' +
-    '(CVE-2025-53779) this also needs control over the account.'
+    $risk = 'A principal with such a right can create a dMSA, or change one, and set the ' +
+    'account it succeeds, so that the dMSA gets the rights of that account. This works on a ' +
+    'Windows Server 2025 domain controller without the update of August 2025 ' +
+    '(CVE-2025-53779); with it, control over the account is needed too.'
     if ($advice) { $risk += "`n`nWhat to change:`n$advice`n" }
-    $note = "$($Read.Note) $($Schema.Note) $($Context.ListNote) $($listObject.Note)".Trim()
+    $note = ("$($severity.Text) $($Read.Note) $($Schema.Note) $($Context.ListNote) " +
+        $listObject.Note).Trim()
     return Write-MtAnssiAdPermissionVerdict -Context $Context -Finding $finding `
         -Object (@($Read.Container) + @($Read.Dmsa)) -Gap @($gap | Where-Object { $_ }) `
-        -ReadNote $note -Grade 2 -Text @{
+        -ReadNote $note -Grade $level -Text @{
             Scope = 'places where a dMSA can be created and dMSAs'; Risk = $risk
         }
 }

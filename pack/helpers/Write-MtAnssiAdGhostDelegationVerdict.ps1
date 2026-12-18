@@ -33,7 +33,8 @@ function Write-MtAnssiAdGhostDelegationVerdict {
     $names = @($Read.Account.Ghost | ForEach-Object { ([string]$_).ToLowerInvariant() } |
             Sort-Object -Unique).Count
     $open = @(Get-MtAnssiAdGhostOpenText -Read $Read)
-    $tail = ((@($open) + @($Read.ReadNote, $ListObject.Note) | Where-Object { $_ }) -join ' ')
+    $tail = ((@($open) + (Get-MtAnssiAdGhostNote -Read $Read -ListObject $ListObject) |
+            Where-Object { $_ }) -join ' ')
 
     if ($ghost.Count -gt 0 -and -not $ListObject.Gap) {
         Add-MtTestResultDetail -Result ("$($ghost.Count) accounts delegate to $names service " +

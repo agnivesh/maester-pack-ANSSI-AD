@@ -38,7 +38,7 @@ Describe 'Read-MtAnssiAdDmsaObject' {
         $script:filters = [System.Collections.Generic.List[string]]::new()
         Mock Search-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith {
             $script:filters.Add($Filter)
-            $name = if ($Filter -like '(|*') { 'Helpdesk' } else { 'D1' }
+            $name = if ($Filter -like '(&(|*') { 'Helpdesk' } else { 'D1' }
             Get-Secured -Name $name
         }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith {
@@ -55,7 +55,8 @@ Describe 'Read-MtAnssiAdDmsaObject' {
         $read.Dmsa.Name | Should -Be 'D1'
         $read.Hidden | Should -Be 0
         $script:filters[0] |
-            Should -Be '(|(objectClass=container)(objectClass=organizationalunit))'
+            Should -Be ('(&(|(objectClass=container)(objectClass=organizationalunit))' +
+                '(!(objectClass=groupPolicyContainer)))')
         $script:filters[1] | Should -Be '(objectClass=msDS-DelegatedManagedServiceAccount)'
         Should -Invoke Search-MtAnssiAdObjectSecurity -ModuleName Maester -Times 2 -Exactly `
             -ParameterFilter { $SearchBase -eq 'DC=contoso,DC=com' -and $Scope -eq 'Subtree' }
@@ -85,7 +86,8 @@ Describe 'Read-MtAnssiAdDmsaObject' {
             Read-MtAnssiAdDmsaObject -State $State -Context $Context -Schema $Schema
         }
 
-        $script:filters[0] | Should -Be '(|(objectClass=a\29\28objectClass=\2a))'
+        $script:filters[0] | Should -Be ('(&(|(objectClass=a\29\28objectClass=\2a))' +
+            '(!(objectClass=groupPolicyContainer)))')
         $read.Reason | Should -BeNullOrEmpty
     }
 

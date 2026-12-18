@@ -59,7 +59,19 @@ BeforeAll {
     function Use-Dmsa {
         param([hashtable[]] $Ace = @(), [string] $On = $script:helpdesk, [string] $Owner,
             [hashtable] $Privileged = @{}, [object[]] $Schema = @(Get-SchemaPart),
-            [switch] $NoDmsa, [switch] $NoDescriptor, [int] $Hidden = 0, [hashtable] $State = @{})
+            [switch] $NoDmsa, [switch] $NoDescriptor, [int] $Hidden = 0, [hashtable] $State = @{},
+            [string] $System = 'Windows Server 2025 Datacenter', [hashtable[]] $Below = @())
+        $dc = Get-FixtureController -Name 'DC1' -Rid '1001'
+        Add-Member -InputObject $dc.Computer -NotePropertyName OperatingSystem `
+            -NotePropertyValue $System -Force
+        if (-not $Privileged.ContainsKey('Computer')) {
+            $Privileged.Computer = @((Get-FixtureObject -Name 'PC1' -Rid '1200' -Extra @{
+                        PrimaryGroupId = 515; UserAccountControl = 4096 }), $dc.Computer)
+        }
+        if (-not $State.ContainsKey('DomainControllers')) {
+            $State = $State.Clone()
+            $State.DomainControllers = @($dc.Entry)
+        }
         $item = [ordered]@{
             $script:root = 'domainDNS'; $script:helpdesk = 'organizationalUnit'
             "CN=Managed Service Accounts,$script:root" = 'container'
@@ -73,7 +85,8 @@ BeforeAll {
             }
             $default = if ($item[$dn] -like 'msDS-*') { 'computer' }
             Get-DirectoryObject -Dn $dn -Class $item[$dn] -Default $default `
-                -Ace @(if ($dn -eq $On) { $Ace }) @option
+                -Ace @(if ($dn -eq $On) { $Ace } elseif ($dn -ne $script:root -and
+                        $dn -ne $script:dmsa) { $Below }) @option
         }
         Use-PermissionAd -Privileged $Privileged -State $State -Object (@($object) + $Schema)
         $script:blind = $Hidden
@@ -122,6 +135,63 @@ Describe 'Test-MtAnssiAdDmsaPermission' {
             Use-Dmsa -Ace (Get-StrangerAce -Mask 0x1 -Sid $Sid)
 
             Test-MtAnssiAdDmsaPermission | Should -Be $true
+        }
+    }
+
+    Context 'severity' {
+        It 'is Medium, and says why, when no domain controller runs Windows Server 2025' {
+            Use-Dmsa -System 'Windows Server 2022 Standard'
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $true
+
+            Assert-Detail -Severity 'Medium' -Result 'so a dMSA cannot be used yet'
+        }
+
+        It 'fails as Medium too, without a claim of a takeover of the domain' {
+            Use-Dmsa -System 'Windows Server 2022 Standard' -Ace (Get-StrangerAce -Mask 0x1)
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $false
+
+            Assert-Detail -Severity 'Medium' -Without 'take over the domain|whole domain'
+        }
+
+        It 'is High when a domain controller runs Windows Server 2025' {
+            Use-Dmsa -Ace (Get-StrangerAce -Mask 0x1)
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $false
+
+            Assert-Detail -Severity 'High' `
+                -Result '1 of 1 domain controllers run Windows Server 2025'
+        }
+
+        It 'is High when the operating system of the controller was not read' {
+            Use-Dmsa -System '' -Ace (Get-StrangerAce -Mask 0x1)
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $false
+
+            Assert-Detail -Severity 'High' -Result 'was not read, so one may run'
+        }
+
+        It 'is High when the domain controllers were not returned' {
+            Use-Dmsa -State @{ DomainControllers = $null }
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $true
+
+            Assert-Detail -Severity 'High' -Result 'domain controllers were not returned'
+        }
+    }
+
+    Context 'an entry that many objects inherit' {
+        It 'gives one row where it is set, with the number of objects below' {
+            $set = Get-StrangerAce -Mask 0x1
+            $set.Flags = 0x2
+            $copy = Get-StrangerAce -Mask 0x1
+            $copy.Flags = 0x12
+            Use-Dmsa -On $script:root -Ace $set -Below $copy
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $false
+
+            Assert-Detail -Result '1 dangerous rights[\s\S]*inherited by 2 objects below'
         }
     }
 

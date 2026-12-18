@@ -227,6 +227,77 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
         }
     }
 
+    Context 'the list of targets that were not assessed' {
+        BeforeAll {
+            function Get-Outside {
+                param([int] $Count)
+                $target = 1..$Count | ForEach-Object { "cifs/h$_.fabrikam.com" }
+                if ($Count -eq 0) { $target = @('cifs/held.contoso.com') }
+                Get-Row -Target $target
+            }
+        }
+
+        It 'lists <Count> targets, and says how many more' -ForEach @(
+            @{ Count = 0; Lines = 0; More = $false }
+            @{ Count = 10; Lines = 10; More = $false }
+            @{ Count = 11; Lines = 10; More = $true }
+        ) {
+            Use-Ad -Row @(Get-Outside -Count $Count) -Holder 'cifs/held.contoso.com'
+
+            $verdict = Test-MtAnssiAdDelegationToUnregisteredService
+
+            if ($Count -eq 0) { $verdict | Should -BeTrue; return }
+            $verdict | Should -BeNullOrEmpty
+            $script:want = @{ Lines = $Lines; More = $More }
+            Should -Invoke @detail -ParameterFilter {
+                @([regex]::Matches($SkippedCustomReason, '(?m)^- svc\\_app -> ')).Count -eq
+                $script:want.Lines -and
+                ($SkippedCustomReason -match '- and 1 more') -eq $script:want.More
+            }
+        }
+
+        It 'escapes markdown in the target' {
+            Use-Ad -Row @(Get-Row -Target 'cifs/[x](evil).fabrikam.com')
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match '\\\[x\\\]' -and
+                $SkippedCustomReason -notmatch '(?<!\\)\[x\]\(evil'
+            }
+        }
+    }
+
+    Context 'assumptions and the accounts that are not read' {
+        It 'counts a target with a port that is held through HOST, and passes' {
+            Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com:445') -Holder 'host/app.contoso.com'
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeTrue
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '1 targets with a port or an instance name were counted'
+            }
+        }
+
+        It 'does not mention an assumption when the target is held as it is' {
+            Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com:445') `
+                -Holder 'cifs/app.contoso.com:445'
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeTrue
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'were counted as held' }
+        }
+
+        It 'says in every verdict that accounts of other domains are not read' -ForEach @(
+            @{ Holder = 'cifs/ghost.contoso.com' }
+            @{ Holder = @() }
+        ) {
+            Use-Ad -Holder $Holder
+
+            $null = Test-MtAnssiAdDelegationToUnregisteredService
+            Should -Invoke @detail -ParameterFilter {
+                "$Result$SkippedCustomReason" -match 'Accounts of other domains that delegate'
+            }
+        }
+    }
+
     Context 'List Object mode and failures' {
         It 'is skipped when the mode is on, and lists the names that were not found' {
             Use-Ad -DsHeuristics '001'

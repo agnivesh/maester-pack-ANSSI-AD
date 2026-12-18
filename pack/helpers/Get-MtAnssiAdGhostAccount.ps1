@@ -8,7 +8,9 @@ function Get-MtAnssiAdGhostAccount {
     left out, and the caller counts it as not assessed), with Name,
     DistinguishedName, Type (Computer when objectClass holds computer, otherwise User), Enabled
     ($null when userAccountControl was not read), Ghost (the targets that nobody holds) and
-    Unsettled (an object with Target and Reason for each target whose absence proves nothing),
+    Unsettled (an object with Account, Target and Reason for each target whose absence proves
+    nothing), Assumed (how many targets with a port or an instance name count as held only through
+    their HOST alias),
     from Get-MtAnssiAdDelegationTargetStatus. Targets that an account holds are left out.
 
     .PARAMETER Row
@@ -48,26 +50,25 @@ function Get-MtAnssiAdGhostAccount {
         if ($targets.Count -eq 0) { continue }
         $ghost = [System.Collections.Generic.List[string]]::new()
         $unsettled = [System.Collections.Generic.List[object]]::new()
+        $assumed = 0
+        $account = [string]@($item.Attribute['sAMAccountName'])[0]
         foreach ($target in $targets) {
             $status = Get-MtAnssiAdDelegationTargetStatus -ServicePrincipalName $target `
                 -Registered $Registered -Mapping $Mapping -DnsRoot $DnsRoot `
                 -SingleDomain $SingleDomain
             if ($status.Status -eq 'Unregistered') { $ghost.Add($target) }
+            if ($status.Assumed) { $assumed++ }
             if ($status.Status -eq 'NotAssessed') {
-                $unsettled.Add([pscustomobject]@{ Target = $target; Reason = $status.Reason })
+                $unsettled.Add([pscustomobject]@{
+                    Account = $account; Target = $target; Reason = $status.Reason })
             }
         }
-        $flags = ConvertTo-MtAnssiAdUserAccountControl `
-            -Value @($item.Attribute['userAccountControl'])[0]
-        $enabled = $null
-        if ($null -ne $flags) { $enabled = ($flags -band 0x2) -eq 0 }
-        $type = 'User'
-        if (@($item.Attribute['objectClass']) -contains 'computer') { $type = 'Computer' }
+        $kind = Get-MtAnssiAdDelegationAccountKind -Row $item
         [pscustomobject]@{
-            Name = [string]@($item.Attribute['sAMAccountName'])[0]
+            Name = $account
             DistinguishedName = $item.DistinguishedName
-            Type = $type; Enabled = $enabled
-            Ghost = $ghost.ToArray(); Unsettled = $unsettled.ToArray()
+            Type = $kind.Type; Enabled = $kind.Enabled
+            Ghost = $ghost.ToArray(); Unsettled = $unsettled.ToArray(); Assumed = $assumed
         }
     }
 }
