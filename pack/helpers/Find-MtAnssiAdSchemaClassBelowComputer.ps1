@@ -17,8 +17,15 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
     (the shortest way from the parent to the first target, with >). ANSSI gives
     ms-Exch-Storage-Group, a subclass of container allowed below computer, as an example.
 
-    Returns Finding, Unassessed (what ConvertTo-MtAnssiAdSchemaClassModel could not judge) and
-    Reason, a sentence when the computer class was not returned, so that nothing can be judged.
+    Microsoft ships msDS-GroupManagedServiceAccount, a subclass of computer, with computer among
+    its possible superiors (Windows Server 2012 and later). That class directly below computer
+    is the default of Windows: it is returned in Default, not in Finding
+    (Test-MtAnssiAdSchemaDefaultClass). What can be created below it is a finding of its own,
+    since a class derived from computer is a parent here, so nothing is hidden.
+
+    Returns Finding, Default (the default class, when it was seen), Unassessed (what
+    ConvertTo-MtAnssiAdSchemaClassModel could not judge) and Reason, a sentence when the computer
+    class was not returned, so that nothing can be judged.
 
     .PARAMETER SchemaClass
     The classSchema rows, as Search-MtAnssiAdLdap returns them.
@@ -38,7 +45,7 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
 
     $model = ConvertTo-MtAnssiAdSchemaClassModel -SchemaClass $SchemaClass
     $result = [pscustomobject]@{
-        Finding = @(); Unassessed = $model.Unassessed; Reason = $null
+        Finding = @(); Default = @(); Unassessed = $model.Unassessed; Reason = $null
     }
     if ($null -eq $model.Class['computer'].Chain) {
         $result.Reason = 'The schema did not return the computer class with its superclasses.'
@@ -54,7 +61,7 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
         $backward[$name] = Get-MtAnssiAdSchemaClassBackward -Model $model -Target $name
     }
     $seen = @{}
-    $result.Finding = @(foreach ($name in $parent) {
+    $all = @(foreach ($name in $parent) {
             foreach ($item in Get-MtAnssiAdSchemaClassFinding -Model $model -Parent $name `
                     -Backward $backward) {
                 if ($seen.ContainsKey($item.Class)) { continue }
@@ -62,5 +69,7 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
                 $item
             }
         })
+    $result.Default = @($all | Where-Object { Test-MtAnssiAdSchemaDefaultClass -Finding $_ })
+    $result.Finding = @($all | Where-Object { -not (Test-MtAnssiAdSchemaDefaultClass -Finding $_) })
     return $result
 }

@@ -48,6 +48,8 @@
             Get-ClassRow -Name 'builtinDomain' -System 'domainDNS'
             Get-ClassRow -Name 'serviceConnectionPoint' -System 'computer', 'container'
             Get-ClassRow -Name 'msDFSR-LocalSettings' -System 'computer'
+            Get-ClassRow -Name 'msDS-GroupManagedServiceAccount' -Sub 'computer' `
+                -System 'domainDNS', 'organizationalUnit', 'container', 'computer'
         )
     }
 
@@ -56,7 +58,7 @@
             'PSReviewUnusedParameter', 'Add',
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
         param([object[]] $Add = @(), [string] $DsHeuristics = '0', [switch] $NoConfiguration,
-            [switch] $NoComputer)
+            [switch] $NoComputer, [switch] $NoGroupManagedServiceAccount)
         $state = [PSCustomObject]@{
             Configuration    = if (-not $NoConfiguration) {
                 [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
@@ -67,7 +69,9 @@
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
         $rows = @(Get-CleanSchema | Where-Object {
-                -not $NoComputer -or $_.Attribute['lDAPDisplayName'][0] -ne 'computer' }) + $Add
+                $name = $_.Attribute['lDAPDisplayName'][0]
+                (-not $NoComputer -or $name -ne 'computer') -and
+                (-not $NoGroupManagedServiceAccount -or $name -notlike 'msDS-Group*') }) + $Add
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $rows }.GetNewClosure())
     }
 }
@@ -86,9 +90,47 @@ Describe 'Test-MtAnssiAdSchemaDangerousSuperior' {
             Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^None of the 12 classes' -and
+                $Result -match '^None of the 13 classes' -and
                 $Result -match 'were read by the pack as CONTOSO\\\\reader' -and
+                $Result -match ('group managed service account class of Windows, which may be ' +
+                    'created below a computer object by default, was seen and left out') -and
                 $Result -notmatch 'Not assessed'
+            }
+        }
+
+        It 'does not mention the default class when the schema lacks it' {
+            Use-Ad -NoGroupManagedServiceAccount
+
+            Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^None of the 12 classes' -and $Result -notmatch 'left out'
+            }
+        }
+
+        It 'fails for a class that can hold a user and is allowed below the default class' {
+            Use-Ad -Add (Get-ClassRow -Name 'x' -Sub 'container' `
+                    -Poss 'msDS-GroupManagedServiceAccount')
+
+            Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $text = $Result -replace '\\', ''
+                $text -match '^1 schema classes allow' -and
+                $text -match 'msDS-GroupManagedServiceAccount > x > computer' -and
+                $text -match 'was seen and left out'
+            }
+        }
+
+        It 'says on a failure that the default class was left out' {
+            Use-Ad -Add (Get-ClassRow -Name 'ms-Exch-Storage-Group' -Sub 'container' `
+                    -Poss 'computer')
+
+            Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^1 schema classes allow' -and
+                $Result -match 'group managed service account class of Windows.*left out'
             }
         }
 
@@ -102,7 +144,7 @@ Describe 'Test-MtAnssiAdSchemaDangerousSuperior' {
                 $text = $Result -replace '\\', ''
                 $text -match '^1 schema classes allow' -and
                 $text -match ('\| ms-Exch-Storage-Group \| computer, groupPolicyContainer, ' +
-                    'user \|') -and
+                    'msDS-GroupManagedServiceAccount, user \|') -and
                 $text -match 'computer > ms-Exch-Storage-Group > computer' -and
                 $text -match 'ms-Exch-Protocol-Cfg-Shared-Server'
             }

@@ -15,7 +15,9 @@
     is a possible superior (possSuperiors or systemPossSuperiors) of the class or of one of its
     superclasses. Auxiliary classes give no possible superior. Defunct, abstract and auxiliary
     classes cannot have an object and are left out. The test follows the classes below the
-    classes below computer too.
+    classes below computer too. msDS-GroupManagedServiceAccount, which Microsoft ships with
+    computer among its possible superiors, is left out when nothing else can be reached through
+    it; the result says so.
 
     The pack reads the classSchema objects itself, as the identity running Maester, on the domain
     controller and with the TLS mode of Maester's connection; the result names it. The test is
@@ -72,16 +74,12 @@
     Write-Verbose "Classes: $($read.Row.Count), dangerous: $($findings.Count)"
 
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $gap = (Format-MtAnssiAdHiddenClassGap -Count $read.Hidden.Count `
-            -Kind 'classes of the schema') + $listObject.Gap
-    if ($found.Unassessed.Count -gt 0) {
-        $gap += "Not assessed: $($found.Unassessed.Count) schema classes whose superclasses or " +
-        'name were not returned, or whose name another class has too. '
-    }
-    $note = "$($gap.Trim()) $($read.Note) $($listObject.Note)".Trim()
+    $text = Get-MtAnssiAdSchemaClassGap -Found $found -HiddenCount $read.Hidden.Count `
+        -ListObjectGap $listObject.Gap
+    $note = "$($text.Gap.Trim()) $($text.Default)$($read.Note) $($listObject.Note)".Trim()
 
     if ($findings.Count -eq 0) {
-        return Write-MtAnssiAdNoFindingVerdict -Gap $gap -Text (
+        return Write-MtAnssiAdNoFindingVerdict -Gap $text.Gap -Text (
             "None of the $($read.Row.Count) classes of the schema lets user, computer or group " +
             'policy objects be created below a computer object. A superior that the identity ' +
             "may not read is not reported by the directory and cannot be noticed. $note")
