@@ -13,7 +13,7 @@ exception: a few unit tests import a single helper file directly by path
 `unit/Format-MtAnssiAdSourceGap.Tests.ps1`), so before deleting files in a later slice,
 find those direct-path imports and point them at the consolidated file. For the LDAP slice
 below no such import existed, which the per-slice verification confirmed.
-Target files in priority order total 392 helpers. Assignment is by first matching
+The target files are listed in priority order. Assignment is by first matching
 rule in the table order: presentation verbs (`Format-*`, `Convert*`, `Write-*`) win over
 subject keywords, so e.g. `Format-MtAnssiAdCaHostGap` lands in `Formatting.ps1`, not `Pki.ps1`.
 Consolidate one target per PR, keeping every function byte-for-byte, updating any
@@ -22,35 +22,38 @@ PSScriptAnalyzer after each step (see `TESTING.md`).
 
 | Target file | Helpers | Rule |
 |---|---|---|
-| `Ldap.ps1` | 12 | explicit LDAP transport/search core (see below) |
+| `Ldap.ps1` | 13 | explicit LDAP transport/search core (see below) |
 | `DnReference.ps1` | 4 | extended-DN request/response and DN-reference resolution |
 | `Formatting.ps1` | 43 | `Format-*` presenters and `*Note` text producers |
 | `Conversion.ps1` | 20 | remaining `ConvertTo-*` / `ConvertFrom-*` value converters |
 | `Verdicts.ps1` | 14 | `Write-*` verdict emitters, severity and verdict-gap helpers |
-| `Rodc.ps1` | 11 | names containing `Rodc` |
-| `Pki.ps1` | 28 | CA, certificate, enrolment, RSA/public-key, template and signature helpers |
+| `Rodc.ps1` | 12 | names containing `Rodc` |
+| `Pki.ps1` | 30 | CA, certificate, enrolment, RSA/public-key, template and signature helpers |
 | `Dns.ps1` | 11 | names containing `Dns` |
-| `Krbtgt.ps1` | 1 | remaining `Krbtgt` logic helper after verb groups (candidate to fold into `Privileged.ps1`) |
-| `Privileged.ps1` | 17 | names containing `Privileged` |
-| `SecurityDescriptor.ps1` | 16 | security descriptors, ACE rules/controls and DACL helpers |
+| `Privileged.ps1` | 20 | names containing `Privileged` |
+| `SecurityDescriptor.ps1` | 19 | security descriptors, ACE rules/controls and DACL helpers |
 | `Sid.ps1` | 17 | names containing `Sid` (history, resolution, risk) |
-| `Trust.ps1` | 7 | names containing `Trust` |
-| `DomainController.ps1` | 15 | domain controllers, DC crypto/delegation and DS heuristics |
-| `SysvolGpo.ps1` | 16 | SYSVOL, DFSR, GPO/group-policy and UNC location helpers |
-| `GroupMembership.ps1` | 43 | group, group-member, nested-group, primary-group and traversal helpers |
+| `Trust.ps1` | 4 | names containing `Trust` |
+| `DomainController.ps1` | 16 | domain controllers, DC crypto/delegation and DS heuristics |
+| `SysvolGpo.ps1` | 14 | SYSVOL, DFSR, GPO/group-policy and UNC location helpers |
+| `GroupMembership.ps1` | 44 | group, group-member, nested-group, primary-group and traversal helpers |
 | `Delegation.ps1` | 3 | remaining delegation helpers after verb/subject groups above |
 | `Spn.ps1` | 5 | names containing `Spn` |
 | `Silo.ps1` | 4 | names containing `Silo` |
-| `PasswordAndUac.ps1` | 8 | password policy, UAC, pre-authentication, DES keys, PSO and encryption helpers |
-| `PermissionContext.ps1` | 22 | permission, deny, owner, trustee, reveal and supplied-subject context |
-| `ForestScope.ps1` | 15 | forest root, naming context, scanned domain, server and root-scope helpers |
-| `AccountClassification.ps1` | 16 | account/computer type, managed-service-account and dormancy classification |
+| `PasswordAndUac.ps1` | 12 | password policy, UAC, pre-authentication, DES keys, PSO and encryption helpers |
+| `PermissionContext.ps1` | 21 | permission, deny, owner, trustee, reveal and supplied-subject context |
+| `ForestScope.ps1` | 12 | forest root, naming context, scanned domain, server and root-scope helpers |
+| `AccountClassification.ps1` | 14 | account/computer type, managed-service-account and dormancy classification |
 | `ObjectClass.ps1` | 8 | object-class and display-specifier helpers |
-| `DirectoryRead.ps1` | 8 | remaining `Read-*` / `Search-*` wrappers plus read context and current identity |
-| `Selection.ps1` | 4 | remaining `Select-*` helpers |
-| `DnAndNames.ps1` | 12 | DN/RDN parsing, directory entries/index and name helpers |
-| `Completeness.ps1` | 12 | unread/unseen/uncollected/missing-data and empty-result helpers |
-| **Total** | **392** (as drawn; `pack/helpers/` held 386 files before slices 2 and 3, so re-derive each target's list from the rules rather than from these counts) | |
+| `DirectoryRead.ps1` | 9 | remaining `Read-*` / `Search-*` wrappers plus read context and current identity |
+| `Selection.ps1` | 3 | remaining `Select-*` helpers |
+| `DnAndNames.ps1` | 13 | DN/RDN parsing, directory entries/index and name helpers |
+| `Completeness.ps1` | 13 | unread/unseen/uncollected/missing-data and empty-result helpers |
+| **Total** | **398** | |
+
+The counts are those after the slices from #85 to #89. The helpers of `SysvolGpo.ps1` and
+`Completeness.ps1` are still single-function files: no issue covers them yet. `Krbtgt.ps1` was
+dropped from the map: its one helper is in `Rodc.ps1`, next to its callers.
 
 ## First slice: `Ldap.ps1` (this PR)
 
@@ -168,5 +171,41 @@ they were re-derived from the assignment rules against the files present now.
 `Read-MtAnssiAdRodcKrbtgt`, so `Get-MtAnssiAdKrbtgtLink` goes into `Rodc.ps1`. The help example of
 `tools/Invoke-PackAnalyzer.ps1` now names `ForestScope.ps1`, where `Get-MtAnssiAdServer` moved.
 No unit test imports one of these helpers by path.
+
+Load time: measured together with the slice for #85, see there.
+
+## Slice for #86: PermissionContext.ps1, Privileged.ps1, Sid.ps1
+
+58 helpers are merged verbatim into three files: 21 into `pack/helpers/PermissionContext.ps1`, 20
+into `pack/helpers/Privileged.ps1` and 17 into `pack/helpers/Sid.ps1`. The PowerShell AST text of
+every function is identical to its original (398 functions compared, 0 different).
+
+The assignment gives 21, 20 and 17, not the 22, 17 and 17 of the issue text. `Privileged.ps1`
+includes `Add-MtAnssiAdBuiltInAdministrator` and `Get-MtAnssiAdWalkRoot` because they serve the
+list of privileged accounts. The two deep-copy helpers from #44 moved unchanged:
+`Copy-MtAnssiAdPermissionContext` into `PermissionContext.ps1` and `Copy-MtAnssiAdPrivilegedAccount`
+into `Privileged.ps1`. No unit test imports one of these helpers by path.
+
+A byte-order mark at the start of one of the source files was dropped.
+It marks the encoding of a file and is not part of the function; in the middle of a file it would
+hide the function after it.
+
+Load time: measured together with the slice for #85, see there.
+
+## Slice for #89: Conversion, Dns, DirectoryRead, ObjectClass, Trust, DnReference, Delegation, Silo, Selection
+
+66 helpers are merged verbatim into nine files in `pack/helpers/`: `Conversion.ps1` (20),
+`Dns.ps1` (11), `DirectoryRead.ps1` (9), `ObjectClass.ps1` (8), `Trust.ps1` (4),
+`DnReference.ps1` (4), `Delegation.ps1` (3), `Silo.ps1` (4) and `Selection.ps1` (3); the
+PowerShell AST text of every function is identical to its original (398 functions in the base
+and in the tree, 0 different). `DirectoryRead.ps1` also takes `Get-MtAnssiAdCriticalObjectScope`,
+CriticalTarget and DirectUser helpers. There is no `Krbtgt.ps1` on this branch: its one helper,
+`Get-MtAnssiAdKrbtgtLink`, goes into `Rodc.ps1` with #88, because only two RODC helpers call it.
+No reference to a deleted path remains in `unit`, `tools`, `pack` or the documentation.
+With this slice alone, `pack/helpers/` holds 245 files (302 before, counted with `git ls-files`).
+
+The byte-order marks at the start of five of the source files were dropped. Such a mark
+gives the encoding of a file and is not part of the function; in the middle of a file it would
+hide the function after it.
 
 Load time: measured together with the slice for #85, see there.

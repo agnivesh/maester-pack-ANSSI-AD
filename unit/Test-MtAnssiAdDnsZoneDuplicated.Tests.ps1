@@ -102,6 +102,16 @@ Describe 'Test-MtAnssiAdDnsZoneDuplicated' {
             }
         }
 
+        It 'is skipped when only objects that are not zones were returned' {
+            Use-Zone -Zone @((New-Zone -Name 'RootDNSServers' -In System),
+                (New-Zone -Name '..TrustAnchors' -In Forest))
+
+            Test-MtAnssiAdDnsZoneDuplicated | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'No DNS zone stored in Active Directory was found'
+            }
+        }
+
         It 'fails and names a gap when a duplicate is found' {
             Use-Zone -Zone @((New-Zone -Name 'a.com' -In System), (New-Zone -Name 'a.com')) `
                 -Scope @{ Unhosted = @('DC=ForestDnsZones,DC=contoso,DC=com') }
