@@ -298,6 +298,17 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             }
         }
 
+        It 'says in the pass text that domain controllers of other domains are not read' {
+            Use-Ad
+
+            Test-MtAnssiAdDcResourceDelegation
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'Domain controllers of other domains were not read: ' +
+                'run the pack there'
+            }
+        }
+
         It 'lists the accounts with their type, allowed principals, and descriptor size, escaped' {
             Use-Ad -Row @(
                 Get-Row
