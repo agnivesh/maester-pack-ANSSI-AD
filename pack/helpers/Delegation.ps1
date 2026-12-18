@@ -1,3 +1,106 @@
+function Get-MtAnssiAdDelegationTargetType {
+    <#
+    .SYNOPSIS
+    Builds a lookup from the distinguished name of each privileged account to what it is.
+
+    .DESCRIPTION
+    Returns a hashtable, whose keys ignore case as the directory does, from distinguished name to
+    'Writable domain controller', 'Read-only domain controller' or, for another privileged
+    account, its kind and the privileged groups that reach it. A domain controller is named as
+    such even when it is also a privileged account through Domain Controllers.
+
+    .PARAMETER Controller
+    The domain controllers, as returned by Get-MtAnssiAdDomainController.
+
+    .PARAMETER PrivilegedAccount
+    The privileged accounts, as returned by Get-MtAnssiAdPrivilegedAccount.
+
+    .EXAMPLE
+    Get-MtAnssiAdDelegationTargetType -Controller $controllers -PrivilegedAccount $accounts
+
+    Returns the lookup.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [AllowNull()] [AllowEmptyCollection()]
+        [object[]] $Controller,
+
+        [AllowNull()] [AllowEmptyCollection()]
+        [object[]] $PrivilegedAccount
+    )
+
+    $typeByDn = @{}
+    foreach ($item in $PrivilegedAccount) {
+        $typeByDn[[string]$item.DistinguishedName] =
+        "$($item.Kind) privileged through $($item.Group -join ', ')"
+    }
+    foreach ($item in $Controller) {
+        $typeByDn[[string]$item.DistinguishedName] = if ($item.Type -eq 'ReadOnly') {
+            'Read-only domain controller'
+        } else { 'Writable domain controller' }
+    }
+    return $typeByDn
+}
+
+function Get-MtAnssiAdResourceDelegationPrincipal {
+    <#
+    .SYNOPSIS
+    Parses msDS-AllowedToActOnBehalfOfOtherIdentity bytes and resolves allowed principals.
+
+    .DESCRIPTION
+    Decodes the binary security descriptor with Get-MtAnssiAdSecurityDescriptorAce, extracts
+    effective allowed trustee SIDs with Get-MtAnssiAdDelegationAllowedSid, and maps each SID
+    through the TrusteeName lookup (falling back to the raw SID string). Returns Parsed = $false
+    when the descriptor bytes are missing or cannot be parsed, and Unsettled = $true when an
+    earlier Deny entry may cancel an Allow entry through a group the trustee belongs to, which
+    the ordered check cannot settle (Get-MtAnssiAdDelegationAllowedSid).
+
+    .PARAMETER Value
+    The raw attribute value collection from msDS-AllowedToActOnBehalfOfOtherIdentity.
+
+    .PARAMETER TrusteeName
+    A hashtable from SID to display name, as returned by Get-MtAnssiAdTrusteeName.
+
+    .EXAMPLE
+    Get-MtAnssiAdResourceDelegationPrincipal -Value $bytes -TrusteeName $names
+
+    Returns an object with Parsed, Principal and Unsettled.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [AllowNull()]
+        [object] $Value,
+
+        [hashtable] $TrusteeName = @{}
+    )
+
+    $bytes = $Value
+    if ($Value -isnot [byte[]]) { $bytes = @($Value)[0] }
+    if ($bytes -isnot [byte[]] -or $bytes.Length -eq 0) {
+        return [pscustomobject]@{ Parsed = $false; Principal = @(); Unsettled = $false }
+    }
+    try {
+        $aces = @(Get-MtAnssiAdSecurityDescriptorAce -Descriptor $bytes)
+    } catch {
+        return [pscustomobject]@{ Parsed = $false; Principal = @(); Unsettled = $false }
+    }
+
+    $allowed = Get-MtAnssiAdDelegationAllowedSid -Ace $aces
+    $sids = @($allowed.Sid)
+    $resolved = foreach ($sid in $sids) {
+        $label = $TrusteeName[$sid]
+        if ($label) { $label } else { $sid }
+    }
+    $parsed = ($sids.Count -gt 0) -or ($aces.Type -notcontains 'Other')
+    return [pscustomobject]@{
+        Parsed    = $parsed
+        Principal = @($resolved)
+        Unsettled = [bool]$allowed.Unsettled
+    }
+}
+
 function Read-MtAnssiAdResourceDelegation {
     <#
     .SYNOPSIS
