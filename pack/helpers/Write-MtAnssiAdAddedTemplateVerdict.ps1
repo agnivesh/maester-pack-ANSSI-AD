@@ -68,7 +68,8 @@ function Write-MtAnssiAdAddedTemplateVerdict {
     $pass = $Text.Pass -f $read.Judged.Count
     if ($read.CaCount -eq 0) {
         $pass = 'No enterprise CA was found (no enrollment service below CN=Enrollment ' +
-        'Services), so no certificate template is issued.'
+        'Services, which was read), so no certificate template is issued. A CA hidden by ' +
+        'a deny on List Contents cannot be noticed.'
     }
     return Write-MtAnssiAdPermissionVerdict -Context $Context -Finding $findings -AllowNone `
         -Object $read.Object -Gap $read.Gap -ReadNote $note -Grade 2 -Text @{

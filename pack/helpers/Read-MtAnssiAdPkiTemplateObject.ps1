@@ -19,7 +19,8 @@ function Read-MtAnssiAdPkiTemplateObject {
     .EXAMPLE
     Read-MtAnssiAdPkiTemplateObject -AdState $adState
 
-    Returns Template, Oid, OidContainer (its distinguished name), Publication and
+    Returns Template, Oid, OidContainer and CaContainer (their distinguished names),
+    IsCaContainerRead (the CA container came back with its class), Publication and
     CertificateFailure (the error when the certificates of the CAs could not be read), and
     EnrollmentService, which publish the templates.
     #>
@@ -39,6 +40,8 @@ function Read-MtAnssiAdPkiTemplateObject {
     $pks = "CN=Public Key Services,CN=Services,$configuration"
     $all = @(Search-MtAnssiAdObjectSecurity -Evidence $evidence -Scope Subtree -SearchBase $pks `
             -Attribute $attribute)
+    $caDn = "CN=Enrollment Services,$pks"
+    $caContainer = @($all | Where-Object { $_.DistinguishedName -ieq $caDn })[0]
     $service = @(Select-MtAnssiAdObjectOfClass -Object $all -Class 'pKIEnrollmentService' `
             -Below "CN=Enrollment Services,$pks")
     $certificates = Read-MtAnssiAdCaCertificate -Evidence $evidence `
@@ -49,6 +52,8 @@ function Read-MtAnssiAdPkiTemplateObject {
         Oid                = @(Select-MtAnssiAdObjectOfClass -Object $all `
                 -Class 'msPKI-Enterprise-Oid' -Below "CN=OID,$pks")
         OidContainer       = "CN=OID,$pks"
+        CaContainer        = $caDn
+        IsCaContainerRead  = $null -ne $caContainer -and @($caContainer.ObjectClass).Count -gt 0
         EnrollmentService  = $service
         Publication        = Get-MtAnssiAdTemplatePublication -EnrollmentService $service `
             -CaCertificate $certificates.Object -ConfigurationNamingContext $configuration

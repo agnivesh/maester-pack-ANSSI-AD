@@ -87,4 +87,12 @@ Describe 'Get-MtAnssiAdOidGroupLink' {
     It 'still counts an object below the container without a policy OID' {
         (Get-Link -Dn 'CN=2.B,CN=OID,CN=x').Unread.Count | Should -Be 1
     }
+
+    It 'knows the policy OID of an object that is not assessed' {
+        $result = Get-Link -Attribute @{
+            'msPKI-Cert-Template-OID' = @('1.2'); 'msDS-OIDToGroupLink' = @('x') }
+
+        $result.Unread.Count | Should -Be 1
+        $result.Known.Contains('1.2') | Should -BeTrue
+    }
 }

@@ -52,6 +52,7 @@ function Get-MtAnssiAdOidGroupLink {
         $attribute = $item.Attribute ?? @{}
         $oid = [string]@($attribute['msPKI-Cert-Template-OID'])[0]
         $target = @($attribute['msDS-OIDToGroupLink'] | Where-Object { $_ })
+        if ($oid) { $null = $seen.Add($oid) }
         $problem = Get-MtAnssiAdOidObjectProblem -OidObject $item -ContainerDn $ContainerDn
         if ($problem) {
             $unread.Add([PSCustomObject]@{
@@ -59,7 +60,6 @@ function Get-MtAnssiAdOidGroupLink {
                     Problem           = $problem })
             continue
         }
-        if ($oid) { $null = $seen.Add($oid) }
         if ($target.Count -eq 0) { continue }
         $merged = [System.Collections.Generic.HashSet[string]]::new(
             [string[]](@($group[$oid] | Where-Object { $_ }) + $target),

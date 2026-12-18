@@ -17,7 +17,8 @@
     function Use-OidTarget {
         param([hashtable] $Attribute = @{}, [hashtable] $Set = @{}, [string[]] $Published,
             [switch] $ByUsers, [hashtable] $Privileged = @{}, [object[]] $More = @(),
-            [string] $Group = $script:groupDn, [switch] $NoOid, [switch] $NoCa)
+            [string] $Group = $script:groupDn, [switch] $NoOid, [switch] $NoCa,
+            [switch] $NoCaContainer, [switch] $HideCaContainer)
         $value = @{ 'msPKI-Certificate-Policy' = @($script:policy) }
         foreach ($key in $Attribute.Keys) { $value[$key] = $Attribute[$key] }
         $other = @(Get-FixtureGroup) + @(Get-FixtureObject -Name 'Esc13 Group' -Rid '1300' -Extra @{
@@ -26,7 +27,8 @@
         $oid = if ($NoOid) { @() } else {
             Get-AddedOid -Name '1.A' -Oid $script:policy -Group $Group }
         $parameters = @{ Attribute = $value; Set = $Set; ByUsers = $ByUsers
-            Privileged = $Privileged; More = @($oid) + $More; NoCa = $NoCa }
+            Privileged = $Privileged; More = @($oid) + $More; NoCa = $NoCa
+            NoCaContainer = $NoCaContainer; HideCaContainer = $HideCaContainer }
         if ($Published) { $parameters.Published = $Published }
         Use-AddedTarget @parameters
     }
@@ -50,6 +52,26 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $true
 
         Assert-Detail -Result 'the 0 published certificate templates'
+    }
+
+    It 'is skipped, and says why, when the container of the CAs <Name>' -ForEach @(
+        @{ Name = 'was not returned'; Switch = @{ NoCaContainer = $true } }
+        @{ Name = 'hides its class'; Switch = @{ HideCaContainer = $true } }
+    ) {
+        Use-OidTarget -NoCa -ByUsers @Switch
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'list of CAs could not be read' `
+            -Without 'templates of a CA may be missing'
+    }
+
+    It 'says that a CA hidden by a deny on List Contents cannot be noticed' {
+        Use-OidTarget -NoCa
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $true
+
+        Assert-Detail -Result 'deny on List Contents cannot be noticed'
     }
 
     It 'passes without any CA, and says so' {
@@ -97,6 +119,23 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
 
         Assert-Detail -Skipped 'CN=OID.*class of the object was not returned'
+    }
+
+    It 'judges a group of scope <Scope> and category <Category>' -ForEach @(
+        @{ Scope = 'Unknown'; Category = 'Distribution';
+            Like = 'scope of the group was not read'; Not = 'distribution' }
+        @{ Scope = ''; Category = 'Security';
+            Like = 'scope of the group was not read'; Not = 'distribution' }
+        @{ Scope = 'Universal'; Category = 'Distribution';
+            Like = 'a distribution group, not a security group'; Not = 'scope of the group was not read' }
+    ) {
+        $odd = Get-FixtureObject -Name 'Esc13 Group' -Rid '1300' -Extra @{
+            GroupScope = $Scope; GroupCategory = $Category }
+        Use-OidTarget -ByUsers -Privileged @{ Group = @(Get-FixtureGroup) + $odd }
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $false
+
+        Assert-Detail -Result $Like -Without $Not
     }
 
     It 'passes in a forest without any link' {

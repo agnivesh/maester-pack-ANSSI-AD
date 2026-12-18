@@ -40,10 +40,12 @@ function Add-MtAnssiAdOidGroupDetail {
     if ($wanted.Count -eq 0) { return '' }
     $name = @{}
     $scope = @{}
+    $category = @{}
     foreach ($item in $Context.Principal) {
         if ($wanted.Contains([string]$item.DistinguishedName)) {
             $name[[string]$item.DistinguishedName] = [string]$item.Name
             $scope[[string]$item.DistinguishedName] = [string]$item.GroupScope
+            $category[[string]$item.DistinguishedName] = [string]$item.GroupCategory
         }
     }
     $privileged = [System.Collections.Generic.HashSet[string]]::new(
@@ -57,7 +59,7 @@ function Add-MtAnssiAdOidGroupDetail {
         $row | Add-Member -NotePropertyName DisplayName -NotePropertyValue "gives $label" -Force
     }
     $line = Format-MtAnssiAdOidGroupLine -GroupDn @($wanted) -Name $name `
-        -Scope $scope -Privileged $privileged `
+        -Scope $scope -Category $category -Privileged $privileged `
         -IsListComplete ([bool]$Context.Privileged.Complete)
     return "`n`nThe groups that the templates give:`n`n" + ($line -join "`n")
 }

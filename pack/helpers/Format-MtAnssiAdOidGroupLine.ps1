@@ -21,6 +21,10 @@ function Format-MtAnssiAdOidGroupLine {
     DomainLocal). Microsoft demands a universal security group without members for a link; a
     group of another scope is reported with the warning that the link may have no effect.
 
+    .PARAMETER Category
+    A table from the distinguished name of a collected group to its category (Security or
+    Distribution).
+
     .PARAMETER Privileged
     The set of the distinguished names of the privileged groups.
 
@@ -45,6 +49,8 @@ function Format-MtAnssiAdOidGroupLine {
         [Parameter(Mandatory)]
         [hashtable] $Scope,
 
+        [hashtable] $Category = @{},
+
         [Parameter(Mandatory)]
         [System.Collections.Generic.HashSet[string]] $Privileged,
 
@@ -54,12 +60,8 @@ function Format-MtAnssiAdOidGroupLine {
 
     foreach ($dn in ($GroupDn | Sort-Object)) {
         $label = Get-MtSafeMarkdown (@($Name[$dn], $dn).Where({ $_ }, 'First')[0])
-        $warning = ''
-        if ($Scope[$dn] -and $Scope[$dn] -ne 'Universal') {
-            $warning = " It is a $($Scope[$dn]) group, not a universal one: Microsoft demands a " +
-            'universal security group without members for a link, so the link may have no ' +
-            'effect. This was not verified, and the template is reported all the same.'
-        }
+        $warning = Get-MtAnssiAdOidGroupWarning -Scope ([string]$Scope[$dn]) `
+            -Category ([string]$Category[$dn])
         if (-not $Name.ContainsKey($dn)) {
             "- ${label}: not among the collected groups (another domain, or not returned): " +
             'its rights are not known.'

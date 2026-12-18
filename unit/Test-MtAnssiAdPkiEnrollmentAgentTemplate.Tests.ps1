@@ -10,11 +10,13 @@
     function Use-AgentTarget {
         param([hashtable] $Attribute = @{}, [hashtable] $Set = @{}, [hashtable[]] $Ace = @(),
             [string[]] $Published, [switch] $ByUsers, [hashtable] $Privileged = @{},
-            [object[]] $More = @(), [switch] $NoCa)
+            [object[]] $More = @(), [switch] $NoCa, [switch] $NoCaContainer,
+            [switch] $HideCaContainer)
         $value = @{ pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.20.2.1') }
         foreach ($key in $Attribute.Keys) { $value[$key] = $Attribute[$key] }
         $parameters = @{ Attribute = $value; Set = $Set; Ace = $Ace; ByUsers = $ByUsers
-            Privileged = $Privileged; More = $More; NoCa = $NoCa }
+            Privileged = $Privileged; More = $More; NoCa = $NoCa
+            NoCaContainer = $NoCaContainer; HideCaContainer = $HideCaContainer }
         if ($Published) { $parameters.Published = $Published }
         Use-AddedTarget @parameters
     }
@@ -50,6 +52,26 @@ Describe 'Test-MtAnssiAdPkiEnrollmentAgentTemplate' {
             pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.20.2.1', '2.5.29.37.0') }
 
         Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+    }
+
+    It 'is skipped, and says why, when the container of the CAs <Name>' -ForEach @(
+        @{ Name = 'was not returned'; Switch = @{ NoCaContainer = $true } }
+        @{ Name = 'hides its class'; Switch = @{ HideCaContainer = $true } }
+    ) {
+        Use-AgentTarget -NoCa -ByUsers @Switch
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'list of CAs could not be read' `
+            -Without 'templates of a CA may be missing'
+    }
+
+    It 'says that a CA hidden by a deny on List Contents cannot be noticed' {
+        Use-AgentTarget -NoCa
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+
+        Assert-Detail -Result 'deny on List Contents cannot be noticed'
     }
 
     It 'passes without any CA, and says so' {

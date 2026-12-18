@@ -31,12 +31,22 @@ function Get-AddedOid {
         -Attribute $value
 }
 
+# The container below which the CAs are, which exists in a forest without AD CS too.
+function Get-CaContainer {
+    param([switch] $Omit, [switch] $Hide)
+    if ($Omit) { return }
+    $class = if ($Hide) { $null } else { 'container' }
+    Get-DirectoryObject -Dn "CN=Enrollment Services,$script:pks" -Class $class `
+        -Default 'container'
+}
+
 # The directory of a forest with one CA that publishes the templates named in Published, and
 # trusts it for logon. The template User is there too, as in a default forest.
 function Use-AddedTarget {
     param([string] $Name = 'Target_1', [hashtable] $Attribute = @{}, [hashtable] $Set = @{},
         [hashtable[]] $Ace = @(), [string[]] $Published = @($Name), [switch] $ByUsers,
-        [hashtable] $Privileged = @{}, [object[]] $More = @(), [switch] $NoCa)
+        [hashtable] $Privileged = @{}, [object[]] $More = @(), [switch] $NoCa,
+        [switch] $NoCaContainer, [switch] $HideCaContainer)
     $item = Get-AddedTemplate -Name $Name -Attribute $Attribute -Set $Set -Ace $Ace `
         -ByUsers:$ByUsers
     $user = Get-AddedTemplate -Name 'User' -ByUsers -Attribute @{
@@ -46,6 +56,7 @@ function Use-AddedTarget {
         $item
         $user
         $More
+        Get-CaContainer -Omit:$NoCaContainer -Hide:$HideCaContainer
         if (-not $NoCa) {
             Get-DirectoryObject -Dn "CN=CA1,CN=Enrollment Services,$script:pks" `
                 -Class 'pKIEnrollmentService' -Attribute @{
@@ -114,6 +125,7 @@ function Use-DefaultForest {
     Use-PermissionAd -Privileged $Privileged -Object @(
         $item
         $container
+        Get-CaContainer
         Get-DirectoryObject -Dn "CN=CA1,CN=Enrollment Services,$script:pks" `
             -Class 'pKIEnrollmentService' -Attribute @{
             certificateTemplates = $script:defaultPublished; cACertificate = $certificate }

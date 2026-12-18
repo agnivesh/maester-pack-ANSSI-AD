@@ -32,6 +32,26 @@ Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
             '2 templates of this kind are published by no CA')
     }
 
+    It 'is skipped, and says why, when the container of the CAs <Name>' -ForEach @(
+        @{ Name = 'was not returned'; Switch = @{ NoCaContainer = $true } }
+        @{ Name = 'hides its class'; Switch = @{ HideCaContainer = $true } }
+    ) {
+        Use-AddedTarget -NoCa -ByUsers @Switch
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'list of CAs could not be read' `
+            -Without 'templates of a CA may be missing'
+    }
+
+    It 'says that a CA hidden by a deny on List Contents cannot be noticed' {
+        Use-AddedTarget -NoCa
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result 'deny on List Contents cannot be noticed'
+    }
+
     It 'passes without any CA, and says so' {
         Use-AddedTarget -ByUsers -NoCa
 
