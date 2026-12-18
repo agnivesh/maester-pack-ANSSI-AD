@@ -7,8 +7,10 @@
     Finds the computer account that Microsoft Entra seamless single sign-on creates in a forest,
     AZUREADSSOACC$, by its name and by its service principal names, and fails when the Kerberos
     key of the account is old (the password was changed more than 30 days ago), when delegation
-    is set on the account or to it, or when the account allows no AES type. Its Kerberos
-    key is shared with Entra ID: whoever holds it can forge tickets that sign in as any
+    is set on the account or to it, or when the account allows no AES type. The severity is
+    Medium when the only problem is a password from 31 to 90 days old, and High otherwise.
+
+    Its Kerberos key is shared with Entra ID: whoever holds it can forge tickets that sign in as any
     synchronized user.
 
     This check is not part of the ANSSI checklist.
@@ -89,6 +91,8 @@
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $verdict.Text
         return $null
     }
-    Add-MtTestResultDetail -Result $verdict.Text
+    $severity = @{}
+    if ($verdict.Severity) { $severity['Severity'] = $verdict.Severity }
+    Add-MtTestResultDetail @severity -Result $verdict.Text
     return $verdict.Pass
 }

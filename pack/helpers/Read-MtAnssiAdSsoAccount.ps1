@@ -5,11 +5,12 @@ function Read-MtAnssiAdSsoAccount {
 
     .DESCRIPTION
     Asks the domain controller, with the pack's own search, for the objects whose sAMAccountName
-    is AZUREADSSOACC$ or that hold a service principal name with one of the host names that
-    Microsoft documents for Seamless SSO: autologon.microsoftazuread-sso.com,
-    aadg.windows.net.nsatc.net and, for Azure Government, autologon.microsoft.us. The SPN finds an
-    account that was renamed. Returns Account, the rows found (sAMAccountName, pwdLastSet,
-    userAccountControl, msDS-SupportedEncryptionTypes, msDS-AllowedToDelegateTo, and the
+    is AZUREADSSOACC$ or that hold one of the service principal names that Seamless SSO registers,
+    given in full so that the directory can use its index: HTTP/, HOST/ and RestrictedKrbHost/
+    with autologon.microsoftazuread-sso.com, and HTTP/ and HOST/ with aadg.windows.net.nsatc.net.
+    Microsoft does not list the names; they come from published descriptions of the account. The
+    SPN finds an account that was renamed. Returns Account, the rows found (sAMAccountName,
+    pwdLastSet, userAccountControl, msDS-SupportedEncryptionTypes, msDS-AllowedToDelegateTo, and the
     msDS-AllowedToActOnBehalfOfOtherIdentity bytes), and Gap, the sentence for a read that was
     not possible: no domain partition in the root DSE, or a failed search.
 
@@ -39,10 +40,11 @@ function Read-MtAnssiAdSsoAccount {
         return [pscustomobject]@{ Account = @(); Gap = 'The domain partition was not returned ' +
             'by the root DSE, so the account of seamless single sign-on was not searched.' }
     }
+    $names = 'HTTP/autologon.microsoftazuread-sso.com', 'HOST/autologon.microsoftazuread-sso.com',
+    'RestrictedKrbHost/autologon.microsoftazuread-sso.com', 'HTTP/aadg.windows.net.nsatc.net',
+    'HOST/aadg.windows.net.nsatc.net'
     $filter = '(|(sAMAccountName=AZUREADSSOACC$)' +
-    '(servicePrincipalName=*autologon.microsoftazuread-sso.com*)' +
-    '(servicePrincipalName=*aadg.windows.net.nsatc.net*)' +
-    '(servicePrincipalName=*autologon.microsoft.us*))'
+    (($names | ForEach-Object { "(servicePrincipalName=$_)" }) -join '') + ')'
     $attribute = @('sAMAccountName', 'pwdLastSet', 'userAccountControl',
         'msDS-SupportedEncryptionTypes', 'msDS-AllowedToDelegateTo')
     try {

@@ -6,7 +6,8 @@ function Format-MtAnssiAdSsoVerdict {
     .DESCRIPTION
     Fails when any account has a finding, and then also names what was not assessed. Otherwise
     skips when something was not assessed, and passes when nothing was. Returns Pass, Skip and
-    Text, the result or the reason to skip. A table lists the findings of the failing result.
+    Text, the result or the reason to skip, and Severity, the worst of the accounts (High or
+    Medium; empty without a finding). A table lists the findings of the failing result.
 
     .PARAMETER Account
     The accounts of Get-MtAnssiAdSsoAccountFinding.
@@ -33,6 +34,8 @@ function Format-MtAnssiAdSsoVerdict {
     $lines = [System.Collections.Generic.List[string]]::new()
     $rows = [System.Collections.Generic.List[object]]::new()
     $unassessed = 0
+    $severity = if (@($Account | Where-Object Severity -EQ 'High').Count -gt 0) {
+        'High' } else { 'Medium' }
     foreach ($item in $Account) {
         $parts = [System.Collections.Generic.List[string]]::new()
         if ($null -ne $item.AgeDays) { $parts.Add("password changed $($item.AgeDays) days ago") }
@@ -51,11 +54,12 @@ function Format-MtAnssiAdSsoVerdict {
             [ordered]@{ 'Account' = { $_.Name }; 'Finding' = { $_.Finding } })
         $head = "Found $($rows.Count) problem(s) on the account of Microsoft Entra seamless " +
             'single sign-on.'
-        return [pscustomobject]@{ Pass = $false; Skip = $false; Text = "$head $details`n`n$table" }
+        return [pscustomobject]@{ Pass = $false; Skip = $false; Severity = $severity
+            Text = "$head $details`n`n$table" }
     }
     if ($unassessed -gt 0) {
-        return [pscustomobject]@{ Pass = $null; Skip = $true; Text = $details }
+        return [pscustomobject]@{ Pass = $null; Skip = $true; Severity = ''; Text = $details }
     }
     $asked = 'The account of Microsoft Entra seamless single sign-on is as Microsoft asks.'
-    return [pscustomobject]@{ Pass = $true; Skip = $false; Text = "$asked $details" }
+    return [pscustomobject]@{ Pass = $true; Skip = $false; Severity = ''; Text = "$asked $details" }
 }

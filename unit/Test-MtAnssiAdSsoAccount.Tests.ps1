@@ -111,9 +111,11 @@ Describe 'Test-MtAnssiAdSsoAccount' {
                 -ParameterFilter {
                 $SearchBase -eq 'DC=contoso,DC=com' -and
                 $Filter -match 'sAMAccountName=AZUREADSSOACC\$' -and
-                $Filter -match 'servicePrincipalName=\*autologon\.microsoftazuread-sso\.com\*' -and
-                $Filter -match 'servicePrincipalName=\*aadg\.windows\.net\.nsatc\.net\*' -and
-                $Filter -match 'servicePrincipalName=\*autologon\.microsoft\.us\*' -and
+                $Filter -match '\(servicePrincipalName=HTTP/autologon\.microsoftazuread-sso' -and
+                $Filter -match '\(servicePrincipalName=HOST/autologon\.microsoftazuread-sso' -and
+                $Filter -match 'servicePrincipalName=RestrictedKrbHost/autologon\.' -and
+                $Filter -match '\(servicePrincipalName=HTTP/aadg\.windows\.net\.nsatc\.net\)' -and
+                $Filter -notmatch 'servicePrincipalName=\*' -and
                 $BinaryAttribute -contains 'msDS-AllowedToActOnBehalfOfOtherIdentity'
             }
         }
@@ -289,6 +291,56 @@ Describe 'Test-MtAnssiAdSsoAccount' {
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'SECOND' -and $Result -match '90 days'
             }
+        }
+    }
+
+    Context 'severity' {
+        It 'is <Severity> for <Name>' -ForEach @(
+            @{ Name = 'a password 31 days old'; Severity = 'Medium'; Days = 31 }
+            @{ Name = 'a password 90 days old'; Severity = 'Medium'; Days = 90 }
+            @{ Name = 'a password 91 days old'; Severity = 'High'; Days = 91 }
+        ) {
+            Use-Ad -Rows @(New-SsoRow -PwdLastSet (Get-TickText -DaysAgo $Days))
+
+            $null = Test-MtAnssiAdSsoAccount
+
+            $filter = [scriptblock]::Create("`$Severity -eq '$Severity'")
+            Should -Invoke @script:detail -ParameterFilter $filter
+        }
+
+        It 'is High for a password that was never set' {
+            Use-Ad -Rows @(New-SsoRow -PwdLastSet '0')
+
+            $null = Test-MtAnssiAdSsoAccount
+
+            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'High' }
+        }
+
+        It 'is High for delegation, even when the password is only 31 days old' {
+            Use-Ad -Rows @(New-SsoRow -PwdLastSet (Get-TickText -DaysAgo 31) `
+                    -DelegateTo @('cifs/dc1'))
+
+            $null = Test-MtAnssiAdSsoAccount
+
+            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'High' }
+        }
+
+        It 'is High for an encryption type without AES, even when the password is 31 days old' {
+            Use-Ad -Rows @(New-SsoRow -PwdLastSet (Get-TickText -DaysAgo 31) -EncryptionType '4')
+
+            $null = Test-MtAnssiAdSsoAccount
+
+            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'High' }
+        }
+
+        It 'is the worst severity of several accounts' {
+            Use-Ad -Rows @(
+                New-SsoRow -PwdLastSet (Get-TickText -DaysAgo 40)
+                New-SsoRow -Name 'SECOND$' -PwdLastSet (Get-TickText -DaysAgo 200))
+
+            $null = Test-MtAnssiAdSsoAccount
+
+            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'High' }
         }
     }
 
