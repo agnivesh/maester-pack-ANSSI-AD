@@ -63,34 +63,16 @@
     $zones = @($read.Row)
     $result = Get-MtAnssiAdDuplicateDnsZone -Zone $zones
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $gap = [System.Collections.Generic.List[string]]::new()
-    if (@($scope.Unhosted).Count -gt 0) {
-        $gap.Add('The domain controller read does not hold these DNS partitions, whose zones ' +
-            "were not compared: $(Get-MtSafeMarkdown (@($scope.Unhosted) -join ', ')).")
-    }
-    if (@($scope.UnreadCrossRef).Count -gt 0) {
-        $gap.Add('These objects of CN=Partitions were returned without their nCName or their ' +
-            'class, so a partition that holds DNS zones may have been missed: ' +
-            "$(Get-MtSafeMarkdown (@($scope.UnreadCrossRef) -join ', ')).")
-    }
-    if ($result.Unparsed -gt 0) {
-        $gap.Add("$($result.Unparsed) DNS object(s) have a distinguished name the pack cannot " +
-            'read, so they were not compared.')
-    }
-    if ($zones.Count -eq 0) {
-        $gap.Add('No DNS zone stored in Active Directory was found: the identity may lack read ' +
-            'access, or DNS may not be stored in Active Directory.')
-    }
-    foreach ($text in $read.Failure, $listObject.Gap) { if ($text) { $gap.Add($text.Trim()) } }
+    $gap = @(Get-MtAnssiAdDuplicateDnsZoneGap -Scope $scope -Read $read -Result $result `
+            -ListObjectGap $listObject.Gap) -join ' '
     $ignored = "Not judged: $($result.Conflict) conflict object(s), $($result.RootHint) " +
         "RootDNSServers object(s), $($result.Internal) object(s) whose name starts with two dots."
     $note = "$($scope.Note)$($read.Note) $($listObject.Note) $ignored".Trim()
     $found = @($result.Duplicate)
     Write-Verbose "DNS zones: $($zones.Count), stored in several partitions: $($found.Count)"
 
-    if ($found.Count -eq 0 -and $gap.Count -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom `
-            -SkippedCustomReason "$($gap -join ' ') $note"
+    if ($found.Count -eq 0 -and $gap) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "$gap $note"
         return $null
     }
     if ($found.Count -eq 0) {
@@ -99,14 +81,14 @@
         return $true
     }
 
-    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $found -DefaultDomain $scope.DnsRoot `
-        -Column ([ordered]@{
+    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $found `
+        -DefaultDomain $scope.DnsRoot -Column ([ordered]@{
             'Zone'      = { $_.Name }
             'Stored in' = { $_.Place -join '; ' }
         })
     Add-MtTestResultDetail -Result ("$($found.Count) DNS zone(s) are stored in more than one " +
         'partition. Keep one copy of each zone, after a backup. The DNS server probably logs ' +
         'event 4515 for these zones. ANSSI lists this as a warning, not as a vulnerability. ' +
-        "$($gap -join ' ') $note`n`n$table")
+        "$gap $note`n`n$table")
     return $false
 }

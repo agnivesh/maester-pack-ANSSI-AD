@@ -10,11 +10,9 @@
     hides its class is judged too. Names are compared without regard to case. A name in two or
     more places is returned in Duplicate, with its Name and the Place list.
 
-    Three kinds of object are not judged and are counted: conflict objects (Conflict, a name with
-    CNF: that replication made when two domain controllers created the same name), the root hints
-    zone RootDNSServers (RootHint), and the objects whose name starts with two dots (Internal:
-    deleted zones that the DNS server keeps, and trust anchors). An object whose distinguished
-    name does not fit the pattern is counted in Unparsed: it is not assessed.
+    Three kinds of object are not judged and are counted (Get-MtAnssiAdDnsZoneKind): Conflict,
+    RootHint and Internal. An object whose distinguished name does not fit the pattern is counted
+    in Unparsed: it is not assessed.
 
     .PARAMETER Zone
     The dnsZone objects, as Read-MtAnssiAdDnsZone returns them in Row.
@@ -32,32 +30,27 @@
         [object[]] $Zone
     )
 
+    $pattern = '^DC=((?:[^,\\]|\\.)+),CN=MicrosoftDNS,(.+)$'
     $placeByName = @{}
-    $conflict = 0
-    $rootHint = 0
-    $internal = 0
+    $count = @{ Conflict = 0; RootHint = 0; Internal = 0 }
     $unparsed = 0
     foreach ($item in $Zone) {
-        $dn = [string]$item.DistinguishedName
-        if ($dn -notmatch '^DC=((?:[^,\\]|\\.)+),CN=MicrosoftDNS,(.+)$') {
+        if ([string]$item.DistinguishedName -notmatch $pattern) {
             $unparsed++
             continue
         }
         $name = $Matches[1]
         $place = $Matches[2]
-        if ($name -match '\\0ACNF:|\nCNF:') {
-            $conflict++
-        } elseif ($name -ieq 'RootDNSServers') {
-            $rootHint++
-        } elseif ($name.StartsWith('..')) {
-            $internal++
-        } else {
-            $key = $name.ToLowerInvariant()
-            if (-not $placeByName.ContainsKey($key)) {
-                $placeByName[$key] = [ordered]@{ Name = $name; Place = @{} }
-            }
-            $placeByName[$key].Place[$place.ToLowerInvariant()] = $place
+        $kind = Get-MtAnssiAdDnsZoneKind -Name $name
+        if ($kind -ne 'Zone') {
+            $count[$kind]++
+            continue
         }
+        $key = $name.ToLowerInvariant()
+        if (-not $placeByName.ContainsKey($key)) {
+            $placeByName[$key] = [ordered]@{ Name = $name; Place = @{} }
+        }
+        $placeByName[$key].Place[$place.ToLowerInvariant()] = $place
     }
 
     $duplicate = foreach ($entry in $placeByName.Values) {
@@ -69,9 +62,9 @@
     }
     return [pscustomobject]@{
         Duplicate = @($duplicate | Sort-Object -Property Name)
-        Conflict  = $conflict
-        RootHint  = $rootHint
-        Internal  = $internal
+        Conflict  = $count.Conflict
+        RootHint  = $count.RootHint
+        Internal  = $count.Internal
         Unparsed  = $unparsed
     }
 }
