@@ -69,6 +69,13 @@ checkpoint fully and 15 in part. `COVERAGE.csv` in the repository says what is m
   Admins group of the root by its SID and say that its members were not checked there.
 - Read-only domain controllers and their krbtgt accounts come from Maester's data and from the pack's
   own search, and the result names those that only one of the two found.
+- Checks 008 and 010 treat the domain controllers of other domains of the forest as privileged
+  targets, by host name, from the entries of the configuration partition that Maester returns; the
+  result table names their domain. They do not pass when a domain controller entry has no host name,
+  or when a target names a controller by a GUID that no controller of the scanned domain holds
+  while the forest has controllers of other domains. Their result says that accounts of other
+  domains are not read. Check 009 says in its passing result that the domain controllers of other
+  domains were not read.
 
 ### Pack
 

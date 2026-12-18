@@ -43,7 +43,9 @@ What the test does not check:
 
 - Servers that are sensitive for another reason than their account being in a privileged group,
   such as certification authorities or administration servers.
-- Domain controllers of other domains of the forest.
+- Domain controllers of other domains of the forest, and accounts of other domains: their
+  objects are not readable from here, and the passing result says so. Run the pack against
+  each domain.
 - In a child domain, the members of Enterprise Admins of the forest root, who administer the domain
   too. Every pass and every failure says so: run the pack against the forest root domain too.
   Neither run judges an account of this domain that is an administrator only through that group:

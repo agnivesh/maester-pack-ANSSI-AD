@@ -63,7 +63,7 @@
     $accounts = @($read.Account)
     $findings = @($accounts | Where-Object { $_.ProtocolTransition -eq $true })
     $unassessed = @($accounts | Where-Object { $null -eq $_.ProtocolTransition }).Count
-    $gaps = @($read.UnreadText)
+    $gaps = @($read.UnreadText, $read.ForeignGap)
     if ($unassessed -gt 0) {
         $gaps += "$unassessed of $($accounts.Count) accounts with constrained delegation to a " +
         'domain controller or to krbtgt could not be assessed: their userAccountControl was ' +
