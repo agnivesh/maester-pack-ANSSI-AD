@@ -20,12 +20,14 @@ It reads the certificate templates below `CN=Public Key Services,CN=Services` of
 
 Every right to enroll that a principal outside the privileged set holds on such a template is a finding: the enrollment right, all extended rights, or full control. A group that only issues certificates for others is a finding too: the test cannot see the restrictions of the CA, so it reports the possibility, and the restrictions are the way to lower the risk. The privileged set is that of ANSSI-AD-003, and so are the rules for a right that may be legitimate (it is listed, and the test does not pass), for deny entries and for conditions.
 
-What a default Windows Server 2022 or 2025 forest returns, from the default templates and their permissions (not yet confirmed in a lab): the test passes. The templates with this usage (`EnrollmentAgent`, `EnrollmentAgentOffline`, `MachineEnrollmentAgent` and `CEPEncryption`) can be enrolled in by Domain Admins and Enterprise Admins only, and a CA does not publish them until an administrator does.
+What a default Windows Server 2022 or 2025 forest returns, from the default templates and their permissions (not yet confirmed in a lab): the test passes. The templates with this usage (`EnrollmentAgent`, `EnrollmentAgentOffline`, `MachineEnrollmentAgent` and `CEPEncryption`) can be enrolled in by Domain Admins and Enterprise Admins only, and a CA does not publish them until an administrator does. A new enterprise CA publishes a set of default templates (Microsoft documents it for Windows Server 2008, [Certificate Templates Overview](https://learn.microsoft.com/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc730826(v=ws.10)); for Windows Server 2022 and 2025 it is not documented, and the set used here, which adds Domain Controller Authentication, is taken from the listing of a later CA: not confirmed in a lab).
 
 The test does not pass on data it could not read:
 
 - A template whose owner, permissions or class were not returned is not assessed, whatever its kind, since an object that hides its class can hide its usage too. Neither is one that a CA publishes but that was not found. A usage attribute that the identity may not read looks like one that is not set: the directory omits it. The result names them.
 - In List Object mode (third character of `dSHeuristics` is 1), an object can be hidden without a trace. The test does not pass then, unless it finds a right.
+- A template that also holds Any Purpose is left to check 104, which reports a template for any purpose once: such a certificate can be used as an enrollment agent certificate for version 1 templates too (SpecterOps, 2022).
+- It passes, and says so, when no CA was found (no enrollment service below `CN=Enrollment Services`) and the container was read: nothing is issued, so no template matters. An object there that hides its class may be a CA, and the test does not pass then.
 - It is skipped when a search fails, and the result gives the error.
 
 Some things are not checked:
@@ -37,6 +39,7 @@ Some things are not checked:
 #### Related links
 
 - [SpecterOps: Certified Pre-Owned (ESC3)](https://specterops.io/blog/2021/06/17/certified-pre-owned/)
+- [SpecterOps: Certificates and Pwnage and Patches, Oh My!](https://specterops.io/blog/2022/11/09/certificates-and-pwnage-and-patches-oh-my/)
 - [Microsoft: Manage certificate templates](https://learn.microsoft.com/windows-server/identity/ad-cs/manage-certificate-templates)
 
 <!--- Results --->

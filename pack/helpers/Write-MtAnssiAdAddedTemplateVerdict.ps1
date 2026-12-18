@@ -9,8 +9,9 @@ function Write-MtAnssiAdAddedTemplateVerdict {
     was not read; without a finding the test is skipped when a template, an OID object or the
     list of objects was not read, and passes otherwise, also when no template of the kind
     exists. The result says how many templates need an approval, which are no finding, and how
-    many no CA publishes. For the kind OidGroup it names the groups and says whether a CA
-    trusted for logon publishes the template (Get-MtAnssiAdPublicationNote).
+    many no CA publishes. Without any CA it passes and says so. For the kind OidGroup it names
+    the groups and says whether a CA trusted for logon publishes the template
+    (Get-MtAnssiAdPublicationNote).
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Configuration category.
@@ -64,10 +65,15 @@ function Write-MtAnssiAdAddedTemplateVerdict {
         $note += " $($read.UnpublishedCount) templates of this kind are published by no CA: " +
         'they are no finding until one does.'
     }
+    $pass = $Text.Pass -f $read.Judged.Count
+    if ($read.CaCount -eq 0) {
+        $pass = 'No enterprise CA was found (no enrollment service below CN=Enrollment ' +
+        'Services), so no certificate template is issued.'
+    }
     return Write-MtAnssiAdPermissionVerdict -Context $Context -Finding $findings -AllowNone `
         -Object $read.Object -Gap $read.Gap -ReadNote $note -Grade 2 -Text @{
         Scope = $Text.Scope
         Risk  = $risk
-        Pass  = $Text.Pass -f $read.Judged.Count
+        Pass  = $pass
     }
 }

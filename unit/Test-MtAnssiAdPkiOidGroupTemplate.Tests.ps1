@@ -17,7 +17,7 @@
     function Use-OidTarget {
         param([hashtable] $Attribute = @{}, [hashtable] $Set = @{}, [string[]] $Published,
             [switch] $ByUsers, [hashtable] $Privileged = @{}, [object[]] $More = @(),
-            [string] $Group = $script:groupDn, [switch] $NoOid)
+            [string] $Group = $script:groupDn, [switch] $NoOid, [switch] $NoCa)
         $value = @{ 'msPKI-Certificate-Policy' = @($script:policy) }
         foreach ($key in $Attribute.Keys) { $value[$key] = $Attribute[$key] }
         $other = @(Get-FixtureGroup) + @(Get-FixtureObject -Name 'Esc13 Group' -Rid '1300' -Extra @{
@@ -26,7 +26,7 @@
         $oid = if ($NoOid) { @() } else {
             Get-AddedOid -Name '1.A' -Oid $script:policy -Group $Group }
         $parameters = @{ Attribute = $value; Set = $Set; ByUsers = $ByUsers
-            Privileged = $Privileged; More = @($oid) + $More }
+            Privileged = $Privileged; More = @($oid) + $More; NoCa = $NoCa }
         if ($Published) { $parameters.Published = $Published }
         Use-AddedTarget @parameters
     }
@@ -42,6 +42,51 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
 
         Assert-Detail -Result '1 published certificate templates whose issuance policy' `
             -Severity 'High'
+    }
+
+    It 'passes with the templates that Windows installs' {
+        Use-DefaultForest
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $true
+
+        Assert-Detail -Result 'the 0 published certificate templates'
+    }
+
+    It 'passes without any CA, and says so' {
+        Use-OidTarget -ByUsers -NoCa
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $true
+
+        Assert-Detail -Result 'No enterprise CA was found'
+    }
+
+    It 'passes without any CA although a template was not read' {
+        Use-OidTarget -NoCa -Set @{ NoDescriptor = $true }
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $true
+
+        Assert-Detail -Result 'No enterprise CA was found'
+    }
+
+    It 'is skipped when an object below Enrollment Services hides its class' {
+        $hiddenCa = Get-DirectoryObject -Dn "CN=CA2,CN=Enrollment Services,$script:pks" `
+            -Class $null -Default 'pKIEnrollmentService'
+        Use-OidTarget -More $hiddenCa -NoCa
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'CA2.*list of templates of a CA may be missing'
+    }
+
+    It 'says that a linked group is not a universal group, and reports it all the same' {
+        $global = Get-FixtureObject -Name 'Esc13 Group' -Rid '1300' -Extra @{
+            GroupScope = 'Global' }
+        Use-OidTarget -ByUsers -Privileged @{ Group = @(Get-FixtureGroup) + $global }
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $false
+
+        Assert-Detail -Result ('It is a Global group, not a universal one' +
+            '[\s\S]*reported all the same')
     }
 
     It 'passes in a forest without any link' {
@@ -87,6 +132,15 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $false
 
         Assert-Detail -Result 'CN=Far,CN=Users,DC=other,DC=com: not among the collected groups'
+    }
+
+    It 'names the policies that have no OID object' {
+        Use-OidTarget -ByUsers -Attribute @{ 'msPKI-Certificate-Policy' = @('1.2.3.4') }
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $true
+
+        Assert-Detail -Result ('1 issuance policies of published templates have no OID object' +
+            '[\s\S]*1\.2\.3\.4 \(Target\\_1\)')
     }
 
     It 'passes for a template <Name>' -ForEach @(
@@ -153,7 +207,24 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
 
         Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
 
-        Assert-Detail -Skipped 'policy OID was not returned'
+        Assert-Detail -Skipped 'Its policy OID .* was not returned'
+    }
+
+    It 'is skipped when <Name>' -ForEach @(
+        @{ Name = 'an OID object has no policy OID, whatever its link'
+            Attribute = @{ 'msDS-OIDToGroupLink' = @() }
+            Like = 'Its policy OID .* was not returned' }
+        @{ Name = 'a link is not a distinguished name'
+            Attribute = @{ 'msPKI-Cert-Template-OID' = @('9.9'); 'msDS-OIDToGroupLink' = @('x') }
+            Like = 'not a distinguished name that can be read' }
+    ) {
+        $odd = Get-DirectoryObject -Dn "CN=2.B,CN=OID,$script:pks" `
+            -Class 'msPKI-Enterprise-Oid' -Attribute $Attribute
+        Use-OidTarget -More $odd
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped $Like
     }
 
     It 'fails for a right although an OID object was not read' {

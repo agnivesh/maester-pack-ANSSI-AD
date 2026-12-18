@@ -10,11 +10,11 @@
     function Use-AgentTarget {
         param([hashtable] $Attribute = @{}, [hashtable] $Set = @{}, [hashtable[]] $Ace = @(),
             [string[]] $Published, [switch] $ByUsers, [hashtable] $Privileged = @{},
-            [object[]] $More = @())
+            [object[]] $More = @(), [switch] $NoCa)
         $value = @{ pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.20.2.1') }
         foreach ($key in $Attribute.Keys) { $value[$key] = $Attribute[$key] }
         $parameters = @{ Attribute = $value; Set = $Set; Ace = $Ace; ByUsers = $ByUsers
-            Privileged = $Privileged; More = $More }
+            Privileged = $Privileged; More = $More; NoCa = $NoCa }
         if ($Published) { $parameters.Published = $Published }
         Use-AddedTarget @parameters
     }
@@ -32,8 +32,50 @@ Describe 'Test-MtAnssiAdPkiEnrollmentAgentTemplate' {
 
         Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
 
-        Assert-Detail -Result '1 published certificate templates that give an enrollment agent certificate' `
+        Assert-Detail -Result '1 published certificate templates that give an enrollment agent' `
             -Severity 'High'
+    }
+
+    It 'passes with the templates that Windows installs' {
+        Use-DefaultForest
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+
+        Assert-Detail -Result ('the 0 published certificate templates[\s\S]*' +
+            '4 templates of this kind are published by no CA')
+    }
+
+    It 'leaves a template that also has Any Purpose to check 104' {
+        Use-AgentTarget -ByUsers -Attribute @{
+            pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.20.2.1', '2.5.29.37.0') }
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+    }
+
+    It 'passes without any CA, and says so' {
+        Use-AgentTarget -ByUsers -NoCa
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+
+        Assert-Detail -Result 'No enterprise CA was found'
+    }
+
+    It 'passes without any CA although a template was not read' {
+        Use-AgentTarget -NoCa -Set @{ NoDescriptor = $true }
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+
+        Assert-Detail -Result 'No enterprise CA was found'
+    }
+
+    It 'is skipped when an object below Enrollment Services hides its class' {
+        $hiddenCa = Get-DirectoryObject -Dn "CN=CA2,CN=Enrollment Services,$script:pks" `
+            -Class $null -Default 'pKIEnrollmentService'
+        Use-AgentTarget -More $hiddenCa -NoCa
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'CA2.*list of templates of a CA may be missing'
     }
 
     It 'fails when ordinary accounts may enroll in a template <Name>' -ForEach @(

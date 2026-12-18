@@ -5,10 +5,11 @@ function Read-MtAnssiAdAddedTemplate {
 
     .DESCRIPTION
     Wraps Get-MtAnssiAdAddedTemplateAssessment. Returns Object (each template judged, and each
-    that could not be, with its Problem), Finding, Judged, Gap, Reason, Note, and the counts and
-    the publication of the assessment. In a child domain, a right of an administrator of the root
-    is left out (Select-MtAnssiAdRowOutsideRoot). Gap is a sentence when List Object mode can hide
-    a template or an OID object (Get-MtAnssiAdListObjectGap). Note says how and as whom the
+    that could not be, with its Problem), Finding, Judged, Gap, Reason, Note, and the counts, the
+    publication of the assessment. In a child domain, a right of an administrator of the root is
+    left out (Select-MtAnssiAdRowOutsideRoot). Note ends with the note on the policies that have
+    no OID object (Get-MtAnssiAdUnlinkedPolicyNote). Gap is a sentence when List Object mode can
+    hide a template or an OID object (Get-MtAnssiAdListObjectGap). Note says how and as whom the
     objects were read, and that the certificates of the CAs were not read, when they were not.
 
     .PARAMETER State
@@ -43,7 +44,7 @@ function Read-MtAnssiAdAddedTemplate {
     $subject = 'The certificate templates, the issuance policies and their permissions'
     $result = [pscustomobject]@{
         Object = @(); Finding = @(); Judged = @(); Gap = ''; Reason = $null; Note = ''
-        HeldCount = 0; UnpublishedCount = 0; Publication = $null
+        HeldCount = 0; UnpublishedCount = 0; Publication = $null; CaCount = 0
     }
     $listObject = Get-MtAnssiAdListObjectGap -State $State
     $result.Gap = $listObject.Gap
@@ -72,5 +73,7 @@ function Read-MtAnssiAdAddedTemplate {
     $result.HeldCount = $read.HeldCount
     $result.UnpublishedCount = $read.UnpublishedCount
     $result.Publication = $read.Publication
+    $result.CaCount = $read.CaCount
+    $result.Note += $read.PolicyNote
     return $result
 }

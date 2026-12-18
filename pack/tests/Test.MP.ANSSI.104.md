@@ -21,12 +21,14 @@ It reads the certificate templates below `CN=Public Key Services,CN=Services` of
 
 Every right to enroll that a principal outside the privileged set holds on such a template is a finding: the enrollment right, all extended rights, or full control. The privileged set is that of ANSSI-AD-003, and so are the rules for a right that may be legitimate (it is listed, and the test does not pass), for deny entries and for conditions.
 
-What a default Windows Server 2022 or 2025 forest returns, from the default templates and their permissions (not yet confirmed in a lab): the test passes. The only default template without usage, `SubCA`, can be enrolled in by Domain Admins and Enterprise Admins only, and `CA` and `CrossCA`, which are alike, are not published. No other default template has Any Purpose.
+What a default Windows Server 2022 or 2025 forest returns, from the default templates and their permissions (not yet confirmed in a lab): the test passes. The only default template without usage, `SubCA`, can be enrolled in by Domain Admins and Enterprise Admins only, and `CA` and `CrossCA`, which are alike, are not published. No other default template has Any Purpose. A new enterprise CA publishes a set of default templates (Microsoft documents it for Windows Server 2008, [Certificate Templates Overview](https://learn.microsoft.com/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc730826(v=ws.10)); for Windows Server 2022 and 2025 it is not documented, and the set used here, which adds Domain Controller Authentication, is taken from the listing of a later CA: not confirmed in a lab).
 
 The test does not pass on data it could not read:
 
 - A template whose name flags, permissions or class were not returned is not assessed, and neither is one that a CA publishes but that was not found. The result names them.
 - In List Object mode (third character of `dSHeuristics` is 1), an object can be hidden without a trace. The test does not pass then, unless it finds a right.
+- A template whose owner, permissions or class were not returned is not assessed, whatever its kind.
+- It passes, and says so, when no CA was found (no enrollment service below `CN=Enrollment Services`) and the container was read: nothing is issued, so no template matters. An object there that hides its class may be a CA, and the test does not pass then.
 - It is skipped when a search fails, and the result gives the error. The certificates of the CAs are not needed for the verdict.
 
 Some things are not checked:
@@ -34,9 +36,12 @@ Some things are not checked:
 - who may request certificates from the CA itself (the CA's own permissions), and the CA's other settings;
 - the rights to change a template (ANSSI-AD-002).
 
+A certificate for any purpose can also be used as an enrollment agent certificate for version 1 templates (SpecterOps, 2022, [Certificates and Pwnage and Patches, Oh My!](https://specterops.io/blog/2022/11/09/certificates-and-pwnage-and-patches-oh-my/)). This test reports it once, here: check 105 leaves such templates to it.
+
 #### Related links
 
 - [SpecterOps: Certified Pre-Owned (ESC2)](https://specterops.io/blog/2021/06/17/certified-pre-owned/)
+- [SpecterOps: Certificates and Pwnage and Patches, Oh My!](https://specterops.io/blog/2022/11/09/certificates-and-pwnage-and-patches-oh-my/)
 - [Microsoft: MS-CRTD, msPKI-Certificate-Name-Flag](https://learn.microsoft.com/openspecs/windows_protocols/ms-crtd/1192823c-d839-4bc3-9b6b-fa8c53507ae1)
 - [Microsoft: Manage certificate templates](https://learn.microsoft.com/windows-server/identity/ad-cs/manage-certificate-templates)
 

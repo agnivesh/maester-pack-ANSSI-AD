@@ -12,8 +12,10 @@ function Get-MtAnssiAdOidGroupLink {
 
     Returns Group, a table from the OID to the groups it is linked to (OIDs compared without
     regard to case; when two OID objects have the same OID, as after a replication conflict,
-    their groups are merged), and Unread: one row with Problem for each object that hides its class, and
-    for each that has a link but no policy OID, since such a link cannot be matched to a template.
+    their groups are merged), Known, the set of the policy OIDs that have an OID object, and
+    Unread: one row with Problem for each object that hides its class, has no policy OID (a link
+    may be hidden, and cannot be matched to a template) or has a link that is not a distinguished
+    name.
 
     .PARAMETER OidObject
     The objects of the OID container, with msPKI-Cert-Template-OID and msDS-OIDToGroupLink in
@@ -33,6 +35,8 @@ function Get-MtAnssiAdOidGroupLink {
     )
 
     $group = @{}
+    $seen = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
     $unread = [System.Collections.Generic.List[object]]::new()
     foreach ($item in $OidObject) {
         $attribute = $item.Attribute ?? @{}
@@ -41,19 +45,24 @@ function Get-MtAnssiAdOidGroupLink {
         $problem = ''
         if (@($item.ObjectClass).Count -eq 0) {
             $problem = 'The class of the object was not returned, so a link cannot be excluded.'
-        } elseif ($target.Count -gt 0 -and -not $oid) {
-            $problem = 'It links a group, but its policy OID was not returned.'
+        } elseif (-not $oid) {
+            $problem = 'Its policy OID (msPKI-Cert-Template-OID) was not returned, so a link ' +
+            'cannot be matched to a template or excluded.'
+        } elseif (@($target | Where-Object { $_ -notmatch '^(CN|OU|DC)=.' }).Count -gt 0) {
+            $problem = 'The link is not a distinguished name that can be read.'
         }
         if ($problem) {
             $unread.Add([PSCustomObject]@{
                     DistinguishedName = $item.DistinguishedName; Name = $item.Name
                     Problem           = $problem })
-        } elseif ($target.Count -gt 0) {
-            $known = @($group[$oid] | Where-Object { $_ }) + $target
-            $merged = [System.Collections.Generic.HashSet[string]]::new(
-                [string[]]$known, [System.StringComparer]::OrdinalIgnoreCase)
-            $group[$oid] = [string[]]@($merged)
+            continue
         }
+        $null = $seen.Add($oid)
+        if ($target.Count -eq 0) { continue }
+        $merged = [System.Collections.Generic.HashSet[string]]::new(
+            [string[]](@($group[$oid] | Where-Object { $_ }) + $target),
+            [System.StringComparer]::OrdinalIgnoreCase)
+        $group[$oid] = [string[]]@($merged)
     }
-    return [PSCustomObject]@{ Group = $group; Unread = $unread.ToArray() }
+    return [PSCustomObject]@{ Group = $group; Known = $seen; Unread = $unread.ToArray() }
 }

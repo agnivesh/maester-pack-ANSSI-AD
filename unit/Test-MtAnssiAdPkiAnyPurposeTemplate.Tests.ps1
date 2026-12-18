@@ -23,6 +23,41 @@ Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
             -Severity 'High'
     }
 
+    It 'passes with the templates that Windows installs' {
+        Use-DefaultForest
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result ('the 1 published certificate templates[\s\S]*' +
+            '2 templates of this kind are published by no CA')
+    }
+
+    It 'passes without any CA, and says so' {
+        Use-AddedTarget -ByUsers -NoCa
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result 'No enterprise CA was found'
+    }
+
+    It 'passes without any CA although a template was not read' {
+        Use-AddedTarget -NoCa -Set @{ NoDescriptor = $true }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result 'No enterprise CA was found'
+    }
+
+    It 'is skipped when an object below Enrollment Services hides its class' {
+        $hiddenCa = Get-DirectoryObject -Dn "CN=CA2,CN=Enrollment Services,$script:pks" `
+            -Class $null -Default 'pKIEnrollmentService'
+        Use-AddedTarget -More $hiddenCa -NoCa
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'CA2.*list of templates of a CA may be missing'
+    }
+
     It 'fails when ordinary accounts may enroll in a template <Name>' -ForEach @(
         @{ Name = 'without usage'; Attribute = @{} }
         @{ Name = 'with Any Purpose'

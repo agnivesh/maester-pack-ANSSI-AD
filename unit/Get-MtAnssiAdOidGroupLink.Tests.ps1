@@ -28,6 +28,7 @@ Describe 'Get-MtAnssiAdOidGroupLink' {
 
         $result.Group.Count | Should -Be 0
         $result.Unread.Count | Should -Be 0
+        $result.Known.Contains('1.2') | Should -BeTrue
     }
 
     It 'does not map an OID object whose <Name>' -ForEach @(
@@ -35,6 +36,10 @@ Describe 'Get-MtAnssiAdOidGroupLink' {
             Attribute = @{ 'msPKI-Cert-Template-OID' = @('1.2'); 'msDS-OIDToGroupLink' = @('CN=G') } }
         @{ Name = 'policy was not returned'; Class = @('top', 'msPKI-Enterprise-Oid')
             Attribute = @{ 'msDS-OIDToGroupLink' = @('CN=G') } }
+        @{ Name = 'policy was not returned, with no link seen'
+            Class = @('top', 'msPKI-Enterprise-Oid'); Attribute = @{} }
+        @{ Name = 'link is not a distinguished name'; Class = @('top', 'msPKI-Enterprise-Oid')
+            Attribute = @{ 'msPKI-Cert-Template-OID' = @('1.2'); 'msDS-OIDToGroupLink' = @('x') } }
     ) {
         $result = Get-Link -Attribute $Attribute -Class $Class
 
