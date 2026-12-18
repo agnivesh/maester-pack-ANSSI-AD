@@ -41,6 +41,14 @@ Describe 'ConvertTo-MtAnssiAdSchemaClassItem' {
         (ConvertTo-Item -Attribute $Attribute).Instantiable | Should -BeFalse
     }
 
+    It 'says whether the class is defunct' -ForEach @(
+        @{ Value = 'TRUE'; Expected = $true }, @{ Value = 'FALSE'; Expected = $false }
+    ) {
+        $item = ConvertTo-Item -Attribute @{ lDAPDisplayName = @('x'); isDefunct = @($Value) }
+
+        $item.Defunct | Should -Be $Expected
+    }
+
     It 'keeps a class whose category was not returned' {
         (ConvertTo-Item -Attribute @{ lDAPDisplayName = @('x') }).Instantiable | Should -BeTrue
     }

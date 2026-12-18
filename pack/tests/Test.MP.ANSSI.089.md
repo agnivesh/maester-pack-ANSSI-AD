@@ -24,8 +24,8 @@ The rule follows Microsoft's description of the schema:
 
 - The possible superiors of a class are the values of `possSuperiors` and `systemPossSuperiors` of the class and of its superclasses, up to `top`. Auxiliary classes give no possible superior.
 - An object of a class can be created below a parent when the class of the parent, or one of its superclasses, is a possible superior of the class. For a computer object, the parent classes are `computer`, `user`, `organizationalPerson`, `person` and `top`.
-- Defunct classes and abstract or auxiliary classes (`objectClassCategory` 2 and 3) cannot have an object and are left out.
-- The test starts at `computer` and follows the classes that can be created below it, then those below them. It reports every class that can be created directly below `computer` and from which an object of `user`, `groupPolicyContainer` or one of their subclasses (`computer` and `inetOrgPerson` among them) can be reached. The result gives the class, the target classes and the shortest path.
+- Defunct classes and abstract or auxiliary classes (`objectClassCategory` 2 and 3) cannot have an object and are left out. When a defunct class and a class in use have the same name, the class in use counts. Two classes in use with one name cannot be told apart: they are counted as not assessed.
+- The test starts at `computer`, and at each class derived from it (`msDS-ManagedServiceAccount`, for example), whose objects are computer objects too. It follows the classes that can be created below them, then those below those. It reports every class that can be created directly below such a parent and from which an object of `user`, `groupPolicyContainer` or one of their subclasses (`computer` and `inetOrgPerson` among them) can be reached. The result gives the class, the target classes and the shortest path.
 
 The pack calculates this itself. The constructed attribute `possibleInferiors` is not used: it describes what an object of a class can hold, and the classSchema object is not a computer.
 

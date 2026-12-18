@@ -8,11 +8,13 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
     An object of a class can be created below a parent when the parent's class, or a superclass
     of it, is a possible superior of the class (ConvertTo-MtAnssiAdSchemaClassModel). The parents
     of a computer object are the classes computer, user (its superclass), organizationalPerson,
-    person and top. The function follows the classes that can be created below computer, then
-    below those, and so on. It reports each class created directly below computer from which an
-    object of user, computer, groupPolicyContainer or one of their subclasses can be reached:
-    Class (its name), Target (the target classes that can be reached below it, with a comma) and
-    Path (the shortest way from computer to the first target, with >). ANSSI gives
+    person and top, and an object of a class derived from computer (msDS-ManagedServiceAccount
+    for one) is a computer object too. The function follows the classes that can be created
+    below computer, then below those, and so on, and does the same from each class derived from
+    computer. It reports each class created directly below such a parent from which an object of
+    user, computer, groupPolicyContainer or one of their subclasses can be reached, once: Class
+    (its name), Target (the target classes that can be reached below it, with a comma) and Path
+    (the shortest way from the parent to the first target, with >). ANSSI gives
     ms-Exch-Storage-Group, a subclass of container allowed below computer, as an example.
 
     Returns Finding, Unassessed (what ConvertTo-MtAnssiAdSchemaClassModel could not judge) and
@@ -44,20 +46,16 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
     }
 
     $target = @(Get-MtAnssiAdSchemaClassTarget -Model $model)
-    $result.Finding = @(foreach ($child in Get-MtAnssiAdSchemaClassChild -Model $model `
-                -Parent 'computer') {
-            $below = Get-MtAnssiAdSchemaClassReach -Model $model -Start $child
-            $hit = @($target | Where-Object { $_ -eq $child -or $below.ContainsKey($_) } |
-                    Sort-Object)
-            if ($hit.Count -eq 0) { continue }
-            $path = [System.Collections.Generic.List[string]]::new()
-            for ($node = $hit[0]; $node -ne $child; $node = $below[$node]) {
-                $path.Insert(0, $model.Class[$node].Name)
-            }
-            [pscustomobject]@{
-                Class  = $model.Class[$child].Name
-                Target = ($hit | ForEach-Object { $model.Class[$_].Name }) -join ', '
-                Path   = (@('computer', $model.Class[$child].Name) + $path) -join ' > '
+    $parent = @($model.Class.Keys | Where-Object {
+            $model.Class[$_].Instantiable -and $model.Class[$_].Chain -contains 'computer' } |
+            Sort-Object { $_ -ne 'computer' }, { $_ })
+    $seen = @{}
+    $result.Finding = @(foreach ($name in $parent) {
+            foreach ($item in Get-MtAnssiAdSchemaClassFinding -Model $model -Parent $name `
+                    -Target $target) {
+                if ($seen.ContainsKey($item.Class)) { continue }
+                $seen[$item.Class] = $true
+                $item
             }
         })
     return $result

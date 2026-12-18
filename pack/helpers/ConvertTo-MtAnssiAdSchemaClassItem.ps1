@@ -9,8 +9,8 @@ function ConvertTo-MtAnssiAdSchemaClassItem {
     Parent (the lower case name of the superclass), Chain ($null: the caller fills it),
     Superior (the lower case names of its own possible superiors) and Instantiable. A defunct
     class and an abstract or auxiliary one (objectClassCategory 2 and 3) cannot have an object,
-    so they are not instantiable; a class whose category was not returned is. Returns nothing for
-    a row without a name.
+    so they are not instantiable; a class whose category was not returned is. Defunct says
+    whether the class is defunct. Returns nothing for a row without a name.
 
     .PARAMETER Row
     One classSchema object.
@@ -40,6 +40,7 @@ function ConvertTo-MtAnssiAdSchemaClassItem {
         Chain             = $null
         Superior          = @($superior | Where-Object { $_ } |
                 ForEach-Object { ([string]$_).ToLowerInvariant() })
+        Defunct           = $defunct
         Instantiable      = -not $defunct -and $category -notin '2', '3'
     }
 }

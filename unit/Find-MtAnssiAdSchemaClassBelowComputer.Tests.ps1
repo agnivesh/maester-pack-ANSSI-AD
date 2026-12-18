@@ -161,6 +161,43 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
         @($result.Unassessed) | Should -Be @('CN=odd,CN=Schema,CN=Configuration,DC=x')
     }
 
+    It 'finds a class allowed below a subclass of computer, whose objects are computers too' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'msDS-ManagedServiceAccount' -Sub 'computer'),
+        (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'msDS-ManagedServiceAccount')
+
+        @($result.Finding).Count | Should -Be 1
+        $result.Finding[0].Class | Should -Be 'x'
+        $result.Finding[0].Path | Should -Be 'msDS-ManagedServiceAccount > x > computer'
+    }
+
+    It 'reports a class that is allowed below computer and below its subclass once' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'msDS-ManagedServiceAccount' -Sub 'computer'),
+        (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer')
+
+        @($result.Finding).Count | Should -Be 1
+        $result.Finding[0].Path | Should -Be 'computer > x > computer'
+    }
+
+    It 'keeps the class that is in use when a defunct class has the same name, in either order' `
+        -ForEach @(@{ Order = 'defunct first' }, @{ Order = 'defunct last' }) {
+        $active = Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer'
+        $defunct = Get-ClassRow -Name 'X' -Sub 'top' -Defunct 'TRUE'
+        $rows = @($active, $defunct)
+        if ($Order -eq 'defunct first') { $rows = @($defunct, $active) }
+
+        $result = Find-Below -Add $rows
+
+        @($result.Finding).Count | Should -Be 1
+        @($result.Unassessed).Count | Should -Be 0
+    }
+
+    It 'counts two classes in use with the same name as not assessed' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer'),
+        (Get-ClassRow -Name 'x' -Sub 'top')
+
+        @($result.Unassessed) | Should -Contain 'x'
+    }
+
     It 'gives a reason when the computer class was not returned' {
         $result = Find-Below -Without 'computer'
 
