@@ -115,3 +115,15 @@ each, `main` without this slice against this branch): before (386 files) median 
 (344 files) median 4208 ms. The after runs include two outliers (5629 and 5711 ms), so this is
 noise rather than a slowdown: slice 3, like slice 2, shows no measurable load-time gain. The stop rule
 above applies, so decide whether to continue before starting the remaining slices.
+
+## Slice for #88: ForestScope, Verdicts, DnAndNames, Rodc
+
+51 helpers are merged verbatim into four files in `pack/helpers/`: `ForestScope.ps1` (12),
+`Verdicts.ps1` (14), `DnAndNames.ps1` (13) and `Rodc.ps1` (12). The PowerShell AST text of every
+function is identical to its original. The counts differ from the issue text (15+14+12+11) because
+they were re-derived from the assignment rules against the files present now.
+
+`Krbtgt.ps1` is not created. Its only callers are two RODC helpers, `Get-MtAnssiAdRodcKrbtgt` and
+`Read-MtAnssiAdRodcKrbtgt`, so `Get-MtAnssiAdKrbtgtLink` goes into `Rodc.ps1`. The help example of
+`tools/Invoke-PackAnalyzer.ps1` now names `ForestScope.ps1`, where `Get-MtAnssiAdServer` moved.
+No unit test imports one of these helpers by path.
