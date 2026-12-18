@@ -250,6 +250,8 @@ Describe 'Test-MtAnssiAdPasswordAge' {
             $null = Test-MtAnssiAdPasswordAge
 
             Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 account' -and
+                $Result -match [regex]::Escape('\[click\]\(') -and
                 $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
                 $Result -notmatch [regex]::Escape('evil.example)|x')
             }

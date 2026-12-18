@@ -47,20 +47,24 @@ Describe 'Get-MtAnssiAdOldPasswordAccount' {
     }
 
     It 'leaves out a password set exactly at the limit or later' {
-        $found = @(Get-Account `
-                -User @((New-Account -Set $script:limit), (New-Account -Set $script:limit.AddDays(1))) `
-                -Computer @())
+        $users = @((New-Account -Set $script:limit),
+            (New-Account -Set $script:limit.AddDays(1)))
+
+        $found = @(Get-Account -User $users -Computer @())
 
         $found.Count | Should -Be 0
     }
 
-    It 'compares a local time with the limit as UTC' {
-        $local = [datetime]::SpecifyKind($script:limit.AddHours(-1), [DateTimeKind]::Utc).ToLocalTime()
+    It 'compares a local time with the limit as UTC, whatever the offset of the machine' {
+        # The raw ticks of a local time differ from its UTC ticks by the offset of the machine.
+        # Without the conversion, one of the two cases below fails on any machine not in UTC.
+        $before = [datetime]::SpecifyKind($script:limit.AddMinutes(-1), 'Utc').ToLocalTime()
+        $after = [datetime]::SpecifyKind($script:limit.AddMinutes(1), 'Utc').ToLocalTime()
 
-        $found = @(Get-Account -User @(New-Account -Set $local) -Computer @())
-
-        $found.Count | Should -Be 1
-        $found[0].Assessed | Should -BeTrue
+        @(Get-Account -User @(New-Account -Name 'before' -Set $before) -Computer @()).Count |
+            Should -Be 1
+        @(Get-Account -User @(New-Account -Name 'after' -Set $after) -Computer @()).Count |
+            Should -Be 0
     }
 
     It 'returns an account without a date as not assessed (<Name>)' -ForEach @(

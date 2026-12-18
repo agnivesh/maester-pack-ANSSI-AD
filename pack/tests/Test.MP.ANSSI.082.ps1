@@ -48,8 +48,6 @@
     [OutputType([bool])]
     param()
 
-    Write-Verbose 'Starting Test-MtAnssiAdPasswordAge'
-
     $categories = @('Users', 'Computers')
     $adState = Get-MtADDomainState -Categories $categories
 
@@ -68,7 +66,6 @@
         'domain controller did not return a password date for them, or their password must be ' +
         'changed at next logon.'
     $disabled = @($old | Where-Object -Property Enabled -EQ -Value $false)
-    Write-Verbose "Accounts with an old password: $($old.Count), unassessed: $unread"
 
     if ($old.Count -eq 0) {
         if ($unread -gt 0) {
