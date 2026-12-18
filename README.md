@@ -58,7 +58,7 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Tag 'certificate-services'
 
 - **Read-only LDAP fallback:** The pack only reads directory data and never makes changes. When an attribute isn't provided by Maester, it queries Active Directory directly over LDAP as the identity running Maester. Results that read the directory name that identity, the domain controller, and the TLS mode used.
 - **Fail-closed evaluation:** Checks never pass on missing data. If required data cannot be retrieved, the check skips and explains why. If only a subset of objects is unreadable, the check still fails on confirmed findings and reports how many objects could not be assessed.
-- **ANSSI severity mapping:** Checkpoints map directly to Maester severities: Level 1 (`Critical`), Level 2 (`High`), Level 3 (`Medium`), and Level 4 (`Low`). When a checkpoint spans multiple levels, the highest severity applies.
+- **ANSSI severity mapping:** Checkpoints map directly to Maester severities: Level 1 (`Critical`), Level 2 (`High`), Level 3 (`Medium`), and Level 4 (`Low`). When a checkpoint spans multiple levels, the highest severity applies. ANSSI also grades points that it lists as warnings, below vulnerabilities: checks from `MP.ANSSI.076` on cover these and use `Medium` for grades 1 and 2, and `Low` for grades 3 and 4.
 
 ---
 
