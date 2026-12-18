@@ -1,6 +1,6 @@
 ﻿This test looks for members of the privileged groups that belong to another domain of the forest, because the protection of adminSDHolder reaches them only from their own domain.
 
-The adminSDHolder mechanism protects the members of a protected group that belong to the domain of the group. A user of a child domain who is a member of Domain Admins of the root domain is protected only when that user is also in a protected group of the child domain. ANSSI lists this point as a warning (grade 2, marked BETA by ANSSI), not as a vulnerability.
+The adminSDHolder mechanism protects the members of a protected group that belong to the domain of the group. A user of a child domain who is a member of Administrators of the root domain (a domain local group, which can hold users of other domains) is protected only when that user is also in a protected group of the child domain. ANSSI lists this point as a warning (grade 2, marked BETA by ANSSI), not as a vulnerability.
 
 #### Remediation action
 
