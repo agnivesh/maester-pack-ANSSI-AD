@@ -16,8 +16,9 @@
     superclasses. Auxiliary classes give no possible superior. Defunct, abstract and auxiliary
     classes cannot have an object and are left out. The test follows the classes below the
     classes below computer too. msDS-GroupManagedServiceAccount, which Microsoft ships with
-    computer among its possible superiors, is left out where it may be created directly below a
-    computer object; what can be created below it is judged on its own. The result says so.
+    computer among its possible superiors, is left out wherever it may be created below a computer
+    object or below a class derived from computer; what can be created below it is judged on
+    its own. The result says so.
 
     The pack reads the classSchema objects itself, as the identity running Maester, on the domain
     controller and with the TLS mode of Maester's connection; the result names it. The test is

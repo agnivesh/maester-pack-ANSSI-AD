@@ -36,13 +36,15 @@
             Get-ClassRow -Name 'connectionPoint' -Category 2 -System 'computer', 'container'
             Get-ClassRow -Name 'msDFSR-LocalSettings' -System 'computer'
             Get-ClassRow -Name 'printQueue' -Sub 'connectionPoint' -System 'computer'
+            # The classes derived from computer or user that Windows Server ships, with the
+            # possible superiors of Microsoft's schema reference (Windows Server 2012).
+            Get-ClassRow -Name 'msDS-ManagedServiceAccount' -Sub 'computer' `
+                -System 'container', 'organizationalUnit', 'domainDNS'
+            Get-ClassRow -Name 'msDS-GroupManagedServiceAccount' -Sub 'computer' `
+                -System 'domainDNS', 'organizationalUnit', 'container', 'computer'
+            Get-ClassRow -Name 'inetOrgPerson' -Sub 'user' `
+                -System 'container', 'organizationalUnit', 'domainDNS'
         )
-    }
-
-    # The class as Microsoft documents it: a subclass of computer that computer may hold.
-    function Get-GroupManagedServiceAccount {
-        Get-ClassRow -Name 'msDS-GroupManagedServiceAccount' -Sub 'computer' `
-            -System 'domainDNS', 'organizationalUnit', 'container', 'computer'
     }
 
     function Find-Below {
@@ -65,81 +67,96 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
         @($result.Unassessed).Count | Should -Be 0
     }
 
-    It 'sets the group managed service account of Windows apart, and does not report it' {
-        $result = Find-Below -Add (Get-GroupManagedServiceAccount)
+    It 'sets the group managed service account of Windows apart, with one row' {
+        $result = Find-Below
 
         @($result.Default).Count | Should -Be 1
         $result.Default[0].Class | Should -Be 'msDS-GroupManagedServiceAccount'
         $result.Default[0].Path | Should -Be 'computer > msDS-GroupManagedServiceAccount'
-        @($result.Finding).Count | Should -Be 0
     }
 
     It 'sets nothing apart when the schema lacks the class' {
-        $result = Find-Below
+        $result = Find-Below -Without 'msDS-GroupManagedServiceAccount'
 
         @($result.Default).Count | Should -Be 0
         @($result.Finding).Count | Should -Be 0
     }
 
     It 'sets it apart whatever the case of its name' {
-        $result = Find-Below -Add (Get-ClassRow -Name 'MSDS-groupmanagedserviceaccount' `
-                -Sub 'computer' -Poss 'computer')
+        $result = Find-Below -Without 'msDS-GroupManagedServiceAccount' -Add (
+            Get-ClassRow -Name 'MSDS-groupmanagedserviceaccount' -Sub 'computer' -Poss 'computer')
 
         @($result.Default).Count | Should -Be 1
         @($result.Finding).Count | Should -Be 0
     }
 
-    It 'reports a class that can hold a user and is allowed below it, and sets it apart' {
-        $result = Find-Below -Add (Get-GroupManagedServiceAccount), (Get-ClassRow -Name 'x' `
-                -Sub 'container' -Poss 'msDS-GroupManagedServiceAccount')
+    It 'reports a class that can hold a user and is allowed below the account class only' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'container' `
+                -Poss 'msDS-GroupManagedServiceAccount')
 
         @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
         @($result.Finding.Class) | Should -Be @('x')
         $result.Finding[0].Path | Should -Be 'msDS-GroupManagedServiceAccount > x > computer'
     }
 
-    It 'reports a user object that can be created below it, and sets it apart' {
-        $result = Find-Below -Without 'user' -Add (Get-GroupManagedServiceAccount), (
-            Get-ClassRow -Name 'user' -Sub 'organizationalPerson' `
-                -System 'msDS-GroupManagedServiceAccount')
+    It 'reports a class that is not derived from computer and can hold the account' {
+        $result = Find-Below -Without 'msDS-GroupManagedServiceAccount' -Add (
+            Get-ClassRow -Name 'x' -System 'computer'), (Get-ClassRow `
+                -Name 'msDS-GroupManagedServiceAccount' -Sub 'computer' -System 'x', 'computer')
+
+        @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
+        @($result.Finding.Class) | Should -Be @('x')
+    }
+
+    It 'reports a user object that can be created below the account class' {
+        $result = Find-Below -Without 'user' -Add (Get-ClassRow -Name 'user' `
+                -Sub 'organizationalPerson' -System 'msDS-GroupManagedServiceAccount')
 
         @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
         $result.Finding.Class | Should -Contain 'user'
     }
 
-    It 'reports a class derived from it, and another class derived from computer' {
-        $result = Find-Below -Add (Get-GroupManagedServiceAccount), (
-            Get-ClassRow -Name 'derived' -Sub 'msDS-GroupManagedServiceAccount' -Poss 'computer'),
+    It 'reports a class derived from the account class, and another derived from computer' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'derived' `
+                -Sub 'msDS-GroupManagedServiceAccount' -Poss 'computer'),
         (Get-ClassRow -Name 'other' -Sub 'computer' -Poss 'computer')
 
         @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
-        $result.Finding.Class | Should -Contain 'derived'
-        $result.Finding.Class | Should -Contain 'other'
+        @($result.Finding.Class | Sort-Object) | Should -Be @('derived', 'other')
+    }
+
+    It 'passes for a class derived from computer by a third party, with nothing dangerous' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'vendorAccount' -Sub 'computer' `
+                -System 'container')
+
+        @($result.Finding).Count | Should -Be 0
+        @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
     }
 
     It 'reports a dangerous class once, and not the default class with it' {
-        $result = Find-Below -Add (Get-GroupManagedServiceAccount), (Get-ClassRow `
-                -Name 'ms-Exch-Storage-Group' -Sub 'container' -Poss 'computer')
+        $result = Find-Below -Add (Get-ClassRow -Name 'ms-Exch-Storage-Group' -Sub 'container' `
+                -Poss 'computer')
 
         @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
         @($result.Finding.Class) | Should -Be @('ms-Exch-Storage-Group')
     }
 
-    It 'sets nothing apart when computer is no possible superior of the class' {
-        $result = Find-Below -Add (Get-ClassRow -Name 'msDS-GroupManagedServiceAccount' `
-                -Sub 'computer' -System 'container', 'organizationalUnit')
+    It 'reports the class when computer is no possible superior, its own or inherited' {
+        $result = Find-Below -Without 'msDS-GroupManagedServiceAccount' -Add (Get-ClassRow `
+                -Name 'msDS-GroupManagedServiceAccount' -Sub 'computer' `
+                -System 'msDS-ManagedServiceAccount')
+
+        @($result.Default).Count | Should -Be 0
+        @($result.Finding.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
+    }
+
+    It 'sets nothing apart when computer is no possible superior and nothing allows it below' {
+        $result = Find-Below -Without 'msDS-GroupManagedServiceAccount' -Add (Get-ClassRow `
+                -Name 'msDS-GroupManagedServiceAccount' -Sub 'computer' `
+                -System 'container', 'organizationalUnit')
 
         @($result.Default).Count | Should -Be 0
         @($result.Finding).Count | Should -Be 0
-    }
-
-    It 'does not let the default class hide the same class below another parent' {
-        $result = Find-Below -Add (Get-GroupManagedServiceAccount), (Get-ClassRow -Name 'x' `
-                -Sub 'computer' -Poss 'computer'), (Get-ClassRow -Name 'y' -Sub 'container' `
-                -Poss 'x')
-
-        @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
-        @($result.Finding.Class) | Should -Contain 'x'
     }
 
     It 'finds a class derived from container that is allowed below computer' {
@@ -148,7 +165,8 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
 
         @($result.Finding).Count | Should -Be 1
         $result.Finding[0].Class | Should -Be 'ms-Exch-Storage-Group'
-        $result.Finding[0].Target | Should -Be 'computer, groupPolicyContainer, user'
+        $result.Finding[0].Target | Should -Be ('computer, groupPolicyContainer, inetOrgPerson, ' +
+            'msDS-GroupManagedServiceAccount, msDS-ManagedServiceAccount, user')
         $result.Finding[0].Path | Should -Be 'computer > ms-Exch-Storage-Group > computer'
     }
 
@@ -173,7 +191,8 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
     }
 
     It 'finds a class that can hold a user although it is not derived from container' {
-        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Poss 'computer'),
+        $result = Find-Below -Without 'inetOrgPerson' -Add (
+            Get-ClassRow -Name 'x' -Poss 'computer'),
         (Get-ClassRow -Name 'inetOrgPerson' -Sub 'user' -Poss 'x')
 
         @($result.Finding).Count | Should -Be 1
@@ -190,7 +209,8 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
     }
 
     It 'finds a user class that is allowed below computer itself' {
-        $result = Find-Below -Add (Get-ClassRow -Name 'inetOrgPerson' -Sub 'user' -Poss 'computer')
+        $result = Find-Below -Without 'inetOrgPerson' -Add (
+            Get-ClassRow -Name 'inetOrgPerson' -Sub 'user' -Poss 'computer')
 
         $result.Finding[0].Path | Should -Be 'computer > inetOrgPerson'
         $result.Finding[0].Class | Should -Be 'inetOrgPerson'
@@ -245,8 +265,8 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
     }
 
     It 'finds a class allowed below a subclass of computer, whose objects are computers too' {
-        $result = Find-Below -Add (Get-ClassRow -Name 'msDS-ManagedServiceAccount' -Sub 'computer'),
-        (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'msDS-ManagedServiceAccount')
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'container' `
+                -Poss 'msDS-ManagedServiceAccount')
 
         @($result.Finding).Count | Should -Be 1
         $result.Finding[0].Class | Should -Be 'x'
@@ -254,8 +274,7 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
     }
 
     It 'reports a class that is allowed below computer and below its subclass once' {
-        $result = Find-Below -Add (Get-ClassRow -Name 'msDS-ManagedServiceAccount' -Sub 'computer'),
-        (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer')
+        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer')
 
         @($result.Finding).Count | Should -Be 1
         $result.Finding[0].Path | Should -Be 'computer > x > computer'

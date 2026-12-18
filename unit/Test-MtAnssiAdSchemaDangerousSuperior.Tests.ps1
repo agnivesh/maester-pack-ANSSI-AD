@@ -48,8 +48,14 @@
             Get-ClassRow -Name 'builtinDomain' -System 'domainDNS'
             Get-ClassRow -Name 'serviceConnectionPoint' -System 'computer', 'container'
             Get-ClassRow -Name 'msDFSR-LocalSettings' -System 'computer'
+            # The classes derived from computer or user that Windows Server ships, with the
+            # possible superiors of Microsoft's schema reference (Windows Server 2012).
+            Get-ClassRow -Name 'msDS-ManagedServiceAccount' -Sub 'computer' `
+                -System 'container', 'organizationalUnit', 'domainDNS'
             Get-ClassRow -Name 'msDS-GroupManagedServiceAccount' -Sub 'computer' `
                 -System 'domainDNS', 'organizationalUnit', 'container', 'computer'
+            Get-ClassRow -Name 'inetOrgPerson' -Sub 'user' `
+                -System 'container', 'organizationalUnit', 'domainDNS'
         )
     }
 
@@ -90,11 +96,22 @@ Describe 'Test-MtAnssiAdSchemaDangerousSuperior' {
             Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^None of the 13 classes' -and
+                $Result -match '^None of the 15 classes' -and
                 $Result -match 'were read by the pack as CONTOSO\\\\reader' -and
                 $Result -match ('group managed service account class of Windows, which may be ' +
                     'created below a computer object by default, was seen and left out') -and
                 $Result -notmatch 'Not assessed'
+            }
+        }
+
+        It 'passes for a class that a third party derived from computer' {
+            Use-Ad -Add (Get-ClassRow -Name 'vendorAccount' -Sub 'computer' `
+                    -System 'container')
+
+            Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^None of the 16 classes' -and $Result -match 'left out'
             }
         }
 
@@ -104,7 +121,7 @@ Describe 'Test-MtAnssiAdSchemaDangerousSuperior' {
             Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '^None of the 12 classes' -and $Result -notmatch 'left out'
+                $Result -match '^None of the 14 classes' -and $Result -notmatch 'left out'
             }
         }
 
@@ -154,7 +171,8 @@ Describe 'Test-MtAnssiAdSchemaDangerousSuperior' {
                 $text = $Result -replace '\\', ''
                 $text -match '^1 schema classes allow' -and
                 $text -match ('\| ms-Exch-Storage-Group \| computer, groupPolicyContainer, ' +
-                    'msDS-GroupManagedServiceAccount, user \|') -and
+                    'inetOrgPerson, msDS-GroupManagedServiceAccount, ' +
+                    'msDS-ManagedServiceAccount, user \|') -and
                 $text -match 'computer > ms-Exch-Storage-Group > computer' -and
                 $text -match 'ms-Exch-Protocol-Cfg-Shared-Server'
             }

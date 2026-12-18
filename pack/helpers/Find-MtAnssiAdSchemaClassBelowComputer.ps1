@@ -18,10 +18,11 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
     ms-Exch-Storage-Group, a subclass of container allowed below computer, as an example.
 
     Microsoft ships msDS-GroupManagedServiceAccount, a subclass of computer, with computer among
-    its possible superiors (Windows Server 2012 and later). That class directly below computer
-    is the default of Windows: it is returned in Default, not in Finding
-    (Test-MtAnssiAdSchemaDefaultClass). What can be created below it is a finding of its own,
-    since a class derived from computer is a parent here, so nothing is hidden.
+    its possible superiors (Windows Server 2012 and later). That class is the default of Windows
+    below any parent walked here, which is computer or derives from it: it is returned in
+    Default, not in Finding (Test-MtAnssiAdSchemaDefaultClass). What can be created below it is
+    a finding of its own, since a class derived from computer is a parent here, so nothing is
+    hidden.
 
     Returns Finding, Default (the default class, when it was seen), Unassessed (what
     ConvertTo-MtAnssiAdSchemaClassModel could not judge) and Reason, a sentence when the computer
@@ -65,7 +66,7 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
     $result.Finding = @(foreach ($name in $parent) {
             foreach ($item in Get-MtAnssiAdSchemaClassFinding -Model $model -Parent $name `
                     -Backward $backward) {
-                if (Test-MtAnssiAdSchemaDefaultClass -Finding $item) {
+                if (Test-MtAnssiAdSchemaDefaultClass -Model $model -Finding $item) {
                     $default.Add($item)
                     continue
                 }
