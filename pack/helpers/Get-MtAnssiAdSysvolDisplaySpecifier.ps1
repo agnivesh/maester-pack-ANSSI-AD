@@ -11,8 +11,8 @@ function Get-MtAnssiAdSysvolDisplaySpecifier {
 
     Returns Specifier, DistinguishedName, Attribute and Command as the first function does, and
     Location: 'SYSVOL' when a path of the command is on such a share, whatever the other paths are,
-    and 'Unclear' when none is but the share of one starts with SYSVOL or NETLOGON and a space, so
-    that it may be another share. A command with paths on other shares only is left out:
+    and 'Unclear' when none is but the share of one starts with SYSVOL or NETLOGON and a space or
+    &, so that it may be another share. A command with paths on other shares only is left out:
     ANSSI-AD-012 judges it.
 
     .PARAMETER DisplaySpecifier

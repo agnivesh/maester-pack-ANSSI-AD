@@ -76,14 +76,15 @@
             -Kind 'classes of the schema') + $listObject.Gap
     if ($found.Unassessed.Count -gt 0) {
         $gap += "Not assessed: $($found.Unassessed.Count) schema classes whose superclasses or " +
-        'name were not returned. '
+        'name were not returned, or whose name another class has too. '
     }
     $note = "$($gap.Trim()) $($read.Note) $($listObject.Note)".Trim()
 
     if ($findings.Count -eq 0) {
         return Write-MtAnssiAdNoFindingVerdict -Gap $gap -Text (
             "None of the $($read.Row.Count) classes of the schema lets user, computer or group " +
-            "policy objects be created below a computer object. $note")
+            'policy objects be created below a computer object. A superior that the identity ' +
+            "may not read is not reported by the directory and cannot be noticed. $note")
     }
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $findings -Column ([ordered]@{
             'Class'                    = { $_.Class }

@@ -191,11 +191,19 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
         @($result.Unassessed).Count | Should -Be 0
     }
 
-    It 'counts two classes in use with the same name as not assessed' {
-        $result = Find-Below -Add (Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer'),
-        (Get-ClassRow -Name 'x' -Sub 'top')
+    It 'judges nothing by two classes in use with the same name, <Order>' -ForEach @(
+        @{ Order = 'dangerous first' }
+        @{ Order = 'dangerous last' }
+    ) {
+        $rows = @((Get-ClassRow -Name 'x' -Sub 'container' -Poss 'computer'),
+            (Get-ClassRow -Name 'x' -Sub 'top'))
+        if ($Order -eq 'dangerous last') { [array]::Reverse($rows) }
 
-        @($result.Unassessed) | Should -Contain 'x'
+        $result = Find-Below -Add ($rows + (Get-ClassRow -Name 'y' -Sub 'x' -Poss 'computer') +
+            (Get-ClassRow -Name 'sure' -Sub 'container' -Poss 'computer'))
+
+        @($result.Unassessed | Sort-Object) | Should -Be @('x', 'y')
+        @($result.Finding.Class) | Should -Be @('sure')
     }
 
     It 'gives a reason when the computer class was not returned' {

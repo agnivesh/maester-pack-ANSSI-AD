@@ -74,9 +74,10 @@
 
     $shownTime = $clock.Time.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
     $note = "The time of $(Get-MtSafeMarkdown ([string]$clock.Server)) was $shownTime UTC, and " +
-        'the limit 5 minutes later. whenChanged is not replicated: only the values this ' +
-        'controller holds were read. The pack read the domain, configuration and schema ' +
-        "partitions as $($context.SafeIdentity). $($listObject.Note)".Trim()
+        'the limit 5 minutes later plus the time the searches took. whenChanged is not ' +
+        'replicated: only the values this controller holds were read. The pack read the ' +
+        "domain, configuration and schema partitions as $($context.SafeIdentity). " +
+        "$($listObject.Note)".Trim()
     Write-Verbose "Objects dated in the future: $($found.Count), gaps: $($gap.Count)"
 
     if ($found.Count -eq 0 -and $gap.Count -gt 0) {

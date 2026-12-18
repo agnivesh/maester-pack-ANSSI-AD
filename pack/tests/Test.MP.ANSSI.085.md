@@ -36,7 +36,7 @@ The test is skipped when it finds nothing but part of the zones was not compared
 - the domain controller does not hold `DomainDnsZones` or `ForestDnsZones`;
 - an object of `CN=Partitions` was returned without its name or class, so a partition may have been missed;
 - a partition could not be read, or an object has a distinguished name the pack cannot read;
-- no zone was found at all: the identity may lack read access, or DNS may not be stored in Active Directory;
+- no zone was found at all, or only objects of the three kinds above: the identity may lack read access, or DNS may not be stored in Active Directory;
 - List Object mode (third character of `dSHeuristics`) may hide a zone from the search, or Maester did not return the configuration.
 
 When a duplicate is found, the test fails and also gives these doubts.

@@ -12,7 +12,7 @@ function Get-MtAnssiAdDuplicateDnsZone {
 
     Three kinds of object are not judged and are counted (Get-MtAnssiAdDnsZoneKind): Conflict,
     RootHint and Internal. An object whose distinguished name does not fit the pattern is counted
-    in Unparsed: it is not assessed.
+    in Unparsed: it is not assessed. Compared is the number of zone names that were judged.
 
     .PARAMETER Zone
     The dnsZone objects, as Read-MtAnssiAdDnsZone returns them in Row.
@@ -20,7 +20,7 @@ function Get-MtAnssiAdDuplicateDnsZone {
     .EXAMPLE
     Get-MtAnssiAdDuplicateDnsZone -Zone $read.Row
 
-    Returns Duplicate, Conflict, RootHint, Internal and Unparsed.
+    Returns Duplicate, Compared, Conflict, RootHint, Internal and Unparsed.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -62,6 +62,7 @@ function Get-MtAnssiAdDuplicateDnsZone {
     }
     return [pscustomobject]@{
         Duplicate = @($duplicate | Sort-Object -Property Name)
+        Compared  = $placeByName.Count
         Conflict  = $count.Conflict
         RootHint  = $count.RootHint
         Internal  = $count.Internal

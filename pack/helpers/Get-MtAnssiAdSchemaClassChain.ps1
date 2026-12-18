@@ -35,6 +35,7 @@ function Get-MtAnssiAdSchemaClassChain {
     $chain = [System.Collections.Generic.List[string]]::new()
     $current = $Name
     while ($Class.ContainsKey($current) -and -not $chain.Contains($current)) {
+        if ($Class[$current].Ambiguous) { return $null }
         $chain.Add($current)
         $parent = $Class[$current].Parent
         if ($parent -eq $current) { return , $chain.ToArray() }

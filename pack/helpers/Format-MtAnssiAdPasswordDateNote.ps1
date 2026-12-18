@@ -1,11 +1,13 @@
 function Format-MtAnssiAdPasswordDateNote {
     <#
     .SYNOPSIS
-    Writes the notes about the accounts that have no password date.
+    Writes the notes of ANSSI-AD-082: accounts without a password date, and hidden accounts.
 
     .DESCRIPTION
     Says how many accounts have pwdLastSet 0 (not judged, they do not block a pass) and how many
-    accounts could not be assessed, with the error of the read when there was one.
+    accounts could not be assessed, with the error of the read when there was one. Names the
+    identity when the pack searched for these accounts itself, and adds the text about List
+    Object mode, in which an account can be hidden.
 
     .PARAMETER Gap
     The result of Get-MtAnssiAdPasswordDateGap.
@@ -13,16 +15,25 @@ function Format-MtAnssiAdPasswordDateNote {
     .PARAMETER Total
     The number of user and computer accounts.
 
-    .EXAMPLE
-    Format-MtAnssiAdPasswordDateNote -Gap $gap -Total 120
+    .PARAMETER Context
+    The result of Get-MtAnssiAdReadContext.
 
-    Returns the notes as one text, empty when every account has a date.
+    .PARAMETER ListObject
+    The result of Get-MtAnssiAdListObjectGap.
+
+    .EXAMPLE
+    Format-MtAnssiAdPasswordDateNote -Gap $gap -Total 120 -Context $context `
+        -ListObject $listObject
+
+    Returns the notes as one text.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)] [object] $Gap,
-        [Parameter(Mandatory)] [int] $Total
+        [Parameter(Mandatory)] [int] $Total,
+        [Parameter(Mandatory)] [object] $Context,
+        [Parameter(Mandatory)] [object] $ListObject
     )
 
     $notes = @()
@@ -36,5 +47,10 @@ function Format-MtAnssiAdPasswordDateNote {
         'the domain controller returned no password date for them and no pwdLastSet 0. ' +
         $Gap.Failure
     }
-    return ($notes -join ' ').Trim()
+    if ($Gap.NeverSet + $Gap.Unread -gt 0 -and -not $Gap.Failure) {
+        $notes += Format-MtAnssiAdReadNote -Subject 'The accounts with pwdLastSet 0' `
+            -Context $Context
+    }
+    $notes += $ListObject.Gap, $ListObject.Note
+    return (@($notes | Where-Object { $_ }) -join ' ').Trim()
 }
