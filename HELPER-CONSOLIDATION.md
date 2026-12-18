@@ -127,3 +127,10 @@ counts differ from the issue. `SecurityDescriptor.ps1` also takes the ACE-rule h
 `Get-MtAnssiAdAttributeSet`, `PropertySetGuid`, `ObjectRule`, `RuleTargetGuid` and `WriteRoot`;
 `DomainController.ps1` takes `OperatingSystemSupport`, which the obsolete-DC helper uses;
 `AccountClassification.ps1` takes `Test-MtAnssiAdSecurityGroupCandidate`, as the issue suggests.
+
+Load time was measured once for the remaining slices together, because single slices showed only
+noise: every helper dot-sourced in a fresh `pwsh`, layouts in rotating order, n = 9 each. The 302
+files of `main` before this slice: median 3128 ms (2695-3626). The same 398 functions in 26 files:
+median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not the final one, and the
+ranges overlap, so read it as a small gain at most. The stop rule above was waived for the
+remaining slices, which are done for easier navigation.
