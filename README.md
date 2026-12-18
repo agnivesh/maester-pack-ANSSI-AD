@@ -60,6 +60,9 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 
 | ID | Check | Why it was added | Source |
 | --- | --- | --- | --- |
+| `MP.ANSSI.103` | Ordinary accounts should not be able to get group rights from a certificate | A certificate template can be tied to a group, so that anyone who logs on with its certificate gets the rights of that group without being a member, and anyone who may request such a certificate gets them. | [SpecterOps: ADCS ESC13 Abuse Technique](https://specterops.io/blog/2024/02/14/adcs-esc13-abuse-technique/) |
+| `MP.ANSSI.104` | Ordinary accounts should not be able to get an any-purpose certificate | A certificate template with no limit on the use of its certificates lets anyone who may request one get a certificate that works for any purpose, and for a subordinate CA certificate, even issue certificates. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
+| `MP.ANSSI.105` | Ordinary accounts should not be able to get an enrollment agent certificate | An enrollment agent certificate lets its holder request certificates in the name of other users, so anyone who may get one can obtain a logon certificate for an administrator. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
 
 ---
 

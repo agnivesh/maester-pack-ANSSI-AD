@@ -1,0 +1,47 @@
+﻿This test checks that ordinary accounts cannot get the rights of a group by enrolling in a certificate template.
+
+This check is not part of the ANSSI checklist. Jonas Bülow Knudsen of SpecterOps described it in February 2024 as ESC13. An issuance policy of a certificate template can be linked to a group (`msDS-OIDToGroupLink`, "authentication mechanism assurance", available since Windows Server 2008 R2). When someone logs on with a certificate that carries such a policy, the domain controller adds the group to their access token, although they are not a member. Whoever may enroll in the template therefore gets the rights of the group.
+
+The severity is High. A finding gives the rights of a group, which can be anything from none to administrator rights: the result names the group and says whether it is in the privileged set, which makes the finding worse.
+
+#### Remediation action
+
+- Remove the link of the issuance policy to the group (`msDS-OIDToGroupLink` of the object in `CN=OID,CN=Public Key Services`) if nobody needs it.
+- Otherwise allow only the principals who should get the rights of the group to enroll in the template (`certtmpl.msc`, Security tab), or ask for a CA manager's approval (Issuance Requirements tab).
+- Give the group no more rights than the certificate should give.
+
+#### How the test works
+
+It reads the certificate templates and the OID objects (class `msPKI-Enterprise-Oid`) below `CN=Public Key Services,CN=Services` of the Configuration partition. An OID object that names a group in `msDS-OIDToGroupLink` links the policy in its `msPKI-Cert-Template-OID` to that group. The test judges a template when all of these hold, as SpecterOps' article lists them:
+
+- a CA publishes it (`certificateTemplates` of an enrollment service, for a template where a CA looks for it);
+- one of its issuance policies (`msPKI-Certificate-Policy`) is linked to a group;
+- its certificates can be used to log on: its extended key usage (`pKIExtendedKeyUsage`) and application policy (`msPKI-Certificate-Application-Policy`) together are empty, or hold Client Authentication, PKINIT Client Authentication, Smart Card Logon or Any Purpose (as ANSSI-AD-003 judges it);
+- it needs no approval: the enrollment flags do not hold the requests (0x2) and `msPKI-RA-Signature` is 0. The result counts the templates that do, and those that no CA publishes, and does not report them.
+
+Every right to enroll that a principal outside the privileged set holds on such a template is a finding: the enrollment right, all extended rights, or full control. The privileged set is that of ANSSI-AD-003, and so are the rules for a right that may be legitimate (it is listed, and the test does not pass), for deny entries and for conditions. The result says, for each group, whether it is in the privileged set (a group can be empty and still be a member of a privileged group), whether it is not, or that it is not among the collected groups, for example when it belongs to another domain: its rights are then not known. It also says which of the templates a CA trusted for logon publishes, so that the attack works today. Active Directory demands that the linked group is a universal group without members; the test does not check it again.
+
+What a default Windows Server 2022 or 2025 forest returns (not yet confirmed in a lab): the test passes. Windows creates the OID objects of its own policies without a link, and no default template has an issuance policy that is linked.
+
+The test does not pass on data it could not read:
+
+- A template whose permissions or class were not returned is not assessed, and neither is one that a CA publishes but that was not found. An OID object that hides its class, or that links a group without returning its policy OID, is not assessed either. The result names them.
+- An issuance policy that has no OID object is taken as not linked, as a domain controller does. A link that the identity that reads cannot see looks the same: the directory omits an attribute that the identity may not read.
+- In List Object mode (third character of `dSHeuristics` is 1), an object can be hidden without a trace. The test does not pass then, unless it finds a right.
+- It is skipped when a search fails, and the result gives the error.
+
+Some things are not checked:
+
+- who may change the OID objects, the links and the groups (SpecterOps notes that this prepares the attack);
+- who may request certificates from the CA itself;
+- the rights of the linked group, and who is a member of it: they are not needed, since the template gives them to its holder.
+
+#### Related links
+
+- [SpecterOps: ADCS ESC13 Abuse Technique](https://specterops.io/blog/2024/02/14/adcs-esc13-abuse-technique/)
+- [Microsoft: ms-DS-OIDToGroup-Link attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-oidtogrouplink)
+- [Microsoft: Credential Guard, additional mitigations (authentication mechanism assurance)](https://learn.microsoft.com/windows/security/identity-protection/credential-guard/additional-mitigations)
+
+<!--- Results --->
+
+%TestResult%
