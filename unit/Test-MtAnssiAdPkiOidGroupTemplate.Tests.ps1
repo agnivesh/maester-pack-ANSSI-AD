@@ -135,7 +135,7 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         Assert-Detail -Result 'looks like one that is not set'
     }
 
-    It 'is skipped, and names the template, when a CA returned no list and the template may be published' {
+    It 'is skipped, and names the template, when a CA returned no list of templates' {
         Use-OidTarget -ByUsers -CaAttribute @{ certificateTemplates = $null }
 
         Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty

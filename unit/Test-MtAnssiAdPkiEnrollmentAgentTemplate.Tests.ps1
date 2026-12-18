@@ -141,7 +141,7 @@ Describe 'Test-MtAnssiAdPkiEnrollmentAgentTemplate' {
         Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
     }
 
-    It 'is skipped, and names the template, when a CA returned no list and the template may be published' {
+    It 'is skipped, and names the template, when a CA returned no list of templates' {
         Use-AgentTarget -ByUsers -CaAttribute @{ certificateTemplates = $null }
 
         Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -BeNullOrEmpty
