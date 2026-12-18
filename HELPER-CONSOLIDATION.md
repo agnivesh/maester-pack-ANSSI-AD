@@ -135,8 +135,8 @@ The byte-order marks at the start of five of the source files were dropped. Such
 gives the encoding of a file and is not part of the function; in the middle of a file it would
 hide the function after it.
 
-Load time was measured once for all the slices from #85 to #89, because single slices showed only
-noise: every helper dot-sourced in a fresh `pwsh`, layouts in rotating order, n = 9 each. The 302
+Load time was measured for all the slices from #85 to #89 together, because single slices showed
+only noise: every helper dot-sourced in a fresh `pwsh`, nine runs per layout, in rotating order. The 302
 files that `main` holds after the second and third slice: median 3128 ms (2695-3626). The same 398
 functions in 26 files: median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not
 the final one, and the ranges overlap, so read it as a small gain at most. The maintainer waived the
