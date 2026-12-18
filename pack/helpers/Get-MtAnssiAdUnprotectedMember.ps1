@@ -18,7 +18,8 @@ function Get-MtAnssiAdUnprotectedMember {
     Returns Finding (the accounts that a default group reaches, directly or through nested
     groups or primary groups, and that no protected group reaches, each with Group, the names of
     the default groups), Unresolved (members of the default groups that could not be followed,
-    and Group Policy Creator Owners itself when it came back without members although Windows
+    the accounts that look unprotected when Replicator or Read-only Domain Controllers was not
+    returned, since that group may protect them, and Group Policy Creator Owners itself when it came back without members although Windows
     always puts the built-in Administrator in it), Additional (members of Replicator and
     Read-only Domain Controllers, which the privileged list does not walk, that could not be
     followed), and Absent (the default groups not found among the groups Maester returned).
@@ -61,8 +62,13 @@ function Get-MtAnssiAdUnprotectedMember {
         $unresolved += [pscustomobject]@{
             DistinguishedName = [string]$creators.Item.DistinguishedName; Group = @() }
     }
+    $finding = @($reach.Account | Where-Object { $_.DistinguishedName -notin $covered })
+    if (@('S-1-5-32-552', "$domain-521" | Where-Object { -not $Privileged.Index.BySid[$_] })) {
+        $unresolved += $finding
+        $finding = @()
+    }
     return [pscustomobject]@{
-        Finding    = @($reach.Account | Where-Object { $_.DistinguishedName -notin $covered })
+        Finding    = $finding
         Unresolved = $unresolved
         Additional = @($extra.Unresolved)
         Absent     = @($default | Where-Object { $_ -notin $found })

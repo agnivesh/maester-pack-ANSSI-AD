@@ -20,7 +20,7 @@ The test fails when a user or computer account, enabled or disabled, is a member
 What it does not assess, and how it fails closed:
 
 - A member that cannot be followed (an object of another domain, a group whose members were not read) cannot be assessed. The test fails with their number when it finds another account, and is skipped otherwise.
-- An account that looks unprotected may be protected by a part of the protected groups that was not read. When the list of privileged accounts may be incomplete (the conditions of ANSSI-AD-063), the test does not fail: it is skipped and names the accounts.
+- An account that looks unprotected may be protected by a part of the protected groups that was not read. When the list of privileged accounts may be incomplete (the conditions of ANSSI-AD-063), or Replicator or Read-only Domain Controllers was not returned, the test does not fail: it is skipped and names the accounts.
 - Group Policy Creator Owners always holds the built-in Administrator by default, so a copy returned without members is taken as unreadable and the test is skipped. Hyper-V Administrators is empty by default and is taken as empty when it returns no member: a restriction on that one group would go unnoticed.
 - The accounts come from the privileged-account read of ANSSI-AD-063, as the identity that runs Maester, which the result names. Members of other domains are not followed.
 

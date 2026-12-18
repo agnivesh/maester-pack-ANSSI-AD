@@ -19,6 +19,8 @@
     function Get-DefaultGroup {
         param([switch] $NoCreator, [switch] $NoHyperV, [switch] $KeyAdmin)
         $list = @(Get-FixtureGroup)
+        $list += Get-FixtureObject -Name 'Replicator' -Rid 'S-1-5-32-552'
+        $list += Get-FixtureObject -Name 'Read-only Domain Controllers' -Rid '521'
         if (-not $NoCreator) {
             $list += Get-FixtureObject -Name 'Group Policy Creator Owners' -Rid '520' }
         if (-not $NoHyperV) {
@@ -196,6 +198,27 @@ Describe 'Test-MtAnssiAdDefaultGroupMemberUnprotected' {
                 $SkippedCustomReason -match 'may be incomplete' -and
                 $SkippedCustomReason -match 'bob'
             }
+        }
+
+        It 'does not fail when <Missing> was not returned: it may protect the member' -ForEach @(
+            @{ Missing = 'Replicator' }
+            @{ Missing = 'Read-only Domain Controllers' }
+        ) {
+            $given = Get-DefaultGroup | Where-Object Name -NE $Missing
+            Use-Default -Group $given -Member @{
+                'Group Policy Creator Owners' = @('Administrator', 'bob') }
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'protected groups may not be read completely' -and
+                $SkippedCustomReason -match 'bob'
+            }
+        }
+
+        It 'passes without Replicator when every member is in another protected group' {
+            Use-Default -Group (Get-DefaultGroup | Where-Object Name -NE 'Replicator')
+
+            Test-MtAnssiAdDefaultGroupMemberUnprotected | Should -Be $true
         }
 
         It 'is skipped when the primary group of a user was not read' {
