@@ -45,6 +45,7 @@ function Read-MtAnssiAdAddedTemplate {
     $result = [pscustomobject]@{
         Object = @(); Finding = @(); Judged = @(); Gap = ''; Reason = $null; Note = ''
         HeldCount = 0; UnpublishedCount = 0; Publication = $null; CaCount = 0
+        UnreadUnpublished = 0
     }
     $listObject = Get-MtAnssiAdListObjectGap -State $State
     $result.Gap = $listObject.Gap
@@ -74,6 +75,7 @@ function Read-MtAnssiAdAddedTemplate {
     $result.UnpublishedCount = $read.UnpublishedCount
     $result.Publication = $read.Publication
     $result.CaCount = $read.CaCount
+    $result.UnreadUnpublished = $read.UnreadUnpublished
     $result.Note += $read.PolicyNote
     return $result
 }

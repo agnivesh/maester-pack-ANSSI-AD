@@ -28,6 +28,7 @@ The test does not pass on data it could not read:
 - A template whose name flags, permissions or class were not returned is not assessed, and neither is one that a CA publishes but that was not found. The result names them.
 - In List Object mode (third character of `dSHeuristics` is 1), an object can be hidden without a trace. The test does not pass then, unless it finds a right.
 - A template whose owner, permissions or class were not returned is not assessed, whatever its kind.
+- A template that could not be read but that no CA publishes, by its name and its place below `CN=Certificate Templates`, is only counted, as a readable template that no CA publishes is: it can issue no certificate. The result says that these were not read. One that a CA publishes, or whose name does not tell, keeps the test open. This holds only while the list of CAs is complete: when it is open (see below), the test stays open too.
 - It passes, and says so, when no CA was found: the container `CN=Enrollment Services` came back with its class and holds no enrollment service. Nothing is issued then, so no template matters. When the container was not returned or hides its class, or an object below it hides its class, the list of CAs was not read and the test does not pass. A CA that a deny on List Contents hides from the identity that reads cannot be noticed, even when the container is readable.
 - It is skipped when a search fails, and the result gives the error. The certificates of the CAs are not needed for the verdict.
 

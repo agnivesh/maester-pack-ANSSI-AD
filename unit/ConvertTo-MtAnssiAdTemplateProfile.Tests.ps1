@@ -55,4 +55,31 @@ Describe 'ConvertTo-MtAnssiAdTemplateProfile' {
         (Get-Profile -Attribute @{ 'msPKI-Certificate-Policy' = @('1.3.6') }).Policy |
             Should -Be @('1.3.6')
     }
+
+    It 'reads a negative name flag, which real templates have, and keeps its bits' {
+        $result = Get-Profile -Attribute @{ 'msPKI-Certificate-Name-Flag' = @('-1509949439') }
+
+        $result.IsNameFlagRead | Should -BeTrue
+        ($result.NameFlag -band 0x1) | Should -Be 1
+        ($result.NameFlag -band 0x10000) | Should -Be 0
+    }
+
+    It 'reads a negative name flag without the bits of the requester' {
+        $result = Get-Profile -Attribute @{ 'msPKI-Certificate-Name-Flag' = @('-1509949440') }
+
+        $result.IsNameFlagRead | Should -BeTrue
+        ($result.NameFlag -band 0x10001) | Should -Be 0
+    }
+
+    It 'needs an approval for a negative enrollment flag with the bit 0x2' {
+        $result = Get-Profile -Attribute @{ 'msPKI-Enrollment-Flag' = @('-2147483646') }
+
+        $result.ApprovalRequired | Should -BeTrue
+    }
+
+    It 'needs no approval for a negative enrollment flag without the bit 0x2' {
+        $result = Get-Profile -Attribute @{ 'msPKI-Enrollment-Flag' = @('-2147483647') }
+
+        $result.ApprovalRequired | Should -BeFalse
+    }
 }

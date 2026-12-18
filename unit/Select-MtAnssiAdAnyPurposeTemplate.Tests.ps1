@@ -28,6 +28,7 @@ Describe 'Select-MtAnssiAdAnyPurposeTemplate' {
 
     It 'leaves out a template whose requester names the <Name>' -ForEach @(
         @{ Name = 'subject'; Flag = 1 }
+        @{ Name = 'subject, in a negative flag'; Flag = -1509949439 }
         @{ Name = 'alternative name'; Flag = 0x10000 }
     ) {
         (Select-Any -Flag $Flag).Count | Should -Be 0

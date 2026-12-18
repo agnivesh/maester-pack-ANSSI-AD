@@ -52,6 +52,31 @@ Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
         Assert-Detail -Result 'deny on List Contents cannot be noticed'
     }
 
+    It 'is <Verdict> for a template that was not read and that <Name>' -ForEach @(
+        @{ Verdict = 'passed'; Name = 'no CA publishes'; Published = @('User')
+            Expected = $true; Like = '1 templates that were not read are published by no CA' }
+        @{ Verdict = 'skipped'; Name = 'a CA publishes'; Published = @('Target_1')
+            Expected = $null; Like = 'descriptor was not returned' }
+        @{ Verdict = 'skipped'; Name = 'a CA publishes, named in other case'
+            Published = @('TARGET_1'); Expected = $null; Like = 'descriptor was not returned' }
+    ) {
+        Use-AddedTarget -Published $Published -Set @{ NoDescriptor = $true }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $Expected
+
+        if ($Expected) { Assert-Detail -Result $Like } else { Assert-Detail -Skipped $Like }
+    }
+
+    It 'is skipped for an unread template that no CA publishes, when a CA may be hidden' {
+        $hiddenCa = Get-DirectoryObject -Dn "CN=CA2,CN=Enrollment Services,$script:pks" `
+            -Class $null -Default 'pKIEnrollmentService'
+        Use-AddedTarget -Published 'User' -Set @{ NoDescriptor = $true } -More $hiddenCa
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'CA2.*list of templates of a CA may be missing'
+    }
+
     It 'passes without any CA, and says so' {
         Use-AddedTarget -ByUsers -NoCa
 

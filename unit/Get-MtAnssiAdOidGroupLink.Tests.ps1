@@ -33,7 +33,8 @@ Describe 'Get-MtAnssiAdOidGroupLink' {
 
     It 'does not map an OID object whose <Name>' -ForEach @(
         @{ Name = 'class was not returned'; Class = @()
-            Attribute = @{ 'msPKI-Cert-Template-OID' = @('1.2'); 'msDS-OIDToGroupLink' = @('CN=G') } }
+            Attribute = @{ 'msPKI-Cert-Template-OID' = @('1.2')
+                'msDS-OIDToGroupLink' = @('CN=G') } }
         @{ Name = 'policy was not returned'; Class = @('top', 'msPKI-Enterprise-Oid')
             Attribute = @{ 'msDS-OIDToGroupLink' = @('CN=G') } }
         @{ Name = 'policy was not returned, with no link seen'

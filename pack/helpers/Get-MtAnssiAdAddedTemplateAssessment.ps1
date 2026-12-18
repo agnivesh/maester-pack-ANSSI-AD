@@ -17,8 +17,9 @@ function Get-MtAnssiAdAddedTemplateAssessment {
     is hidden, a CA whose class is hidden, or the container of the CAs when it was not read),
     HeldCount, UnpublishedCount, CaCount (the CAs read), PolicyNote
     (Get-MtAnssiAdUnlinkedPolicyNote), Publication and CertificateFailure. Throws when a search
-    fails. Without a CA (the container read, none read, none hidden) nothing is issued, so Unread
-    is empty.
+    fails. A template that was not read and that no CA publishes
+    is only counted in UnreadUnpublished (Split-MtAnssiAdUnreadTemplate). Without a CA (the
+    container read, none read, none hidden) nothing is issued, so Unread is empty.
 
     A template whose owner, permissions or class were not read is in Unread whatever its kind: an
     object that hides its class can hide its usage and its policies, so that it looks of no kind.
@@ -71,23 +72,22 @@ function Get-MtAnssiAdAddedTemplateAssessment {
     $isPublished = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@(Get-MtAnssiAdPublishedTemplateName -Template $open `
                 -Publication $read.Publication), [System.StringComparer]::OrdinalIgnoreCase)
-    $selectedDn = [System.Collections.Generic.HashSet[string]]::new(
-        [string[]]@($selected | ForEach-Object { [string]$_.DistinguishedName }),
-        [System.StringComparer]::OrdinalIgnoreCase)
-    $hidden = @($profiles | Where-Object {
-            $_.Problem -and -not $selectedDn.Contains([string]$_.DistinguishedName) })
+    $hidden = @(Get-MtAnssiAdUnselectedProblemTemplate -TemplateProfile $profiles `
+            -Selected $selected)
     $unread = @(ConvertTo-MtAnssiAdUnreadTemplate -Template (@($selected) + $hidden))
+    $split = Split-MtAnssiAdUnreadTemplate -Unread $unread -Publication $read.Publication
     $missing = @(Get-MtAnssiAdMissingTemplate -EnrollmentService $read.EnrollmentService `
             -Template $read.Template)
     $ca = Get-MtAnssiAdCaListState -EnrollmentService $read.EnrollmentService `
         -ContainerDn $read.CaContainer -IsContainerRead $read.IsCaContainerRead
-    $allUnread = $unread + $missing + @($link.Unread) + @($ca.Unread)
+    $allUnread = @($split.Keep) + $missing + @($link.Unread) + @($ca.Unread)
     if ($ca.IsNone) { $allUnread = @() }
     return [PSCustomObject]@{
         Judged             = @($open | Where-Object { $isPublished.Contains($_.DistinguishedName) })
         Finding            = @($row | Where-Object { $_.Published -and -not $_.ApprovalRequired })
         Unread             = $allUnread
         CaCount            = $ca.CaCount
+        UnreadUnpublished  = $split.NotPublishedCount
         PolicyNote         = Get-MtAnssiAdUnlinkedPolicyNote -Known $link.Known `
             -Publication $read.Publication -TemplateProfile @($profiles |
                 Where-Object { $Kind -eq 'OidGroup' })

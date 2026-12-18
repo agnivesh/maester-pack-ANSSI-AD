@@ -74,6 +74,31 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         Assert-Detail -Result 'deny on List Contents cannot be noticed'
     }
 
+    It 'is <Verdict> for a template that was not read and that <Name>' -ForEach @(
+        @{ Verdict = 'passed'; Name = 'no CA publishes'; Published = @('User')
+            Expected = $true; Like = '1 templates that were not read are published by no CA' }
+        @{ Verdict = 'skipped'; Name = 'a CA publishes'; Published = @('Target_1')
+            Expected = $null; Like = 'descriptor was not returned' }
+        @{ Verdict = 'skipped'; Name = 'a CA publishes, named in other case'
+            Published = @('TARGET_1'); Expected = $null; Like = 'descriptor was not returned' }
+    ) {
+        Use-OidTarget -Published $Published -Set @{ NoDescriptor = $true }
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $Expected
+
+        if ($Expected) { Assert-Detail -Result $Like } else { Assert-Detail -Skipped $Like }
+    }
+
+    It 'is skipped for an unread template that no CA publishes, when a CA may be hidden' {
+        $hiddenCa = Get-DirectoryObject -Dn "CN=CA2,CN=Enrollment Services,$script:pks" `
+            -Class $null -Default 'pKIEnrollmentService'
+        Use-OidTarget -Published 'User' -Set @{ NoDescriptor = $true } -More $hiddenCa
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'CA2.*list of templates of a CA may be missing'
+    }
+
     It 'passes without any CA, and says so' {
         Use-OidTarget -ByUsers -NoCa
 
@@ -127,7 +152,8 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         @{ Scope = ''; Category = 'Security';
             Like = 'scope of the group was not read'; Not = 'distribution' }
         @{ Scope = 'Universal'; Category = 'Distribution';
-            Like = 'a distribution group, not a security group'; Not = 'scope of the group was not read' }
+            Like = 'a distribution group, not a security group'
+            Not = 'scope of the group was not read' }
     ) {
         $odd = Get-FixtureObject -Name 'Esc13 Group' -Rid '1300' -Extra @{
             GroupScope = $Scope; GroupCategory = $Category }
@@ -288,7 +314,7 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
 
     It 'is skipped for a template that hides its class and its policies' {
         $hidden = Get-AddedTemplate -Name 'Hidden_1' -Set @{ Class = $null }
-        Use-OidTarget -More $hidden
+        Use-OidTarget -More $hidden -Published 'Target_1', 'Hidden_1'
 
         Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
 

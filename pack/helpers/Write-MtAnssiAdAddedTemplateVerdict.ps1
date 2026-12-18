@@ -65,6 +65,10 @@ function Write-MtAnssiAdAddedTemplateVerdict {
         $note += " $($read.UnpublishedCount) templates of this kind are published by no CA: " +
         'they are no finding until one does.'
     }
+    if ($read.UnreadUnpublished -gt 0) {
+        $note += " $($read.UnreadUnpublished) templates that were not read are published by no " +
+        'CA: they were not read, and are counted with the unpublished ones.'
+    }
     $pass = $Text.Pass -f $read.Judged.Count
     if ($read.CaCount -eq 0) {
         $pass = 'No enterprise CA was found (no enrollment service below CN=Enrollment ' +
