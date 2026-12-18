@@ -35,7 +35,10 @@ BeforeAll {
 
     function Use-Ad {
         param([object[]] $User = @(), [object[]] $Computer = @(), [object[]] $Group = @())
-        $state = [PSCustomObject]@{ Users = $User; Computers = $Computer; Groups = $Group }
+        $state = [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+            Users = $User; Computers = $Computer; Groups = $Group
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 

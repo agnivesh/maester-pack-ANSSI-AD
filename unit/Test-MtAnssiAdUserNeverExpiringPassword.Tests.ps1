@@ -70,7 +70,10 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
                 Normal = 4; Never = 1; Expected = $false }
         ) {
             $users = @(Get-Population -Normal $Normal -NeverExpiring $Never)
-            $state = [PSCustomObject]@{ Users = $users }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = $users
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $Expected
@@ -80,7 +83,10 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             # 5 of 105 enabled accounts is under 10%; 55 of 155 accounts is not.
             $users = @(Get-Population -Normal 100 -NeverExpiring 5) +
                 @(Get-Population -Normal 0 -NeverExpiring 50 -Enabled $false)
-            $state = [PSCustomObject]@{ Users = $users }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = $users
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $false
@@ -94,7 +100,10 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             # 9 of 80 enabled accounts is above 10%; 9 of 180 accounts is not.
             $users = @(Get-Population -Normal 71 -NeverExpiring 9) +
                 @(Get-Population -Normal 100 -NeverExpiring 0 -Enabled $false)
-            $state = [PSCustomObject]@{ Users = $users }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = $users
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $true
@@ -106,26 +115,37 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
 
         It 'fails when only disabled accounts were collected and they never expire' {
             $users = @(Get-Population -Normal 0 -NeverExpiring 3 -Enabled $false)
-            $state = [PSCustomObject]@{ Users = $users }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = $users
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $false
         }
 
         It 'reads only the Users category of the AD state' {
-            $state = [PSCustomObject]@{ Users = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdUserNeverExpiringPassword
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
-                -ParameterFilter { @($Categories).Count -eq 1 -and $Categories -contains 'Users' }
+                -ParameterFilter { @($Categories).Count -eq 2 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Users' }
         }
     }
 
     Context 'result text' {
         It 'gives the count and the rounded percentage when the test passes' {
-            $state = [PSCustomObject]@{ Users = @(Get-Population -Normal 11 -NeverExpiring 1) }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @(Get-Population -Normal 11 -NeverExpiring 1)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdUserNeverExpiringPassword
@@ -138,6 +158,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
 
         It 'lists the accounts with the oldest password first when the test fails' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(
                     Get-UserFixture -Name 'NEWER' -NeverExpires $true -PasswordDaysAgo 10
                     Get-UserFixture -Name 'OLDEST' -NeverExpires $true -PasswordDaysAgo 4000
@@ -160,7 +181,10 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             $never = @(1..150 | ForEach-Object {
                     Get-UserFixture -Name "never$_" -NeverExpires $true -PasswordDaysAgo (1000 - $_)
                 })
-            $state = [PSCustomObject]@{ Users = @(Get-Population -Normal 50) + $never }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @(Get-Population -Normal 50) + $never
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $false
@@ -175,6 +199,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
 
         It 'shows the enabled state of each account listed' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(
                     Get-UserFixture -Name 'ON' -NeverExpires $true
                     Get-UserFixture -Name 'OFF' -Enabled $false -NeverExpires $true
@@ -197,7 +222,10 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
         }
 
         It 'does not list accounts whose password can expire' {
-            $state = [PSCustomObject]@{ Users = @(Get-Population -Normal 5 -NeverExpiring 5) }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @(Get-Population -Normal 5 -NeverExpiring 5)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdUserNeverExpiringPassword
@@ -210,7 +238,10 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
 
     Context 'no user account' {
         It 'is skipped when the user list is empty' {
-            $state = [PSCustomObject]@{ Users = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $null
@@ -229,6 +260,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
         ) {
             $user = Get-UserFixture -Name 'unread' -Enabled $Enabled -NeverExpires $null
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(Get-Population -Normal 95 -NeverExpiring 5) + @($user)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -244,7 +276,10 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
         It 'is skipped when an account has no PasswordNeverExpires property' {
             $user = Get-UserFixture -Name 'bare'
             $user.PSObject.Properties.Remove('PasswordNeverExpires')
-            $state = [PSCustomObject]@{ Users = @($user, (Get-UserFixture -Name 'fine')) }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @($user, (Get-UserFixture -Name 'fine'))
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $null
@@ -256,7 +291,10 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
         }
 
         It 'is skipped when the user list holds a null entry' {
-            $state = [PSCustomObject]@{ Users = @(Get-Population -Normal 10) + @($null) }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @(Get-Population -Normal 10) + @($null)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdUserNeverExpiringPassword | Should -Be $null
@@ -270,6 +308,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
         It 'is skipped when the accounts it could not assess may keep the share under the limit' {
             # 2 of 19 is above 10%; 2 of 20, with the unread account enabled and expiring, is not.
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(Get-Population -Normal 17 -NeverExpiring 2) +
                     @(Get-UserFixture -Name 'unread' -NeverExpires $null)
             }
@@ -284,6 +323,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
             # 2 of 11 is above 10% even with the unread account expiring.
             $user = Get-UserFixture -Name 'unread' -NeverExpires $null
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(Get-Population -Normal 8 -NeverExpiring 2) + @($user)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -299,6 +339,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
 
         It 'does not need the enabled state to pass' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(Get-Population -Normal 95 -NeverExpiring 5) +
                     @(Get-UserFixture -Name 'unknown' -Enabled $null)
             }
@@ -323,6 +364,7 @@ Describe 'Test-MtAnssiAdUserNeverExpiringPassword' {
         It 'escapes markdown in the account name' {
             $evil = '[click](https://evil.example)|x'
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(Get-UserFixture -Name $evil -NeverExpires $true)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())

@@ -73,6 +73,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
                 Direction = 2; Attributes = 0x20; Expected = $true }
         ) {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain = $script:rootDomain
                 Trusts = @(Get-TrustFixture -Partner 'partner.example' -Direction $Direction `
                         -Attributes $Attributes)
@@ -83,14 +84,19 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
         }
 
         It 'reads only the Trusts and Domain categories of the AD state' {
-            $state = [PSCustomObject]@{ Domain = $script:rootDomain; Trusts = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Domain = $script:rootDomain; Trusts = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdTrustForestSidHistory
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Trusts' -and
+                @($Categories).Count -eq 3 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Trusts' -and
                 $Categories -contains 'Domain'
             }
         }
@@ -99,6 +105,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
     Context 'several trust relationships' {
         BeforeEach {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain = $script:rootDomain
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example' -Attributes 0x48
@@ -132,7 +139,10 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
     Context 'no trust relationship' {
         It 'passes and says so when the trust list is empty' {
-            $state = [PSCustomObject]@{ Domain = $script:rootDomain; Trusts = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Domain = $script:rootDomain; Trusts = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustForestSidHistory | Should -Be $true
@@ -144,6 +154,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
         It 'says none was found when no forest trust has SID history enabled' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain = $script:rootDomain
                 Trusts = @(Get-TrustFixture -Partner 'good.example' -Attributes 0x8)
             }
@@ -165,6 +176,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
             $trust = Get-TrustFixture -Partner 'unread.example' -Attributes 0x8
             $trust.$Property = $null
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain = $script:rootDomain
                 Trusts = @($trust, (Get-TrustFixture -Partner 'good.example' -Attributes 0x8))
             }
@@ -179,7 +191,10 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
         }
 
         It 'is skipped when the trust list holds a null entry' {
-            $state = [PSCustomObject]@{ Domain = $script:rootDomain; Trusts = @($null) }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Domain = $script:rootDomain; Trusts = @($null)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustForestSidHistory | Should -Be $null
@@ -192,6 +207,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
         It 'does not need the trust type' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain = $script:rootDomain
                 Trusts = @(Get-TrustFixture -Partner 'good.example' -Type $null -Attributes 0x8)
             }
@@ -202,6 +218,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
         It 'fails and counts the trusts it could not assess when a relaxed trust is found' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain = $script:rootDomain
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example' -Attributes 0x48
@@ -233,6 +250,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
         It 'escapes markdown in the trust partner name' {
             $partner = '[click](https://evil.example)|x'
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain = $script:rootDomain
                 Trusts = @(Get-TrustFixture -Partner $partner -Attributes 0x48)
             }
@@ -250,7 +268,10 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
     Context 'domain that is not the forest root' {
         It 'is skipped, not passed, on a child domain that holds no forest trust' {
             $child = [PSCustomObject]@{ DnsRoot = 'child.contoso.com'; Forest = 'contoso.com' }
-            $state = [PSCustomObject]@{ Domain = $child; Trusts = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Domain = $child; Trusts = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustForestSidHistory | Should -Be $null
@@ -263,6 +284,7 @@ Describe 'Test-MtAnssiAdTrustForestSidHistory' {
 
         It 'is skipped when the forest root cannot be told from the domain data' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Domain = [PSCustomObject]@{ DnsRoot = 'contoso.com' }
                 Trusts = @()
             }

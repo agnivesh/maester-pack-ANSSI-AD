@@ -45,7 +45,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdDcObsoleteOperatingSystem'
 
     $today = (Get-Date).ToUniversalTime().Date
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories (
+        'Domain', 'Computers', 'DomainControllers', 'Configuration')
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
@@ -78,8 +79,7 @@
     if ($obsolete.Count -eq 0) {
         $pass = "None of the $($controllers.Count) domain controllers runs an obsolete " +
             'operating system.'
-        Add-MtTestResultDetail -Result ((@($pass, $entraNote) -ne '') -join ' ')
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result ("$pass $entraNote".Trim())
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -93,7 +93,7 @@
     $lead = "$($obsolete.Count) of $($controllers.Count) domain controllers run an operating " +
         'system for which Microsoft no longer publishes security updates. Any new vulnerability ' +
         'found in these systems stays exploitable.'
-    $result = (@($lead, $entraNote) -ne '') -join ' '
+    $result = (@($lead, $entraNote, (Get-MtAnssiAdListObjectNote -State $adState)) -ne '') -join ' '
     if ($unknownCount -gt 0) { $result += "`n`n$unknownNote" }
     Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false

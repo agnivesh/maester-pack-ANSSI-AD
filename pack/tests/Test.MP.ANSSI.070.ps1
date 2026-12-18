@@ -42,7 +42,7 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdSidHistoryPresent'
 
-    $adState = Get-MtADDomainState -Categories @('Users', 'Computers', 'Groups')
+    $adState = Get-MtADDomainState -Categories 'Users', 'Computers', 'Groups', 'Configuration'
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Users', 'Computers', 'Groups'
     if ($missing) {
@@ -67,9 +67,8 @@
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unread
             return $null
         }
-        Add-MtTestResultDetail -Result (
+        return Write-MtAnssiAdListPass -State $adState -Result (
             "None of the $total users, computers and groups has a SID history.")
-        return $true
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -81,9 +80,11 @@
             'Last logon'  = { Format-MtAnssiAdDate $_.LastLogonDate -NullText 'n/a' }
         })
 
+    $listNote = Get-MtAnssiAdListObjectNote -State $adState
     $result = "$($objects.Count) of $total users, computers and groups have a SID history. The " +
         'attribute is only needed during domain migrations. Left in place, it keeps access ' +
-        "to resources of the former domain and can be abused to gain access rights.`n`n$table"
+        "to resources of the former domain and can be abused to gain access rights. " +
+        "$listNote`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

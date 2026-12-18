@@ -65,6 +65,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
                 Direction = 0; Attributes = 0x800; Expected = $true }
         ) {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(Get-TrustFixture -Partner 'partner.example' -Direction $Direction `
                         -Attributes $Attributes)
             }
@@ -74,19 +75,25 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
         }
 
         It 'reads only the Trusts category of the AD state' {
-            $state = [PSCustomObject]@{ Trusts = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Trusts = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdTrustTgtDelegation
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
-                -ParameterFilter { @($Categories).Count -eq 1 -and $Categories -contains 'Trusts' }
+                -ParameterFilter { @($Categories).Count -eq 2 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Trusts' }
         }
     }
 
     Context 'several trust relationships' {
         BeforeEach {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example' -Attributes 0x800
                     Get-TrustFixture -Partner 'good.example' -Attributes 0x200
@@ -122,6 +129,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
     Context 'ordering and display' {
         It 'sorts the trusts by partner name' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(
                     Get-TrustFixture -Partner 'zulu.example' -Attributes 0x800
                     Get-TrustFixture -Partner 'alpha.example' -Attributes 0x800
@@ -140,6 +148,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
 
         It 'shows an unexpected direction value in hexadecimal' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(Get-TrustFixture -Partner 'odd.example' -Direction 0x5 -Attributes 0x800)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -155,7 +164,10 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
 
     Context 'no trust relationship' {
         It 'passes and says so when the trust list is empty' {
-            $state = [PSCustomObject]@{ Trusts = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Trusts = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustTgtDelegation | Should -Be $true
@@ -167,6 +179,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
 
         It 'says none was found when no inbound trust allows delegation' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(Get-TrustFixture -Partner 'good.example' -Attributes 0x200)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -182,6 +195,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
     Context 'test cannot run' {
         It 'passes when an intra-forest trust has no TrustDirection' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(Get-TrustFixture -Partner 'intra.example' -Direction $null `
                         -Attributes 0x20)
             }
@@ -201,6 +215,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
             $trust = Get-TrustFixture -Partner 'unread.example' -Attributes 0x200
             $trust.$Property = $null
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @($trust, (Get-TrustFixture -Partner 'good.example' -Attributes 0x200))
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -214,7 +229,10 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
         }
 
         It 'is skipped when the trust list holds a null entry' {
-            $state = [PSCustomObject]@{ Trusts = @($null) }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Trusts = @($null)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustTgtDelegation | Should -Be $null
@@ -227,6 +245,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
 
         It 'fails and counts the trusts it could not assess when a delegating trust is found' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(
                     Get-TrustFixture -Partner 'bad.example' -Attributes 0x800
                     Get-TrustFixture -Partner 'unread.example' -Direction $null -Attributes 0x800
@@ -257,6 +276,7 @@ Describe 'Test-MtAnssiAdTrustTgtDelegation' {
         It 'escapes markdown in the trust partner name' {
             $partner = '[click](https://evil.example)|x'
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Trusts = @(Get-TrustFixture -Partner $partner -Attributes 0x800)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())

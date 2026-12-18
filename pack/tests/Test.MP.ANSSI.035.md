@@ -37,6 +37,8 @@ A trust relationship whose `trustDirection`, `trustType` or `trustAttributes` wa
 cannot be assessed, and is never counted as filtered. When another trust is reported, the test fails
 and gives the number of trusts it could not assess; otherwise it is skipped.
 
+In List Object mode (third character of `dSHeuristics` is 1, which is not the default), a trust can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Unfiltered outbound domain trust relationship](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_trusts_domain_notfiltered)

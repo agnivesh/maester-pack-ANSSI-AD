@@ -41,10 +41,8 @@
     param()
 
     Write-Verbose 'Starting Test-MtAnssiAdClusterStalePassword'
-
     $now = (Get-Date).ToUniversalTime()
-
-    $adState = Get-MtADDomainState -Categories @('Computers')
+    $adState = Get-MtADDomainState -Categories @('Computers', 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers'
     if ($missing) {
@@ -67,16 +65,17 @@
         return $null
     }
 
+    $listNote = Get-MtAnssiAdListObjectNote -State $adState
     if ($found.EnabledCount -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'No enabled cluster computer account was found in the collected data.')
+            "No enabled cluster computer account was found in the collected data. $listNote")
         return $null
     }
 
     if ($stale.Count -eq 0) {
-        Add-MtTestResultDetail -Result ("All $($found.EnabledCount) enabled cluster accounts " +
-            'changed their password within the last 3 years.')
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result (
+            "All $($found.EnabledCount) enabled cluster accounts changed their password within " +
+            'the last 3 years.')
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -96,6 +95,6 @@
         'renewed.'
     if ($found.UnknownCount -gt 0) { $result += " $unknownNote" }
 
-    Add-MtTestResultDetail -Result "$result`n`n$table"
+    Add-MtTestResultDetail -Result "$result $listNote`n`n$table"
     return $false
 }

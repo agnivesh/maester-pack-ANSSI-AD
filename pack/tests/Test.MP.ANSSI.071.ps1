@@ -47,7 +47,7 @@
 
     $directionInbound = 0x1; $withinForest = 0x20; $enableTgtDelegation = 0x800
 
-    $adState = Get-MtADDomainState -Categories @('Trusts')
+    $adState = Get-MtADDomainState -Categories @('Trusts', 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Trusts'
     if ($missing) {
@@ -76,8 +76,7 @@
         }
         $summary = 'No inbound trust relationship allowing Kerberos delegation was found.'
         if ($trusts.Count -eq 0) { $summary = 'No trust relationship is configured in the domain.' }
-        Add-MtTestResultDetail -Result $summary
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result $summary
     }
 
     $directionNames = @{ 1 = 'Inbound'; 3 = 'Bidirectional' }
@@ -94,6 +93,7 @@
         'Kerberos delegation. A compromised resource of a trusting domain can authenticate ' +
         'as the accounts of the local domain that use it.'
     if ($unread.Count -gt 0) { $result += " $unreadNote" }
-    Add-MtTestResultDetail -Result "$result`n`n$table"
+    Add-MtTestResultDetail -Result (
+        "$result $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table")
     return $false
 }

@@ -28,6 +28,8 @@ A user account whose `userAccountControl` was not returned cannot be assessed, a
 counted as compliant. When a stale trust account is found, the test fails and gives the number of
 accounts it could not assess; otherwise it is skipped.
 
+In List Object mode (third character of `dSHeuristics` is 1, which is not the default), a trust account can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
+
 #### Related links
 
 - [ANSSI Active Directory checkpoints: Trust account passwords unchanged for more than a year](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_trusts_accounts)

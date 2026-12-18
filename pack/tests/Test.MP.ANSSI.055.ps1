@@ -44,7 +44,7 @@
     $interdomainTrustAccount = 0x800
     $cutoff = (Get-Date).ToUniversalTime().AddYears(-1)
 
-    $adState = Get-MtADDomainState -Categories @('Users')
+    $adState = Get-MtADDomainState -Categories @('Users', 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Users'
     if ($missing) {
@@ -77,8 +77,7 @@
         if ($trustAccounts.Count -eq 0) {
             $summary = 'No trust account was found in the domain.'
         }
-        Add-MtTestResultDetail -Result $summary
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result $summary
     }
 
     $oldestFirst = @($staleAccounts | Sort-Object -Property PasswordLastSet, SamAccountName)
@@ -92,7 +91,7 @@
         "for more than a year. The trust relationship may have been deleted while its account " +
         'remains, or its automatic password change may not work.'
     if ($unread.Count -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
+    $result += " $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

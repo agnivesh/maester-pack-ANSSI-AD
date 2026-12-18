@@ -59,6 +59,7 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
                 Uac = 0x200; DaysAgo = $null; Expected = $true }
         ) {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(Get-AccountFixture -Name 'TRUST$' -DaysAgo $DaysAgo -Uac $Uac)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -67,19 +68,25 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
         }
 
         It 'reads only the Users category of the AD state' {
-            $state = [PSCustomObject]@{ Users = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             $null = Test-MtAnssiAdTrustAccountPasswordAge
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
-                -ParameterFilter { @($Categories).Count -eq 1 -and $Categories -contains 'Users' }
+                -ParameterFilter { @($Categories).Count -eq 2 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Users' }
         }
     }
 
     Context 'several accounts' {
         BeforeEach {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(
                     Get-AccountFixture -Name 'OLD$' -DaysAgo 400
                     Get-AccountFixture -Name 'FRESH$' -DaysAgo 10
@@ -127,6 +134,7 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
     Context 'no trust account' {
         It 'passes and says so when no user account is a trust account' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(Get-AccountFixture -Name 'regular' -DaysAgo 4000 -Uac 0x200)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -137,7 +145,10 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
         }
 
         It 'says all passwords are recent when every trust account is fresh' {
-            $state = [PSCustomObject]@{ Users = @(Get-AccountFixture -Name 'FRESH$' -DaysAgo 10) }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @(Get-AccountFixture -Name 'FRESH$' -DaysAgo 10)
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustAccountPasswordAge | Should -Be $true
@@ -162,6 +173,7 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
             }
         ) {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @((& $Users), (Get-AccountFixture -Name 'FRESH$' -DaysAgo 10))
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -176,6 +188,7 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
 
         It 'fails and counts the accounts it could not assess when a stale one is found' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(
                     Get-AccountFixture -Name 'OLD$' -DaysAgo 400
                     Get-AccountFixture -Name 'unread' -DaysAgo 4000 -Uac $null
@@ -195,7 +208,10 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
 
     Context 'test cannot run' {
         It 'is skipped when the user list is empty' {
-            $state = [PSCustomObject]@{ Users = @() }
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = @()
+            }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdTrustAccountPasswordAge | Should -Be $null
@@ -218,6 +234,7 @@ Describe 'Test-MtAnssiAdTrustAccountPasswordAge' {
         It 'escapes markdown in the account name and distinguished name' {
             $evil = '[click](https://evil.example)|x'
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users = @(Get-AccountFixture -Name $evil -DaysAgo 400 -DistinguishedName $evil)
             }
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())

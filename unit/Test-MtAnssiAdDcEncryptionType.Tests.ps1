@@ -66,7 +66,9 @@
                     ServerReference = (Get-DcDn 'DC1'); IsReadOnly = $false })
         )
         $state = [PSCustomObject]@{
-            Domain            = [PSCustomObject]@{ DomainSID = 'S-1-5-21-1-2-3' }
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+            Domain            = [PSCustomObject]@{ DomainSID = 'S-1-5-21-1-2-3'
+        }
             Computers         = $Computer
             DomainControllers = $DomainController
             ProtocolEvidence  = $script:evidence

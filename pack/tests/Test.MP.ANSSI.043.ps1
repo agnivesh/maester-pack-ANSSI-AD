@@ -43,11 +43,9 @@
     param()
 
     Write-Verbose 'Starting Test-MtAnssiAdUserKerberosDesKeyOnly'
-
-    $adState = Get-MtADDomainState -Categories @('Users', 'Computers', 'ServiceAccounts')
-
-    $collectionGap = Get-MtAnssiAdMissingDataReason -State $adState `
-        -Name @('Users', 'Computers', 'ServiceAccounts')
+    $categories = @('Users', 'Computers', 'ServiceAccounts')
+    $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
+    $collectionGap = Get-MtAnssiAdMissingDataReason -State $adState -Name $categories
     if (-not $collectionGap) {
         $collectionGap = Get-MtAnssiAdEmptyDataReason -State $adState -Name @('Users', 'Computers')
     }
@@ -72,16 +70,14 @@
         'did not return their userAccountControl.'
     $disabled = @($desOnly | Where-Object -Property Enabled -EQ -Value $false)
     Write-Verbose "Accounts restricted to DES: $($desOnly.Count), unread: $unread"
-
     if ($desOnly.Count -eq 0) {
         if ($collectionGap -or $unread -gt 0) {
-            $skipReason = if ($collectionGap) { $collectionGap } else { $unreadNote }
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $skipReason
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                $collectionGap ? $collectionGap : $unreadNote)
             return $null
         }
-        $summary = 'No user, computer, or service account is restricted to Kerberos DES encryption.'
-        Add-MtTestResultDetail -Result $summary
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result (
+            'No user, computer, or service account is restricted to Kerberos DES encryption.')
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $desOnly -Column ([ordered]@{
@@ -98,9 +94,7 @@
         'again.'
     if ($unread -gt 0) { $result += " $unreadNote" }
     if ($collectionGap) { $result += " $collectionGap" }
-    $result += $searchGap
-    $result += "`n`n$table"
-
+    $result += "$searchGap $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table"
     Add-MtTestResultDetail -Result $result
     return $false
 }

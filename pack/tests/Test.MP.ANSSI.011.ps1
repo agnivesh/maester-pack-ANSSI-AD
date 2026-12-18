@@ -46,7 +46,7 @@
     Write-Verbose 'Starting Test-MtAnssiAdUnconstrainedDelegation'
 
     $categories = @('Users', 'Computers', 'DomainControllers')
-    $adState = Get-MtADDomainState -Categories $categories
+    $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
 
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     if ($reason) {
@@ -67,9 +67,8 @@
         return $null
     }
     if ($accounts.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
+        return Write-MtAnssiAdListPass -State $adState -Result (
             'No account other than a domain controller is trusted for unconstrained delegation.')
-        return $true
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -82,10 +81,12 @@
             'Last logon'       = { Format-MtAnssiAdDate $_.LastLogonDate }
         })
 
+    $listNote = Get-MtAnssiAdListObjectNote -State $adState
     $note = if ($unassessed -gt 0) { " $unassessedText" } else { '' }
     $result = "$($accounts.Count) accounts that are not domain controllers are trusted " +
         'for unconstrained delegation. Such an account can act as any user that authenticates ' +
-        "to it, which lets it elevate privileges and compromise the forest.$note`n`n$table"
+        "to it, which lets it elevate privileges and compromise the forest." +
+        "$note $listNote`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

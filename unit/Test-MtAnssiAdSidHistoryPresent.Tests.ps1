@@ -34,7 +34,10 @@ BeforeAll {
 
     function Use-Ad {
         param([object[]] $User = @(), [object[]] $Computer = @(), [object[]] $Group = @())
-        $state = [PSCustomObject]@{ Users = $User; Computers = $Computer; Groups = $Group }
+        $state = [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+            Users = $User; Computers = $Computer; Groups = $Group
+        }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
     }
 }
@@ -186,7 +189,9 @@ Describe 'Test-MtAnssiAdSidHistoryPresent' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 3 -and $Categories -contains 'Users' -and
+                @($Categories).Count -eq 4 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Users' -and
                 $Categories -contains 'Computers' -and $Categories -contains 'Groups'
             }
         }

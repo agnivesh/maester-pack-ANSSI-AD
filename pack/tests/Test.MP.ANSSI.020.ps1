@@ -44,7 +44,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdDcInactive'
     $maxAgeDays = 45
     $now = (Get-Date).ToUniversalTime()
-    $adState = Get-MtADDomainState -Categories @('Domain', 'Computers', 'DomainControllers')
+    $adState = Get-MtADDomainState -Categories (
+        'Domain', 'Computers', 'DomainControllers', 'Configuration')
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
@@ -67,7 +68,6 @@
     $inactive = @($found.Stale)
     $unknownNote = "$($found.UnknownCount) domain controller account(s) could not be assessed: " +
         'the directory returned no lastLogonTimestamp for them.'
-
     if ($inactive.Count -eq 0 -and $found.UnknownCount -gt 0) {
         $skip = (@($unknownNote, $entraNote) -ne '') -join ' '
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $skip
@@ -76,8 +76,7 @@
     if ($inactive.Count -eq 0) {
         $pass = "All $($controllers.Count) domain controller computer accounts authenticated " +
             "within the last $maxAgeDays days."
-        Add-MtTestResultDetail -Result ((@($pass, $entraNote) -ne '') -join ' ')
-        return $true
+        return Write-MtAnssiAdListPass -State $adState -Result ("$pass $entraNote".Trim())
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable `
@@ -94,7 +93,7 @@
     $lead = "$($inactive.Count) of $($controllers.Count) domain controller computer accounts " +
         "have not authenticated for more than $maxAgeDays days. A domain controller must " +
         'authenticate and change its password every 30 days: one that does not is out of sync.'
-    $result = (@($lead, $entraNote) -ne '') -join ' '
+    $result = (@($lead, $entraNote, (Get-MtAnssiAdListObjectNote -State $adState)) -ne '') -join ' '
     if ($found.UnknownCount -gt 0) { $result += " $unknownNote" }
     Add-MtTestResultDetail -Result "$result`n`n$table"
     return $false

@@ -80,6 +80,7 @@ BeforeAll {
             [AllowNull()] [object[]] $Entry = @(Get-EntryFixture)
         )
         $state = [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
             Users             = $User
             Computers         = @(Get-ControllerFixture) + $Computer
             DomainControllers = $Entry
@@ -253,7 +254,9 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 3 -and $Categories -contains 'Users' -and
+                @($Categories).Count -eq 4 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Users' -and
                 $Categories -contains 'Computers' -and $Categories -contains 'DomainControllers'
             }
         }
@@ -279,6 +282,7 @@ Describe 'Test-MtAnssiAdUnconstrainedDelegation' {
 
         It 'is skipped when no computer was returned' {
             $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
                 Users             = @(Get-UserFixture)
                 Computers         = @()
                 DomainControllers = @(Get-EntryFixture)

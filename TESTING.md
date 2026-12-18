@@ -293,10 +293,11 @@ changes as `LAB\Administrator`, and run the pack as `LAB\t-reader`. Replace the 
 #### List Object mode
 
 Go back to **clean** and set `dSHeuristics` to `001`. In this mode an object can be hidden from a
-search without a trace. Checks 001, 002, 003, 004, 008, 009, 010, 012, 013, 014, 015, 018, 021, 024,
-025, 026, 028, 029, 030, 031, 032, 033, 034, 049, 050, 051, 052, 057, 058, 061, 062, 063, 065, 066,
-069, 072 and 073 must not pass any more, and those that are skipped must name the mode. The same holds
-for the checks from 076 on whose page names List Object mode.
+search without a trace. Checks 001, 002, 003, 004, 006, 007, 008, 009, 010, 011, 012, 013, 014, 015,
+018, 019, 020, 021, 024, 025, 026, 028, 029, 030, 031, 032, 033, 034, 035, 036, 037, 040, 041, 043,
+044, 046, 047, 049, 050, 051, 052, 053, 054, 055, 057, 058, 059, 060, 061, 062, 063, 065, 066, 069,
+070, 071, 072 and 073 must not pass any more, and those that are skipped must name the mode. The
+same holds for the checks from 076 on whose page names List Object mode.
 
 ### Run J: a large domain
 

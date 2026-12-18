@@ -63,7 +63,10 @@ BeforeAll {
             [AllowNull()] [object[]] $User,
             [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture -Name 'FINEPC$')
         )
-        [PSCustomObject]@{ Users = $User; Computers = $Computer }
+        [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+            Users = $User; Computers = $Computer
+        }
     }
 }
 
@@ -98,7 +101,9 @@ Describe 'Test-MtAnssiAdUserKerberosPreauthDisabled' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Users' -and
+                @($Categories).Count -eq 3 -and
+                $Categories -contains 'Configuration' -and
+                $Categories -contains 'Users' -and
                 $Categories -contains 'Computers'
             }
         }
