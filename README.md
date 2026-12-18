@@ -54,6 +54,19 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Tag 'certificate-services'
 
 ---
 
+## Beyond the ANSSI checklist
+
+In addition to the ANSSI checklist, the pack has checks for known weaknesses that the checklist does not cover. They are numbered from `MP.ANSSI.101`, they have no ANSSI level, and `COVERAGE.csv` does not count them. A check is added only when the weakness gives a real path to more privileges or lasting access, the directory alone can show it, Microsoft, a national agency or the original researchers document it, and neither this pack nor Maester judges it already.
+
+| ID | Check | Why it was added | Source |
+| --- | --- | --- | --- |
+| `MP.ANSSI.106` | Enabled accounts should not be allowed to have no password | The PASSWD_NOTREQD flag lets an account have an empty password, whatever the password policy says. | [Microsoft: userAccountControl flags](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties) |
+| `MP.ANSSI.107` | The account of Entra seamless single sign-on should be protected | The Kerberos key of the account AZUREADSSOACC$ lets its holder sign in as any synchronized user, so Microsoft asks for it to be changed at least every 30 days and for delegation to be off. | [Microsoft: Seamless SSO](https://learn.microsoft.com/entra/identity/hybrid/connect/how-to-connect-sso-how-it-works) |
+| `MP.ANSSI.108` | Key credentials on privileged accounts should come from a known device | A value in msDS-KeyCredentialLink lets whoever holds its key sign in as the account and keeps working after a password change. | [SpecterOps: Shadow Credentials](https://medium.com/specter-ops-posts/shadow-credentials-abusing-key-trust-account-mapping-for-takeover-8ee1a53566ab) |
+| `MP.ANSSI.109` | The LAPS password attributes should stay confidential | Without the confidential bit, anyone who can read a computer object can read its LAPS attributes: the local administrator password itself, or its encrypted form for the encrypted attributes. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
+
+---
+
 ## How it works
 
 - **Read-only LDAP fallback:** The pack only reads directory data and never makes changes. When an attribute isn't provided by Maester, it queries Active Directory directly over LDAP as the identity running Maester. Results that read the directory name that identity, the domain controller, and the TLS mode used.
