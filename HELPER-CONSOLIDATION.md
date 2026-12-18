@@ -115,3 +115,14 @@ each, `main` without this slice against this branch): before (386 files) median 
 (344 files) median 4208 ms. The after runs include two outliers (5629 and 5711 ms), so this is
 noise rather than a slowdown: slice 3, like slice 2, shows no measurable load-time gain. The stop rule
 above applies, so decide whether to continue before starting the remaining slices.
+
+## Slice for #85: Pki.ps1, PasswordAndUac.ps1, Spn.ps1
+
+30 helpers are merged verbatim into `pack/helpers/Pki.ps1`, 12 into
+`pack/helpers/PasswordAndUac.ps1` and 5 into `pack/helpers/Spn.ps1`; the PowerShell AST text of
+every function is identical to its original (`verify.ps1`: 398 functions before and after,
+0 different). The issue estimated 28, 8 and 5 helpers; the assignment gives 30, 12 and 5
+because helpers were added since the issue was written and the assignment rules were re-applied.
+No assignment departs from the table. `Spn.ps1` was listed earlier among the small targets that
+stay separate while cohesive; it is a new file of its own here. No unit test imports any of the
+deleted files by path.
