@@ -127,3 +127,14 @@ includes `Add-MtAnssiAdBuiltInAdministrator` and `Get-MtAnssiAdWalkRoot` because
 list of privileged accounts. The two deep-copy helpers from #44 moved unchanged:
 `Copy-MtAnssiAdPermissionContext` into `PermissionContext.ps1` and `Copy-MtAnssiAdPrivilegedAccount`
 into `Privileged.ps1`. No unit test imports one of these helpers by path.
+
+A byte-order mark at the start of one of the source files was dropped.
+It marks the encoding of a file and is not part of the function; in the middle of a file it would
+hide the function after it.
+
+Load time was measured once for all the slices from #85 to #89, because single slices showed only
+noise: every helper dot-sourced in a fresh `pwsh`, layouts in rotating order, n = 9 each. The 302
+files that `main` holds after the second and third slice: median 3128 ms (2695-3626). The same 398
+functions in 26 files: median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not
+the final one, and the ranges overlap, so read it as a small gain at most. The maintainer waived the
+stop rule above for these slices: their purpose is easier navigation, not load time.
