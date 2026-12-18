@@ -115,3 +115,15 @@ each, `main` without this slice against this branch): before (386 files) median 
 (344 files) median 4208 ms. The after runs include two outliers (5629 and 5711 ms), so this is
 noise rather than a slowdown: slice 3, like slice 2, shows no measurable load-time gain. The stop rule
 above applies, so decide whether to continue before starting the remaining slices.
+
+## Slice for #87: SecurityDescriptor.ps1, AccountClassification.ps1, DomainController.ps1
+
+50 helpers are merged verbatim into three files: 19 in `pack/helpers/SecurityDescriptor.ps1`,
+15 in `pack/helpers/AccountClassification.ps1` and 16 in `pack/helpers/DomainController.ps1`.
+The PowerShell AST text of every function is identical to its original.
+
+The issue text gives 16 + 16 + 15 helpers; the assignment gives 19 + 15 + 16, so the per-target
+counts differ from the issue. `SecurityDescriptor.ps1` also takes the ACE-rule helpers
+`Get-MtAnssiAdAttributeSet`, `PropertySetGuid`, `ObjectRule`, `RuleTargetGuid` and `WriteRoot`;
+`DomainController.ps1` takes `OperatingSystemSupport`, which the obsolete-DC helper uses;
+`AccountClassification.ps1` takes `Test-MtAnssiAdSecurityGroupCandidate`, as the issue suggests.
