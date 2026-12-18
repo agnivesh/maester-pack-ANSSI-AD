@@ -89,6 +89,16 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
             '[\s\S]*reported all the same')
     }
 
+    It 'is skipped when the OID container hides its class' {
+        $container = Get-DirectoryObject -Dn "CN=OID,$script:pks" -Class $null `
+            -Default 'msPKI-Enterprise-Oid'
+        Use-OidTarget -More $container
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'CN=OID.*class of the object was not returned'
+    }
+
     It 'passes in a forest without any link' {
         Use-AddedTarget -ByUsers -Attribute @{ 'msPKI-Certificate-Policy' = @($script:policy) }
 

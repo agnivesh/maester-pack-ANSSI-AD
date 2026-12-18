@@ -2,14 +2,14 @@
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     function Get-Link {
-        param([hashtable] $Attribute = @{}, [string[]] $Class = @('top', 'msPKI-Enterprise-Oid'))
+        param([hashtable] $Attribute = @{}, [string[]] $Class = @('top', 'msPKI-Enterprise-Oid'),
+            [string] $Dn = 'CN=1.A,CN=OID,CN=x')
         $item = [PSCustomObject]@{
-            DistinguishedName = 'CN=1.A,CN=OID,CN=x'; Name = '1.A'; ObjectClass = $Class
-            Attribute         = $Attribute
+            DistinguishedName = $Dn; Name = '1.A'; ObjectClass = $Class; Attribute = $Attribute
         }
         InModuleScope Maester -Parameters @{ Item = $item } {
             param($Item)
-            Get-MtAnssiAdOidGroupLink -OidObject @($Item)
+            Get-MtAnssiAdOidGroupLink -OidObject @($Item) -ContainerDn 'CN=OID,CN=x'
         }
     }
 }
@@ -65,5 +65,26 @@ Describe 'Get-MtAnssiAdOidGroupLink' {
 
         @($result.Group['1.2']).Count | Should -Be 2
         $result.Group['1.2'] | Should -Contain 'CN=G2,DC=x'
+    }
+
+    It 'does not count the container itself, which is no policy, when it has no policy OID' {
+        $result = Get-Link -Dn 'cn=oid,CN=x'
+
+        $result.Unread.Count | Should -Be 0
+        $result.Group.Count | Should -Be 0
+    }
+
+    It 'still counts the container when <Name>' -ForEach @(
+        @{ Name = 'its class was not returned'; Class = @(); Attribute = @{} }
+        @{ Name = 'it links a group'; Class = @('top', 'msPKI-Enterprise-Oid')
+            Attribute = @{ 'msDS-OIDToGroupLink' = @('CN=G') } }
+    ) {
+        $result = Get-Link -Dn 'CN=OID,CN=x' -Class $Class -Attribute $Attribute
+
+        $result.Unread.Count | Should -Be 1
+    }
+
+    It 'still counts an object below the container without a policy OID' {
+        (Get-Link -Dn 'CN=2.B,CN=OID,CN=x').Unread.Count | Should -Be 1
     }
 }

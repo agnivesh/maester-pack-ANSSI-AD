@@ -53,7 +53,7 @@ function Get-MtAnssiAdAddedTemplateAssessment {
     $read = Read-MtAnssiAdPkiTemplateObject -AdState $AdState
     $profiles = @(ConvertTo-MtAnssiAdTemplateProfile -Template $read.Template)
     $oid = @($read.Oid | Where-Object { $Kind -eq 'OidGroup' })
-    $link = Get-MtAnssiAdOidGroupLink -OidObject $oid
+    $link = Get-MtAnssiAdOidGroupLink -OidObject $oid -ContainerDn $read.OidContainer
     $selected = @(Select-MtAnssiAdTemplateByKind -Kind $Kind -TemplateProfile $profiles `
             -Link $link.Group)
     $byDn = @{}

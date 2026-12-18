@@ -26,6 +26,7 @@ What a default Windows Server 2022 or 2025 forest returns (not yet confirmed in 
 The test does not pass on data it could not read:
 
 - A template whose owner, permissions or class were not returned is not assessed, whatever its kind, since an object that hides its class can hide its issuance policies too. Neither is one that a CA publishes but that was not found. A policy attribute that the identity may not read looks like one that is not set: the directory omits it. The result names them.
+- The container `CN=OID` is an object of the same class, but it is not a policy: its `msPKI-Cert-Template-OID` holds the base OID of the forest and can be missing. It is left out when its class was returned and it has no link. The objects below it keep the rules that follow.
 - An OID object that hides its class, has no policy OID (`msPKI-Cert-Template-OID`) or has a link that is not a distinguished name may be the one with a link: it is not assessed, and the test does not pass.
 - An issuance policy that has no OID object in a container that was read in full is taken as not linked, as a domain controller does (`2.5.29.32.0`, any policy, and the policies of other CAs are such cases). The result names up to three of them. A link that the identity that reads cannot see looks the same: the directory omits an attribute that the identity may not read.
 - In List Object mode (third character of `dSHeuristics` is 1), an object can be hidden without a trace. The test does not pass then, unless it finds a right.

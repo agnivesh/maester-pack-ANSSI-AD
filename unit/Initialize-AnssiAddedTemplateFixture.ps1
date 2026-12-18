@@ -109,8 +109,11 @@ function Use-DefaultForest {
             'msPKI-Certificate-Name-Flag' = @($flag); pKIExtendedKeyUsage = @($row.Eku) }
     }
     $certificate = , [byte[]](0x30, 1, 2)
+    # The OID container is an object of the class itself, with no policy OID of its own.
+    $container = Get-DirectoryObject -Dn "CN=OID,$script:pks" -Class 'msPKI-Enterprise-Oid'
     Use-PermissionAd -Privileged $Privileged -Object @(
         $item
+        $container
         Get-DirectoryObject -Dn "CN=CA1,CN=Enrollment Services,$script:pks" `
             -Class 'pKIEnrollmentService' -Attribute @{
             certificateTemplates = $script:defaultPublished; cACertificate = $certificate }

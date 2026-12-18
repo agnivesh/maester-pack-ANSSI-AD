@@ -19,8 +19,9 @@ function Read-MtAnssiAdPkiTemplateObject {
     .EXAMPLE
     Read-MtAnssiAdPkiTemplateObject -AdState $adState
 
-    Returns Template, Oid, Publication and CertificateFailure (the error when the certificates
-    of the CAs could not be read), and EnrollmentService, which publish the templates.
+    Returns Template, Oid, OidContainer (its distinguished name), Publication and
+    CertificateFailure (the error when the certificates of the CAs could not be read), and
+    EnrollmentService, which publish the templates.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -47,6 +48,7 @@ function Read-MtAnssiAdPkiTemplateObject {
                 -Class 'pKICertificateTemplate' -Below "CN=Certificate Templates,$pks")
         Oid                = @(Select-MtAnssiAdObjectOfClass -Object $all `
                 -Class 'msPKI-Enterprise-Oid' -Below "CN=OID,$pks")
+        OidContainer       = "CN=OID,$pks"
         EnrollmentService  = $service
         Publication        = Get-MtAnssiAdTemplatePublication -EnrollmentService $service `
             -CaCertificate $certificates.Object -ConfigurationNamingContext $configuration
