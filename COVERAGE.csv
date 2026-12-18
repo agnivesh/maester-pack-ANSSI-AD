@@ -75,5 +75,6 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 074,vuln_smartcard_expire_passwords,Missing password expiration for smart card users,4,MP.ANSSI.074,Passwords of smart card only accounts should expire,Full,
 075,vuln_user_accounts_machineaccountquota,Unrestricted domain join,4,MP.ANSSI.075,Authenticated users should not be able to join computers to the domain,Full,
 -,vuln_sd_failed_sd_read_on_priv,Critical information missing for privileged accounts,3,,,None,"Not planned. ANSSI reports it when its own collection could not read the security descriptors of privileged accounts: a note on that run, not a directory setting."
+086,warning_sd_repl_perm,Security descriptor with replication permissions,2,MP.ANSSI.086,Only privileged principals should hold replica installation and topology rights,Partial,"Judges the roots of the domain, configuration, schema and DNS partitions only (as ANSSI-AD-027); rights of unexpected principals on other objects are not read."
 087,warning_sd_adminsdholder_protec,AdminSDHolder bad configuration,2,MP.ANSSI.087,AdminSDHolder should not inherit permissions,Full,
 090,warning_display_specifier_sysvol,Display Specifiers on sysvol share,1,MP.ANSSI.090,Display specifiers should not point to scripts on SYSVOL or NETLOGON,Full,
