@@ -28,12 +28,40 @@ Describe 'Get-MtAnssiAdDnsZoneGap' {
     ) {
         Get-Gap -Zone @((Get-ZoneRow 2), (Get-ZoneRow $Value)) | Should -BeExactly (
             'DNS zones whose class, type or dynamic update setting could not be read were not ' +
-            'assessed: 1. ')
+            'assessed (1): z. ')
+    }
+
+    It 'names the zones that could not be read, escaped' {
+        $zone = [PSCustomObject]@{
+            Name = 'a_b[x](https://e.example)'; Type = $null; AllowUpdate = 2
+        }
+
+        Get-Gap -Zone @($zone) | Should -BeExactly (
+            'DNS zones whose class, type or dynamic update setting could not be read were not ' +
+            'assessed (1): a\_b\[x\]\(https\://e.example\). ')
+    }
+
+    It 'names ten zones that could not be read and counts the rest' {
+        $zone = 1..12 | ForEach-Object {
+            [PSCustomObject]@{ Name = "z$_"; Type = $null; AllowUpdate = 2 }
+        }
+
+        Get-Gap -Zone $zone | Should -BeExactly (
+            'DNS zones whose class, type or dynamic update setting could not be read were not ' +
+            'assessed (12): z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, and 2 more. ')
+    }
+
+    It 'names ten zones without "and more"' {
+        $zone = 1..10 | ForEach-Object {
+            [PSCustomObject]@{ Name = "z$_"; Type = $null; AllowUpdate = 2 }
+        }
+
+        Get-Gap -Zone $zone | Should -Not -BeLike '*and * more*'
     }
 
     It 'counts the zones whose type was not read' {
         Get-Gap -Zone @((Get-ZoneRow 2), (Get-ZoneRow 2 -Type $null)) |
-            Should -BeLike '*could not be read were not assessed: 1. '
+            Should -BeLike '*could not be read were not assessed (1): z. '
     }
 
     It 'does not count a <Name> zone without an update setting, which is not judged' -ForEach @(

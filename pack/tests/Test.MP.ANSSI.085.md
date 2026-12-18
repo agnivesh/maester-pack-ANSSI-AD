@@ -29,7 +29,7 @@ Not judged, and counted in the result:
 - The `RootDNSServers` object, which holds the root hints. It is not a zone.
 - Objects whose name starts with two dots, such as trust anchors and zones that the DNS server deleted and keeps.
 
-These three exclusions are decisions of the pack, not wording of ANSSI. They do not hide a real duplicate of a zone that has a name of its own. Whether a default Windows Server holds `RootDNSServers` in more than one partition is not yet confirmed in a lab.
+These three exclusions are decisions of the pack, not wording of ANSSI. They do not hide a real duplicate of a zone that has a name of its own. A run on a new Windows Server 2022 domain with one domain controller returned two `RootDNSServers` objects, so a default Windows Server 2022 holds it in more than one partition; without this exclusion the test would report it as a duplicate. Whether Windows Server 2025 does the same is not confirmed.
 
 The test is skipped when it finds nothing but part of the zones was not compared:
 

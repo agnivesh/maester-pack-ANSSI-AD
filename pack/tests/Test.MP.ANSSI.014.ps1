@@ -19,7 +19,8 @@
     or a zone setting could not be read, when an object that hides its class may be a zone or a
     crossRef, or when List Object mode is on, unless a zone that accepts nonsecure updates is found
     anyway. Custom application partitions that the domain controller lacks are named in the result
-    as not checked.
+    as not checked. Conflict copies, RootDNSServers and names that start with two dots are no
+    zones: they are left out and counted. A zone that could not be read is named, up to 10.
 
     Corresponds to the ANSSI Active Directory checkpoint vuln_dnszone_bad_prop.
 
@@ -54,24 +55,23 @@
 
     $adState = Get-MtADDomainState -Categories @('Domain', 'Configuration')
     $scope = Get-MtAnssiAdDnsZoneScope -State $adState
-    $read = $null
-    if (-not $scope.Reason) {
-        $read = Read-MtAnssiAdDnsZone -State $adState -Scope $scope
-    }
+    $read = $scope.Reason ? $null : (Read-MtAnssiAdDnsZone -State $adState -Scope $scope)
     $reason = $scope.Reason ?? $read.Reason
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
     }
 
-    $zones = @(Get-MtAnssiAdDnsZoneFinding -Zone $read.Row -DnsRoot $scope.DnsRoot)
+    $rows = @(Get-MtAnssiAdDnsZoneFinding -Zone $read.Row -DnsRoot $scope.DnsRoot)
+    $zones = @($rows | Where-Object { $_.Kind -eq 'Zone' })
     $primary = @($zones | Where-Object { $_.Type -eq 1 })
     $findings = @($primary | Where-Object { $_.AllowUpdate -eq 1 })
     $gap = Get-MtAnssiAdDnsZoneGap -Zone $zones -Unhosted $scope.Unhosted `
         -UnreadCrossRef $scope.UnreadCrossRef
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
     $gap = "$gap$($read.Failure)$($listObject.Gap)".Trim()
-    $note = "$($scope.Note)$($read.Note) $($listObject.Note)".Trim()
+    $left = Get-MtAnssiAdDnsZoneLeftOut -Zone $rows
+    $note = "$left$($scope.Note)$($read.Note) $($listObject.Note)".Trim()
     Write-Verbose "Primary DNS zones: $($primary.Count), nonsecure updates: $($findings.Count)"
 
     if ($findings.Count -eq 0 -and $gap) {
