@@ -344,6 +344,26 @@ Describe 'Test-MtAnssiAdSsoAccount' {
         }
     }
 
+    Context 'List Object mode with an account found' {
+        It 'is skipped when the visible account is healthy, because another may be hidden' {
+            Use-Ad -ListObjectGap 'List Object mode may be on.' -Rows @(New-SsoRow)
+
+            Test-MtAnssiAdSsoAccount | Should -Be $null
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'List Object mode' -and
+                $SkippedCustomReason -match 'AZUREADSSOACC'
+            }
+        }
+
+        It 'fails for a finding and gives the doubt' {
+            Use-Ad -ListObjectGap 'List Object mode may be on.' -Rows @(
+                New-SsoRow -PwdLastSet (Get-TickText -DaysAgo 200))
+
+            Test-MtAnssiAdSsoAccount | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'List Object mode' }
+        }
+    }
+
     Context 'what cannot be assessed' {
         It 'is skipped when <Name> was not read' -ForEach @(
             @{ Name = 'pwdLastSet'; Row = { New-SsoRow -PwdLastSet $null } }

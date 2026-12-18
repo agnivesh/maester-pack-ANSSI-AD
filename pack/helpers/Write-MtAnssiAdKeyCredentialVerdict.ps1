@@ -63,13 +63,7 @@ function Write-MtAnssiAdKeyCredentialVerdict {
     }
     $listedCount = @($Judgement.Listed).Count
     $total = $listedCount + @($Judgement.Finding).Count + @($Judgement.Unassessed).Count
-    $limit = 'Domain-joined devices running Windows 10 or Windows Server 2016 and later ' +
-        'register a key for their own computer account, so a domain controller may hold one.'
-    if ($listedCount -gt 0) {
-        $limit += " $listedCount of $total key credential(s) are only listed: for them the " +
-            'directory holds nothing that separates a legitimate key from a planted one, so ' +
-            'the result is a note about them and not a verdict.'
-    }
+    $limit = Get-MtAnssiAdKeyCredentialLimit -Listed $listedCount -Total $total
     $listed = ''
     if (@($Judgement.Listed).Count -gt 0) {
         $listed = "`n`nListed values:`n`n" + (ConvertTo-MtAnssiAdMarkdownTable `

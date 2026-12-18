@@ -53,11 +53,12 @@ function ConvertFrom-MtAnssiAdKeyCredential {
         $result.Reason = $entry.Reason
         return $result
     }
-    $field = Get-MtAnssiAdKeyCredentialField -Field $entry.Field
-    if ($null -eq $field.Usage) {
-        $result.Reason = 'it has no KeyUsage entry'
+    $missing = Get-MtAnssiAdKeyCredentialMissing -Field $entry.Field
+    if ($missing) {
+        $result.Reason = "it has no $missing entry, which every key must hold"
         return $result
     }
+    $field = Get-MtAnssiAdKeyCredentialField -Field $entry.Field
     $result.Valid = $true
     $result.Usage = $field.Usage
     $result.Source = $field.Source

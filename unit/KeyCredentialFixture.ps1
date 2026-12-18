@@ -13,6 +13,7 @@ function New-KeyCredentialValue {
         [datetime] $Created = [datetime]::new(2026, 3, 1, 0, 0, 0, [DateTimeKind]::Utc),
         [AllowNull()] [object] $CreatedTicks = $null,
         [byte[]] $ExtraEntry = @(),
+        [string[]] $Omit = @(),
         [switch] $NoUsage,
         [switch] $Truncate,
         [int] $Version = 0x200
@@ -27,6 +28,7 @@ function New-KeyCredentialValue {
     }
     if ($null -ne $CreatedTicks) { $entries['9'] = [BitConverter]::GetBytes([long]$CreatedTicks) }
     if ($NoUsage) { $entries.Remove('4') }
+    foreach ($id in $Omit) { $entries.Remove($id) }
     $bytes = [System.Collections.Generic.List[byte]]::new()
     $bytes.AddRange([BitConverter]::GetBytes([uint32]$Version))
     foreach ($id in $entries.Keys) {

@@ -16,7 +16,11 @@ function Format-MtAnssiAdSsoVerdict {
     The result of Read-MtAnssiAdDirectoryTime.
 
     .PARAMETER ReadNote
-    The sentence on who read the directory, and the doubt on List Object mode if any.
+    The sentence on who read the directory.
+
+    .PARAMETER Doubt
+    The sentence on List Object mode, or empty. The account found may not be the only one: without
+    a finding it makes the result a skip.
 
     .EXAMPLE
     Format-MtAnssiAdSsoVerdict -Account $accounts -Clock $clock -ReadNote $note
@@ -26,7 +30,8 @@ function Format-MtAnssiAdSsoVerdict {
     param(
         [Parameter(Mandatory)] [object[]] $Account,
         [Parameter(Mandatory)] [object] $Clock,
-        [Parameter(Mandatory)] [string] $ReadNote
+        [Parameter(Mandatory)] [string] $ReadNote,
+        [AllowEmptyString()] [string] $Doubt = ''
     )
 
     $time = $Clock.Time.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
@@ -48,7 +53,7 @@ function Format-MtAnssiAdSsoVerdict {
         }
     }
     $details = "$($lines -join ' ') The age of a password is measured with the time of " +
-        "$server ($time UTC). $ReadNote"
+        "$server ($time UTC). $Doubt $ReadNote".Replace('  ', ' ')
     if ($rows.Count -gt 0) {
         $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $rows.ToArray() -Column (
             [ordered]@{ 'Account' = { $_.Name }; 'Finding' = { $_.Finding } })
@@ -57,7 +62,7 @@ function Format-MtAnssiAdSsoVerdict {
         return [pscustomobject]@{ Pass = $false; Skip = $false; Severity = $severity
             Text = "$head $details`n`n$table" }
     }
-    if ($unassessed -gt 0) {
+    if ($unassessed + @($Doubt | Where-Object { $_ }).Count -gt 0) {
         return [pscustomobject]@{ Pass = $null; Skip = $true; Severity = ''; Text = $details }
     }
     $asked = 'The account of Microsoft Entra seamless single sign-on is as Microsoft asks.'

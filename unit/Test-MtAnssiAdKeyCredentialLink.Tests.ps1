@@ -180,7 +180,7 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
             Test-MtAnssiAdKeyCredentialLink | Should -Be $null
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match 'needs an administrator of the domain' -and
-                $SkippedCustomReason -match 'is not proven'
+                $SkippedCustomReason -match 'is not shown by its token'
             }
         }
     }
@@ -195,6 +195,17 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
                 $Result -match 'DC1\$' -and $Result -match 'objectGUID of the account itself' -and
                 $Result -match 'Windows Server 2016' -and
                 $Result -match '1 of 1 key credential\(s\) are only listed'
+            }
+        }
+
+        It 'says in the result that the token does not prove the read' {
+            Use-Ad
+
+            $null = Test-MtAnssiAdKeyCredentialLink
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'explicit deny' -and
+                $Result -match 'descriptors of the objects are not read'
             }
         }
 

@@ -9,11 +9,12 @@ function Resolve-MtAnssiAdKeyDevice {
     collects the DeviceId of the keys of privileged users that come from AD (source 0, usage
     NGC; Get-MtAnssiAdKeyDeviceId) and asks the directory, with the pack's own search and in
     chunks of 40, which of them is the objectGUID of a computer. Returns Resolved (the GUIDs
-    found, as text), Gap, the sentence for a search that failed (the caller then does not know the
-    answer for the rest), and SingleDomain, true only when a device was not found and the
-    cross-references of the configuration partition show that this domain is the only one of the
-    forest (Test-MtAnssiAdSingleDomainForest): only then can a device that is no computer here be
-    said to be unknown in the forest.
+    found, as text; those of the chunks read before a failure stay), Gap, the sentence for a
+    search that failed (the caller then does not know the answer for the rest), and
+    SingleDomain, true only when a device was not found and the cross-references of the
+    configuration partition show that this domain is the only one of the forest
+    (Test-MtAnssiAdSingleDomainForest): only then can a device that is no computer here be said
+    to be unknown in the forest.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState, with RootDSE and ProtocolEvidence.
@@ -49,7 +50,8 @@ function Resolve-MtAnssiAdKeyDevice {
         } catch {
             $failure = Format-MtAnssiAdReadFailure -ErrorRecord $_ -SafeIdentity $SafeIdentity `
                 -Subject 'The computers that created the keys'
-            return [pscustomobject]@{ Resolved = @(); Gap = $failure; SingleDomain = $false }
+            return [pscustomobject]@{
+                Resolved = @($resolved); Gap = $failure; SingleDomain = $false }
         }
         foreach ($row in $rows) {
             $bytes = @($row.Attribute['objectGUID'])[0]

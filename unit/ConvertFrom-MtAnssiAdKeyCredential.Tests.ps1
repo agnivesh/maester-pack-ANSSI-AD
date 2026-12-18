@@ -74,6 +74,16 @@ Describe 'ConvertFrom-MtAnssiAdKeyCredential' {
         $read.Created | Should -BeNullOrEmpty
     }
 
+    It 'is not valid without <Name>, and the reason names it' -ForEach @(
+        @{ Name = 'KeyID'; Id = '1' }
+        @{ Name = 'KeyMaterial'; Id = '3' }
+    ) {
+        $read = Read-Credential (New-KeyCredentialValue -Omit $Id)
+
+        $read.Valid | Should -BeFalse
+        $read.Reason | Should -Match $Name
+    }
+
     It 'is not valid when an identifier repeats: <Name>' -ForEach @(
         @{ Name = 'KeyUsage'; Extra = [byte[]]@(1, 0, 4, 7) }
         @{ Name = 'KeySource'; Extra = [byte[]]@(1, 0, 5, 1) }
