@@ -1,6 +1,6 @@
 ﻿This test checks that no enabled user or computer account is allowed to have no password.
 
-This check is not part of the ANSSI checklist. It was added because an account with the `PASSWD_NOTREQD` flag may have an empty password, and a pre-created computer account may still have the password Microsoft documents for a new computer account (its own name in lowercase). An attacker who can sign in as such an account gets a foothold in the domain without having to guess anything. The flag is documented in Microsoft's `userAccountControl` reference.
+This check is not part of the ANSSI checklist. It was added because an account with the `PASSWD_NOTREQD` flag may have an empty password. An attacker who can sign in to such an account without a password gets a foothold in the domain. The flag is documented in Microsoft's `userAccountControl` reference.
 
 #### Remediation action
 
@@ -24,7 +24,7 @@ Which accounts count:
 - Enabled accounts only. A disabled account cannot sign in. The Guest account is disabled and has the flag by default.
 - Interdomain trust accounts are exempt (`INTERDOMAIN_TRUST_ACCOUNT`, 0x800): Microsoft documents that they have the flag by default, because trust secrets are kept in other attributes.
 - Domain controllers and ordinary computers count. Microsoft's documentation shows no exemption for them, and none for the computer accounts of failover clusters, so the test makes none.
-- Pre-created computer accounts count. Microsoft's description of a new computer account gives it the lowercase name as its password until it joins the domain. The result shows the date the password was set, so that an account with a password set long after its creation can be told from one that never joined.
+- Pre-created computer accounts count. Microsoft documents no exemption for them. The test does not check any password; the result shows the date the password was set, which helps to tell an account that joined from one that never did.
 
 An account whose `userAccountControl` was not returned cannot be assessed, and it is never counted as compliant. A value of 0 counts as not returned. When another account is reported, the test fails and gives the number of accounts it could not assess; otherwise it is skipped. The enabled state is read from the same value.
 
