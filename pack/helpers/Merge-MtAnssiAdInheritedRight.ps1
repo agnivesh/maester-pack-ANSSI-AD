@@ -8,7 +8,8 @@ function Merge-MtAnssiAdInheritedRight {
     below that inherits it. This keeps the rows of entries that are set on the object itself and
     counts, for each, the inherited rows of the same trustee and right below it (the closest place
     where the entry is set takes the count): DisplayName then says "inherited by N objects below".
-    Two entries of the same trustee and right on one object give one row. An inherited row whose place of origin is not among the rows is kept as it is.
+    Two entries of the same trustee and right on one object give one row. An inherited row whose
+    place of origin is not among the rows is kept as it is.
 
     .PARAMETER Row
     The rows of Get-MtAnssiAdUntrustedRight, with DistinguishedName, Sid, Control and IsInherited.

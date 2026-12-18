@@ -6,8 +6,9 @@ function Get-MtAnssiAdSpnCandidate {
     .DESCRIPTION
     A target class/host[:port] resolves when an account holds it, or holds the name of its alias
     in sPNMappings (host/host, with or without the port). A host written with a trailing dot is
-    named without it too. Returns these names in lower case, the target itself first, or nothing when the value has no class and host part. A target whose
-    class has no alias gives only itself.
+    named without it too. Returns these names in lower case, the target itself first, or nothing
+    when the value has no class and host part. A target whose class has no alias gives only
+    itself.
 
     .PARAMETER ServicePrincipalName
     A value of msDS-AllowedToDelegateTo.

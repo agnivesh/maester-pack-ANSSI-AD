@@ -2,8 +2,8 @@ BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     function Get-Right {
-        param([string] $Dn, [string] $Sid = 'S-1-5-21-1-2-3-1500', [string] $Control = 'CreateAnyChild',
-            [bool] $Inherited)
+        param([string] $Dn, [string] $Sid = 'S-1-5-21-1-2-3-1500',
+            [string] $Control = 'CreateAnyChild', [bool] $Inherited)
         [PSCustomObject]@{
             DistinguishedName = $Dn; Name = 'x'; DisplayName = ''; Sid = $Sid
             Control = $Control; Level = 2; IsInherited = $Inherited

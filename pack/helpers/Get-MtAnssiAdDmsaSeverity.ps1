@@ -7,9 +7,9 @@ function Get-MtAnssiAdDmsaSeverity {
     Returns Level (2, which is High, or 3, which is Medium) and Text, the sentence for the result.
     A dMSA can be used only by a domain controller with Windows Server 2025 or later. The level is
     High when one runs it, when the operating system of one was not read or is not a known older
-    version (Windows Server 2000 to 2022, which keeps a later release from lowering it), or when the controllers were
-    not returned or none was found; it is Medium when all were read and none runs it, since the
-    right cannot be used yet.
+    version (Windows Server 2000 to 2022, which keeps a later release from lowering it), or when
+    the controllers were not returned or none was found; it is Medium when all were read and none
+    runs it, since the right cannot be used yet.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Computers and DomainControllers categories.
