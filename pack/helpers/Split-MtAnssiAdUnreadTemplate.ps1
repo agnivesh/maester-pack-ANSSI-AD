@@ -7,7 +7,8 @@ function Split-MtAnssiAdUnreadTemplate {
     A template that could not be read but that no CA publishes can issue no certificate, as a
     readable unpublished template is no finding. It stays open (Keep) only when a CA publishes
     it (the test of Get-MtAnssiAdPublishedTemplateName, names compared without regard to case),
-    or when its name does not tell. The others are only counted (NotPublishedCount). This is
+    or when its name does not tell. The others are only counted (NotPublishedCount), and listed in
+    NotPublished for the caller that cannot rule out a CA whose list was not returned. This is
     safe only while the list of CAs is complete: the caller keeps the result open when
     Get-MtAnssiAdCaListState has an unread row.
 
@@ -39,5 +40,8 @@ function Split-MtAnssiAdUnreadTemplate {
         [System.StringComparer]::OrdinalIgnoreCase)
     $keep = @($Unread | Where-Object {
             -not $_.Name -or $published.Contains([string]$_.DistinguishedName) })
-    return [PSCustomObject]@{ Keep = $keep; NotPublishedCount = $Unread.Count - $keep.Count }
+    $dropped = @($Unread | Where-Object { $keep -notcontains $_ })
+    return [PSCustomObject]@{
+        Keep = $keep; NotPublished = $dropped; NotPublishedCount = $dropped.Count
+    }
 }

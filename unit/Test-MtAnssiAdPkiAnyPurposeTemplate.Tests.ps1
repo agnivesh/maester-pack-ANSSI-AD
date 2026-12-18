@@ -111,6 +111,31 @@ Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
         Assert-Detail -Result 'looks like one that is not set'
     }
 
+    It 'is skipped, and names the template, when a CA returned no list and the template may be published' {
+        Use-AddedTarget -ByUsers -CaAttribute @{ certificateTemplates = $null }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Target\\_1.*may be published'
+    }
+
+    It 'passes when a CA returned no list and nothing was left out' {
+        Use-AddedTarget -CaAttribute @{ certificateTemplates = $null }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result 'CA1 returned no list of templates'
+    }
+
+    It 'still fails for a template that another CA publishes' {
+        $second = Get-DirectoryObject -Dn "CN=CA2,CN=Enrollment Services,$script:pks" `
+            -Class 'pKIEnrollmentService' -Attribute @{
+            certificateTemplates = @('Target_1'); dNSHostName = @('ca2.contoso.com') }
+        Use-AddedTarget -ByUsers -CaAttribute @{ certificateTemplates = $null } -More $second
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $false
+    }
+
     It 'passes without any CA, and says so' {
         Use-AddedTarget -ByUsers -NoCa
 
@@ -141,6 +166,8 @@ Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
         @{ Name = 'without usage'; Attribute = @{} }
         @{ Name = 'with Any Purpose'
             Attribute = @{ pKIExtendedKeyUsage = @('1.3.6.1.5.5.7.3.2', '2.5.29.37.0') } }
+        @{ Name = 'with Any Application Policy'
+            Attribute = @{ pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.10.12.1') } }
         @{ Name = 'with Any Purpose as application policy'
             Attribute = @{ pKIExtendedKeyUsage = @('1.3.6.1.5.5.7.3.2')
                 'msPKI-Certificate-Application-Policy' = @('2.5.29.37.0') } }

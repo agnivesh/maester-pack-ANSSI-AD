@@ -135,6 +135,31 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         Assert-Detail -Result 'looks like one that is not set'
     }
 
+    It 'is skipped, and names the template, when a CA returned no list and the template may be published' {
+        Use-OidTarget -ByUsers -CaAttribute @{ certificateTemplates = $null }
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Target\\_1.*may be published'
+    }
+
+    It 'passes when a CA returned no list and nothing was left out' {
+        Use-OidTarget -CaAttribute @{ certificateTemplates = $null }
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $true
+
+        Assert-Detail -Result 'CA1 returned no list of templates'
+    }
+
+    It 'still fails for a template that another CA publishes' {
+        $second = Get-DirectoryObject -Dn "CN=CA2,CN=Enrollment Services,$script:pks" `
+            -Class 'pKIEnrollmentService' -Attribute @{
+            certificateTemplates = @('Target_1'); dNSHostName = @('ca2.contoso.com') }
+        Use-OidTarget -ByUsers -CaAttribute @{ certificateTemplates = $null } -More $second
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $false
+    }
+
     It 'passes without any CA, and says so' {
         Use-OidTarget -ByUsers -NoCa
 
@@ -198,6 +223,13 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $false
 
         Assert-Detail -Result $Like -Without $Not
+    }
+
+    It 'fails for a template whose usage is Any Application Policy' {
+        Use-OidTarget -ByUsers -Attribute @{
+            pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.10.12.1') }
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -Be $false
     }
 
     It 'passes in a forest without any link' {

@@ -72,22 +72,17 @@ function Get-MtAnssiAdAddedTemplateAssessment {
     $isPublished = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@(Get-MtAnssiAdPublishedTemplateName -Template $open `
                 -Publication $read.Publication), [System.StringComparer]::OrdinalIgnoreCase)
-    $hidden = Get-MtAnssiAdUnselectedProblemTemplate -TemplateProfile $profiles -Selected $selected
-    $unread = @(ConvertTo-MtAnssiAdUnreadTemplate -Template (@($selected) + @($hidden)))
-    $split = Split-MtAnssiAdUnreadTemplate -Unread $unread -Publication $read.Publication
-    $missing = @(Get-MtAnssiAdMissingTemplate -EnrollmentService $read.EnrollmentService `
-            -Template $read.Template)
     $ca = Get-MtAnssiAdCaListState -EnrollmentService $read.EnrollmentService `
         -ContainerDn $read.CaContainer -IsContainerRead $read.IsCaContainerRead
-    $allUnread = @($split.Keep) + $missing + @($link.Unread) + @($ca.Unread)
-    if ($ca.IsNone) { $allUnread = @() }
+    $unread = Get-MtAnssiAdAddedUnread -Read $read -TemplateProfile $profiles -Selected $selected `
+        -Link $link -Row $row -Ca $ca
     return [PSCustomObject]@{
         Judged             = @($open | Where-Object { $isPublished.Contains($_.DistinguishedName) })
         Finding            = @($row | Where-Object { $_.Published -and -not $_.ApprovalRequired })
-        Unread             = $allUnread
+        Unread             = $unread.Unread
         CaCount            = $ca.CaCount
         CaNote             = $ca.Note
-        UnreadUnpublished  = $split.NotPublishedCount
+        UnreadUnpublished  = $unread.NotPublishedCount
         PolicyNote         = Get-MtAnssiAdUnlinkedPolicyNote -Known $link.Known `
             -Publication $read.Publication -TemplateProfile @($profiles |
                 Where-Object { $Kind -eq 'OidGroup' })

@@ -16,7 +16,8 @@ function Get-MtAnssiAdCaListState {
     dNSHostName but no certificateTemplates may publish none, or the identity may not read the
     list: Note says so.
 
-    Returns CaCount (the CAs read), Unread (the rows), Note and IsNone: no CA, and nothing open.
+    Returns CaCount (the CAs read), Unread (the rows), Note, NoListCount (the CAs that returned
+    no list of templates) and IsNone: no CA, and nothing open.
 
     .PARAMETER EnrollmentService
     The objects as Select-MtAnssiAdObjectOfClass returns them for the class pKIEnrollmentService.
@@ -56,6 +57,7 @@ function Get-MtAnssiAdCaListState {
         }
     }
     $note = ''
+    $noList = 0
     foreach ($item in @($EnrollmentService | Where-Object { @($_.ObjectClass).Count -gt 0 })) {
         $attribute = $item.Attribute ?? @{}
         if (@($attribute['certificateTemplates'] | Where-Object { $_ }).Count -gt 0) { continue }
@@ -67,6 +69,7 @@ function Get-MtAnssiAdCaListState {
             }
         } else {
             $label = Get-MtSafeMarkdown ([string]$item.Name)
+            $noList++
             $note += " $label returned no list of templates: it publishes none, or the " +
             'identity may not read it.'
         }
@@ -74,6 +77,7 @@ function Get-MtAnssiAdCaListState {
     $count = @($EnrollmentService | Where-Object { @($_.ObjectClass).Count -gt 0 }).Count
     return [PSCustomObject]@{
         CaCount = $count; Unread = $unread; Note = $note
+        NoListCount = $noList
         IsNone  = $count -eq 0 -and $unread.Count -eq 0
     }
 }

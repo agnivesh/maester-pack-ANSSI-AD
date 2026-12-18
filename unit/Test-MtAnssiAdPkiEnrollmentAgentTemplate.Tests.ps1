@@ -134,6 +134,38 @@ Describe 'Test-MtAnssiAdPkiEnrollmentAgentTemplate' {
         Assert-Detail -Result 'looks like one that is not set'
     }
 
+    It 'leaves a template that also has Any Application Policy to check 104' {
+        Use-AgentTarget -ByUsers -Attribute @{
+            pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.20.2.1', '1.3.6.1.4.1.311.10.12.1') }
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+    }
+
+    It 'is skipped, and names the template, when a CA returned no list and the template may be published' {
+        Use-AgentTarget -ByUsers -CaAttribute @{ certificateTemplates = $null }
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Target\\_1.*may be published'
+    }
+
+    It 'passes when a CA returned no list and nothing was left out' {
+        Use-AgentTarget -CaAttribute @{ certificateTemplates = $null }
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+
+        Assert-Detail -Result 'CA1 returned no list of templates'
+    }
+
+    It 'still fails for a template that another CA publishes' {
+        $second = Get-DirectoryObject -Dn "CN=CA2,CN=Enrollment Services,$script:pks" `
+            -Class 'pKIEnrollmentService' -Attribute @{
+            certificateTemplates = @('Target_1'); dNSHostName = @('ca2.contoso.com') }
+        Use-AgentTarget -ByUsers -CaAttribute @{ certificateTemplates = $null } -More $second
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $false
+    }
+
     It 'passes without any CA, and says so' {
         Use-AgentTarget -ByUsers -NoCa
 
