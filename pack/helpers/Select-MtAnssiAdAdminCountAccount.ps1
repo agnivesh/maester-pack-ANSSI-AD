@@ -1,4 +1,4 @@
-﻿function Select-MtAnssiAdAdminCountAccount {
+function Select-MtAnssiAdAdminCountAccount {
     <#
     .SYNOPSIS
     Finds the accounts with adminCount 0, and those with adminCount 1 that are in no protected

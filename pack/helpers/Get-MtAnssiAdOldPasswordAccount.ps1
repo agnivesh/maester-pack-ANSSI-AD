@@ -1,4 +1,4 @@
-﻿function Get-MtAnssiAdOldPasswordAccount {
+function Get-MtAnssiAdOldPasswordAccount {
     <#
     .SYNOPSIS
     Finds the user and computer accounts whose password is older than a limit.

@@ -1,4 +1,4 @@
-﻿function Get-MtAnssiAdDnsZoneKind {
+function Get-MtAnssiAdDnsZoneKind {
     <#
     .SYNOPSIS
     Says whether a name below CN=MicrosoftDNS is a zone that can be stored twice.

@@ -1,4 +1,4 @@
-﻿function Format-MtAnssiAdAdminCountNote {
+function Format-MtAnssiAdAdminCountNote {
     <#
     .SYNOPSIS
     Writes the notes that end the result of the adminCount check.

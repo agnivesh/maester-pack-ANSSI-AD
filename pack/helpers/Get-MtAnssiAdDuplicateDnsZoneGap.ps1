@@ -1,4 +1,4 @@
-﻿function Get-MtAnssiAdDuplicateDnsZoneGap {
+function Get-MtAnssiAdDuplicateDnsZoneGap {
     <#
     .SYNOPSIS
     Lists what the check of duplicated DNS zones could not compare.

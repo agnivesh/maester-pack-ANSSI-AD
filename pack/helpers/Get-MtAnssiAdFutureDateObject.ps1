@@ -1,4 +1,4 @@
-﻿function Get-MtAnssiAdFutureDateObject {
+function Get-MtAnssiAdFutureDateObject {
     <#
     .SYNOPSIS
     Keeps the objects whose creation or change date is later than a limit.

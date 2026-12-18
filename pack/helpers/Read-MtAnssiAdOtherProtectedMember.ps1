@@ -1,4 +1,4 @@
-﻿function Read-MtAnssiAdOtherProtectedMember {
+function Read-MtAnssiAdOtherProtectedMember {
     <#
     .SYNOPSIS
     Reads the accounts of Replicator and Read-only Domain Controllers, which AdminSDHolder

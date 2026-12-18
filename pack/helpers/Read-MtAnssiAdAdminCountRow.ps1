@@ -1,4 +1,4 @@
-﻿function Read-MtAnssiAdAdminCountRow {
+function Read-MtAnssiAdAdminCountRow {
     <#
     .SYNOPSIS
     Reads the accounts that have an adminCount, with the pack's own LDAP search.

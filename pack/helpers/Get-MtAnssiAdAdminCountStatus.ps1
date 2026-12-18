@@ -1,4 +1,4 @@
-﻿function Get-MtAnssiAdAdminCountStatus {
+function Get-MtAnssiAdAdminCountStatus {
     <#
     .SYNOPSIS
     Says what to do with one account that has an adminCount: report it, leave it out, or not

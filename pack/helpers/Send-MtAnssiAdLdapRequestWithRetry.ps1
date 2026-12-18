@@ -1,4 +1,4 @@
-﻿function Send-MtAnssiAdLdapRequestWithRetry {
+function Send-MtAnssiAdLdapRequestWithRetry {
     <#
     .SYNOPSIS
     Sends one LDAP request on the shared connection, and once more on a fresh one after a

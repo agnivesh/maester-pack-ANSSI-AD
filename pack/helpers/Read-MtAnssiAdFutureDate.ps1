@@ -1,4 +1,4 @@
-﻿function Read-MtAnssiAdFutureDate {
+function Read-MtAnssiAdFutureDate {
     <#
     .SYNOPSIS
     Reads the objects dated after a limit in the domain, configuration and schema partitions.

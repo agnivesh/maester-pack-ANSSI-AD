@@ -1,4 +1,4 @@
-﻿function Read-MtAnssiAdDirectoryTime {
+function Read-MtAnssiAdDirectoryTime {
     <#
     .SYNOPSIS
     Reads the current time of the domain controller that the pack's reads go to.

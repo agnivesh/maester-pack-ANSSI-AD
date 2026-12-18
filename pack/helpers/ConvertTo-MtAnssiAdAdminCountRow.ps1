@@ -1,4 +1,4 @@
-﻿function ConvertTo-MtAnssiAdAdminCountRow {
+function ConvertTo-MtAnssiAdAdminCountRow {
     <#
     .SYNOPSIS
     Turns one row of the pack's adminCount search into an account with typed values.

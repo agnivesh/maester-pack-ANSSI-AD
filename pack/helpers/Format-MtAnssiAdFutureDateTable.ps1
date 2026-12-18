@@ -1,4 +1,4 @@
-﻿function Format-MtAnssiAdFutureDateTable {
+function Format-MtAnssiAdFutureDateTable {
     <#
     .SYNOPSIS
     Builds the markdown table of the objects dated in the future.

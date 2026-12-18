@@ -1,4 +1,4 @@
-﻿function Get-MtAnssiAdReversiblePasswordAccount {
+function Get-MtAnssiAdReversiblePasswordAccount {
     <#
     .SYNOPSIS
     Finds the user and computer accounts that store their password with reversible encryption.

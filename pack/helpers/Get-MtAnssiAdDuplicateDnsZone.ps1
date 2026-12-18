@@ -1,4 +1,4 @@
-﻿function Get-MtAnssiAdDuplicateDnsZone {
+function Get-MtAnssiAdDuplicateDnsZone {
     <#
     .SYNOPSIS
     Finds the DNS zones that are stored in more than one partition.
