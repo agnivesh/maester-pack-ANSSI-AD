@@ -121,6 +121,80 @@ Describe 'Test-MtAnssiAdReplicationRightPermission' {
         Test-MtAnssiAdReplicationRightPermission | Should -Be $true
     }
 
+    Context 'an entry for all extended rights behind deny entries' {
+        BeforeEach {
+            function Get-Deny {
+                param([string] $ObjectType, [int] $Mask = 0x100, [int] $Flags = 0)
+                $entry = @{ Type = 1; Flags = $Flags; Mask = $Mask; Sid = $script:stranger }
+                if ($ObjectType) { $entry.Type = 6; $entry.ObjectType = $ObjectType }
+                $entry
+            }
+        }
+
+        It 'passes when both rights are denied, for mask <Mask>' -ForEach @(
+            @{ Mask = 0x100 }, @{ Mask = 0xF01FF }, @{ Mask = 0x10000000 }
+        ) {
+            Use-Target -Ace (Get-Deny $script:installReplica), (Get-Deny $script:manageTopology),
+            (Get-StrangerAce -Mask $Mask)
+
+            Test-MtAnssiAdReplicationRightPermission | Should -Be $true
+        }
+
+        It 'fails when only <Name> is denied' -ForEach @(
+            @{ Name = 'the replica right'; Type = '9923a32a-3607-11d2-b9be-0000f87a36b2' }
+            @{ Name = 'the topology right'; Type = '1131f6ac-9c07-11d1-f79f-00c04fc2dcd2' }
+        ) {
+            Use-Target -Ace (Get-Deny $Type), (Get-StrangerAce -Mask 0x100)
+
+            Test-MtAnssiAdReplicationRightPermission | Should -Be $false
+
+            Assert-Detail -Result '\| AllExtendedRights \| Medium \|'
+        }
+
+        It 'fails when the deny entries come after it or only reach objects below' {
+            Use-Target -Ace (Get-Deny $script:installReplica -Flags 0x0A),
+            (Get-Deny $script:manageTopology -Flags 0x0A), (Get-StrangerAce -Mask 0x100),
+            (Get-Deny '')
+
+            Test-MtAnssiAdReplicationRightPermission | Should -Be $false
+        }
+
+        It 'passes behind a deny entry with the generic bit for full control' {
+            Use-Target -Ace (Get-Deny '' -Mask 0x10000000),
+            (Get-StrangerAce -Mask 0x100 -ObjectType $script:installReplica)
+
+            Test-MtAnssiAdReplicationRightPermission | Should -Be $true
+        }
+    }
+
+    Context 'entries that objects below the root inherit' {
+        It 'passes for an entry that does not apply to the root itself' {
+            $ace = Get-StrangerAce -Mask 0x100 -ObjectType $script:installReplica
+            $ace.Flags = 0x0A
+            Use-Target -Ace $ace
+
+            Test-MtAnssiAdReplicationRightPermission | Should -Be $true
+        }
+
+        It 'fails for an entry that applies to the root and is inherited' {
+            $ace = Get-StrangerAce -Mask 0x100 -ObjectType $script:installReplica
+            $ace.Flags = 0x02
+            Use-Target -Ace $ace
+
+            Test-MtAnssiAdReplicationRightPermission | Should -Be $false
+        }
+
+        It 'passes when a deny entry on the root alone takes such a right away' {
+            $ace = Get-StrangerAce -Mask 0x100 -ObjectType $script:installReplica
+            $ace.Flags = 0x02
+            $deny = @{ Type = 6; Flags = 0; Mask = 0x100; Sid = $script:stranger
+                ObjectType = $script:installReplica }
+            Use-Target -Ace $deny, $ace
+
+            Test-MtAnssiAdReplicationRightPermission | Should -Be $true
+        }
+    }
+
     It 'fails for the right on the root of <On> too' -ForEach @(
         @{ On = 'CN=Configuration,DC=contoso,DC=com' }
         @{ On = 'CN=Schema,CN=Configuration,DC=contoso,DC=com' }

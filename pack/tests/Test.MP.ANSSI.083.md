@@ -6,11 +6,22 @@ An account with the "Store password using reversible encryption" option (`ENCRYP
 
 #### Remediation action
 
-For each account in the result, clear the "Store password using reversible encryption" option on the Account tab of its properties, then change its password: the stored clear-text form is removed only when the password changes. If an application needs the option, document it, for example in the description of the account.
+For each account in the result, clear the option, then change the password: the stored clear-text form is removed only when the password changes. If an application needs the option, document it, for example in the description of the account.
+
+For a user, clear "Store password using reversible encryption" on the Account tab of its properties, or run this command, then reset the password:
 
 ```powershell
 Set-ADUser -Identity <account> -AllowReversiblePasswordEncryption $false
 ```
+
+For a computer that is not a domain controller, run the first command, then the second on the computer itself, as an administrator:
+
+```powershell
+Set-ADComputer -Identity <computer> -AllowReversiblePasswordEncryption $false
+Reset-ComputerMachinePassword -Credential <account that may reset the password>
+```
+
+`Reset-ComputerMachinePassword` exists in Windows PowerShell 5.1, not in PowerShell 7. Do not run it on a domain controller: Microsoft warns that it breaks the replication with the other domain controllers. For a domain controller, follow Microsoft's procedure with `netdom resetpwd`.
 
 #### How the test works
 
@@ -28,6 +39,8 @@ An account whose `userAccountControl` was not returned cannot be assessed, and i
 
 The test is skipped when the users or the computers were not returned, or when none was: a domain always has some of both, so the account that ran Maester may not be allowed to read them.
 
+In List Object mode (third character of `dSHeuristics` is 1), an account can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing. When it finds an account, it fails and says so in the result.
+
 A default Windows Server 2022 or 2025 domain has no account with this flag, so the test passes. This is inferred from the defaults and is not yet confirmed in a lab.
 
 #### Related links
@@ -36,6 +49,9 @@ A default Windows Server 2022 or 2025 domain has no account with this flag, so t
 - [Microsoft Learn: Use the UserAccountControl flags to manipulate user account properties](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties)
 - [Microsoft Learn: Store passwords using reversible encryption](https://learn.microsoft.com/previous-versions/windows/it-pro/windows-10/security/threat-protection/security-policy-settings/store-passwords-using-reversible-encryption)
 - [Microsoft Learn: Set-ADUser](https://learn.microsoft.com/powershell/module/activedirectory/set-aduser)
+- [Microsoft Learn: Set-ADComputer](https://learn.microsoft.com/powershell/module/activedirectory/set-adcomputer)
+- [Microsoft Learn: Reset-ComputerMachinePassword](https://learn.microsoft.com/powershell/module/microsoft.powershell.management/reset-computermachinepassword?view=powershell-5.1)
+- [Microsoft Learn: Reset the machine account password of a domain controller with Netdom](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/use-netdom-reset-domain-controller-password)
 
 <!--- Results --->
 

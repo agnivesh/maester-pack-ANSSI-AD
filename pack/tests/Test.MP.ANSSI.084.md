@@ -13,7 +13,7 @@ Check the time synchronization of every domain controller (NTP hierarchy and the
 
 #### How the test works
 
-The test asks the domain controller of Maester's connection for its own time (`currentTime` of its root DSE), not the clock of the machine that runs Maester. It adds 5 minutes, the default Kerberos tolerance for clock skew, and asks the controller for the objects of the domain, configuration and schema partitions whose `whenCreated` or `whenChanged` is later than that limit. The filter runs on the domain controller, so a large domain is not read in full. The pack checks each returned date again, and reports an object only when a date it holds is after the limit. The result table shows which attribute is after the limit.
+The test asks the domain controller of Maester's connection for its own time (`currentTime` of its root DSE), not the clock of the machine that runs Maester. It adds 5 minutes, the default Kerberos tolerance for clock skew, and asks the controller for the objects of the domain, configuration and schema partitions whose `whenCreated` or `whenChanged` is later than that limit. The filter runs on the domain controller, so a large domain is not read in full. The pack checks each returned date again, with the time that the searches took added to the limit, so that an object changed during a slow search is not reported. It reports an object only when a date it holds is after that limit. The result table shows which attribute is after the limit.
 
 The pack reads as the identity that runs Maester, on the same domain controller and with the same TLS mode as Maester. The result names the controller, its time and the identity.
 

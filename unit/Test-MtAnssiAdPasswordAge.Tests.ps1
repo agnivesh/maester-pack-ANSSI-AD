@@ -40,10 +40,11 @@
             Justification = 'Builds a test object in memory and changes no system state.')]
         param(
             [AllowNull()] [object[]] $User,
-            [AllowNull()] [object[]] $Computer = @(Get-AccountFixture -Name 'FINEPC$')
+            [AllowNull()] [object[]] $Computer = @(Get-AccountFixture -Name 'FINEPC$'),
+            [AllowNull()] [object] $Configuration = @{ DsHeuristics = '' }
         )
         [PSCustomObject]@{
-            Users = $User; Computers = $Computer
+            Users = $User; Computers = $Computer; Configuration = $Configuration
             ProtocolEvidence = [PSCustomObject]@{ ResolvedServer = 'dc1.contoso.com' }
         }
     }
@@ -65,9 +66,60 @@ Describe 'Test-MtAnssiAdPasswordAge' {
     BeforeEach {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
         Mock Get-MtAnssiAdReadContext -ModuleName Maester -MockWith {
-            [PSCustomObject]@{ SafeIdentity = 'CONTOSO\\reader'; CredentialNote = '' } }
+            [PSCustomObject]@{ SafeIdentity = 'CONTOSO\\reader'; CredentialNote = ''
+                Server = 'dc1.contoso.com'; TlsMode = 'Ldaps' } }
         Use-ZeroAccount
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { $script:zeroRows }
+    }
+
+    Context 'List Object mode' {
+        It 'is skipped when <Name>, as an account may be hidden' -ForEach @(
+            @{ Name = 'the mode is on'; Configuration = @{ DsHeuristics = '001' } }
+            @{ Name = 'Maester returned no configuration'; Configuration = $null }
+        ) {
+            $state = New-State -User @((Get-AccountFixture)) -Configuration $Configuration
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'List Object mode'
+            }
+        }
+
+        It 'still fails for an account it finds, and says that more may exist' {
+            $state = New-State -User @((Get-AccountFixture -DaysAgo 1200)) `
+                -Configuration @{ DsHeuristics = '001' }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'More objects may exist'
+            }
+        }
+    }
+
+    Context 'the read of the pack' {
+        It 'names the identity when it searched for pwdLastSet 0 itself' {
+            Use-ZeroAccount -Name 'Guest'
+            $state = New-State -User @((Get-AccountFixture),
+                (Get-AccountFixture -Name 'Guest' -Enabled $false -DaysAgo $null))
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'read by the pack as CONTOSO' -and $Result -match 'dc1.contoso.com'
+            }
+        }
+
+        It 'names no identity of its own when it read nothing itself' {
+            $state = New-State -User @(Get-AccountFixture)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdPasswordAge | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -notmatch 'read by the pack'
+            }
+        }
     }
 
     Context 'the three year limit' {
@@ -83,7 +135,7 @@ Describe 'Test-MtAnssiAdPasswordAge' {
             Test-MtAnssiAdPasswordAge | Should -Be $Expected
         }
 
-        It 'reads only the Users and Computers categories of the AD state' {
+        It 'reads only the users, the computers and the configuration' {
             $state = New-State -User @(Get-AccountFixture)
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
@@ -91,8 +143,8 @@ Describe 'Test-MtAnssiAdPasswordAge' {
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Users' -and
-                $Categories -contains 'Computers'
+                @($Categories).Count -eq 3 -and $Categories -contains 'Users' -and
+                $Categories -contains 'Computers' -and $Categories -contains 'Configuration'
             }
         }
     }
@@ -148,8 +200,7 @@ Describe 'Test-MtAnssiAdPasswordAge' {
             Test-MtAnssiAdPasswordAge | Should -Be $true
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -eq 'No user or computer account has a password older than 3 years.'
-            }
+                $Result -like 'No user or computer account has a password older than 3 years.*'}
         }
     }
 

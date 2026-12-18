@@ -9,8 +9,8 @@ function Get-MtAnssiAdReplicationRightRule {
     Replica In Domain", and DS-Replication-Manage-Topology (1131f6ac-9c07-11d1-f79f-00c04fc2dcd2),
     "Manage Replication Topology", each with the access mask bit of a control access right
     (0x100). An entry for all extended rights, without object type, holds both and is the row
-    AllExtendedRights, as in Get-MtAnssiAdAceRule; so is full control, whose generic bit holds
-    them too. An entry with another object type holds neither.
+    AllExtendedRights, as in Get-MtAnssiAdAceRule. ConvertTo-MtAnssiAdRootPermission gives full
+    control the same bit. An entry with another object type holds neither.
 
     The level of every row is 3, so that the severity of the check is Medium: ANSSI lists this
     point as a warning of grade 2, below a vulnerability.
@@ -18,7 +18,7 @@ function Get-MtAnssiAdReplicationRightRule {
     .EXAMPLE
     Get-MtAnssiAdReplicationRightRule
 
-    Returns the four rows, in matching order.
+    Returns the three rows, in matching order.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -28,7 +28,6 @@ function Get-MtAnssiAdReplicationRightRule {
         , @('InstallReplica', 0x100, '9923a32a-3607-11d2-b9be-0000f87a36b2')
         , @('ManageTopology', 0x100, '1131f6ac-9c07-11d1-f79f-00c04fc2dcd2')
         , @('AllExtendedRights', 0x100, '')
-        , @('AllExtendedRights', 0x10000000, '')
     )
     foreach ($row in $rows) {
         [PSCustomObject]@{

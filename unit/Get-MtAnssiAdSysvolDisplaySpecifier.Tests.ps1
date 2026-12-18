@@ -78,6 +78,16 @@ Describe 'Get-MtAnssiAdSysvolDisplaySpecifier' {
         $found[0].Location | Should -Be 'Unclear'
     }
 
+    It 'marks as unclear a share that is followed by & without a space: <Menu>' -ForEach @(
+        @{ Menu = 'cmd.exe /c pushd \\dc1\NETLOGON&&run.cmd' }
+        @{ Menu = 'cmd.exe /c pushd \\dc1\SYSVOL&run.cmd' }
+    ) {
+        $found = Get-Entry -Admin "1,&A,$Menu"
+
+        $found.Count | Should -Be 1
+        $found[0].Location | Should -Be 'Unclear'
+    }
+
     It 'gives SYSVOL, not unclear, when one path is clear and another is not' {
         $found = Get-Entry -Admin '1,&A,\\dc1\SYSVOL x\a.vbs \\dc1\SYSVOL\b.vbs'
 

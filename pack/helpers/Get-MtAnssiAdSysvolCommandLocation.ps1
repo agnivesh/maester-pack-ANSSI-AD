@@ -9,9 +9,10 @@ function Get-MtAnssiAdSysvolCommandLocation {
     before it with the earlier paths made harmless. A path is on SYSVOL when
     Get-MtAnssiAdUncLocation says so with the server of that path trusted: ANSSI names the
     shares, not the servers. Returns 'SYSVOL' when at least one path is, whatever the others are,
-    'Unclear' when none is but the share of one starts with SYSVOL or NETLOGON and a space (the
-    command of a menu entry takes no parameters, but the share may then be a different one), and
-    nothing otherwise. Only the share of a path counts, never the file names.
+    'Unclear' when none is but the share of one starts with SYSVOL or NETLOGON and a space or &
+    (the command of a menu entry takes no parameters, but the share may then be a different one;
+    & separates commands for cmd.exe, but a share name can hold it), and nothing otherwise.
+    Only the share of a path counts, never the file names.
 
     .PARAMETER Command
     The command of a menu entry.
@@ -42,7 +43,7 @@ function Get-MtAnssiAdSysvolCommandLocation {
         $judged = Get-MtAnssiAdUncLocation -TrustedServer $server `
             -Command ($prefix + $text.Substring($start, $end - $start))
         if ($judged -eq 'SYSVOL') { return 'SYSVOL' }
-        if ($path[$index].Groups[2].Value -match '^(?:sysvol|netlogon)\s') { $unclear = $true }
+        if ($path[$index].Groups[2].Value -match '^(?:sysvol|netlogon)[\s&]') { $unclear = $true }
     }
     if ($unclear) { return 'Unclear' }
 }

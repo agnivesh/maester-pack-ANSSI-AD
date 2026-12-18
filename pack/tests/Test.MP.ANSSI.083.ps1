@@ -15,8 +15,8 @@
 
     The test is skipped when the users or the computers were not returned, or none was. An
     account whose userAccountControl was not returned cannot be assessed: the test fails when
-    another account is reported, and is skipped otherwise. The enabled state is not needed for
-    the verdict.
+    another account is reported, and is skipped otherwise. So it is in List Object mode, in
+    which an account can be hidden. The verdict does not need the enabled state.
 
     Corresponds to the ANSSI Active Directory warning warning_reversible_password.
 
@@ -50,7 +50,7 @@
     Write-Verbose 'Starting Test-MtAnssiAdReversiblePassword'
 
     $categories = @('Users', 'Computers')
-    $adState = Get-MtADDomainState -Categories $categories
+    $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
 
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     if ($reason) {
@@ -63,18 +63,22 @@
     $reversible = @($candidates | Where-Object -Property Assessed -EQ -Value $true)
     $unread = $candidates.Count - $reversible.Count
     $total = @($adState.Users).Count + @($adState.Computers).Count
-    $unreadNote = "$unread of $total user and computer accounts could not be assessed: the " +
-        'domain controller did not return their userAccountControl.'
+    $unreadNote = if ($unread -gt 0) {
+        "$unread of $total user and computer accounts could not be assessed: the domain " +
+        'controller did not return their userAccountControl.'
+    }
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = @($unreadNote, $listObject.Gap, $listObject.Note | Where-Object { $_ }) -join ' '
     $disabled = @($reversible | Where-Object -Property Enabled -EQ -Value $false)
     Write-Verbose "Accounts with reversible encryption: $($reversible.Count), unread: $unread"
 
+    if ($reversible.Count -eq 0 -and ($unread -gt 0 -or $listObject.Gap)) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $note
+        return $null
+    }
     if ($reversible.Count -eq 0) {
-        if ($unread -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
-            return $null
-        }
         Add-MtTestResultDetail -Result (
-            'No user or computer account stores its password with reversible encryption.')
+            "No user or computer account stores its password with reversible encryption. $note")
         return $true
     }
 
@@ -86,13 +90,9 @@
             'Last logon'        = { Format-MtAnssiAdDate $_.LastLogonDate }
         })
 
-    $result = "Found $($reversible.Count) account(s) that store their password with " +
-        "reversible encryption, $($disabled.Count) of them disabled. Anyone with administrator " +
-        'rights on a domain controller can read the clear-text password of these accounts. ' +
-        'ANSSI lists this as a warning, not as a vulnerability.'
-    if ($unread -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
-
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result ("Found $($reversible.Count) account(s) that store their " +
+        "password with reversible encryption, $($disabled.Count) of them disabled. Anyone with " +
+        'administrator rights on a domain controller can read the clear-text password of these ' +
+        "accounts. ANSSI lists this as a warning, not as a vulnerability. $note`n`n$table")
     return $false
 }
