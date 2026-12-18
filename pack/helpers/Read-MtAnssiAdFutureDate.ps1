@@ -46,6 +46,7 @@ function Read-MtAnssiAdFutureDate {
         'The schema partition'        = [string]$State.RootDSE.SchemaNamingContext
     }
     $gap = [System.Collections.Generic.List[string]]::new()
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $rows = [System.Collections.Generic.List[object]]::new()
     foreach ($name in $partition.Keys) {
         $base = $partition[$name]
@@ -62,7 +63,9 @@ function Read-MtAnssiAdFutureDate {
                         -Subject "The objects of $(Get-MtSafeMarkdown $base)"))
         }
     }
-    $future = Get-MtAnssiAdFutureDateObject -Row $rows.ToArray() -Limit $Limit
+    # An object changed while the searches ran is not from the future.
+    $future = Get-MtAnssiAdFutureDateObject -Row $rows.ToArray() `
+        -Limit $Limit.Add($watch.Elapsed)
     if ($future.Unparsed -gt 0) {
         $gap.Add("$($future.Unparsed) object(s) returned a date the pack cannot read, so they " +
             'were not assessed.')

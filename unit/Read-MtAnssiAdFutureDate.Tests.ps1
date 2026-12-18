@@ -64,6 +64,18 @@ Describe 'Read-MtAnssiAdFutureDate' {
         @((Read-Future).Object).Count | Should -Be 0
     }
 
+    It 'allows for the time that the searches took' {
+        # The last search answers after 1.2 s, with an object changed while the searches ran.
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { @() }
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $SearchBase -like 'CN=Schema,*' } -MockWith {
+            Start-Sleep -Milliseconds 1200
+            @(New-Row -Changed '20261218124501.0Z')
+        }
+
+        @((Read-Future).Object).Count | Should -Be 0
+    }
+
     It 'names a partition that could not be read, and goes on with the others' {
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { @(New-Row) }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
