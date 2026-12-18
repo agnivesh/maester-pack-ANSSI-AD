@@ -71,12 +71,14 @@
         $gap = @('These DNS partitions were not assessed, because they do not exist or are on ' +
             "other domain controllers, which this one does not hold: $($names -join '; ').")
     }
+    # ANSSI grades this warning 2. Warnings use Medium, which Get-MtAnssiAdSeverity gives for 3.
+    $mediumLevel = 3
     $findings = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object `
-            -Rule (Get-MtAnssiAdReplicationRightRule) -Level 3 |
+            -Rule (Get-MtAnssiAdReplicationRightRule) -Level $mediumLevel |
             Where-Object { $_.Control -ne 'Owner' })
     Write-Verbose "Naming contexts: $($read.Object.Count), rights: $($findings.Count)"
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
-        -Object $read.Object -Gap $gap -ReadNote $read.Note -Grade 3 -Text @{
+        -Object $read.Object -Gap $gap -ReadNote $read.Note -Grade $mediumLevel -Text @{
             Scope = 'naming context roots'
             Risk  = 'The right lets its holder add a domain controller or change the replication.'
         }
