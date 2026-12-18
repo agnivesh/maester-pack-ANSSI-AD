@@ -115,3 +115,15 @@ each, `main` without this slice against this branch): before (386 files) median 
 (344 files) median 4208 ms. The after runs include two outliers (5629 and 5711 ms), so this is
 noise rather than a slowdown: slice 3, like slice 2, shows no measurable load-time gain. The stop rule
 above applies, so decide whether to continue before starting the remaining slices.
+
+## Slice for #86: PermissionContext.ps1, Privileged.ps1, Sid.ps1
+
+58 helpers are merged verbatim into three files: 21 into `pack/helpers/PermissionContext.ps1`, 20
+into `pack/helpers/Privileged.ps1` and 17 into `pack/helpers/Sid.ps1`. The PowerShell AST text of
+every function is identical to its original (398 functions compared, 0 different).
+
+The assignment gives 21, 20 and 17, not the 22, 17 and 17 of the issue text. `Privileged.ps1`
+includes `Add-MtAnssiAdBuiltInAdministrator` and `Get-MtAnssiAdWalkRoot` because they serve the
+list of privileged accounts. The two deep-copy helpers from #44 moved unchanged:
+`Copy-MtAnssiAdPermissionContext` into `PermissionContext.ps1` and `Copy-MtAnssiAdPrivilegedAccount`
+into `Privileged.ps1`. No unit test imports one of these helpers by path.
