@@ -2,7 +2,7 @@
 
 ![ANSSI Active Directory pack banner](pack/assets/banner.png)
 
-A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain against all **75 checkpoints** of the ANSSI/CERT-FR hardening checklist, [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
+A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **98 checks**: all 75 checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI lists as warnings, and 9 checks [beyond the checklist](#beyond-the-anssi-checklist). The checklist is [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
 
 The pack surfaces common attacker paths into a domain: unauthorized control over privileged accounts and permission-bearing objects, delegation to domain controllers, abusable certificate templates, and stale or weak passwords and Kerberos keys. Each finding integrates into your standard Maester report, mapped to its ANSSI checkpoint and enriched with triage context (affected accounts, templates, GPOs, last-logon dates, password ages, and linked containers).
 
@@ -10,7 +10,7 @@ The pack surfaces common attacker paths into a domain: unauthorized control over
 - **Independent project:** Not affiliated with or endorsed by ANSSI, CERT-FR, Maester, or Microsoft.
 
 > [!WARNING]
-> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data but has not yet been validated against a live Active Directory forest. Lab validation gates the first official release, so treat current results as pre-release.
+> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data. Checks `001` to `090` have run once on a real domain, with one Windows Server 2022 domain controller and no certification authority; `101` to `109` have not run on a real domain yet. The full lab validation in [`TESTING.md`](TESTING.md) gates the first official release, so treat current results as pre-release.
 
 ---
 
@@ -64,7 +64,7 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 | `MP.ANSSI.102` | Constrained delegation should not name a service that no account holds | A delegation to a service name that nobody holds can be taken over by anyone who may write the name on any account, who then receives the delegated tickets. | [Elad Shamir: SPN-jacking](https://eladshamir.com/2022/02/10/SPN-jacking.html) |
 | `MP.ANSSI.103` | Ordinary accounts should not be able to get group rights from a certificate | A certificate template can be tied to a group, so that anyone who logs on with its certificate gets the rights of that group without being a member, and anyone who may request such a certificate gets them. | [SpecterOps: ADCS ESC13 Abuse Technique](https://specterops.io/blog/2024/02/14/adcs-esc13-abuse-technique/) |
 | `MP.ANSSI.104` | Ordinary accounts should not be able to get an any-purpose certificate | A certificate template with no limit on the use of its certificates lets anyone who may request one get a certificate that works for any purpose. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
-| `MP.ANSSI.105` | Ordinary accounts should not be able to get an enrollment agent certificate | An enrollment agent certificate lets its holder request certificates in the name of other users, so anyone who may get one can obtain a logon certificate for an administrator. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
+| `MP.ANSSI.105` | Ordinary accounts should not be able to get an enrollment agent certificate | An enrollment agent certificate lets its holder request certificates in the name of other users. Where the CA does not restrict enrollment agents and a template allows it, that can be a logon certificate of an administrator. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
 | `MP.ANSSI.106` | Enabled accounts should not be allowed to have no password | The PASSWD_NOTREQD flag lets an account have an empty password, whatever the password policy says. | [Microsoft: userAccountControl flags](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties) |
 | `MP.ANSSI.107` | The account of Entra seamless single sign-on should be protected | The Kerberos key of the account AZUREADSSOACC$ lets its holder sign in as any synchronized user, so Microsoft asks for it to be changed at least every 30 days and for delegation to be off. | [Microsoft: Seamless SSO](https://learn.microsoft.com/entra/identity/hybrid/connect/how-to-connect-sso-how-it-works) |
 | `MP.ANSSI.108` | Key credentials on privileged accounts should come from a known device | A value in msDS-KeyCredentialLink lets whoever holds its key sign in as the account and keeps working after a password change. | [SpecterOps: Shadow Credentials](https://medium.com/specter-ops-posts/shadow-credentials-abusing-key-trust-account-mapping-for-takeover-8ee1a53566ab) |
@@ -84,7 +84,9 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 
 Every ANSSI checkpoint is tracked in [`COVERAGE.csv`](COVERAGE.csv) and kept in sync with `pack/tests/` by `unit/Coverage.Tests.ps1`. Each check's result page documents its pass/fail criteria and remediation steps in the terminology of the checklist.
 
-- **61 Full / 14 Partial:** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (used by ANSSI to flag its own collection failures) is not planned.
+- **Checkpoints, 61 Full / 14 Partial:** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (used by ANSSI to flag its own collection failures) is not planned.
+- **Warnings, 10 Full / 4 Partial:** `MP.ANSSI.076` to `MP.ANSSI.090` cover 14 of the points that ANSSI lists as warnings, below vulnerabilities. ANSSI lists more of them: the others are covered by a checkpoint, or the pack does not check them. `088` (default permissions in the schema) is planned and not implemented yet.
+- **Beyond the checklist:** `MP.ANSSI.101` to `MP.ANSSI.109` have no ANSSI level and are not counted here.
 - **Multi-domain forests:** Each run scans a single domain. In multi-domain forests, run the pack against every domain, including the forest root, and review the reports together.
 
 Partial coverage reflects scope boundaries rather than reduced check depth:
