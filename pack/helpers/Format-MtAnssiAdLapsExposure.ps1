@@ -6,7 +6,8 @@ function Format-MtAnssiAdLapsExposure {
     .DESCRIPTION
     Returns Text, the sentences that say how many attributes lack the bit and what a reader
     gets from them (the password itself for a clear-text attribute, encrypted data when all are
-    encrypted), and Table, a markdown table of the attributes with their search flags.
+    encrypted), Table, a markdown table of the attributes with their search flags, and Severity:
+    High when a clear-text attribute lacks the bit, Medium when only encrypted ones do.
 
     .PARAMETER Exposed
     The exposed rows of Get-MtAnssiAdLapsAttributeFinding.
@@ -14,7 +15,7 @@ function Format-MtAnssiAdLapsExposure {
     .EXAMPLE
     Format-MtAnssiAdLapsExposure -Exposed $judged.Exposed
 
-    Returns Text and Table.
+    Returns Text, Table and Severity.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -28,7 +29,8 @@ function Format-MtAnssiAdLapsExposure {
             'Search flags' = { $_.SearchFlags }
             'Holds'        = { $_.Kind }
         })
-    $holds = if (@($Exposed | Where-Object Kind -EQ 'clear text').Count -gt 0) {
+    $clear = @($Exposed | Where-Object Kind -EQ 'clear text').Count -gt 0
+    $holds = if ($clear) {
         'The clear-text attributes expose the local administrator password itself.'
     } else {
         'These attributes hold encrypted data: a reader gets the encrypted value, which ' +
@@ -36,5 +38,6 @@ function Format-MtAnssiAdLapsExposure {
     }
     $head = "Found $($Exposed.Count) LAPS password attribute(s) without the confidential " +
         'bit (0x80) in searchFlags. Whoever can read a computer object can read them.'
-    return [pscustomobject]@{ Text = "$head $holds"; Table = $table }
+    $severity = if ($clear) { 'High' } else { 'Medium' }
+    return [pscustomobject]@{ Text = "$head $holds"; Table = $table; Severity = $severity }
 }

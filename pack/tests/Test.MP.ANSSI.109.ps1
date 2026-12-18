@@ -6,7 +6,8 @@
     .DESCRIPTION
     Reads the schema for the attributes of Windows LAPS and of the older Microsoft LAPS that hold
     a local administrator password, and fails when one of them lacks the confidential bit (0x80)
-    in its searchFlags. Without the bit, everybody who can read the computer object can read the
+    in its searchFlags. The severity is High when a clear-text attribute lacks it and Medium when
+    only encrypted attributes do. Without the bit, everybody who can read the computer object can read the
     password, or the encrypted password for an encrypted attribute. The result table shows the
     attributes without the bit.
 
@@ -77,7 +78,8 @@
         $exposure = Format-MtAnssiAdLapsExposure -Exposed $exposed
         $parts = @($exposure.Text, $unassessedNote, $listObject.Gap, $readNote) |
             Where-Object { $_ }
-        Add-MtTestResultDetail -Result "$($parts -join ' ')`n`n$($exposure.Table)"
+        Add-MtTestResultDetail -Severity $exposure.Severity `
+            -Result "$($parts -join ' ')`n`n$($exposure.Table)"
         return $false
     }
 

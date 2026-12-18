@@ -146,6 +146,36 @@ Describe 'Test-MtAnssiAdLapsConfidential' {
             }
         }
 
+        It 'reports High when a clear-text attribute lacks the bit' {
+            Use-Ad -Rows @(
+                (New-AttributeRow -Name 'msLAPS-Password' -SearchFlags 0)
+                (New-AttributeRow -Name 'msLAPS-EncryptedPassword' -SearchFlags 0)
+            )
+
+            $null = Test-MtAnssiAdLapsConfidential
+
+            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'High' }
+        }
+
+        It 'reports High for the legacy clear-text attribute' {
+            Use-Ad -Rows @((New-AttributeRow -Name 'ms-Mcs-AdmPwd' -SearchFlags 0))
+
+            $null = Test-MtAnssiAdLapsConfidential
+
+            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'High' }
+        }
+
+        It 'reports Medium when only encrypted attributes lack the bit' {
+            Use-Ad -Rows @(
+                (New-AttributeRow -Name 'msLAPS-EncryptedPassword' -SearchFlags 0)
+                (New-AttributeRow -Name 'msLAPS-EncryptedDSRMPasswordHistory' -SearchFlags 0)
+            )
+
+            $null = Test-MtAnssiAdLapsConfidential
+
+            Should -Invoke @script:detail -ParameterFilter { $Severity -eq 'Medium' }
+        }
+
         It 'fails for the legacy attribute without the bit' {
             Use-Ad -Rows @((New-AttributeRow -Name 'ms-Mcs-AdmPwd' -SearchFlags 0))
 

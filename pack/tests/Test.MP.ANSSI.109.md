@@ -27,11 +27,17 @@ The test does not check who holds the extended right to read these attributes on
 
 The pack reads as the identity that runs Maester and the result names it.
 
+Severity: High when a clear-text attribute (`msLAPS-Password`, `ms-Mcs-AdmPwd`) lacks the bit, because a reader then gets the local administrator password itself. Medium when only encrypted attributes lack it, because a reader gets encrypted data. The check itself is rated High, and the result lowers it to Medium in the second case.
+
+About base schema attributes: Microsoft writes that a base schema attribute (`systemFlags` has `0x10`) cannot be marked confidential, and gives that as the reason the bit is ignored there. The documentation gives the Windows LAPS password attributes as schema extensions that `Update-LapsADSchema` adds, and names only `msLAPS-CurrentPasswordVersion`, which holds no password, as part of the Windows Server 2025 schema. So the password attributes are not expected to be base attributes, and a base attribute without the bit is shown as not assessed instead of as a finding or a pass. Whether a Windows Server 2025 domain controller protects a base-schema LAPS attribute some other way is not documented in what was read; this is open until a lab shows it.
+
 A default Windows Server 2022 or 2025 forest passes: without a LAPS schema extension there is no attribute, and the Microsoft cmdlets create the attributes with `904`. This is inferred from the documentation and is not yet confirmed in a lab.
 
 #### Related links
 
 - [Microsoft Learn: Windows LAPS schema extensions reference](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference)
+- [Microsoft Learn: Mark an attribute as confidential (base schema attributes)](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/mark-attribute-as-confidential)
+- [Microsoft Learn: MS-ADTS 3.1.1.4.4 Extended Access Checks](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/e6685d31-5d87-42d0-8a5f-e55d337f47cd)
 - [Microsoft Learn: Search-Flags attribute](https://learn.microsoft.com/windows/win32/adschema/a-searchflags)
 - [Microsoft Learn: Get started with Windows LAPS and Windows Server Active Directory](https://learn.microsoft.com/windows-server/identity/laps/laps-scenarios-windows-server-active-directory)
 
