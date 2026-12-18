@@ -13,6 +13,10 @@ function Get-MtAnssiAdMemberListDoubt {
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount.
 
+    .PARAMETER Additional
+    More members that could not be followed, with DistinguishedName, for the groups that the
+    privileged list does not walk.
+
     .PARAMETER Placed
     The distinguished names of the members the check has placed.
 
@@ -25,10 +29,12 @@ function Get-MtAnssiAdMemberListDoubt {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)] [object] $Privileged,
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Placed
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Placed,
+        [AllowEmptyCollection()] [object[]] $Additional = @()
     )
 
-    $rest = @($Privileged.Unresolved | Where-Object { $_.DistinguishedName -notin $Placed })
+    $rest = @(@($Privileged.Unresolved) + @($Additional) |
+            Where-Object { $_.DistinguishedName -notin $Placed })
     $open = $rest.Count -gt 0 -or @($Privileged.Gap).Count -gt 0 -or [bool]$Privileged.ListObjectGap
     $view = [pscustomobject]@{
         Complete = -not $open; Unresolved = $rest; UnknownPrimaryGroup = 0
