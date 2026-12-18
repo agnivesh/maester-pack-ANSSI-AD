@@ -57,6 +57,28 @@
         }
     }
 
+    function Get-EntryFixture {
+        param(
+            [string] $Name = 'DC1',
+            [AllowEmptyString()] [string] $DnsHostName = "$($Name.ToLowerInvariant()).contoso.com",
+            [string] $Domain = 'DC=contoso,DC=com'
+        )
+        [PSCustomObject]@{
+            Name            = $Name
+            DnsHostName     = $DnsHostName
+            ServerReference = "CN=$Name,OU=Domain Controllers,$Domain"
+            IsReadOnly      = $false
+        }
+    }
+
+    function Get-ForeignEntry {
+        param(
+            [string] $Name = 'DC2',
+            [AllowEmptyString()] [string] $DnsHostName = 'dc2.child.contoso.com'
+        )
+        Get-EntryFixture -Name $Name -DnsHostName $DnsHostName -Domain 'DC=child,DC=contoso,DC=com'
+    }
+
     function Use-Ad {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
             'PSReviewUnusedParameter', 'Row',
@@ -65,14 +87,14 @@
             [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture),
             [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com')),
             [string] $DsHeuristics = '0',
+            [object[]] $Entry = @(Get-EntryFixture),
             [switch] $NoConfiguration
         )
         $state = [PSCustomObject]@{
             Configuration     = if (-not $NoConfiguration) {
                 [PSCustomObject]@{ DsHeuristics = $DsHeuristics } }
             Computers         = $Computer
-            DomainControllers = @(
-                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+            DomainControllers = $Entry
             ProtocolEvidence  = $script:evidence
         }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
@@ -85,6 +107,61 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
         Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
         Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\scanner' }
+    }
+
+    Context 'domain controller of another domain of the forest' {
+        BeforeEach { $script:other = @((Get-EntryFixture), (Get-ForeignEntry)) }
+
+        It 'fails for protocol transition to <Spn> and names the domain of the controller' `
+            -ForEach @(
+            @{ Spn = 'ldap/dc2.child.contoso.com' }
+            @{ Spn = 'CIFS/DC2.CHILD.CONTOSO.COM:389' }
+            @{ Spn = 'cifs/DC2' }
+        ) {
+            Use-Ad -Entry $script:other -Row @(Get-Row -Target @($Spn))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'domain controller of another domain\\: child\.contoso\.com'
+            }
+        }
+
+        It 'passes for a short name that is an ordinary computer of this domain' {
+            $pc = Get-ComputerFixture -Name 'DC2' -Uac 4096 -Group 515
+            Use-Ad -Computer @((Get-ComputerFixture), $pc) -Entry $script:other `
+                -Row @(Get-Row -Target @('cifs/dc2'))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+        }
+
+        It 'says in the pass text what was considered and what was not' {
+            Use-Ad -Entry $script:other
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'by host name only those of other domains \(1\)' -and
+                $Result -match 'Accounts of other domains are not read: run the pack there'
+            }
+        }
+    }
+
+    Context 'domain controller entry that cannot be matched' {
+        It '<Verb> when <Why>' -ForEach @(
+            @{ Verb = 'is skipped'; Why = 'an account has a delegation'; Expected = $null
+                Target = 'cifs/app1.contoso.com' }
+            @{ Verb = 'passes'; Why = 'no account has a delegation'; Expected = $true
+                Target = $null }
+        ) {
+            $rows = @(if ($Target) { Get-Row -Target $Target })
+            Use-Ad -Row $rows -Entry @((Get-EntryFixture), (Get-ForeignEntry -DnsHostName ''))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $Expected
+            if ($Target) {
+                Should -Invoke @script:detail -ParameterFilter {
+                    $SkippedCustomReason -match '1 domain controller entries have no host name'
+                }
+            }
+        }
     }
 
     Context 'List Object mode' {

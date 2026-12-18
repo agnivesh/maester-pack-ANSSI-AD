@@ -25,6 +25,10 @@ function Add-MtAnssiAdPrivilegedTarget {
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount, or $null.
 
+    .PARAMETER ForeignHost
+    The host names of the domain controllers without a computer account in this domain, as Host of
+    Get-MtAnssiAdForeignController.
+
     .EXAMPLE
     Add-MtAnssiAdPrivilegedTarget -Result $result -Row $rows -Controller $controllers `
         -Privileged $privileged
@@ -37,12 +41,13 @@ function Add-MtAnssiAdPrivilegedTarget {
         [Parameter(Mandatory)] [object] $Result,
         [AllowNull()] [AllowEmptyCollection()] [object[]] $Row,
         [AllowNull()] [AllowEmptyCollection()] [object[]] $Controller,
-        [AllowNull()] [object] $Privileged
+        [AllowNull()] [object] $Privileged,
+        [hashtable] $ForeignHost = @{}
     )
 
     if ($null -eq $Privileged) { return $Result }
     $Result.Account = @(Get-MtAnssiAdPrivilegedDelegation -Row $Row -Controller $Controller `
-            -PrivilegedAccount $Privileged.Account)
+            -PrivilegedAccount $Privileged.Account -ForeignHost $ForeignHost)
     $gap = Format-MtAnssiAdPrivilegedTargetGap -Privileged $Privileged `
         -DelegationCount @($Row).Count
     if ($gap) { $Result.ReadNote = "$gap $($Result.ReadNote)" }

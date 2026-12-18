@@ -382,7 +382,11 @@ function Get-MtAnssiAdDcDelegation {
     empty, no domain controller is found, or the read fails; otherwise Account holds the objects
     of Get-MtAnssiAdPrivilegedDelegation, UnreadText counts the accounts the search returned
     without msDS-AllowedToDelegateTo values (Format-MtAnssiAdUnreadDelegation; empty when there
-    are none) and ReadNote says how the pack read them.
+    are none), ReadNote says how the pack read them and which domain controllers it considered
+    (Format-MtAnssiAdForeignController), and ForeignGap says why the check must not pass: entries
+    without a host name, or targets named by a GUID that no known controller holds. The
+    domain controller entries of the configuration partition that have no computer account here,
+    those of other domains, are matched by host name.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Computers and DomainControllers
@@ -414,7 +418,9 @@ function Get-MtAnssiAdDcDelegation {
         [object] $Privileged
     )
 
-    $result = [pscustomobject]@{ Reason = $null; Account = @(); UnreadText = ''; ReadNote = '' }
+    $result = [pscustomobject]@{
+        Reason = $null; Account = @(); UnreadText = ''; ReadNote = ''; ForeignGap = ''
+    }
     $categories = @('Computers', 'DomainControllers')
     $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name $categories
     if (-not $result.Reason) {
@@ -440,13 +446,21 @@ function Get-MtAnssiAdDcDelegation {
         return $result
     }
 
-    $result.Account = @(Get-MtAnssiAdPrivilegedDelegation -Row $rows -Controller $controllers)
+    $foreign = Get-MtAnssiAdForeignController -Computer $State.Computers `
+        -Controller $controllers -DomainController $State.DomainControllers
+    $result.Account = @(Get-MtAnssiAdPrivilegedDelegation -Row $rows -Controller $controllers `
+            -ForeignHost $foreign.Host)
     $result.UnreadText = Format-MtAnssiAdUnreadDelegation -Row $rows `
         -ProtocolTransitionOnly:$ProtocolTransitionOnly
     $result.ReadNote = Format-MtAnssiAdReadNote -Context $context `
         -Subject "The $($rows.Count) accounts with constrained delegation"
-    return Add-MtAnssiAdPrivilegedTarget -Result $result -Row $rows -Controller $controllers `
-        -Privileged $Privileged
+    $result = Add-MtAnssiAdPrivilegedTarget -Result $result -Row $rows `
+        -Controller $controllers -Privileged $Privileged -ForeignHost $foreign.Host
+    $text = Format-MtAnssiAdForeignController -Foreign $foreign -Row $rows `
+        -ControllerSpn (Get-MtAnssiAdControllerName -Controller $controllers).Spn
+    $result.ForeignGap = $text.Gap
+    $result.ReadNote = "$($result.ReadNote) $($text.Note)".Trim()
+    return $result
 }
 
 function Get-MtAnssiAdDcInconsistency {
