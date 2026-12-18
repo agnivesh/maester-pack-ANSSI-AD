@@ -15,9 +15,11 @@
 
     The test is skipped when the users or the computers were not returned, or none was. An account
     without a password date cannot be assessed: Maester gives no date when it could not read
-    pwdLastSet or when the password must be changed at next logon. The test fails when another
-    account is reported, and is skipped otherwise. The enabled state is not needed for the
-    verdict.
+    pwdLastSet. An account whose pwdLastSet is 0 (never set, or to be changed at next logon, as
+    the disabled Guest account) does not have a password older than 3 years: the pack reads these
+    accounts itself, and they do not block a pass; the result gives their number. The test fails
+    when another account is reported, and is skipped otherwise. The enabled state is not needed
+    for the verdict.
 
     Corresponds to the ANSSI Active Directory warning warning_password_change.
 
@@ -60,20 +62,32 @@
     $candidates = @(Get-MtAnssiAdOldPasswordAccount -User $adState.Users `
             -Computer $adState.Computers -Before ([datetime]::UtcNow.AddYears(-3)))
     $old = @($candidates | Where-Object -Property Assessed -EQ -Value $true)
-    $unread = $candidates.Count - $old.Count
+    $context = Get-MtAnssiAdReadContext -State $adState
+    $gap = Get-MtAnssiAdPasswordDateGap -Evidence $adState.ProtocolEvidence `
+        -Account @($candidates | Where-Object -Property Assessed -EQ -Value $false) `
+        -SafeIdentity $context.SafeIdentity
     $total = @($adState.Users).Count + @($adState.Computers).Count
-    $unreadNote = "$unread of $total user and computer accounts could not be assessed: the " +
-        'domain controller did not return a password date for them, or their password must be ' +
-        'changed at next logon.'
+    $notes = @()
+    if ($gap.NeverSet -gt 0) {
+        $notes += "$($gap.NeverSet) account(s) have pwdLastSet 0 (no password set, or one that " +
+        'must be changed at next logon, as the disabled Guest account has by default). Their ' +
+        'password is not older than 3 years, so they are not judged.'
+    }
+    if ($gap.Unread -gt 0) {
+        $notes += "$($gap.Unread) of $total user and computer accounts could not be assessed: " +
+        'the domain controller returned no password date for them and no pwdLastSet 0. ' +
+        $gap.Failure
+    }
+    $note = ($notes -join ' ').Trim()
     $disabled = @($old | Where-Object -Property Enabled -EQ -Value $false)
 
+    if ($old.Count -eq 0 -and $gap.Unread -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $note
+        return $null
+    }
     if ($old.Count -eq 0) {
-        if ($unread -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
-            return $null
-        }
         Add-MtTestResultDetail -Result (
-            'No user or computer account has a password older than 3 years.')
+            "No user or computer account has a password older than 3 years. $note".Trim())
         return $true
     }
 
@@ -86,14 +100,9 @@
             'Password last set' = { Format-MtAnssiAdDate $_.PasswordLastSet }
             'Last logon'        = { Format-MtAnssiAdDate $_.LastLogonDate }
         })
-
-    $result = "Found $($old.Count) account(s) that have not changed their password for more " +
-        "than 3 years, $($disabled.Count) of them disabled. A password that stays the same " +
-        'gives an attacker who got it a lasting access. ANSSI lists this as a warning, not as a ' +
-        'vulnerability.'
-    if ($unread -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
-
-    Add-MtTestResultDetail -Result $result
+    Add-MtTestResultDetail -Result ("Found $($old.Count) account(s) that have not changed " +
+        "their password for more than 3 years, $($disabled.Count) of them disabled. A password " +
+        'that stays the same gives an attacker who got it a lasting access. ANSSI lists this ' +
+        "as a warning, not as a vulnerability. $note`n`n$table")
     return $false
 }

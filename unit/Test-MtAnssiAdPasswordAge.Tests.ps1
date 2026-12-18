@@ -27,6 +27,7 @@
         if ($null -ne $DaysAgo) { $set = (Get-Date).ToUniversalTime().AddDays(-$DaysAgo) }
         [PSCustomObject]@{
             SamAccountName = $Name
+            DistinguishedName = "CN=$Name,CN=Users,DC=contoso,DC=com"
             Enabled        = $Enabled
             PasswordLastSet = $set
             LastLogonDate  = $null
@@ -41,13 +42,32 @@
             [AllowNull()] [object[]] $User,
             [AllowNull()] [object[]] $Computer = @(Get-AccountFixture -Name 'FINEPC$')
         )
-        [PSCustomObject]@{ Users = $User; Computers = $Computer }
+        [PSCustomObject]@{
+            Users = $User; Computers = $Computer
+            ProtocolEvidence = [PSCustomObject]@{ ResolvedServer = 'dc1.contoso.com' }
+        }
+    }
+
+    # The accounts that the pack's own search shows with pwdLastSet 0, by name.
+    function Use-ZeroAccount {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', '',
+            Justification = 'The mock uses the parameter through a script variable.')]
+        param([string[]] $Name = @())
+        $script:zeroRows = @($Name | ForEach-Object {
+                [PSCustomObject]@{
+                    DistinguishedName = "CN=$_,CN=Users,DC=contoso,DC=com"
+                    Attribute         = @{ pwdLastSet = @('0') } } })
     }
 }
 
 Describe 'Test-MtAnssiAdPasswordAge' {
     BeforeEach {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
+        Mock Get-MtAnssiAdReadContext -ModuleName Maester -MockWith {
+            [PSCustomObject]@{ SafeIdentity = 'CONTOSO\\reader'; CredentialNote = '' } }
+        Use-ZeroAccount
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { $script:zeroRows }
     }
 
     Context 'the three year limit' {
@@ -79,7 +99,8 @@ Describe 'Test-MtAnssiAdPasswordAge' {
 
     Context 'which accounts count' {
         It 'fails for a disabled account with an old password and shows its state' {
-            $state = New-State -User @(Get-AccountFixture -Name 'gone' -Enabled $false -DaysAgo 2000)
+            $gone = Get-AccountFixture -Name 'gone' -Enabled $false -DaysAgo 2000
+            $state = New-State -User @($gone)
             Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
 
             Test-MtAnssiAdPasswordAge | Should -Be $false
@@ -199,6 +220,79 @@ Describe 'Test-MtAnssiAdPasswordAge' {
                 $Result -match '2 of 3 user and computer accounts could not be assessed' -and
                 $Result -notmatch 'unset' -and $Result -notmatch 'UNSET'
             }
+        }
+    }
+
+    Context 'pwdLastSet 0, as the Guest account has in a default domain' {
+        It 'passes for a domain that looks like a default one, and gives the number' {
+            $state = New-State -User @(
+                Get-AccountFixture -Name 'Administrator' -DaysAgo 20
+                Get-AccountFixture -Name 'Guest' -Enabled $false -DaysAgo $null
+                Get-AccountFixture -Name 'krbtgt' -Enabled $false -DaysAgo 20
+            )
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            Use-ZeroAccount -Name 'Guest'
+
+            Test-MtAnssiAdPasswordAge | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'No user or computer account has a password older' -and
+                $Result -match '1 account\(s\) have pwdLastSet 0' -and
+                $Result -match 'not judged'
+            }
+        }
+
+        It 'still skips when another account has no date and no pwdLastSet 0' {
+            $state = New-State -User @(
+                Get-AccountFixture -Name 'Guest' -Enabled $false -DaysAgo $null
+                Get-AccountFixture -Name 'hidden' -DaysAgo $null
+            )
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            Use-ZeroAccount -Name 'Guest'
+
+            Test-MtAnssiAdPasswordAge | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match '^1 account\(s\) have pwdLastSet 0' -and
+                $SkippedCustomReason -match '1 of 3 user and computer accounts could not'
+            }
+        }
+
+        It 'skips, with the error, when the search for pwdLastSet 0 fails' {
+            $state = New-State -User @(Get-AccountFixture -Name 'Guest' -DaysAgo $null)
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'LDAP down' }
+
+            Test-MtAnssiAdPasswordAge | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'LDAP down' -and
+                $SkippedCustomReason -match 'reader'
+            }
+        }
+
+        It 'fails on an old password even when the search for pwdLastSet 0 fails' {
+            $state = New-State -User @(
+                Get-AccountFixture -Name 'old' -DaysAgo 2000
+                Get-AccountFixture -Name 'Guest' -DaysAgo $null
+            )
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'LDAP down' }
+
+            Test-MtAnssiAdPasswordAge | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Found 1 account' -and $Result -match 'LDAP down'
+            }
+        }
+
+        It 'does not search when every account has a date' {
+            $state = New-State -User @(Get-AccountFixture -Name 'fine')
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            $null = Test-MtAnssiAdPasswordAge
+
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
         }
     }
 
