@@ -52,11 +52,14 @@ function Get-MtAnssiAdDelegationTargetStatus {
             Assumed = $false
         }
     }
-    $names = @($ServicePrincipalName.Trim().ToLowerInvariant())
-    if ($null -ne $Mapping) {
-        $names = Get-MtAnssiAdSpnCandidate -ServicePrincipalName $ServicePrincipalName `
-            -Mapping $Mapping
+    if (Test-MtAnssiAdSpnIpv6 -ServicePrincipalName $ServicePrincipalName) {
+        return [pscustomobject]@{
+            Status = 'NotAssessed'; Reason = 'the host is an IPv6 address, which names no account'
+            Assumed = $false
+        }
     }
+    $alias = if ($null -ne $Mapping) { $Mapping } else { @{} }
+    $names = Get-MtAnssiAdSpnCandidate -ServicePrincipalName $ServicePrincipalName -Mapping $alias
     if (@($names | Where-Object { $Registered.ContainsKey($_) }).Count -gt 0) {
         $class = ($ServicePrincipalName.Trim().ToLowerInvariant() -split '/')[0]
         $direct = @($names | Where-Object {

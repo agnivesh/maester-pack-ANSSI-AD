@@ -7,8 +7,8 @@ function Read-MtAnssiAdSpnMapping {
     Reads sPNMappings of CN=Directory Service,CN=Windows NT,CN=Services in the configuration
     partition and returns Mapping (ConvertFrom-MtAnssiAdSpnMapping) and Reason. Mapping is $null
     and Reason says why when the RootDSE names no configuration partition, the search fails, or
-    the attribute comes back empty: a default forest always holds it, so an empty answer is
-    unread data and the aliases are not guessed.
+    the attribute comes back empty or with no usable value: a default forest always holds it, so
+    an empty answer is unread data and the aliases are not guessed.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Configuration category.
@@ -44,6 +44,11 @@ function Read-MtAnssiAdSpnMapping {
         $result.Reason = 'The attribute sPNMappings of CN=Directory Service returned no value.'
         return $result
     }
-    $result.Mapping = ConvertFrom-MtAnssiAdSpnMapping -Value $values
+    $table = ConvertFrom-MtAnssiAdSpnMapping -Value $values
+    if ($table.Count -eq 0) {
+        $result.Reason = 'The attribute sPNMappings held no usable alias=class value.'
+        return $result
+    }
+    $result.Mapping = $table
     return $result
 }

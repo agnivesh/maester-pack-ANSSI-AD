@@ -96,6 +96,16 @@ Describe 'Get-MtAnssiAdDelegationTargetStatus' {
         $status.Assumed | Should -BeFalse
     }
 
+    It 'is not assessed for a host that is an IPv6 address: <Spn>' -ForEach @(
+        @{ Spn = 'cifs/[fe80::1]:445' }
+        @{ Spn = 'cifs/fe80::1' }
+    ) {
+        $status = Get-Status -Spn $Spn
+
+        $status.Status | Should -Be 'NotAssessed'
+        $status.Reason | Should -Match 'IPv6'
+    }
+
     It 'is not assessed for a value that is not a service principal name' {
         (Get-Status -Spn 'ghost').Status | Should -Be 'NotAssessed'
     }

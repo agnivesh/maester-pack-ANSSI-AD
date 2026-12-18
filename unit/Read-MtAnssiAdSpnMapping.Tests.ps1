@@ -48,8 +48,20 @@ Describe 'Read-MtAnssiAdSpnMapping' {
 
         $read = Read-Mapping
 
-        $read.Mapping | Should -BeNullOrEmpty
+        $read.Mapping | Should -Be $null
         $read.Reason | Should -Match 'sPNMappings'
+    }
+
+    It 'treats values that parse to nothing as not read, with a reason' {
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith {
+            [PSCustomObject]@{ DistinguishedName = $SearchBase; Attribute = @{
+                    sPNMappings = @('nonsense', 'host=') } }
+        }
+
+        $read = Read-Mapping
+
+        $read.Mapping | Should -Be $null
+        $read.Reason | Should -Match 'no usable'
     }
 
     It 'gives a reason when the search fails' {
@@ -57,7 +69,7 @@ Describe 'Read-MtAnssiAdSpnMapping' {
 
         $read = Read-Mapping
 
-        $read.Mapping | Should -BeNullOrEmpty
+        $read.Mapping | Should -Be $null
         $read.Reason | Should -Match 'boom'
     }
 

@@ -41,13 +41,11 @@ function Get-MtAnssiAdGhostDelegation {
             'userAccountControl', 'msDS-AllowedToDelegateTo')
         $forest = Get-MtAnssiAdForestDomainSid -State $State
         $map = Read-MtAnssiAdSpnMapping -State $State
-        $held = @{}
-        if ($null -ne $map.Mapping) {
-            $names = @($rows | ForEach-Object { $_.Attribute['msDS-AllowedToDelegateTo'] } |
-                    Where-Object { $_ } | ForEach-Object {
-                        Get-MtAnssiAdSpnCandidate -ServicePrincipalName $_ -Mapping $map.Mapping })
-            $held = Read-MtAnssiAdRegisteredSpn -Evidence $State.ProtocolEvidence -Name $names
-        }
+        $alias = if ($null -ne $map.Mapping) { $map.Mapping } else { @{} }
+        $names = @($rows | ForEach-Object { $_.Attribute['msDS-AllowedToDelegateTo'] } |
+                Where-Object { $_ } | ForEach-Object {
+                    Get-MtAnssiAdSpnCandidate -ServicePrincipalName $_ -Mapping $alias })
+        $held = Read-MtAnssiAdRegisteredSpn -Evidence $State.ProtocolEvidence -Name $names
     } catch {
         $result.Reason = Format-MtAnssiAdReadFailure -ErrorRecord $_ `
             -SafeIdentity $context.SafeIdentity `

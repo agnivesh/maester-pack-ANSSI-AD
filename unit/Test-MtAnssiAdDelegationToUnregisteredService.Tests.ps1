@@ -201,15 +201,29 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
 
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason -match 'domains were not read'
+                $SkippedCustomReason -match 'domains were not read' -and
+                $SkippedCustomReason -match 'cross-reference came back without a usable SID'
             }
         }
 
-        It 'is skipped when sPNMappings returned nothing, even for a held name' {
+        It 'passes when sPNMappings returned nothing and every target is held as written' {
             Use-Ad -MappingValue @() -Holder 'cifs/ghost.contoso.com'
 
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeTrue
+        }
+
+        It 'is skipped, with the reason, when sPNMappings was not read: <Match>' -ForEach @(
+            @{ Value = @(); Match = 'returned no value' }
+            @{ Value = @('nonsense'); Match = 'no usable' }
+        ) {
+            Use-Ad -MappingValue $Value
+
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
-            Should -Invoke @detail -ParameterFilter { $SkippedCustomReason -match 'sPNMappings' }
+            $script:want = $Match
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'sPNMappings' -and
+                $SkippedCustomReason -match $script:want
+            }
         }
 
         It 'is skipped when a row came back without its targets, and fails with a ghost' -ForEach @(

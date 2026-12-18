@@ -20,7 +20,8 @@ BeforeAll {
 
 Describe 'Get-MtAnssiAdDmsaSeverity' {
     It 'is High, level 2, when a domain controller runs Windows Server 2025' {
-        $result = Get-Severity -System 'Windows Server 2022 Standard', 'Windows Server 2025 Datacenter'
+        $result = Get-Severity -System 'Windows Server 2022 Standard',
+            'Windows Server 2025 Datacenter'
 
         $result.Level | Should -Be 2
         $result.Text | Should -Match '1 of 2 domain controllers run Windows Server 2025'

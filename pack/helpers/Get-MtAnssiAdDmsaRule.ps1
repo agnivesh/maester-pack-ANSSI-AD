@@ -27,6 +27,11 @@ function Get-MtAnssiAdDmsaRule {
     .PARAMETER StateGuid
     The schemaIDGUID of msDS-DelegatedMSAState.
 
+    .PARAMETER Parent
+    The classes whose objects can hold a dMSA (Read-MtAnssiAdDmsaSchema). The rows of a container
+    are limited to them: an entry that is only for the users or groups below, or for the group
+    policy containers, gives no right to create a dMSA. Without it the rows fit every class.
+
     .EXAMPLE
     Get-MtAnssiAdDmsaRule -For Container -ClassGuid $class -LinkGuid '' -StateGuid ''
 
@@ -38,7 +43,8 @@ function Get-MtAnssiAdDmsaRule {
         [Parameter(Mandatory)] [ValidateSet('Container', 'Dmsa')] [string] $For,
         [Parameter(Mandatory)] [string] $ClassGuid,
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $LinkGuid,
-        [Parameter(Mandatory)] [AllowEmptyString()] [string] $StateGuid
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $StateGuid,
+        [AllowEmptyCollection()] [string[]] $Parent = @()
     )
 
     $control = 'GenericAll', 'WriteDacl', 'WriteOwner'
@@ -57,10 +63,15 @@ function Get-MtAnssiAdDmsaRule {
         $type = if ($row[3] -eq 'any') { '' } else { $row[3] }
         $rows.Add(@($row[1], $row[2], $type))
     }
+    $class = $null
+    if ($For -eq 'Container' -and $Parent.Count -gt 0) {
+        $class = [System.Collections.Generic.HashSet[string]]::new([string[]]$Parent,
+            [System.StringComparer]::OrdinalIgnoreCase)
+    }
     foreach ($row in $rows) {
         [PSCustomObject]@{
             Control = $row[0]; Level = 2; Mask = [uint32]$row[1]; ObjectType = $row[2]
-            Class = $null; IgnoreType = $null
+            Class = $class; IgnoreType = $null
         }
     }
 }

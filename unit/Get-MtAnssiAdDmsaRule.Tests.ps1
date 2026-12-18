@@ -12,7 +12,7 @@ BeforeAll {
         InModuleScope Maester -Parameters @{ For = $For; Guid = $Guid } {
             param($For, $Guid)
             Get-MtAnssiAdDmsaRule -For $For -ClassGuid $Guid.Class -LinkGuid $Guid.Link `
-                -StateGuid $Guid.State
+                -StateGuid $Guid.State -Parent 'container', 'organizationalunit', 'domaindns'
         }
     }
 }
@@ -62,6 +62,19 @@ Describe 'Get-MtAnssiAdDmsaRule' {
 
         $rule.Control | Should -Not -Contain 'WriteDmsaLink'
         $rule.Control | Should -Contain 'WriteDmsaState'
+    }
+
+    It 'limits the rows of a container to the classes that can hold a dMSA, whatever the case' {
+        foreach ($row in @(Get-Rule -For 'Container')) {
+            $row.Class.Contains('organizationalUnit') | Should -BeTrue
+            $row.Class.Contains('domainDNS') | Should -BeTrue
+            $row.Class.Contains('user') | Should -BeFalse
+            $row.Class.Contains('groupPolicyContainer') | Should -BeFalse
+        }
+    }
+
+    It 'does not limit the rows of a dMSA by class' {
+        @(Get-Rule -For 'Dmsa' | Where-Object { $null -ne $_.Class }).Count | Should -Be 0
     }
 
     It 'gives every row level 2, so that a finding is High' {

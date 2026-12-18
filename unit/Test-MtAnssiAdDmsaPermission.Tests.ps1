@@ -181,6 +181,70 @@ Describe 'Test-MtAnssiAdDmsaPermission' {
         }
     }
 
+    Context 'an inherit-only entry for the objects below' {
+        BeforeAll {
+            $script:type = @{
+                user                 = 'bf967aba-0de6-11d0-a285-00aa003049e2'
+                group                = 'bf967a9c-0de6-11d0-a285-00aa003049e2'
+                computer             = 'bf967a86-0de6-11d0-a285-00aa003049e2'
+                organizationalUnit   = 'bf967aa5-0de6-11d0-a285-00aa003049e2'
+                groupPolicyContainer = 'f30e3bc2-9ff0-11d1-b603-0000f80367c1'
+            }
+            function Get-InheritOnly {
+                param([int] $Mask, [string] $For)
+                $ace = @{ Type = 0; Flags = 0xA; Mask = $Mask; Sid = $script:stranger }
+                if ($For) {
+                    $ace.Type = 5
+                    $ace.InheritedObjectType = $script:type[$For]
+                }
+                $ace
+            }
+        }
+
+        It 'is not reported for <Right> on <Where> when it is for <Class> objects only' -ForEach @(
+            foreach ($on in 'OU=Helpdesk,DC=contoso,DC=com', 'DC=contoso,DC=com') {
+                foreach ($right in @(@('GenericAll', 0xF01FF), @('WriteDacl', 0x40000),
+                        @('CreateChild', 0x1))) {
+                    foreach ($class in 'user', 'group', 'computer') {
+                        @{ Where = $on; Right = $right[0]; Mask = $right[1]; Class = $class }
+                    }
+                }
+            }
+        ) {
+            Use-Dmsa -On $Where -Ace (Get-InheritOnly -Mask $Mask -For $Class)
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $true
+        }
+
+        It 'is reported for <Right> on <Where> when it is for <Class>' -ForEach @(
+            foreach ($on in 'OU=Helpdesk,DC=contoso,DC=com', 'DC=contoso,DC=com') {
+                foreach ($right in @(@('GenericAll', 0xF01FF), @('WriteDacl', 0x40000),
+                        @('CreateChild', 0x1))) {
+                    foreach ($class in 'organizationalUnit', '') {
+                        @{ Where = $on; Right = $right[0]; Mask = $right[1]; Class = $class }
+                    }
+                }
+            }
+        ) {
+            Use-Dmsa -On $Where -Ace (Get-InheritOnly -Mask $Mask -For $Class)
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $false
+        }
+
+        It 'is not reported when it is for group policy containers, which are out of scope' {
+            $ace = Get-InheritOnly -Mask 0xF01FF -For 'groupPolicyContainer'
+            Use-Dmsa -On $script:root -Ace $ace
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $true
+        }
+
+        It 'is not reported on a dMSA, which passes nothing on' {
+            Use-Dmsa -On $script:dmsa -Ace (Get-InheritOnly -Mask 0xF01FF)
+
+            Test-MtAnssiAdDmsaPermission | Should -Be $true
+        }
+    }
+
     Context 'an entry that many objects inherit' {
         It 'gives one row where it is set, with the number of objects below' {
             $set = Get-StrangerAce -Mask 0x1

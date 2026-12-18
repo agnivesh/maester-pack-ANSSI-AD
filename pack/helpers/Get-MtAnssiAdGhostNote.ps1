@@ -35,6 +35,14 @@ function Get-MtAnssiAdGhostNote {
             'service class is in the alias list of sPNMappings, but the KDC may not map a name ' +
             'with a port or instance.')
     }
+    if ($Read.ForestReason) {
+        $why = Get-MtSafeMarkdown $Read.ForestReason
+        $note.Add("The domains of the forest were not read ($why), " +
+            'so this domain is not taken for the only one.')
+    }
+    if ($Read.MappingReason) {
+        $note.Add("$(Get-MtSafeMarkdown $Read.MappingReason) HOST aliases were not looked up.")
+    }
     $note.Add($Read.ReadNote)
     $note.Add($ListObject.Note)
     return ($note | Where-Object { $_ }) -join ' '

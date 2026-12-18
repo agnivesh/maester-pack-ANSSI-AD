@@ -40,8 +40,9 @@ function Write-MtAnssiAdDmsaVerdict {
         StateGuid = $Schema.StateGuid }
     $severity = Get-MtAnssiAdDmsaSeverity -State $State
     $level = $severity.Level
+    $containerRule = @(Get-MtAnssiAdDmsaRule -For Container -Parent $Schema.Parent @guid)
     $found = @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $Read.Container `
-            -Rule @(Get-MtAnssiAdDmsaRule -For Container @guid) -Level $level) +
+            -Rule $containerRule -Level $level) +
     @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $Read.Dmsa `
             -Rule @(Get-MtAnssiAdDmsaRule -For Dmsa @guid) -Level $level)
     $finding = @(Merge-MtAnssiAdInheritedRight -Row $found)

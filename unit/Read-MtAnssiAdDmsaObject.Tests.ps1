@@ -61,6 +61,7 @@ Describe 'Read-MtAnssiAdDmsaObject' {
         Should -Invoke Search-MtAnssiAdObjectSecurity -ModuleName Maester -Times 2 -Exactly `
             -ParameterFilter { $SearchBase -eq 'DC=contoso,DC=com' -and $Scope -eq 'Subtree' }
         $read.Note | Should -Match 'CONTOSO'
+        $read.Note | Should -Match 'Group policy containers, which can be thousands'
     }
 
     It 'counts the objects that returned no class, which the search by class cannot see' {
