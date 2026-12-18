@@ -11,7 +11,7 @@ function Get-AddedTemplate {
         [hashtable] $Attribute = @{}, [switch] $ByUsers, [string[]] $Rid = @('512'))
     $entry = { param($Rid) @{ Type = 5; Flags = 0; Mask = 0x130; Sid = "$script:domainSid-$Rid"
             ObjectType = $script:enroll } }
-    $value = @{ 'msPKI-Certificate-Name-Flag' = @('0') }
+    $value = @{ 'msPKI-Certificate-Name-Flag' = @('0'); revision = @('100') }
     foreach ($key in $Attribute.Keys) { $value[$key] = $Attribute[$key] }
     foreach ($key in @($value.Keys)) { if ($null -eq $value[$key]) { $value.Remove($key) } }
     $item = @{
@@ -46,7 +46,7 @@ function Use-AddedTarget {
     param([string] $Name = 'Target_1', [hashtable] $Attribute = @{}, [hashtable] $Set = @{},
         [hashtable[]] $Ace = @(), [string[]] $Published = @($Name), [switch] $ByUsers,
         [hashtable] $Privileged = @{}, [object[]] $More = @(), [switch] $NoCa,
-        [switch] $NoCaContainer, [switch] $HideCaContainer)
+        [switch] $NoCaContainer, [switch] $HideCaContainer, [hashtable] $CaAttribute = @{})
     $item = Get-AddedTemplate -Name $Name -Attribute $Attribute -Set $Set -Ace $Ace `
         -ByUsers:$ByUsers
     $user = Get-AddedTemplate -Name 'User' -ByUsers -Attribute @{
@@ -58,9 +58,12 @@ function Use-AddedTarget {
         $More
         Get-CaContainer -Omit:$NoCaContainer -Hide:$HideCaContainer
         if (-not $NoCa) {
+            $ca = @{ certificateTemplates = $Published; cACertificate = $certificate
+                dNSHostName = @('ca1.contoso.com') }
+            foreach ($key in $CaAttribute.Keys) { $ca[$key] = $CaAttribute[$key] }
+            foreach ($key in @($ca.Keys)) { if ($null -eq $ca[$key]) { $ca.Remove($key) } }
             Get-DirectoryObject -Dn "CN=CA1,CN=Enrollment Services,$script:pks" `
-                -Class 'pKIEnrollmentService' -Attribute @{
-                certificateTemplates = $Published; cACertificate = $certificate }
+                -Class 'pKIEnrollmentService' -Attribute $ca
         }
         Get-DirectoryObject -Dn "CN=NTAuthCertificates,$script:pks" `
             -Class 'certificationAuthority' -Attribute @{ cACertificate = $certificate })
@@ -128,7 +131,8 @@ function Use-DefaultForest {
         Get-CaContainer
         Get-DirectoryObject -Dn "CN=CA1,CN=Enrollment Services,$script:pks" `
             -Class 'pKIEnrollmentService' -Attribute @{
-            certificateTemplates = $script:defaultPublished; cACertificate = $certificate }
+            certificateTemplates = $script:defaultPublished; cACertificate = $certificate
+            dNSHostName = @('ca1.contoso.com') }
         Get-DirectoryObject -Dn "CN=NTAuthCertificates,$script:pks" `
             -Class 'certificationAuthority' -Attribute @{ cACertificate = $certificate })
 }

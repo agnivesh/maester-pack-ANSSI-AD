@@ -77,6 +77,40 @@ Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
         Assert-Detail -Skipped 'CA2.*list of templates of a CA may be missing'
     }
 
+    It 'is skipped for a template that returned none of its attributes, whatever its kind' {
+        Use-AddedTarget -Published 'Target_1' -Attribute @{ revision = $null
+            'msPKI-Certificate-Name-Flag' = $null; pKIExtendedKeyUsage = $null }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Target\\_1.*none of its attributes were returned'
+    }
+
+    It 'is skipped when a CA returned none of its attributes' {
+        Use-AddedTarget -CaAttribute @{ certificateTemplates = $null; dNSHostName = $null }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'CA1.*attributes of the CA were not returned'
+    }
+
+    It 'says that a CA without a list of templates publishes none, or that it cannot be read' {
+        Use-AddedTarget -CaAttribute @{ certificateTemplates = $null }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result ('CA1 returned no list of templates: it publishes none, or the ' +
+            'identity may not read it')
+    }
+
+    It 'says that an attribute that cannot be read looks like one that is not set' {
+        Use-AddedTarget
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result 'looks like one that is not set'
+    }
+
     It 'passes without any CA, and says so' {
         Use-AddedTarget -ByUsers -NoCa
 

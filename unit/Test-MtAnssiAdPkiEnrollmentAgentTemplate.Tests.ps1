@@ -11,12 +11,13 @@
         param([hashtable] $Attribute = @{}, [hashtable] $Set = @{}, [hashtable[]] $Ace = @(),
             [string[]] $Published, [switch] $ByUsers, [hashtable] $Privileged = @{},
             [object[]] $More = @(), [switch] $NoCa, [switch] $NoCaContainer,
-            [switch] $HideCaContainer)
+            [switch] $HideCaContainer, [hashtable] $CaAttribute = @{})
         $value = @{ pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.20.2.1') }
         foreach ($key in $Attribute.Keys) { $value[$key] = $Attribute[$key] }
         $parameters = @{ Attribute = $value; Set = $Set; Ace = $Ace; ByUsers = $ByUsers
             Privileged = $Privileged; More = $More; NoCa = $NoCa
-            NoCaContainer = $NoCaContainer; HideCaContainer = $HideCaContainer }
+            NoCaContainer = $NoCaContainer; HideCaContainer = $HideCaContainer
+            CaAttribute = $CaAttribute }
         if ($Published) { $parameters.Published = $Published }
         Use-AddedTarget @parameters
     }
@@ -97,6 +98,40 @@ Describe 'Test-MtAnssiAdPkiEnrollmentAgentTemplate' {
         Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -BeNullOrEmpty
 
         Assert-Detail -Skipped 'CA2.*list of templates of a CA may be missing'
+    }
+
+    It 'is skipped for a template that returned none of its attributes, whatever its kind' {
+        Use-AgentTarget -Published 'Target_1' -Attribute @{ revision = $null
+            'msPKI-Certificate-Name-Flag' = $null; pKIExtendedKeyUsage = $null }
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Target\\_1.*none of its attributes were returned'
+    }
+
+    It 'is skipped when a CA returned none of its attributes' {
+        Use-AgentTarget -CaAttribute @{ certificateTemplates = $null; dNSHostName = $null }
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'CA1.*attributes of the CA were not returned'
+    }
+
+    It 'says that a CA without a list of templates publishes none, or that it cannot be read' {
+        Use-AgentTarget -CaAttribute @{ certificateTemplates = $null }
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+
+        Assert-Detail -Result ('CA1 returned no list of templates: it publishes none, or the ' +
+            'identity may not read it')
+    }
+
+    It 'says that an attribute that cannot be read looks like one that is not set' {
+        Use-AgentTarget
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $true
+
+        Assert-Detail -Result 'looks like one that is not set'
     }
 
     It 'passes without any CA, and says so' {

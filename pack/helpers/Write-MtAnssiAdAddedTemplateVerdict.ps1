@@ -69,6 +69,8 @@ function Write-MtAnssiAdAddedTemplateVerdict {
         $note += " $($read.UnreadUnpublished) templates that were not read are published by no " +
         'CA: they were not read, and are counted with the unpublished ones.'
     }
+    $note += ' An attribute that the identity may not read looks like one that is not set: the ' +
+    'directory omits it, and it cannot be told apart.'
     $pass = $Text.Pass -f $read.Judged.Count
     if ($read.CaCount -eq 0) {
         $pass = 'No enterprise CA was found (no enrollment service below CN=Enrollment ' +

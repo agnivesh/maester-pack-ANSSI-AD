@@ -72,9 +72,8 @@ function Get-MtAnssiAdAddedTemplateAssessment {
     $isPublished = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@(Get-MtAnssiAdPublishedTemplateName -Template $open `
                 -Publication $read.Publication), [System.StringComparer]::OrdinalIgnoreCase)
-    $hidden = @(Get-MtAnssiAdUnselectedProblemTemplate -TemplateProfile $profiles `
-            -Selected $selected)
-    $unread = @(ConvertTo-MtAnssiAdUnreadTemplate -Template (@($selected) + $hidden))
+    $hidden = Get-MtAnssiAdUnselectedProblemTemplate -TemplateProfile $profiles -Selected $selected
+    $unread = @(ConvertTo-MtAnssiAdUnreadTemplate -Template (@($selected) + @($hidden)))
     $split = Split-MtAnssiAdUnreadTemplate -Unread $unread -Publication $read.Publication
     $missing = @(Get-MtAnssiAdMissingTemplate -EnrollmentService $read.EnrollmentService `
             -Template $read.Template)
@@ -87,6 +86,7 @@ function Get-MtAnssiAdAddedTemplateAssessment {
         Finding            = @($row | Where-Object { $_.Published -and -not $_.ApprovalRequired })
         Unread             = $allUnread
         CaCount            = $ca.CaCount
+        CaNote             = $ca.Note
         UnreadUnpublished  = $split.NotPublishedCount
         PolicyNote         = Get-MtAnssiAdUnlinkedPolicyNote -Known $link.Known `
             -Publication $read.Publication -TemplateProfile @($profiles |

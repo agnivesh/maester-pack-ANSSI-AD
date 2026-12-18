@@ -82,4 +82,24 @@ Describe 'ConvertTo-MtAnssiAdTemplateProfile' {
 
         $result.ApprovalRequired | Should -BeFalse
     }
+
+    It 'has no problem when a template returned some attribute, and one when it returned none' {
+        (Get-Profile -Attribute @{ revision = @('100') }).Problem | Should -BeNullOrEmpty
+        (Get-Profile -Attribute @{ 'msPKI-Certificate-Name-Flag' = @('0') }).Problem |
+            Should -BeNullOrEmpty
+        (Get-Profile).Problem | Should -Match 'None of its attributes were returned'
+    }
+
+    It 'keeps the problem that the read gave' {
+        $item = [PSCustomObject]@{
+            DistinguishedName = 'CN=T'; Name = 'T'; Problem = 'The class was hidden.'
+            Attribute         = @{}
+        }
+        $result = InModuleScope Maester -Parameters @{ Item = $item } {
+            param($Item)
+            ConvertTo-MtAnssiAdTemplateProfile -Template @($Item)
+        }
+
+        $result.Problem | Should -Be 'The class was hidden.'
+    }
 }

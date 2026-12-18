@@ -5,7 +5,9 @@ function ConvertTo-MtAnssiAdTemplateProfile {
 
     .DESCRIPTION
     Returns, for each template, DistinguishedName, Name and Problem (why its owner, permissions
-    or class were not read, or $null), and:
+    or class were not read, or that none of its attributes were returned: the attributes that
+    every template Windows makes has, such as revision and flags, are all missing, so the
+    attributes of the object are hidden as a whole; or $null), and:
 
     - Usage: the union of pKIExtendedKeyUsage and msPKI-Certificate-Application-Policy. Empty
       means that the template places no limit on the use of its certificates.
@@ -33,9 +35,16 @@ function ConvertTo-MtAnssiAdTemplateProfile {
         [object[]] $Template
     )
 
+    $marker = 'msPKI-Certificate-Name-Flag', 'pKIExtendedKeyUsage', 'revision', 'flags',
+    'pKIDefaultKeySpec', 'msPKI-Template-Schema-Version', 'msPKI-Enrollment-Flag'
     foreach ($item in $Template) {
         $attribute = $item.Attribute
         if ($null -eq $attribute) { $attribute = @{} }
+        $problem = $item.Problem
+        if (-not $problem -and @($marker | Where-Object { $attribute[$_] }).Count -eq 0) {
+            $problem = 'None of its attributes were returned, so its usage and its policies ' +
+            'are not known.'
+        }
         $nameFlag = [int64]0
         $text = [string]@($attribute['msPKI-Certificate-Name-Flag'])[0]
         $isRead = [int64]::TryParse($text, [ref]$nameFlag)
@@ -44,7 +53,7 @@ function ConvertTo-MtAnssiAdTemplateProfile {
         [PSCustomObject]@{
             DistinguishedName = $item.DistinguishedName
             Name              = $item.Name
-            Problem           = $item.Problem
+            Problem           = $problem
             Usage             = @(@($attribute['pKIExtendedKeyUsage']) +
                 @($attribute['msPKI-Certificate-Application-Policy']) | Where-Object { $_ })
             NameFlag          = $nameFlag

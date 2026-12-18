@@ -8,7 +8,9 @@ function Read-MtAnssiAdPkiTemplateObject {
     with its owner and DACL, and the attributes that decide what a template allows: name flags,
     extended key usage, application policy, enrollment flags, authorized signatures, issuance
     policies (msPKI-Certificate-Policy), and for OID objects msPKI-Cert-Template-OID and
-    msDS-OIDToGroupLink. The classes are picked after the search, since a filter on the class
+    msDS-OIDToGroupLink, and the attributes that tell a template or a CA that returned nothing
+    (revision, flags, pKIDefaultKeySpec, msPKI-Template-Schema-Version, dNSHostName). The classes
+    are picked after the search, since a filter on the class
     misses an object that hides it (Select-MtAnssiAdObjectOfClass). Reads the certificates of
     the CAs too, to tell which CA is trusted for logon (Get-MtAnssiAdTemplatePublication).
     Throws when the RootDSE does not name the Configuration partition or a search fails.
@@ -36,7 +38,8 @@ function Read-MtAnssiAdPkiTemplateObject {
     $attribute = @('msPKI-Certificate-Name-Flag', 'pKIExtendedKeyUsage',
         'msPKI-Certificate-Application-Policy', 'msPKI-Enrollment-Flag', 'msPKI-RA-Signature',
         'msPKI-Certificate-Policy', 'certificateTemplates', 'msPKI-Cert-Template-OID',
-        'msDS-OIDToGroupLink')
+        'msDS-OIDToGroupLink', 'dNSHostName', 'revision', 'flags', 'pKIDefaultKeySpec',
+        'msPKI-Template-Schema-Version')
     $pks = "CN=Public Key Services,CN=Services,$configuration"
     $all = @(Search-MtAnssiAdObjectSecurity -Evidence $evidence -Scope Subtree -SearchBase $pks `
             -Attribute $attribute)

@@ -75,6 +75,7 @@ function Read-MtAnssiAdAddedTemplate {
     $result.UnpublishedCount = $read.UnpublishedCount
     $result.Publication = $read.Publication
     $result.CaCount = $read.CaCount
+    $result.Note += $read.CaNote
     $result.UnreadUnpublished = $read.UnreadUnpublished
     $result.Note += $read.PolicyNote
     return $result

@@ -11,7 +11,12 @@ function Get-MtAnssiAdCaListState {
     returned as a row too. A container that is readable but whose children are hidden by a deny
     on List Contents cannot be noticed.
 
-    Returns CaCount (the CAs read), Unread (the rows) and IsNone: no CA, and nothing open.
+    A CA that returned neither certificateTemplates nor dNSHostName hid its attributes as a whole:
+    the templates it publishes are not known, and it is returned as a row too. A CA that returned
+    dNSHostName but no certificateTemplates may publish none, or the identity may not read the
+    list: Note says so.
+
+    Returns CaCount (the CAs read), Unread (the rows), Note and IsNone: no CA, and nothing open.
 
     .PARAMETER EnrollmentService
     The objects as Select-MtAnssiAdObjectOfClass returns them for the class pKIEnrollmentService.
@@ -50,8 +55,25 @@ function Get-MtAnssiAdCaListState {
             'class, so the list of CAs could not be read.'
         }
     }
+    $note = ''
+    foreach ($item in @($EnrollmentService | Where-Object { @($_.ObjectClass).Count -gt 0 })) {
+        $attribute = $item.Attribute ?? @{}
+        if (@($attribute['certificateTemplates'] | Where-Object { $_ }).Count -gt 0) { continue }
+        if (@($attribute['dNSHostName'] | Where-Object { $_ }).Count -eq 0) {
+            $unread += [PSCustomObject]@{
+                DistinguishedName = $item.DistinguishedName; Name = $item.Name
+                Problem           = 'The attributes of the CA were not returned, so the ' +
+                'templates it publishes are not known.'
+            }
+        } else {
+            $label = Get-MtSafeMarkdown ([string]$item.Name)
+            $note += " $label returned no list of templates: it publishes none, or the " +
+            'identity may not read it.'
+        }
+    }
     $count = @($EnrollmentService | Where-Object { @($_.ObjectClass).Count -gt 0 }).Count
     return [PSCustomObject]@{
-        CaCount = $count; Unread = $unread; IsNone = $count -eq 0 -and $unread.Count -eq 0
+        CaCount = $count; Unread = $unread; Note = $note
+        IsNone  = $count -eq 0 -and $unread.Count -eq 0
     }
 }
