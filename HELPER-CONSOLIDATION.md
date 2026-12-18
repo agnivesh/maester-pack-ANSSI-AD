@@ -137,3 +137,22 @@ files that `main` holds after the second and third slice: median 3128 ms (2695-3
 functions in 26 files: median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not
 the final one, and the ranges overlap, so read it as a small gain at most. The maintainer waived the
 stop rule above for these slices: their purpose is easier navigation, not load time.
+
+## Slice for #87: SecurityDescriptor.ps1, AccountClassification.ps1, DomainController.ps1
+
+49 helpers are merged verbatim into three files: 19 in `pack/helpers/SecurityDescriptor.ps1`,
+14 in `pack/helpers/AccountClassification.ps1` and 16 in `pack/helpers/DomainController.ps1`.
+The PowerShell AST text of every function is identical to its original.
+
+The issue text gives 16 + 16 + 15 helpers; the assignment gives 19 + 14 + 16, so the per-target
+counts differ from the issue. `SecurityDescriptor.ps1` also takes the ACE-rule helpers
+`Get-MtAnssiAdAttributeSet`, `PropertySetGuid`, `ObjectRule`, `RuleTargetGuid` and `WriteRoot`;
+`DomainController.ps1` takes `OperatingSystemSupport`, which the obsolete-DC helper uses.
+`Test-MtAnssiAdSecurityGroupCandidate` was added after the map was drawn. It goes into
+`GroupMembership.ps1`, as the rules say, next to its only caller.
+
+A byte-order mark at the start of one of the source files was dropped.
+It marks the encoding of a file and is not part of the function; in the middle of a file it would
+hide the function after it.
+
+Load time: measured together with the slice for #85, see there.
