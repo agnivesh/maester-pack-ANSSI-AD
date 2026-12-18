@@ -17,7 +17,8 @@
     The test is skipped when the privileged accounts cannot be listed, when the search fails,
     when a value does not follow the specification, when the list of privileged accounts may be
     incomplete, when a device lookup fails, when List Object mode may hide an object, or when the
-    identity may not be able to read the attribute and no finding exists. A finding still fails.
+    reading identity is not shown to be an administrator and no finding exists. A finding still
+    fails.
 
     .EXAMPLE
     Test-MtAnssiAdKeyCredentialLink
@@ -72,14 +73,7 @@
     $judgement = Get-MtAnssiAdKeyCredentialJudgement -Holder $selected.Holder `
         -Resolved $device.Resolved -DeviceGap $device.Gap -SingleDomain:$device.SingleDomain
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $proven = @($selected.Holder).Count -gt 0 -or
-        (Test-MtAnssiAdIdentityPrivileged -Identity $context.Identity -Privileged $privileged)
-    $readDoubt = if (-not $proven) {
-        'Whether this identity may read msDS-KeyCredentialLink is not known: Microsoft ' +
-        'documents who may write the attribute, not who may read it, and a search returns ' +
-        'nothing for an object whose attribute the reader cannot read, so an empty result ' +
-        'proves nothing. Run the pack as a Domain Admin.'
-    }
+    $readDoubt = Get-MtAnssiAdKeyReadDoubt -State $adState -SafeIdentity $context.SafeIdentity
     $doubt = @($device.Gap, $listObject.Gap, $readDoubt) | Where-Object { $_ }
     Write-Verbose "Holders judged: $(@($selected.Holder).Count), outside: $($selected.OutsideCount)"
 

@@ -6,8 +6,17 @@ This check is not part of the ANSSI checklist. It was added because a value in `
 
 For each value in the result, find out who created it: the event log of the domain controller that handled the change, and the replication metadata of the attribute (`repadmin /showobjmeta`). If nobody can account for it, remove it and treat the account as compromised: change its password, and look for how the attacker got write access to the attribute. The Windows Hello for Business and device keys are written by the system, so removing a legitimate value only means the user or device registers it again.
 
+To remove one value and keep the others, give the exact value (the DN-Binary text that `Get-ADObject -Properties msDS-KeyCredentialLink` returns) to `-Remove`:
+
+```powershell
+Set-ADObject -Identity <DN> -Remove @{ 'msDS-KeyCredentialLink' = <the value> }
+```
+
+To remove every value, `-Clear` works on a user and on a computer. It removes the legitimate values too (Windows Hello for Business keys, the device key of a domain controller), which the user or the device then registers again:
+
 ```powershell
 Set-ADUser -Identity <account> -Clear msDS-KeyCredentialLink
+Set-ADComputer -Identity <computer, for example a domain controller> -Clear msDS-KeyCredentialLink
 ```
 
 #### How the test works
@@ -24,11 +33,11 @@ Each value is a DN-Binary string whose bytes follow MS-ADTS 2.2.20. The pack rea
 
 If most of what the test shows in your domain is listed, treat the result as a note. A planted key that copies a real device ID or sets another source cannot be told from a legitimate one by this test.
 
-**Whether the identity can read the attribute.** Microsoft documents who may write `msDS-KeyCredentialLink` (Key Admins, Enterprise Key Admins, the computer itself) and not who may read it. A search returns nothing for an object whose attribute the reader cannot read, so an empty result proves nothing. The test accepts "no value found" only when the identity running Maester is itself one of the privileged accounts of the domain (compared by account name), or when the search returned values of privileged accounts or domain controllers, which shows the identity can read them. Otherwise the test is skipped and says to run the pack as a Domain Admin. A finding still fails.
+**Whether the identity can read the attribute.** Microsoft documents who may write `msDS-KeyCredentialLink` (Key Admins, Enterprise Key Admins, the computer itself) and not who may read it. A search on an attribute that the reader cannot read returns nothing for the objects that hold it, so an empty result, and a list of values that may be partial, prove nothing. The test therefore passes only with proof that the reader has full read access. The proof is the token of the identity that the pack's connection is bound as: the pack reads `tokenGroups` from the root DSE on the same controller (MS-ADTS 3.1.1.3.2 lists it among the rootDSE attributes, as an operational attribute: it is returned only when the request names it, as a list of SIDs; it is absent when no global catalog can be reached). The test accepts BUILTIN\Administrators (S-1-5-32-544), the Domain Admins of this domain (its SID with -512) and SYSTEM (S-1-5-18). The Enterprise Admins of the forest root are members of Administrators in every domain, so their token holds S-1-5-32-544. Without one of these SIDs, or when `tokenGroups` cannot be read, the test is skipped when it finds nothing, and the reason says that it needs an administrator of the domain. A finding still fails and gives the same doubt. An administrator whose token is filtered by UAC on the domain controller itself lacks these SIDs and gets the skip: run the pack elevated, or from another machine.
 
 The test is also skipped when the privileged accounts cannot be listed, when the search fails, when the list of privileged accounts may be incomplete or List Object mode (third character of `dSHeuristics`) may hide an object, when a device lookup fails, and when a value cannot be assessed, and no finding exists. A finding fails the test and gives these doubts.
 
-A default Windows Server 2022 or 2025 domain passes (run as a Domain Admin): privileged users have no key, and a domain controller has none or its own, which is listed. This is inferred from Microsoft's documentation and is not yet confirmed in a lab.
+A default Windows Server 2022 or 2025 domain passes (run by a Domain Admin): privileged users have no key, and a domain controller has none or its own, which is listed. This is inferred from Microsoft's documentation and is not yet confirmed in a lab.
 
 The ACL side (who may write the attribute) is judged by other tests of the pack.
 
@@ -36,6 +45,8 @@ The ACL side (who may write the attribute) is judged by other tests of the pack.
 
 - [SpecterOps: Shadow Credentials, abusing Key Trust account mapping](https://medium.com/specter-ops-posts/shadow-credentials-abusing-key-trust-account-mapping-for-takeover-8ee1a53566ab)
 - [Microsoft Learn: MS-ADTS 2.2.20.2 KEYCREDENTIALLINK_BLOB](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/f3f01e95-6d0c-4fe6-8b43-d585167658fa)
+- [Microsoft Learn: MS-ADTS rootDSE attributes (tokenGroups)](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/96f7b086-1ca3-4764-9a08-33f8f7a543db)
+- [Microsoft Learn: MS-ADTS tokenGroups](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/01002598-92db-4c59-822e-b22f53168c90)
 - [Microsoft Learn: MS-ADTS KEYCREDENTIALLINK_ENTRY identifiers](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/a99409ea-4982-4f72-b7ef-8596013a36c7)
 - [Microsoft Learn: Domain-joined device public key authentication](https://learn.microsoft.com/windows-server/security/kerberos/domain-joined-device-public-key-authentication)
 - [Microsoft Learn: View the msDS-KeyCredentialLink values of user objects](https://learn.microsoft.com/troubleshoot/windows-server/support-tools/script-to-view-msds-keycredentiallink-attribute-value)

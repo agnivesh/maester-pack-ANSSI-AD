@@ -62,6 +62,8 @@
             [switch] $HolderSearchFails,
             [switch] $DeviceSearchFails,
             [string] $ListObjectGap = '',
+            [string[]] $Token = @('S-1-5-11', 'S-1-5-32-544'),
+            [switch] $TokenFails,
             [switch] $MoreDomains,
             [string] $ForestReason = ''
         )
@@ -70,7 +72,8 @@
             UserAccountControl = 532480
         }
         $state = [PSCustomObject]@{
-            Domain           = [PSCustomObject]@{ DnsRoot = 'contoso.com' }
+            Domain           = [PSCustomObject]@{
+                DnsRoot = 'contoso.com'; DomainSID = 'S-1-5-21-1-2-3' }
             RootDSE          = [PSCustomObject]@{ DefaultNamingContext = 'DC=contoso,DC=com' }
             Computers        = @($dc)
             DomainControllers = @()
@@ -96,6 +99,13 @@
         }
         Mock Get-MtAnssiAdForestDomainSid -ModuleName Maester -MockWith (
             { $forest }.GetNewClosure())
+        $script:tokenSid = $Token
+        if ($TokenFails) {
+            Mock Read-MtAnssiAdTokenGroup -ModuleName Maester -MockWith { throw 'token busy' }
+        } else {
+            Mock Read-MtAnssiAdTokenGroup -ModuleName Maester -MockWith {
+                [PSCustomObject]@{ Sid = $script:tokenSid; Server = 'dc1.contoso.com' } }
+        }
         $script:holderRows = $Rows
         $script:deviceRows = $DeviceRows
         $script:holderFails = [bool]$HolderSearchFails
@@ -129,8 +139,7 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
     BeforeEach {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
         Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
-        # The reading identity is a privileged account unless a test says otherwise.
-        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\admin' }
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'unexpected search' }
     }
 
@@ -146,17 +155,32 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
                 $SearchBase -eq 'DC=contoso,DC=com' -and
                 $BinaryAttribute -contains 'objectGUID'
             }
-            Should -Invoke @script:detail -ParameterFilter { $Result -match 'CONTOSO\\\\admin' }
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'CONTOSO\\\\reader' }
         }
 
-        It 'is skipped for another identity, and says to run as a Domain Admin' {
-            Use-Ad
-            Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+        It 'passes when the token holds <Name>' -ForEach @(
+            @{ Name = 'Domain Admins'; Sid = 'S-1-5-21-1-2-3-512' }
+            @{ Name = 'SYSTEM'; Sid = 'S-1-5-18' }
+            @{ Name = 'Administrators'; Sid = 'S-1-5-32-544' }
+        ) {
+            Use-Ad -Token @('S-1-5-11', $Sid)
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $true
+        }
+
+        It 'does not take the Domain Admins of another domain for proof' {
+            Use-Ad -Token @('S-1-5-11', 'S-1-5-21-9-9-9-512')
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
+        }
+
+        It 'is skipped for an ordinary reader, and says that an administrator is needed' {
+            Use-Ad -Token @('S-1-5-11', 'S-1-5-21-1-2-3-513')
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $null
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'Domain Admin' -and
-                $SkippedCustomReason -match 'who may write the attribute, not who may read it'
+                $SkippedCustomReason -match 'needs an administrator of the domain' -and
+                $SkippedCustomReason -match 'is not proven'
             }
         }
     }
@@ -165,7 +189,6 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
         It 'lists a key that the domain controller made for itself, and does not fail' {
             Use-Ad -Rows @(New-HolderRow -Dn $script:dcDn -Name 'DC1$' -Guid $script:dcGuid `
                     -Value (New-KeyCredentialValue -OwnerDn $script:dcDn -Device $script:dcGuid))
-            Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
@@ -290,10 +313,10 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
         }
 
         It 'does not take values of ordinary accounts as proof that the identity can read' {
-            Use-Ad -Rows @(New-HolderRow -Dn 'CN=bob,CN=Users,DC=contoso,DC=com' -Name 'bob' `
+            $bob = 'CN=bob,CN=Users,DC=contoso,DC=com'
+            Use-Ad -Token @('S-1-5-11') -Rows @(New-HolderRow -Dn $bob -Name 'bob' `
                     -Guid $script:evilGuid -Value (
                     New-KeyCredentialValue -Device $script:evilGuid))
-            Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $null
         }
@@ -328,14 +351,42 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
             Should -Invoke @script:detail -ParameterFilter { $Result -match 'may be incomplete' }
         }
 
-        It 'fails for a finding, and gives no read doubt when values of privileged accounts came' {
-            Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
+        It 'fails for a finding when the reader is ordinary, and gives the doubt' {
+            Use-Ad -Token @('S-1-5-11') -Rows @(
+                New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
                     -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
-            Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'Found 1' -and $Result -notmatch 'Domain Admin' }
+                $Result -match 'Found 1' -and $Result -match 'needs an administrator of the domain'
+            }
+        }
+
+        It 'does not take values of privileged accounts as proof either' {
+            Use-Ad -Token @('S-1-5-11') -Rows @(
+                New-HolderRow -Dn $script:dcDn -Name 'DC1$' -Guid $script:dcGuid `
+                    -Value (New-KeyCredentialValue -OwnerDn $script:dcDn -Device $script:dcGuid))
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
+        }
+
+        It 'is skipped when the groups of the reading identity cannot be read' {
+            Use-Ad -TokenFails
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'token busy' -and
+                $SkippedCustomReason -match 'needs an administrator of the domain'
+            }
+        }
+
+        It 'is skipped when the root DSE returned no tokenGroups' {
+            Use-Ad -Token @()
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'no value for tokenGroups'
+            }
         }
 
         It 'is skipped when the search for key credentials fails' {
