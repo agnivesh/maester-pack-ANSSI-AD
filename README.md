@@ -60,6 +60,7 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 
 | ID | Check | Why it was added | Source |
 | --- | --- | --- | --- |
+| `MP.ANSSI.106` | Enabled accounts should not be allowed to have no password | An account with the PASSWD_NOTREQD flag may have an empty password, and a pre-created computer account may still have a password that anyone can guess. | [Microsoft: userAccountControl flags](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties) |
 | `MP.ANSSI.109` | The LAPS password attributes should stay confidential | Without the confidential bit, anyone who can read a computer object can read its local administrator password. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
 
 ---
