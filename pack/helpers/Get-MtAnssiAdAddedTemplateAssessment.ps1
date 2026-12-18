@@ -1,0 +1,80 @@
+function Get-MtAnssiAdAddedTemplateAssessment {
+    <#
+    .SYNOPSIS
+    Finds who outside the trusted set may enroll in templates of one weakness (ESC2, ESC3, ESC13).
+
+    .DESCRIPTION
+    Reads the PKI objects (Read-MtAnssiAdPkiTemplateObject), selects the templates of the kind
+    asked, and lists the enrollment rights of principals outside the trusted set
+    (Get-MtAnssiAdEnrollmentRight). A right is a finding when a CA publishes the template and no
+    approval is needed: the other templates are counted in HeldCount (approval) and
+    UnpublishedCount, and are no finding, since the attack does not work as the template is. A
+    finding has Level 2, and GroupDn, the groups that the template gives (kind OidGroup).
+
+    Returns Judged (templates assessed, without those that need an approval), Finding, Unread
+    (templates that could not be assessed, each with Problem: unread attributes, owner,
+    permissions or class, a published name that matches no template, an OID object whose class
+    is hidden), HeldCount, UnpublishedCount, Publication and CertificateFailure. Throws when a
+    search fails.
+
+    .PARAMETER AdState
+    The collected state, with RootDSE and ProtocolEvidence.
+
+    .PARAMETER TrustedSid
+    The SIDs whose rights are expected (see Select-MtAnssiAdUntrustedSid).
+
+    .PARAMETER Kind
+    AnyPurpose (ESC2), EnrollmentAgent (ESC3) or OidGroup (ESC13).
+
+    .EXAMPLE
+    Get-MtAnssiAdAddedTemplateAssessment -AdState $adState -TrustedSid $trusted -Kind AnyPurpose
+
+    Returns the templates judged and the enrollment rights of untrusted principals on them.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [object] $AdState,
+
+        [Parameter(Mandatory)]
+        [System.Collections.Generic.HashSet[string]] $TrustedSid,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup')]
+        [string] $Kind
+    )
+
+    $read = Read-MtAnssiAdPkiTemplateObject -AdState $AdState
+    $profiles = @(ConvertTo-MtAnssiAdTemplateProfile -Template $read.Template)
+    $link = Get-MtAnssiAdOidGroupLink -OidObject $read.Oid
+    $selected = @(Select-MtAnssiAdTemplateByKind -Kind $Kind -TemplateProfile $profiles `
+            -Link $link.Group)
+    $byDn = @{}
+    foreach ($item in $read.Template) { $byDn[$item.DistinguishedName] = $item }
+    $judged = @($selected | Where-Object {
+            -not $_.Problem -and -not $_.Unread -and $null -ne $byDn[$_.DistinguishedName].Ace
+        })
+    $rights = @(Get-MtAnssiAdEnrollmentRight -TrustedSid $TrustedSid `
+            -Object @($judged | ForEach-Object { $byDn[$_.DistinguishedName] }))
+    $row = @(Get-MtAnssiAdEnrollmentFinding -Right $rights -Template $judged `
+            -Publication $read.Publication)
+    Add-MtAnssiAdAddedFindingDetail -Row $row -Template $judged
+    $open = @($judged | Where-Object { -not $_.ApprovalRequired })
+    $isPublished = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@(Get-MtAnssiAdPublishedTemplateName -Template $open `
+                -Publication $read.Publication), [System.StringComparer]::OrdinalIgnoreCase)
+    $unread = @(ConvertTo-MtAnssiAdUnreadTemplate -Template $selected)
+    $missing = @(Get-MtAnssiAdMissingTemplate -EnrollmentService $read.EnrollmentService `
+            -Template $read.Template)
+    return [PSCustomObject]@{
+        Judged             = @($open | Where-Object { $isPublished.Contains($_.DistinguishedName) })
+        Finding            = @($row | Where-Object { $_.Published -and -not $_.ApprovalRequired })
+        Unread             = $unread + $missing + @(if ($Kind -eq 'OidGroup') { $link.Unread })
+        HeldCount          = @($judged | Where-Object { $_.ApprovalRequired }).Count
+        UnpublishedCount   = @($open | Where-Object {
+                -not $isPublished.Contains($_.DistinguishedName) }).Count
+        Publication        = $read.Publication
+        CertificateFailure = $read.CertificateFailure
+    }
+}

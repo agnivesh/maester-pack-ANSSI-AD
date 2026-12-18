@@ -1,0 +1,148 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+    . "$PSScriptRoot/Initialize-AnssiPermissionFixture.ps1"
+    . "$PSScriptRoot/Initialize-AnssiAddedTemplateFixture.ps1"
+
+    $script:testFile = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.104.ps1"
+    Import-AnssiPackFile -Path $script:testFile
+
+    function Test-MtAnssiAdPkiAnyPurposeTemplate {
+        InModuleScope Maester { Test-MtAnssiAdPkiAnyPurposeTemplate }
+    }
+}
+
+Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
+    BeforeEach { Initialize-PrivilegedTest }
+
+    It 'passes when only administrators may enroll in a template without usage' {
+        Use-AddedTarget
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result '1 published certificate templates that give a certificate' `
+            -Severity 'High'
+    }
+
+    It 'fails when ordinary accounts may enroll in a template <Name>' -ForEach @(
+        @{ Name = 'without usage'; Attribute = @{} }
+        @{ Name = 'with Any Purpose'
+            Attribute = @{ pKIExtendedKeyUsage = @('1.3.6.1.5.5.7.3.2', '2.5.29.37.0') } }
+        @{ Name = 'with Any Purpose as application policy'
+            Attribute = @{ 'msPKI-Certificate-Application-Policy' = @('2.5.29.37.0') } }
+    ) {
+        Use-AddedTarget -ByUsers -Attribute $Attribute
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $false
+
+        Assert-Detail -Result 'Target\\_1[\s\S]*\| Enroll \| High \|' -Severity 'High'
+    }
+
+    It 'passes for a template with a usage that is not any purpose' {
+        Use-AddedTarget -ByUsers -Attribute @{ pKIExtendedKeyUsage = @('1.3.6.1.5.5.7.3.2') }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result '0 published certificate templates'
+    }
+
+    It 'leaves out a template whose requester names the certificate (check 003)' {
+        Use-AddedTarget -ByUsers -Attribute @{ 'msPKI-Certificate-Name-Flag' = @('1') }
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+    }
+
+    It 'passes and counts a template that <Name>' -ForEach @(
+        @{ Name = 'needs an approval'; Attribute = @{ 'msPKI-Enrollment-Flag' = @('2') }
+            Like = '1 templates of this kind need a manager approval' }
+        @{ Name = 'needs authorized signatures'
+            Attribute = @{ 'msPKI-RA-Signature' = @('1') }
+            Like = '1 templates of this kind need a manager approval' }
+        @{ Name = 'no CA publishes'; Attribute = @{}; Published = @('User')
+            Like = '1 templates of this kind are published by no CA' }
+    ) {
+        $published = if ($Published) { $Published } else { @('Target_1') }
+        Use-AddedTarget -ByUsers -Attribute $Attribute -Published $published
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
+
+        Assert-Detail -Result $Like
+    }
+
+    It 'is skipped when <Name>' -ForEach @(
+        @{ Name = 'the name flags of a template are hidden'; Like = 'name flags were not returned'
+            Set = @{ Attribute = @{ 'msPKI-Certificate-Name-Flag' = $null } } }
+        @{ Name = 'its permissions are hidden'; Set = @{ Set = @{ NoDescriptor = $true } }
+            Like = 'descriptor was not returned' }
+        @{ Name = 'a CA publishes a template that was not found'
+            Set = @{ Published = @('Gone_1') }; Like = 'Gone\\_1 \(A CA publishes it' }
+    ) {
+        Use-AddedTarget @Set
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped $Like
+    }
+
+    It 'fails for a right although another template was not read' {
+        $hidden = Get-AddedTemplate -Name 'Hidden_1' -Set @{ NoDescriptor = $true }
+        Use-AddedTarget -ByUsers -More $hidden -Published 'Target_1', 'Hidden_1'
+
+        Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $false
+
+        Assert-Detail -Result 'Hidden\\_1'
+    }
+
+    Context 'List Object mode' {
+        It 'is skipped when dSHeuristics turns the mode on' {
+            Use-AddedTarget
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'List Object mode is on'
+        }
+
+        It 'fails for a right all the same' {
+            Use-AddedTarget -ByUsers
+            $script:fixtureState.Configuration.DsHeuristics = '001'
+
+            Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $false
+        }
+    }
+
+    Context 'data that could not be read' {
+        It 'is skipped when the privileged accounts cannot be listed' {
+            Use-PermissionAd -Privileged @{ User = @() }
+
+            Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+        }
+
+        It 'is skipped with the error when the directory cannot be read' {
+            Use-AddedTarget
+            Mock Search-MtAnssiAdObjectSecurity -ModuleName Maester -MockWith { throw 'Down.' }
+
+            Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'Down\.'
+        }
+
+        It 'judges the templates when the CA certificates cannot be read' {
+            Use-AddedTarget -ByUsers
+            Mock Search-MtAnssiAdCaCertificate -ModuleName Maester -MockWith { throw 'Down.' }
+
+            Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $false
+
+            Assert-Detail -Result 'certificates of the CAs .*Down\.'
+        }
+
+        It 'names a right that may be legitimate, and is skipped, with an incomplete list' {
+            $privileged = @{ Member = @{ 'Domain Admins' = @('alice', 'CN=x,DC=other,DC=com') } }
+            Use-AddedTarget -Ace @(Get-StrangerAce -Sid "$script:otherDomain-1105") `
+                -Privileged $privileged
+
+            Test-MtAnssiAdPkiAnyPurposeTemplate | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'may be legitimate'
+        }
+    }
+}

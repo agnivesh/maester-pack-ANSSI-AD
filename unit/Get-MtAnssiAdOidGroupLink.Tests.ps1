@@ -1,0 +1,45 @@
+﻿BeforeAll {
+    . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
+
+    function Get-Link {
+        param([hashtable] $Attribute = @{}, [string[]] $Class = @('top', 'msPKI-Enterprise-Oid'))
+        $item = [PSCustomObject]@{
+            DistinguishedName = 'CN=1.A,CN=OID,CN=x'; Name = '1.A'; ObjectClass = $Class
+            Attribute         = $Attribute
+        }
+        InModuleScope Maester -Parameters @{ Item = $item } {
+            param($Item)
+            Get-MtAnssiAdOidGroupLink -OidObject @($Item)
+        }
+    }
+}
+
+Describe 'Get-MtAnssiAdOidGroupLink' {
+    It 'maps the policy OID to the group, without regard to case' {
+        $result = Get-Link -Attribute @{
+            'msPKI-Cert-Template-OID' = @('1.2.AB'); 'msDS-OIDToGroupLink' = @('CN=G,DC=x') }
+
+        $result.Group['1.2.ab'] | Should -Be 'CN=G,DC=x'
+        $result.Unread.Count | Should -Be 0
+    }
+
+    It 'maps nothing for an OID object without link' {
+        $result = Get-Link -Attribute @{ 'msPKI-Cert-Template-OID' = @('1.2') }
+
+        $result.Group.Count | Should -Be 0
+        $result.Unread.Count | Should -Be 0
+    }
+
+    It 'does not map an OID object whose <Name>' -ForEach @(
+        @{ Name = 'class was not returned'; Class = @()
+            Attribute = @{ 'msPKI-Cert-Template-OID' = @('1.2'); 'msDS-OIDToGroupLink' = @('CN=G') } }
+        @{ Name = 'policy was not returned'; Class = @('top', 'msPKI-Enterprise-Oid')
+            Attribute = @{ 'msDS-OIDToGroupLink' = @('CN=G') } }
+    ) {
+        $result = Get-Link -Attribute $Attribute -Class $Class
+
+        $result.Group.Count | Should -Be 0
+        $result.Unread.Count | Should -Be 1
+        $result.Unread[0].Problem | Should -Not -BeNullOrEmpty
+    }
+}
