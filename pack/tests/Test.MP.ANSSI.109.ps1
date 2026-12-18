@@ -13,10 +13,8 @@
 
     This check is not part of the ANSSI checklist.
 
-    The test passes when the schema has none of these attributes, and says so. It is skipped
-    when the schema could not be read, when a returned attribute cannot be assessed (searchFlags
-    missing, or a base schema attribute), or when List Object mode may hide one and none is
-    exposed.
+    It passes, and says so, when the schema has none of these attributes. It is skipped when the
+    schema was not read, an attribute cannot be assessed, or List Object mode may hide one.
 
     .EXAMPLE
     Test-MtAnssiAdLapsConfidential
