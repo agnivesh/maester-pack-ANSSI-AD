@@ -28,6 +28,8 @@ An account whose `userAccountControl` was not returned cannot be assessed, and i
 
 The test is skipped when the users or the computers were not returned, or when none was: a domain always has some of both, so the account that ran Maester may not be allowed to read them.
 
+In List Object mode (third character of `dSHeuristics` is 1), an account can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing. When it finds an account, it fails and says so in the result.
+
 A default Windows Server 2022 or 2025 domain has no account with this flag, so the test passes. This is inferred from the defaults and is not yet confirmed in a lab.
 
 #### Related links

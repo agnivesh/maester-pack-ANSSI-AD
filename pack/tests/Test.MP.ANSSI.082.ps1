@@ -18,8 +18,8 @@
     pwdLastSet. An account whose pwdLastSet is 0 (never set, or to be changed at next logon, as
     the disabled Guest account) does not have a password older than 3 years: the pack reads these
     accounts itself, and they do not block a pass; the result gives their number. The test fails
-    when another account is reported, and is skipped otherwise. The enabled state is not needed
-    for the verdict.
+    when another account is reported, and is skipped otherwise. So it is in List Object mode, in
+    which an account can be hidden. The verdict does not need the enabled state.
 
     Corresponds to the ANSSI Active Directory warning warning_password_change.
 
@@ -51,7 +51,7 @@
     param()
 
     $categories = @('Users', 'Computers')
-    $adState = Get-MtADDomainState -Categories $categories
+    $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
 
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     if ($reason) {
@@ -66,11 +66,12 @@
     $gap = Get-MtAnssiAdPasswordDateGap -Evidence $adState.ProtocolEvidence `
         -Account @($candidates | Where-Object -Property Assessed -EQ -Value $false) `
         -SafeIdentity $context.SafeIdentity
-    $note = Format-MtAnssiAdPasswordDateNote -Gap $gap `
-        -Total (@($adState.Users).Count + @($adState.Computers).Count)
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = Format-MtAnssiAdPasswordDateNote -Gap $gap -Context $context `
+        -ListObject $listObject -Total (@($adState.Users).Count + @($adState.Computers).Count)
     $disabled = @($old | Where-Object -Property Enabled -EQ -Value $false)
 
-    if ($old.Count -eq 0 -and $gap.Unread -gt 0) {
+    if ($old.Count -eq 0 -and ($gap.Unread -gt 0 -or $listObject.Gap)) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $note
         return $null
     }
