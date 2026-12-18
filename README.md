@@ -60,6 +60,7 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 
 | ID | Check | Why it was added | Source |
 | --- | --- | --- | --- |
+| `MP.ANSSI.101` | Only privileged principals should be able to create or control a dMSA | Whoever can create a delegated managed service account in an organizational unit can make it take over the rights of any account, and a help desk delegation to create all objects allows it. | [Akamai: BadSuccessor](https://www.akamai.com/blog/security-research/abusing-dmsa-for-privilege-escalation-in-active-directory) |
 | `MP.ANSSI.102` | Constrained delegation should not name a service that no account holds | A delegation to a service name that nobody holds can be taken over by anyone who may write the name on any account, who then receives the delegated tickets. | [Elad Shamir: SPN-jacking](https://eladshamir.com/2022/02/10/SPN-jacking.html) |
 
 ---
