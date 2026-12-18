@@ -21,7 +21,7 @@ An account with no `lastLogonTimestamp` passes when at least one other user show
 
 The test is skipped when the domain or the users were not returned, when the SID of the domain is not known, or when no account with relative identifier 500 is among the users. Only the domain that was collected is checked: run the pack against each domain.
 
-A default Windows Server 2022 or 2025 domain: the built-in administrator is used to build the domain, so it normally has a `lastLogonTimestamp`, and the test passes once that date is 30 days old. This is inferred and not yet confirmed in a lab.
+A default Windows Server 2022 or 2025 domain: the built-in administrator is used to build the domain, so **the test fails during the first 30 days**. It passes later if the account is no longer used. A test lab where people sign in with this account always fails. This is inferred and not yet confirmed in a lab.
 
 #### Related links
 
