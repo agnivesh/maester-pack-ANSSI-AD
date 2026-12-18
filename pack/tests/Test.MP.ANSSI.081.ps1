@@ -17,8 +17,8 @@
     identity running Maester; the result names that identity.
 
     ANSSI lists this point as a warning, not as a vulnerability. The test is skipped when the
-    privileged accounts cannot be listed, when the read fails, or when it finds nothing but an
-    account could not be assessed or no account returned adminCount 1.
+    privileged accounts cannot be listed, the read fails, or it finds nothing but a doubt
+    remains (Get-MtAnssiAdAdminCountDoubt).
 
     Corresponds to the ANSSI Active Directory warning warning_admincount.
 
@@ -73,7 +73,9 @@
         -Context $context -HasOne $read.HasOne
 
     if ($findings.Count -eq 0) {
-        if ($split.Unassessed -gt 0 -or -not $read.HasOne) {
+        $doubt = Get-MtAnssiAdAdminCountDoubt -Split $split -HasOne $read.HasOne `
+            -Privileged $privileged
+        if ($doubt) {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $tail
             return $null
         }
@@ -82,19 +84,11 @@
         return $true
     }
 
-    $table = ConvertTo-MtAnssiAdMarkdownTable `
-        -InputObject @($findings | Sort-Object -Property Level, Name) -Column ([ordered]@{
-            'Type'        = { $_.Type }
-            'Account'     = { $_.Name }
-            'Enabled'     = { $_.Enabled }
-            'adminCount'  = { $_.AdminCount }
-            'ANSSI grade' = { $_.Level }
-        })
     $levelOne = @($findings | Where-Object -Property Level -EQ -Value 1).Count
     Add-MtTestResultDetail -Result ("Found $($findings.Count) account(s), $levelOne of them " +
         'with adminCount 1 that are in no privileged group, the others with adminCount 0. An ' +
         'account with adminCount 1 has had the rights of a protected group and keeps its ' +
         'inheritance disabled; an adminCount of 0 can hide that. ANSSI lists this as a warning, ' +
-        "not as a vulnerability. $tail`n`n$table")
+        "not as a vulnerability. $tail`n`n" + (Format-MtAnssiAdAdminCountTable -Finding $findings))
     return $false
 }

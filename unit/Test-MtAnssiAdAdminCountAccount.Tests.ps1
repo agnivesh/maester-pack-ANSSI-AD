@@ -56,11 +56,11 @@
         } -MockWith ({ $rows }.GetNewClosure())
         if ($ClearedFails) {
             Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
-                $Filter -like '*1.2.840.113556.1.4.1941*'
+                $Filter -like '(&(objectClass=user)(adminCount=1)(|*'
             } -MockWith { throw 'size limit exceeded' }
         } else {
             Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
-                $Filter -like '*1.2.840.113556.1.4.1941*'
+                $Filter -like '(&(objectClass=user)(adminCount=1)(|*'
             } -MockWith ({ $clearedRows }.GetNewClosure())
         }
     }
@@ -72,7 +72,12 @@
 }
 
 Describe 'Test-MtAnssiAdAdminCountAccount' {
-    BeforeEach { Initialize-PrivilegedTest }
+    BeforeEach {
+        Initialize-PrivilegedTest
+        # A search that no mock covers must fail, not reach a domain controller.
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith {
+            throw "Unmocked LDAP search: $Filter" }
+    }
 
     Context 'verdict' {
         It 'passes when only privileged accounts have adminCount 1' {
@@ -129,10 +134,10 @@ Describe 'Test-MtAnssiAdAdminCountAccount' {
         }
 
         It 'does not report krbtgt' {
-            $krbtgt = Get-FixtureObject -Name 'krbtgt' -Rid '502' -Extra @{ Enabled = $false }
+            $krbtgt = Get-FixtureObject -Name 'krbtgt' -Rid '502'
             Use-PrivilegedAd -User @((Get-FixtureObject -Name 'alice' -Rid '1100'), $krbtgt) `
                 -Group (Get-GroupWithProtected)
-            Use-AdminCountRead @{ alice = 1; krbtgt = 1 } -Uac @{ krbtgt = 514 }
+            Use-AdminCountRead @{ alice = 1; krbtgt = 1 }
 
             Test-MtAnssiAdAdminCountAccount | Should -Be $true
         }
@@ -145,6 +150,33 @@ Describe 'Test-MtAnssiAdAdminCountAccount' {
 
             Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { $Filter -eq '(&(objectClass=user)(adminCount=*))' }
+        }
+    }
+
+    Context 'List Object mode can hide an account from the search' {
+        It 'is skipped when nothing is reported and the mode is <Name>' -ForEach @(
+            @{ Name = 'on'; Configuration = [PSCustomObject]@{ DsHeuristics = '001' } }
+            @{ Name = 'missing'; Configuration = $null }
+        ) {
+            Use-PrivilegedAd -Group (Get-GroupWithProtected) `
+                -Extra @{ Configuration = $Configuration }
+            Use-AdminCountRead @{ alice = 1 }
+
+            Test-MtAnssiAdAdminCountAccount | Should -Be $null
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'List Object mode'
+            }
+        }
+
+        It 'still fails on a finding, and gives the doubt' {
+            Use-PrivilegedAd -Group (Get-GroupWithProtected) -Extra @{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '001' } }
+            Use-AdminCountRead @{ alice = 0; repl = 1 } -Cleared @('repl')
+
+            Test-MtAnssiAdAdminCountAccount | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'Found 1 account' -and $Result -match 'List Object mode'
+            }
         }
     }
 
@@ -234,6 +266,13 @@ Describe 'Test-MtAnssiAdAdminCountAccount' {
             Use-AdminCountRead @{ alice = 1; ghost = 1 }
 
             Test-MtAnssiAdAdminCountAccount | Should -Be $null
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'Replicator and Read-only .* were not among' -and
+                $SkippedCustomReason -match '1 account\(s\) could not be assessed'
+            }
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $Filter -eq '(&(objectClass=user)(adminCount=1)(|(primaryGroupID=521)))' }
         }
 
         It 'still passes when the other protected groups were not read but nothing needs them' {

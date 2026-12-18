@@ -55,6 +55,9 @@ function Format-MtAnssiAdAdminCountNote {
     if ($Other.Reason) { $notes.Add($Other.Reason) }
     $unresolved = Format-MtAnssiAdUnresolvedNote -Privileged $Privileged
     if ($unresolved) { $notes.Add($unresolved) }
+    if ($Privileged.ListObjectGap -and "$unresolved" -notlike "*$($Privileged.ListObjectGap)*") {
+        $notes.Add($Privileged.ListObjectGap)
+    }
     $notes.Add("$($Privileged.ReadNote) $($Privileged.SearchNote)".Trim())
     $notes.Add("The adminCount values were read by the pack as $($Context.SafeIdentity)." +
         $Context.CredentialNote)

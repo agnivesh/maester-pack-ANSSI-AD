@@ -98,7 +98,7 @@ Describe 'Select-MtAnssiAdAdminCountAccount' {
         It 'leaves out the krbtgt account, found by its RID 502' {
             $privileged = New-Privileged -Rid @{ krbtgt = 502 }
 
-            $split = Select-Account -Row @(New-Row -Name 'krbtgt' -Uac 514) -Privileged $privileged
+            $split = Select-Account -Row @(New-Row -Name 'krbtgt' -Uac 512) -Privileged $privileged
 
             @($split.Finding).Count | Should -Be 0
             $split.Unassessed | Should -Be 0

@@ -38,6 +38,12 @@ Describe 'Get-MtAnssiAdAdminCountStatus' {
         Get-Status -AdminCount 0 -Protected -Enabled $false | Should -Be 'Level3'
     }
 
+    It 'is Level3 for adminCount 0 under doubt and with an unknown enabled state' {
+        Get-Status -AdminCount 0 -Doubt | Should -Be 'Level3'
+        Get-Status -AdminCount 0 -Enabled $null | Should -Be 'Level3'
+        Get-Status -AdminCount 0 -Enabled $null -Doubt | Should -Be 'Level3'
+    }
+
     It 'is Exempt for a protected account' {
         Get-Status -Protected | Should -Be 'Exempt'
     }
