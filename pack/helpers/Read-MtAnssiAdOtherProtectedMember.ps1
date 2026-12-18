@@ -9,7 +9,10 @@
     groups with the privileged groups of ANSSI. Active Directory sets adminCount to 1 on their
     members, so such an account is not an orphan. One search finds the accounts with adminCount 1
     that are in either group, directly or in a nested group, with the matching rule in chain
-    (1.2.840.113556.1.4.1941). An account whose primary group is one of them is not found.
+    (1.2.840.113556.1.4.1941). The chain rule does not see the primary group, so the accounts
+    with primaryGroupID 521 are searched too: every read-only domain controller has Read-only
+    Domain Controllers (RID 521) as its primary group. Replicator is a built-in group and cannot
+    be a primary group.
 
     Unread is true, with a Reason, when a group was not among the collected groups (the other is
     still searched) or the search failed: the caller must not report an account that could be in
@@ -64,7 +67,7 @@
         $result.Reason = "The group(s) $($missing -join ' and ') were not among the groups " +
         'Maester collected, so their members could not be read.'
     }
-    if ($terms.Count -eq 0) { return $result }
+    $terms.Add('(primaryGroupID=521)')
 
     try {
         $rows = @(Search-MtAnssiAdLdap -Evidence $Evidence -Attribute @('adminCount') `

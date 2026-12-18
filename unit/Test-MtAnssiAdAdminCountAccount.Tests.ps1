@@ -93,7 +93,7 @@ Describe 'Test-MtAnssiAdAdminCountAccount' {
 
             Test-MtAnssiAdAdminCountAccount | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match '1 account\(s\) with adminCount 1 that are in no priv' -and
+                $Result -match 'Found 1 account\(s\), 1 of them with adminCount 1 that' -and
                 $Result -match '\| User \| ghost \| True \| 1 \| 1 \|' -and
                 $Result -notmatch 'alice' -and
                 $Result -match 'ANSSI lists this as a warning'
@@ -106,7 +106,7 @@ Describe 'Test-MtAnssiAdAdminCountAccount' {
 
             Test-MtAnssiAdAdminCountAccount | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match '1 account\(s\) with adminCount 0' -and
+                $Result -match 'Found 1 account\(s\), 0 of them with adminCount 1' -and
                 $Result -match '\| User \| alice \| True \| 0 \| 3 \|'
             }
         }
@@ -157,6 +157,17 @@ Describe 'Test-MtAnssiAdAdminCountAccount' {
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
                 $SkippedCustomReason -match 'returned no account with adminCount 1'
+            }
+        }
+
+        It 'fails on adminCount 0 even when no account returned adminCount 1, and says so' {
+            Use-PrivilegedAd -Group (Get-GroupWithProtected)
+            Use-AdminCountRead @{ alice = 0 }
+
+            Test-MtAnssiAdAdminCountAccount | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'Found 1 account' -and
+                $Result -match 'returned no account with adminCount 1'
             }
         }
 
@@ -242,6 +253,8 @@ Describe 'Test-MtAnssiAdAdminCountAccount' {
             $null = Test-MtAnssiAdAdminCountAccount
 
             Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'Found 1 account' -and
+                $Result -match [regex]::Escape('\[click\]\(') -and
                 $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
                 $Result -notmatch [regex]::Escape('evil.example)|x')
             }

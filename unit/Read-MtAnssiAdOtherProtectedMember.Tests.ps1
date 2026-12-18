@@ -49,7 +49,8 @@ Describe 'Read-MtAnssiAdOtherProtectedMember' {
         Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
             $Filter -like '(&(objectClass=user)(adminCount=1)(|*' -and
             $Filter.Contains('(memberOf:1.2.840.113556.1.4.1941:=CN=Replicator,CN=Builtin,') -and
-            $Filter.Contains('(memberOf:1.2.840.113556.1.4.1941:=CN=Read-only Domain Controllers,')
+            $Filter.Contains('=CN=Read-only Domain Controllers,') -and
+            $Filter.Contains('(primaryGroupID=521)')
         }
     }
 
@@ -61,7 +62,7 @@ Describe 'Read-MtAnssiAdOtherProtectedMember' {
         $null = Read-Other -Privileged $privileged
 
         Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
-            $Filter.Contains('=CN=Rep\28 1\29\2a,DC=x)') -or $Filter.Contains('Rep\28')
+            $Filter.Contains('(memberOf:1.2.840.113556.1.4.1941:=CN=Rep\281\29\2a,DC=x)')
         }
     }
 
@@ -99,12 +100,13 @@ Describe 'Read-MtAnssiAdOtherProtectedMember' {
         Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly
     }
 
-    It 'does not search when neither group was collected' {
+    It 'still finds the accounts of the primary group 521 when neither group was collected' {
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { @() }
 
         $read = Read-Other -Privileged (New-Privileged -Name @())
 
         $read.Unread | Should -BeTrue
-        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 -Exactly
+        Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
+            $Filter -eq '(&(objectClass=user)(adminCount=1)(|(primaryGroupID=521)))' }
     }
 }

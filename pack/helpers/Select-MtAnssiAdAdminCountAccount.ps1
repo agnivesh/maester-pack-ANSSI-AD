@@ -6,7 +6,7 @@
 
     .DESCRIPTION
     Takes the accounts that have an adminCount (a search with the filter (adminCount=*)) and
-    returns Finding and Unassessed.
+    returns Finding and Unassessed, judging each one with Get-MtAnssiAdAdminCountStatus.
 
     Level 3 (ANSSI): every account with adminCount 0 is a finding, enabled or not, privileged or
     not.
@@ -14,10 +14,9 @@
     Level 1 (ANSSI): an enabled account with adminCount 1 is a finding unless it is in a protected
     group. These are not findings: an account of the privileged accounts of
     Get-MtAnssiAdPrivilegedAccount, the account of one of the other groups that AdminSDHolder
-    protects (Cleared: Replicator and Read-only Domain Controllers), the krbtgt account (RID 502
-    of this domain, which AdminSDHolder protects without a group) and the krbtgt_ accounts of
-    read-only domain controllers (name krbtgt_ and digits). A disabled account is not reported at
-    level 1.
+    protects (Cleared: Replicator and Read-only Domain Controllers), and the krbtgt account (RID
+    502 of this domain, which AdminSDHolder protects without a group). A disabled account is not
+    reported at level 1; the krbtgt accounts of read-only domain controllers are always disabled.
 
     A level 1 candidate is not assessed, and never a finding, when the privileged list may be
     incomplete, when ClearedUnread says the other protected groups were not read, or when its
@@ -59,53 +58,27 @@
         [bool] $ClearedUnread
     )
 
-    $ignoreCase = [System.StringComparer]::OrdinalIgnoreCase
-    $privilegedDn = [System.Collections.Generic.HashSet[string]]::new($ignoreCase)
-    foreach ($item in $Privileged.Account) {
-        $null = $privilegedDn.Add([string]$item.DistinguishedName)
+    $protected = [string[]]@(@($Privileged.Account.DistinguishedName) + @($Cleared) |
+            Where-Object { $_ })
+    $context = [pscustomobject]@{
+        Exempt    = [System.Collections.Generic.HashSet[string]]::new(
+            $protected, [System.StringComparer]::OrdinalIgnoreCase)
+        KrbtgtSid = "$($Privileged.DomainSid)-502"
+        Index     = $Privileged.Index
+        Doubt     = $ClearedUnread -or -not $Privileged.Complete
     }
-    $clearedDn = [System.Collections.Generic.HashSet[string]]::new($ignoreCase)
-    foreach ($dn in $Cleared) { $null = $clearedDn.Add($dn) }
-    $krbtgtSid = "$($Privileged.DomainSid)-502"
 
+    $levelOf = @{ Level1 = 1; Level3 = 3 }
     $finding = [System.Collections.Generic.List[object]]::new()
     $unassessed = 0
     foreach ($item in $Row) {
-        $dn = [string]$item.DistinguishedName
-        $text = [string]@($item.Attribute['adminCount'])[0]
-        $count = 0
-        if (-not [int]::TryParse($text, [ref]$count) -or $count -notin 0, 1) {
-            $unassessed++
-            continue
+        $account = ConvertTo-MtAnssiAdAdminCountRow -Row $item
+        $status = Get-MtAnssiAdAdminCountStatus -Account $account -Context $context
+        if ($status -eq 'Unassessed') { $unassessed++ }
+        if ($levelOf.ContainsKey($status)) {
+            $account | Add-Member -NotePropertyName Level -NotePropertyValue $levelOf[$status]
+            $finding.Add($account)
         }
-        $uac = ConvertTo-MtAnssiAdUserAccountControl `
-            -Value @($item.Attribute['userAccountControl'])[0]
-        $enabled = $null
-        if ($null -ne $uac) { $enabled = ($uac -band 2) -eq 0 }
-        $name = [string]@($item.Attribute['sAMAccountName'])[0]
-
-        $level = 3
-        if ($count -eq 1) {
-            $level = 1
-            $isKrbtgt = [string]$Privileged.Index.ByDn[$dn].Sid -eq $krbtgtSid -or
-                $name -match '^krbtgt_[0-9]+\z'
-            if ($privilegedDn.Contains($dn) -or $clearedDn.Contains($dn) -or $isKrbtgt -or
-                $enabled -eq $false) { continue }
-            if ($null -eq $enabled -or $ClearedUnread -or -not $Privileged.Complete) {
-                $unassessed++
-                continue
-            }
-        }
-        $type = 'User'
-        if (@($item.Attribute['objectClass']) -contains 'computer') { $type = 'Computer' }
-        $finding.Add([PSCustomObject]@{
-                Name              = $name
-                Type              = $type
-                Enabled           = $enabled
-                AdminCount        = $count
-                Level             = $level
-                DistinguishedName = $dn
-            })
     }
     return [pscustomobject]@{ Finding = $finding.ToArray(); Unassessed = $unassessed }
 }

@@ -112,10 +112,17 @@ Describe 'Select-MtAnssiAdAdminCountAccount' {
             @($split.Finding).Count | Should -Be 1
         }
 
-        It 'leaves out the krbtgt account of a read-only domain controller' {
+        It 'reports an enabled account named like the krbtgt account of a domain controller' {
+            $split = Select-Account -Row @(New-Row -Name 'krbtgt_12345')
+
+            @($split.Finding).Count | Should -Be 1
+        }
+
+        It 'does not report the disabled krbtgt account of a read-only domain controller' {
             $split = Select-Account -Row @(New-Row -Name 'krbtgt_12345' -Uac 514)
 
             @($split.Finding).Count | Should -Be 0
+            $split.Unassessed | Should -Be 0
         }
 
         It 'does not report a disabled account at level 1' {
