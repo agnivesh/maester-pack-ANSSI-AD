@@ -21,7 +21,7 @@ The files or folders to analyze. Defaults to the pack, unit and tools folders.
 Analyzes every PowerShell file in the pack, its unit tests and this tool.
 
 .EXAMPLE
-./tools/Invoke-PackAnalyzer.ps1 pack/helpers/Get-MtAnssiAdServer.ps1 `
+./tools/Invoke-PackAnalyzer.ps1 pack/helpers/ForestScope.ps1 `
     pack/tests/Test.MP.ANSSI.059.ps1
 
 Analyzes the two files, as the pre-commit hook does with the staged files.
