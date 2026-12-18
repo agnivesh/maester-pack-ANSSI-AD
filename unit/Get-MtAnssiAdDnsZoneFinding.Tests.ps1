@@ -100,6 +100,20 @@ Describe 'Get-MtAnssiAdDnsZoneFinding' {
         (Get-Zone -Zone @($zone))[0].Name | Should -BeExactly 'apps.contoso.com'
     }
 
+    It 'names an object without a readable name by its DN, and goes on with the others' {
+        $odd = [PSCustomObject]@{
+            DistinguishedName = 'CN=odd,CN=MicrosoftDNS,DC=DomainDnsZones,DC=x'; Attribute = @{}
+        }
+
+        $result = Get-Zone -Zone @($odd, (Get-ZoneFixture -Name 'a.com' -AllowUpdate 1))
+
+        $result.Count | Should -Be 2
+        $row = $result | Where-Object Name -NE 'a.com'
+        $row.Name | Should -Be $odd.DistinguishedName
+        $row.Kind | Should -Be 'Zone'
+        $row.Type | Should -BeNullOrEmpty
+    }
+
     It 'returns nothing for no zone' {
         (Get-Zone -Zone @()).Count | Should -Be 0
     }

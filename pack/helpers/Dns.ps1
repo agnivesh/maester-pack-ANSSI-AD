@@ -274,7 +274,8 @@ function Get-MtAnssiAdDnsZoneFinding {
     Reads the dynamic update setting of each DNS zone, with the ANSSI level of the zone.
 
     .DESCRIPTION
-    Returns one row per object with Name, DistinguishedName, Kind (from
+    Returns one row per object with Name (the distinguished name when no name can be read, so
+    that the object is reported and not lost), DistinguishedName, Kind (from
     Get-MtAnssiAdDnsZoneKind: Zone, Conflict, RootHint or Internal; only a Zone is a zone that
     the DNS server serves and the caller judges), Type and AllowUpdate (from
     Get-MtAnssiAdDnsZoneSetting: Type 1 is a primary zone; AllowUpdate 0 none, 1 nonsecure and
@@ -309,6 +310,7 @@ function Get-MtAnssiAdDnsZoneFinding {
     $rows = foreach ($item in $Zone) {
         $name = [string]@($item.Attribute['name'])[0]
         if (-not $name -and $item.DistinguishedName -match '^DC=([^,]+),') { $name = $Matches[1] }
+        if (-not $name) { $name = [string]$item.DistinguishedName }
         $level = 3
         if ($name -eq $DnsRoot -or $name -like '_msdcs.*') { $level = 1 }
         $setting = Get-MtAnssiAdDnsZoneSetting -Property $item.Attribute['dNSProperty']
