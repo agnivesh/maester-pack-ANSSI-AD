@@ -97,9 +97,11 @@ The test does not pass on data it could not read:
   anyway, it fails and gives their number.
 - A target in GUID form (`ldap/<guid>._msdcs.<forest>` or the replication service) that no
   controller account of this domain holds may name a controller of another domain, whose GUID
-  the pack does not read. When the forest has such controllers, or an entry without host name,
-  the test treats the target as not assessed in the same way. In a forest of one domain it is
-  ignored: it can only be a controller that no longer exists.
+  the pack does not read. When the forest has a controller entry without a computer account among
+  those read (a controller of another domain, or one of this domain whose account was not
+  returned), or an entry without host name, the test treats the target as not assessed in the
+  same way. Only when every entry belongs to an account that was read is the target ignored: it
+  can then only be a controller that no longer exists.
 - If the privileged accounts could not be listed, or the list may be incomplete (see
   ANSSI-AD-015), a service the test does not recognize may be privileged. When the test finds
   nothing but an account delegates to another service, it is skipped with the reason. When it
