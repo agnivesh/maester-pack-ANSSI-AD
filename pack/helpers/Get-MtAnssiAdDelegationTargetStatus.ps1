@@ -59,7 +59,9 @@ function Get-MtAnssiAdDelegationTargetStatus {
     }
     if (@($names | Where-Object { $Registered.ContainsKey($_) }).Count -gt 0) {
         $class = ($ServicePrincipalName.Trim().ToLowerInvariant() -split '/')[0]
-        $direct = @($names | Where-Object { $_ -like "$class/*" -and $Registered.ContainsKey($_) })
+        $direct = @($names | Where-Object {
+                $_.StartsWith("$class/", [System.StringComparison]::Ordinal) -and
+                $Registered.ContainsKey($_) })
         $detail = ($ServicePrincipalName -split '/', 2)[1] -match '[:/]'
         return [pscustomobject]@{
             Status = 'Registered'; Reason = ''; Assumed = ($direct.Count -eq 0 -and $detail)

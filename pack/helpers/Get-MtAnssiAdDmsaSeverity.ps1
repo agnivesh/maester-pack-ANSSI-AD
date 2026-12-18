@@ -5,8 +5,9 @@ function Get-MtAnssiAdDmsaSeverity {
 
     .DESCRIPTION
     Returns Level (2, which is High, or 3, which is Medium) and Text, the sentence for the result.
-    A dMSA can be used only by a domain controller with Windows Server 2025. The level is High
-    when one runs it, when the operating system of one was not read, or when the controllers were
+    A dMSA can be used only by a domain controller with Windows Server 2025 or later. The level is
+    High when one runs it, when the operating system of one was not read or is not a known older
+    version (Windows Server 2000 to 2022, which keeps a later release from lowering it), or when the controllers were
     not returned or none was found; it is Medium when all were read and none runs it, since the
     right cannot be used yet.
 
@@ -34,7 +35,8 @@ function Get-MtAnssiAdDmsaSeverity {
             -DomainController $State.DomainControllers)
     $system = @($controller | ForEach-Object { [string]$_.Computer.OperatingSystem })
     $new = @($system | Where-Object { $_ -like '*2025*' }).Count
-    $unread = @($system | Where-Object { -not $_ }).Count
+    $older = '\bWindows Server (2000|2003|2008|2012|2016|2019|2022)\b'
+    $unread = @($system | Where-Object { $_ -notlike '*2025*' -and $_ -notmatch $older }).Count
     $total = $controller.Count
     if ($total -eq 0) {
         $text = 'No domain controller was found, so it is not known whether one runs ' +
@@ -42,8 +44,8 @@ function Get-MtAnssiAdDmsaSeverity {
     } elseif ($new -gt 0) {
         $text = "$new of $total domain controllers run Windows Server 2025."
     } elseif ($unread -gt 0) {
-        $text = "The operating system of $unread of $total domain controllers was not read, " +
-        'so one may run Windows Server 2025.'
+        $text = "The operating system of $unread of $total domain controllers was not read or " +
+        'is not a known version older than Windows Server 2025, so one may support dMSAs.'
     } else {
         $level = 3
         $text = "No domain controller runs Windows Server 2025 ($total read), so a dMSA " +

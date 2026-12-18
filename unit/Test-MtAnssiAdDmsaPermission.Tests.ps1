@@ -169,7 +169,7 @@ Describe 'Test-MtAnssiAdDmsaPermission' {
 
             Test-MtAnssiAdDmsaPermission | Should -Be $false
 
-            Assert-Detail -Severity 'High' -Result 'was not read, so one may run'
+            Assert-Detail -Severity 'High' -Result 'was not read or is not a known version'
         }
 
         It 'is High when the domain controllers were not returned' {

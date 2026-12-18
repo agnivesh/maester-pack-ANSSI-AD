@@ -8,7 +8,7 @@ function Merge-MtAnssiAdInheritedRight {
     below that inherits it. This keeps the rows of entries that are set on the object itself and
     counts, for each, the inherited rows of the same trustee and right below it (the closest place
     where the entry is set takes the count): DisplayName then says "inherited by N objects below".
-    An inherited row whose place of origin is not among the rows is kept as it is.
+    Two entries of the same trustee and right on one object give one row. An inherited row whose place of origin is not among the rows is kept as it is.
 
     .PARAMETER Row
     The rows of Get-MtAnssiAdUntrustedRight, with DistinguishedName, Sid, Control and IsInherited.
@@ -25,13 +25,16 @@ function Merge-MtAnssiAdInheritedRight {
     )
 
     $set = @{}
+    $kept = [System.Collections.Generic.List[object]]::new()
     foreach ($item in $Row | Where-Object { -not $_.IsInherited }) {
-        $set["$($item.Sid)|$($item.Control)|$($item.DistinguishedName)".ToLowerInvariant()] = $item
+        $key = "$($item.Sid)|$($item.Control)|$($item.DistinguishedName)".ToLowerInvariant()
+        if ($set.ContainsKey($key)) { continue }
+        $set[$key] = $item
+        $kept.Add($item)
     }
     $count = @{}
-    $kept = [System.Collections.Generic.List[object]]::new()
     foreach ($item in $Row) {
-        if (-not $item.IsInherited) { $kept.Add($item); continue }
+        if (-not $item.IsInherited) { continue }
         $origin = Get-MtAnssiAdInheritedOrigin -Row $item -Set $set
         if ($origin) { $count[$origin] = 1 + [int]$count[$origin] } else { $kept.Add($item) }
     }

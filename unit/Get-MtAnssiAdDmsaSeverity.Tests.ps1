@@ -3,11 +3,11 @@ BeforeAll {
 
     function Get-Severity {
         param([AllowNull()] [string[]] $System, [switch] $NoController, [switch] $NoComputer)
-        $controller = foreach ($item in $System) {
-            [PSCustomObject]@{ Computer = [PSCustomObject]@{ OperatingSystem = $item } }
-        }
+        $controller = @(foreach ($item in $System) {
+                [PSCustomObject]@{ Computer = [PSCustomObject]@{ OperatingSystem = $item } }
+            })
         Mock Get-MtAnssiAdDomainController -ModuleName Maester -MockWith (
-            { @($controller) }.GetNewClosure())
+            { $controller }.GetNewClosure())
         $state = [PSCustomObject]@{ Computers = @(); DomainControllers = @() }
         if ($NoComputer) { $state.Computers = $null }
         if ($NoController) { $state.DomainControllers = $null }
@@ -41,9 +41,9 @@ Describe 'Get-MtAnssiAdDmsaSeverity' {
     }
 
     It 'is High when no domain controller was found, or the data was not returned' -ForEach @(
-        @{ Case = 'none' }
-        @{ Case = 'controllers' }
-        @{ Case = 'computers' }
+        @{ Case = 'none'; Text = 'No domain controller was found' }
+        @{ Case = 'controllers'; Text = 'were not returned' }
+        @{ Case = 'computers'; Text = 'were not returned' }
     ) {
         $result = switch ($Case) {
             'none' { Get-Severity -System @() }
@@ -52,5 +52,13 @@ Describe 'Get-MtAnssiAdDmsaSeverity' {
         }
 
         $result.Level | Should -Be 2
+        $result.Text | Should -Match $Text
+    }
+
+    It 'is High for a version that is not known to be older, such as a later release' {
+        $result = Get-Severity -System 'Windows Server 2028 Datacenter'
+
+        $result.Level | Should -Be 2
+        $result.Text | Should -Match 'not a known version older'
     }
 }

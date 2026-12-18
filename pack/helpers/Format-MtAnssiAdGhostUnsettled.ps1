@@ -30,5 +30,5 @@ function Format-MtAnssiAdGhostUnsettled {
     $lines = @($items | Select-Object -First 10 | ForEach-Object {
             "- $(Get-MtSafeMarkdown $_.Account) -> $(Get-MtSafeMarkdown $_.Target)" })
     if ($items.Count -gt 10) { $lines += "- and $($items.Count - 10) more" }
-    return "$text`n`n$($lines -join "`n")`n"
+    return "$text`n`n$($lines -join "`n")`n`n"
 }

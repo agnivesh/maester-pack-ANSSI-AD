@@ -76,6 +76,17 @@ Describe 'Merge-MtAnssiAdInheritedRight' {
         $merged[0].DisplayName | Should -BeNullOrEmpty
     }
 
+    It 'gives one row for two entries of one trustee and right on an object' {
+        $rows = @(Get-Right -Dn 'DC=contoso,DC=com'
+            Get-Right -Dn 'DC=contoso,DC=com'
+            Get-Right -Dn 'OU=A,DC=contoso,DC=com' -Inherited $true)
+
+        $merged = @(Merge-Right -Row $rows)
+
+        $merged.Count | Should -Be 1
+        $merged[0].DisplayName | Should -Be 'inherited by 1 object below'
+    }
+
     It 'returns nothing for no rows' {
         @(Merge-Right -Row @()).Count | Should -Be 0
     }

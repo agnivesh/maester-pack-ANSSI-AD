@@ -6,7 +6,7 @@ A dMSA is an account type of Windows Server 2025 that replaces a service account
 
 Microsoft's update of 12 August 2025 for Windows Server 2025 (CVE-2025-53779) makes the KDC refuse a link that only the dMSA holds: the link must exist on both sides, as in a real migration. A domain controller with the update therefore needs control over the account too. What is left is the use of a dMSA to act with the rights, and obtain the keys, of an account that the attacker already controls, in a way that leaves other traces (Akamai, August 2025). The attribute stays writable. The patch level of a domain controller cannot be read from the directory, so the test judges the rights whatever the update.
 
-The severity depends on the domain controllers, as a dMSA can be used only by a controller with Windows Server 2025. It is High when one runs it, or when the operating system of one was not read, or the controllers were not returned. It is Medium when all were read and none runs it: the right cannot be used yet, but it stays in the directory, and the result says which case it is.
+The severity depends on the domain controllers, as a dMSA can be used only by a controller with Windows Server 2025. It is High when one runs it, or when the operating system of one was not read or is not a known older version (so a later release cannot lower it), or the controllers were not returned. It is Medium when all were read and none runs it: the right cannot be used yet, but it stays in the directory, and the result says which case it is.
 
 #### Remediation action
 
