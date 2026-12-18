@@ -44,7 +44,8 @@ function Get-MtAnssiAdDelegationReason {
     $reason = Get-MtAnssiAdDelegationDoubt -ServicePrincipalName $ServicePrincipalName `
         -Registered $Registered -Mapping $Mapping
     if ($reason) { return $reason }
-    $hostPart = (Get-MtAnssiAdSpnHost -ServicePrincipalName $ServicePrincipalName).ToLowerInvariant()
+    $hostPart = Get-MtAnssiAdSpnHost -ServicePrincipalName $ServicePrincipalName
+    $hostPart = $hostPart.ToLowerInvariant()
     if (-not $hostPart) { return 'it has no host' }
     return Get-MtAnssiAdUnsettledReason -HostName $hostPart -DnsRoot $DnsRoot `
         -SingleDomain $SingleDomain -MappingRead ($null -ne $Mapping)

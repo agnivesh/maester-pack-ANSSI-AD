@@ -9,10 +9,10 @@ function Get-MtAnssiAdDelegationTargetStatus {
     holds it, which can be told only when the scanned domain is the only domain of the forest (a
     service principal name may belong to an account of any domain of the forest) and the host is
     a single label or in the DNS name of the domain (a host elsewhere may belong to another
-    forest). NotAssessed otherwise, with the reason (Get-MtAnssiAdDelegationReason): no service class, a host that is
-    an IP address that no account holds as written, an account that holds only the HOST name
-    without the port or instance of the target or with a trailing dot, or the mapping of service
-    classes not read, since the class could then have an alias.
+    forest). NotAssessed otherwise, with the reason (Get-MtAnssiAdDelegationReason): no service
+    class, a host that is an IP address that no account holds as written, an account that holds
+    only the HOST name without the port or instance of the target or with a trailing dot, or the
+    mapping of service classes not read, since the class could then have an alias.
 
     .PARAMETER ServicePrincipalName
     A value of msDS-AllowedToDelegateTo.

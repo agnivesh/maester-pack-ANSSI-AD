@@ -6,8 +6,9 @@ function Merge-MtAnssiAdInheritedRight {
     .DESCRIPTION
     A right set on the domain root or on an organizational unit appears again on every object
     below that inherits it. This keeps the rows of entries that are set on the object itself and
-    counts, for each, the distinct objects with inherited rows of the same trustee and right below it (the closest place
-    where the entry is set takes the count): DisplayName then says "inherited by N objects below".
+    counts, for each, the distinct objects with inherited rows of the same trustee and right below
+    it (the closest place where the entry is set takes the count): DisplayName then says
+    "inherited by N objects below".
     Two entries of the same trustee and right on one object give one row. An inherited row whose
     place of origin is not among the rows is kept as it is.
 
@@ -38,11 +39,8 @@ function Merge-MtAnssiAdInheritedRight {
         if (-not $item.IsInherited) { continue }
         $origin = Get-MtAnssiAdInheritedOrigin -Row $item -Set $set
         if (-not $origin) { $kept.Add($item); continue }
-        if (-not $count.ContainsKey($origin)) {
-            $count[$origin] = [System.Collections.Generic.HashSet[string]]::new(
-                [System.StringComparer]::OrdinalIgnoreCase)
-        }
-        $null = $count[$origin].Add([string]$item.DistinguishedName)
+        Add-MtAnssiAdInheritedObject -Count $count -Origin $origin `
+            -DistinguishedName ([string]$item.DistinguishedName)
     }
     foreach ($key in $count.Keys) {
         $number = $count[$key].Count

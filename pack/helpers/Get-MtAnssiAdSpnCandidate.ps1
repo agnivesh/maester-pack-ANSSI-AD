@@ -58,10 +58,8 @@ function Get-MtAnssiAdSpnCandidate {
     $alias = Get-MtAnssiAdSpnAlias -Class $class -Mapping $Mapping
     $rest = ($plain -split '/', 2)[1]
     if ($Bare -or $Dotted) {
-        if (-not $alias -or -not $hostPart) { return @() }
-        if ($Dotted) { return @("$alias/" + ($rest -replace '^([^:/]+)', '$1.')) }
-        if ($rest -ne $hostPart) { return @("$alias/$hostPart") }
-        return @()
+        return Get-MtAnssiAdSpnAliasVariant -Alias $alias -HostPart $hostPart -Rest $rest `
+            -Dotted:$Dotted
     }
     $names = @($name, $plain) + @(if ($Mapping.ContainsKey($class)) { "$alias/$rest" })
     return @($names | Where-Object { $_ } | Select-Object -Unique)
