@@ -40,8 +40,9 @@ Describe 'Get-MtAnssiAdDmsaRule' {
         $rule = @(Get-Rule -For 'Container')
 
         $rule.Control | Should -Not -Contain 'WriteDmsaLink'
-        @($rule | Where-Object { $_.ObjectType -eq '*' -and $_.Control -like 'Create*' }).Count |
-            Should -Be 0
+        @($rule | Where-Object {
+                $_.Control -like 'Create*' -and $_.ObjectType -notin @('', $guid.Class)
+            }).Count | Should -Be 0
     }
 
     It 'for a dMSA: control of the object, writing everything, and the two attributes' {

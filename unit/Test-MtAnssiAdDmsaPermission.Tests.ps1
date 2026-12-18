@@ -262,7 +262,7 @@ Describe 'Test-MtAnssiAdDmsaPermission' {
             Assert-Detail -Result 'msDS-ManagedAccountPrecededByLink was not found'
         }
 
-        It 'is skipped when objects came back without their class, and fails with a right' {
+        It 'is skipped when objects came back without their class' {
             Use-Dmsa -Hidden 2
 
             Test-MtAnssiAdDmsaPermission | Should -BeNullOrEmpty
@@ -290,6 +290,8 @@ Describe 'Test-MtAnssiAdDmsaPermission' {
             Use-Dmsa -Privileged @{ User = @() }
 
             Test-MtAnssiAdDmsaPermission | Should -BeNullOrEmpty
+
+            Assert-Detail -Skipped 'users'
         }
 
         It 'is skipped with the error when a search of the permissions fails' {

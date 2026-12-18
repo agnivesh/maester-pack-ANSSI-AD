@@ -33,6 +33,12 @@ Describe 'Get-MtAnssiAdSpnCandidate' {
         Get-Candidate -Spn 'cifs/app1.contoso.com.' | Should -Contain 'host/app1.contoso.com'
     }
 
+    It 'names the SPN without the trailing dot too, also for a class without an alias' {
+        $names = Get-Candidate -Spn 'MSSQLSvc/sql.contoso.com.:1433'
+
+        $names | Should -Be @('mssqlsvc/sql.contoso.com.:1433', 'mssqlsvc/sql.contoso.com:1433')
+    }
+
     It 'returns nothing for a value that is not a service principal name' {
         @(Get-Candidate -Spn 'app1').Count | Should -Be 0
     }

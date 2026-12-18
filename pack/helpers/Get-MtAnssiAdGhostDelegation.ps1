@@ -54,11 +54,17 @@ function Get-MtAnssiAdGhostDelegation {
             -Subject 'The constrained delegations and the service principal names'
         return $result
     }
+    $dnsRoot = [string]$State.Domain.DnsRoot
+    if (-not $dnsRoot) {
+        $result.Reason = 'The DNS name of the domain was not returned, so the hosts of the ' +
+        'delegation targets cannot be placed.'
+        return $result
+    }
     $result.SingleDomain = -not $forest.Reason -and @($forest.Sid).Count -eq 1
     $result.ForestReason = $forest.Reason
     $result.MappingReason = $map.Reason
     $result.Account = @(Get-MtAnssiAdGhostAccount -Row $rows -Registered $held `
-            -Mapping $map.Mapping -DnsRoot ([string]$State.Domain.DnsRoot) `
+            -Mapping $map.Mapping -DnsRoot $dnsRoot `
             -SingleDomain $result.SingleDomain)
     $result.Total = $result.Account.Count
     $result.Unread = $rows.Count - $result.Total

@@ -5,8 +5,8 @@ function Get-MtAnssiAdSpnCandidate {
 
     .DESCRIPTION
     A target class/host[:port] resolves when an account holds it, or holds the name of its alias
-    in sPNMappings (host/host, with or without the port). Returns these names in lower case, the
-    target itself first, or nothing when the value has no class and host part. A target whose
+    in sPNMappings (host/host, with or without the port). A host written with a trailing dot is
+    named without it too. Returns these names in lower case, the target itself first, or nothing when the value has no class and host part. A target whose
     class has no alias gives only itself.
 
     .PARAMETER ServicePrincipalName
@@ -36,10 +36,12 @@ function Get-MtAnssiAdSpnCandidate {
 
     $names = [System.Collections.Generic.List[string]]::new()
     $names.Add($name)
+    $plain = $name -replace '^([^/]*/[^:/]*?)\.(?=[:/]|$)', '$1'
+    if ($plain -ne $name) { $names.Add($plain) }
     $class = ($name -split '/')[0]
     if ($Mapping.ContainsKey($class)) {
         $alias = $Mapping[$class]
-        $withPort = (($name -split '/')[1]).TrimEnd('.')
+        $withPort = ($plain -split '/')[1]
         foreach ($other in @("$alias/$withPort", "$alias/$hostPart")) {
             if (-not $names.Contains($other)) { $names.Add($other) }
         }

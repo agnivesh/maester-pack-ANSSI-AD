@@ -134,11 +134,22 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
             }
         }
 
+        It 'counts a name that two accounts delegate to once' {
+            Use-Ad -Row @((Get-Row -Name 'a'), (Get-Row -Name 'b'))
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeFalse
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '2 accounts delegate to 1 service principal names'
+            }
+        }
+
         It 'escapes markdown in the account name' {
             Use-Ad -Row @(Get-Row -Name '[x](http://evil)')
 
-            $null = Test-MtAnssiAdDelegationToUnregisteredService
-            Should -Invoke @detail -ParameterFilter { $Result -notmatch '\[x\]\(http' }
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeFalse
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '\\\[x\\\]' -and $Result -notmatch '(?<!\\)\[x\]\(http'
+            }
         }
 
         It 'reports a disabled account and a computer account too' {
@@ -189,6 +200,9 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
             Use-Ad -ForestReason 'a cross-reference came back without a usable SID'
 
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'domains were not read'
+            }
         }
 
         It 'is skipped when sPNMappings returned nothing, even for a held name' {
@@ -228,6 +242,9 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
             Use-Ad -DsHeuristics '001' -Holder 'cifs/ghost.contoso.com'
 
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'List Object mode is on'
+            }
         }
 
         It 'is skipped, with the error, when a search fails' -ForEach @(
@@ -241,6 +258,20 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
                 $SkippedCustomReason -match 'the search failed' -and
                 $SkippedCustomReason -match 'not assessed'
             }
+        }
+
+        It 'is skipped, not thrown, when the domain has no DNS name' {
+            Use-Ad
+            $state = [PSCustomObject]@{
+                Domain = [PSCustomObject]@{ DnsRoot = '' }
+                RootDSE = [PSCustomObject]@{ ConfigurationNamingContext = $script:config }
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                ProtocolEvidence = $script:evidence
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter { $SkippedCustomReason -match 'DNS name' }
         }
 
         It 'is skipped when Maester did not return the domain' {

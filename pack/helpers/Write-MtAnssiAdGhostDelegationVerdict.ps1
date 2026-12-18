@@ -30,7 +30,8 @@ function Write-MtAnssiAdGhostDelegationVerdict {
     )
 
     $ghost = @($Read.Account | Where-Object { $_.Ghost.Count -gt 0 })
-    $names = @($Read.Account.Ghost).Count
+    $names = @($Read.Account.Ghost | ForEach-Object { ([string]$_).ToLowerInvariant() } |
+            Sort-Object -Unique).Count
     $open = @(Get-MtAnssiAdGhostOpenText -Read $Read)
     $tail = ((@($open) + @($Read.ReadNote, $ListObject.Note) | Where-Object { $_ }) -join ' ')
 
