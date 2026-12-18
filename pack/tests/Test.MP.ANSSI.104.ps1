@@ -8,7 +8,8 @@
     CA publishes, that needs no approval, and whose certificates can be used for any purpose:
     the template has no extended key usage or the Any Purpose usage, and the requester does not
     name the certificate. Such a certificate can be used to log on as its owner, to sign code or
-    to authenticate a server, and one without usage also to issue certificates (ESC2).
+    to authenticate a server, and, when the template also makes it a CA certificate
+    (CT_FLAG_IS_CA, 0x80 in the flags attribute), to issue certificates (ESC2).
 
     The case in which the requester names the certificate is ANSSI-AD-003, which reports it, so
     this test leaves it out. A template that needs a manager approval or authorized signatures
@@ -61,7 +62,7 @@
         -Kind AnyPurpose -Text @{
         Scope = 'published certificate templates that give a certificate for any purpose'
         Risk  = 'They give a certificate that can be used for any purpose, to log on as the ' +
-        'requester, and when it has no usage at all, to issue certificates.'
+        'requester, and, when the template makes it a CA certificate, to issue certificates.'
         Pass  = 'No principal outside the privileged set may enroll in the {0} published ' +
         'certificate templates that give a certificate for any purpose.'
     }

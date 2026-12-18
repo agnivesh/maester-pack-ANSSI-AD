@@ -23,13 +23,15 @@ Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
             -Severity 'High'
     }
 
+    # SubCA, CA and CrossCA have no usage but let the requester name the certificate (MS-CRTD):
+    # 003 judges them, as they cannot be enrolled in by ordinary accounts, they pass there too.
     It 'passes with the templates that Windows installs' {
         Use-DefaultForest
 
         Test-MtAnssiAdPkiAnyPurposeTemplate | Should -Be $true
 
-        Assert-Detail -Result ('the 1 published certificate templates[\s\S]*' +
-            '2 templates of this kind are published by no CA')
+        Assert-Detail -Result 'the 0 published certificate templates' `
+            -Without 'published by no CA'
     }
 
     It 'is skipped, and says why, when the container of the CAs <Name>' -ForEach @(
