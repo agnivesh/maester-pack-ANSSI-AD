@@ -38,12 +38,8 @@ function Get-MtAnssiAdFutureDateObject {
         $date = @{}
         foreach ($name in 'whenCreated', 'whenChanged') {
             $text = [string]@($item.Attribute[$name])[0]
-            $parsed = [datetime]::MinValue
-            $isTime = $text -match '^\d{14}(\.\d+)?Z$' -and [datetime]::TryParseExact(
-                $text.Substring(0, 14), 'yyyyMMddHHmmss', [cultureinfo]::InvariantCulture,
-                [System.Globalization.DateTimeStyles]::AssumeUniversal -bor
-                [System.Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$parsed)
-            if ($isTime) { $date[$name] = $parsed }
+            $parsed = ConvertFrom-MtAnssiAdGeneralizedTime -Text $text
+            if ($null -ne $parsed) { $date[$name] = $parsed }
         }
         if ($date.Count -lt 2) { $unparsed++ }
         $which = @('whenCreated', 'whenChanged' | Where-Object {

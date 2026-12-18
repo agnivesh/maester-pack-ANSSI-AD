@@ -45,12 +45,8 @@ function Read-MtAnssiAdDirectoryTime {
     $attribute = $entry.Attributes['currentTime']
     $text = ''
     if ($null -ne $attribute) { $text = [string]@($attribute.GetValues([string]))[0] }
-    $time = [datetime]::MinValue
-    $isTime = $text -match '^\d{14}(\.\d+)?Z$' -and [datetime]::TryParseExact(
-        $text.Substring(0, 14), 'yyyyMMddHHmmss', [cultureinfo]::InvariantCulture,
-        [System.Globalization.DateTimeStyles]::AssumeUniversal -bor
-        [System.Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$time)
-    if (-not $isTime) {
+    $time = ConvertFrom-MtAnssiAdGeneralizedTime -Text $text
+    if ($null -eq $time) {
         throw "The root DSE of $($endpoint.Server) gave no usable currentTime ('$text')."
     }
     return [pscustomobject]@{ Time = $time; Server = $endpoint.Server }
