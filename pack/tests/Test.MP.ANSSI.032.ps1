@@ -48,7 +48,6 @@
     param()
 
     Write-Verbose 'Starting Test-MtAnssiAdPrivilegedMemberCount'
-
     $adState = Get-MtADDomainState -Categories @(
         'Domain', 'Users', 'Computers', 'Groups', 'Configuration',
         'DomainControllers', 'Forest')
