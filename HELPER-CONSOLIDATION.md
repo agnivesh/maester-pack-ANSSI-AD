@@ -115,3 +115,15 @@ each, `main` without this slice against this branch): before (386 files) median 
 (344 files) median 4208 ms. The after runs include two outliers (5629 and 5711 ms), so this is
 noise rather than a slowdown: slice 3, like slice 2, shows no measurable load-time gain. The stop rule
 above applies, so decide whether to continue before starting the remaining slices.
+
+## Slice for #89: Conversion, Dns, DirectoryRead, ObjectClass, Trust, DnReference, Delegation, Silo, Selection
+
+66 helpers are merged verbatim into nine files in `pack/helpers/`: `Conversion.ps1` (20),
+`Dns.ps1` (11), `DirectoryRead.ps1` (9), `ObjectClass.ps1` (8), `Trust.ps1` (4),
+`DnReference.ps1` (4), `Delegation.ps1` (3), `Silo.ps1` (4) and `Selection.ps1` (3); the
+PowerShell AST text of every function is identical to its original (398 functions in the base
+and in the tree, 0 different). `DirectoryRead.ps1` also takes `Get-MtAnssiAdCriticalObjectScope`,
+CriticalTarget and DirectUser helpers. There is no `Krbtgt.ps1` on this branch: its one helper,
+`Get-MtAnssiAdKrbtgtLink`, goes into `Rodc.ps1` with #88, because only two RODC helpers call it.
+No reference to a deleted path remains in `unit`, `tools`, `pack` or the documentation.
+`pack/helpers/` holds 245 files (302 before, counted with `git ls-files`).
