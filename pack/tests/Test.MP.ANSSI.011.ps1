@@ -85,7 +85,8 @@
     $note = if ($unassessed -gt 0) { " $unassessedText" } else { '' }
     $result = "$($accounts.Count) accounts that are not domain controllers are trusted " +
         'for unconstrained delegation. Such an account can act as any user that authenticates ' +
-        "to it, which lets it elevate privileges and compromise the forest.$note $listNote`n`n$table"
+        "to it, which lets it elevate privileges and compromise the forest." +
+        "$note $listNote`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

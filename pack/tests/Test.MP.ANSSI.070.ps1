@@ -83,7 +83,8 @@
     $listNote = Get-MtAnssiAdListObjectNote -State $adState
     $result = "$($objects.Count) of $total users, computers and groups have a SID history. The " +
         'attribute is only needed during domain migrations. Left in place, it keeps access ' +
-        "to resources of the former domain and can be abused to gain access rights. $listNote`n`n$table"
+        "to resources of the former domain and can be abused to gain access rights. " +
+        "$listNote`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

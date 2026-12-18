@@ -50,6 +50,7 @@ BeforeAll {
             Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $rows }.GetNewClosure())
         }
         $state = [PSCustomObject]@{
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
             ProtocolEvidence = [PSCustomObject]@{
                 ResolvedServer = 'dc1.contoso.com'; TlsMode = 'Ldaps'
                 SkipCertificateCheck = $false; DefaultNamingContext = 'DC=contoso,DC=com' }

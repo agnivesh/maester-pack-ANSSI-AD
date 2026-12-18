@@ -43,7 +43,6 @@
     param()
 
     Write-Verbose 'Starting Test-MtAnssiAdUserKerberosDesKeyOnly'
-
     $categories = @('Users', 'Computers', 'ServiceAccounts')
     $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
     $collectionGap = Get-MtAnssiAdMissingDataReason -State $adState -Name $categories
@@ -73,12 +72,12 @@
     Write-Verbose "Accounts restricted to DES: $($desOnly.Count), unread: $unread"
     if ($desOnly.Count -eq 0) {
         if ($collectionGap -or $unread -gt 0) {
-            $skipReason = if ($collectionGap) { $collectionGap } else { $unreadNote }
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $skipReason
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                $collectionGap ? $collectionGap : $unreadNote)
             return $null
         }
-        $summary = 'No user, computer, or service account is restricted to Kerberos DES encryption.'
-        return Write-MtAnssiAdListPass -State $adState -Result $summary
+        return Write-MtAnssiAdListPass -State $adState -Result (
+            'No user, computer, or service account is restricted to Kerberos DES encryption.')
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $desOnly -Column ([ordered]@{
