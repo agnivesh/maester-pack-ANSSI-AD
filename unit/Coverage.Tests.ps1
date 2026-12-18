@@ -109,8 +109,8 @@ Describe 'The checks beyond the ANSSI checklist' {
                 $readme, '(?m)^\| `MP\.ANSSI\.(1\d\d)` \| ([^|]+) \| ([^|]+) \| ([^|]+) \|\r?$'))
     }
 
-    It 'README.md lists <Id> once, with its title, the reason and a source' -AllowNullOrEmptyForEach `
-        -ForEach $addedTests {
+    It 'README.md lists <Id> once, with its title, the reason and a source' `
+        -AllowNullOrEmptyForEach -ForEach $addedTests {
         $number = $Id -replace '^.*\.', ''
         $listed = @($addedRows | Where-Object { $_.Groups[1].Value -eq $number })
         $listed.Count | Should -Be 1
