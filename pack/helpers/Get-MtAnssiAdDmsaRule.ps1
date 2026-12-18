@@ -64,10 +64,7 @@ function Get-MtAnssiAdDmsaRule {
         $rows.Add(@($row[1], $row[2], $type))
     }
     $class = $null
-    if ($For -eq 'Container' -and $Parent.Count -gt 0) {
-        $class = [System.Collections.Generic.HashSet[string]]::new([string[]]$Parent,
-            [System.StringComparer]::OrdinalIgnoreCase)
-    }
+    if ($For -eq 'Container') { $class = Get-MtAnssiAdClassSet -Name $Parent }
     foreach ($row in $rows) {
         [PSCustomObject]@{
             Control = $row[0]; Level = 2; Mask = [uint32]$row[1]; ObjectType = $row[2]
