@@ -6,8 +6,9 @@ function Select-MtAnssiAdOidGroupTemplate {
     .DESCRIPTION
     Keeps a template when one of its issuance policies (msPKI-Certificate-Policy) is linked to a
     group (Get-MtAnssiAdOidGroupLink) and its certificates can be used to log on: its usage is
-    empty, or holds Client Authentication, PKINIT Client Authentication, Smart Card Logon or Any
-    Purpose, as ANSSI-AD-003 judges it. GroupDn names the groups the template gives.
+    empty, or holds Client Authentication, PKINIT Client Authentication, Smart Card Logon, Any
+    Purpose or Any Application Policy, as ANSSI-AD-003 judges it. GroupDn names the groups the
+    template gives.
 
     .PARAMETER TemplateProfile
     The rows of ConvertTo-MtAnssiAdTemplateProfile.
@@ -31,7 +32,8 @@ function Select-MtAnssiAdOidGroupTemplate {
         [hashtable] $Link
     )
 
-    $logon = '1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2', '2.5.29.37.0'
+    $logon = @('1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2') +
+    (Get-MtAnssiAdAnyPurposeOid)
     foreach ($item in $TemplateProfile) {
         $canLogOn = $item.Usage.Count -eq 0 -or @($item.Usage | Where-Object {
                 $logon -contains $_ }).Count -gt 0

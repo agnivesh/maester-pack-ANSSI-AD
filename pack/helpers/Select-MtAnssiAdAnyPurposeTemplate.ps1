@@ -5,8 +5,9 @@ function Select-MtAnssiAdAnyPurposeTemplate {
 
     .DESCRIPTION
     Keeps a template when its usage is empty (no limit, as for a subordinate CA certificate) or
-    holds Any Purpose (2.5.29.37.0), and the requester does not name the certificate. When the
-    requester does (subject 0x1 or alternative name 0x10000), ANSSI-AD-003 reports the template,
+    holds Any Purpose or Any Application Policy (Get-MtAnssiAdAnyPurposeOid), and the requester
+    does not name the certificate. When the requester does (subject 0x1 or alternative name
+    0x10000), ANSSI-AD-003 reports the template,
     since such a certificate can always be used to log on, and it is left out here. A template
     whose name flags were not returned is kept with Unread set: it may be one that 003 reports.
 
@@ -26,8 +27,10 @@ function Select-MtAnssiAdAnyPurposeTemplate {
         [object[]] $TemplateProfile
     )
 
+    $anyPurpose = Get-MtAnssiAdAnyPurposeOid
     foreach ($item in $TemplateProfile) {
-        $isAny = $item.Usage.Count -eq 0 -or $item.Usage -contains '2.5.29.37.0'
+        $isAny = $item.Usage.Count -eq 0 -or @($item.Usage | Where-Object {
+                $anyPurpose -contains $_ }).Count -gt 0
         if (-not $isAny) { continue }
         if ($item.IsNameFlagRead -and ($item.NameFlag -band 0x10001) -ne 0) { continue }
         $item | Add-Member -NotePropertyName Unread -NotePropertyValue (-not $item.IsNameFlagRead) `

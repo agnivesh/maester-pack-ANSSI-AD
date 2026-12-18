@@ -21,6 +21,7 @@ Describe 'Select-MtAnssiAdOidGroupTemplate' {
         @{ Name = 'for smart card logon'; Usage = @('1.3.6.1.4.1.311.20.2.2') }
         @{ Name = 'for PKINIT'; Usage = @('1.3.6.1.5.2.3.4') }
         @{ Name = 'for any purpose'; Usage = @('2.5.29.37.0') }
+        @{ Name = 'for any application policy'; Usage = @('1.3.6.1.4.1.311.10.12.1') }
         @{ Name = 'that is empty'; Usage = @() }
     ) {
         $result = Select-Linked -Usage $Usage

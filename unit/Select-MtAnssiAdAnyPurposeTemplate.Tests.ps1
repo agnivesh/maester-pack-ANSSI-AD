@@ -18,6 +18,8 @@ Describe 'Select-MtAnssiAdAnyPurposeTemplate' {
     It 'keeps a template <Name>' -ForEach @(
         @{ Name = 'without usage'; Usage = @() }
         @{ Name = 'with Any Purpose'; Usage = @('1.3.6.1.5.5.7.3.2', '2.5.29.37.0') }
+        @{ Name = 'with Any Application Policy'
+            Usage = @('1.3.6.1.5.5.7.3.2', '1.3.6.1.4.1.311.10.12.1') }
     ) {
         (Select-Any -Usage $Usage).Count | Should -Be 1
     }

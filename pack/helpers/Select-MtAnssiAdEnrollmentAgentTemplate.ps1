@@ -5,9 +5,10 @@ function Select-MtAnssiAdEnrollmentAgentTemplate {
 
     .DESCRIPTION
     Keeps a template when its usage holds Certificate Request Agent (1.3.6.1.4.1.311.20.2.1).
-    A template with an empty usage is not kept, and neither is one that also holds Any Purpose:
-    their certificates are for any purpose, which can serve as an enrollment agent certificate
-    too (SpecterOps, 2022), and Select-MtAnssiAdAnyPurposeTemplate reports them once.
+    A template with an empty usage is not kept, and neither is one that also holds Any Purpose or
+    Any Application Policy: their certificates are for any purpose, which can serve as an
+    enrollment agent certificate too (SpecterOps, 2022), and Select-MtAnssiAdAnyPurposeTemplate
+    reports them once.
 
     .PARAMETER TemplateProfile
     The rows of ConvertTo-MtAnssiAdTemplateProfile.
@@ -25,9 +26,10 @@ function Select-MtAnssiAdEnrollmentAgentTemplate {
         [object[]] $TemplateProfile
     )
 
+    $anyPurpose = Get-MtAnssiAdAnyPurposeOid
     foreach ($item in $TemplateProfile) {
         if ($item.Usage -notcontains '1.3.6.1.4.1.311.20.2.1') { continue }
-        if ($item.Usage -contains '2.5.29.37.0') { continue }
+        if (@($item.Usage | Where-Object { $anyPurpose -contains $_ }).Count -gt 0) { continue }
         $item | Add-Member -NotePropertyName Unread -NotePropertyValue $false -PassThru
     }
 }
