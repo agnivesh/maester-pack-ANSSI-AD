@@ -73,8 +73,11 @@
     }
     # ANSSI grades this warning 2. Warnings use Medium, which Get-MtAnssiAdSeverity gives for 3.
     $mediumLevel = 3
-    $findings = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object `
-            -Rule (Get-MtAnssiAdReplicationRightRule) -Level $mediumLevel |
+    $rule = @(Get-MtAnssiAdReplicationRightRule)
+    $roots = @(ConvertTo-MtAnssiAdRootPermission -Object $read.Object `
+            -ObjectType @($rule.ObjectType | Where-Object { $_ }))
+    $findings = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $roots `
+            -Rule $rule -Level $mediumLevel |
             Where-Object { $_.Control -ne 'Owner' })
     Write-Verbose "Naming contexts: $($read.Object.Count), rights: $($findings.Count)"
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
