@@ -10,7 +10,8 @@ function ConvertTo-MtAnssiAdSchemaClassItem {
     Superior (the lower case names of its own possible superiors) and Instantiable. A defunct
     class and an abstract or auxiliary one (objectClassCategory 2 and 3) cannot have an object,
     so they are not instantiable; a class whose category was not returned is. Defunct says
-    whether the class is defunct. Returns nothing for a row without a name.
+    whether the class is defunct. Ambiguous is $false: Add-MtAnssiAdSchemaClassItem sets it for a
+    name that two classes in use have. Returns nothing for a row without a name.
 
     .PARAMETER Row
     One classSchema object.
@@ -41,6 +42,7 @@ function ConvertTo-MtAnssiAdSchemaClassItem {
         Superior          = @($superior | Where-Object { $_ } |
                 ForEach-Object { ([string]$_).ToLowerInvariant() })
         Defunct           = $defunct
+        Ambiguous         = $false
         Instantiable      = -not $defunct -and $category -notin '2', '3'
     }
 }

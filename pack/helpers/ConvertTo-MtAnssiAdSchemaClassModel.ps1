@@ -41,7 +41,7 @@ function ConvertTo-MtAnssiAdSchemaClassModel {
             $unassessed.Add([string]$row.DistinguishedName)
             continue
         }
-        Add-MtAnssiAdSchemaClassItem -Class $class -Item $item -Unassessed $unassessed
+        Add-MtAnssiAdSchemaClassItem -Class $class -Item $item
     }
 
     $inferior = @{}
