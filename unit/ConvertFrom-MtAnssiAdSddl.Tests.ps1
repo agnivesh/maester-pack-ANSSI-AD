@@ -36,7 +36,45 @@ Describe 'ConvertFrom-MtAnssiAdSddl' {
         $first.Key | Should -Be $second.Key
     }
 
+    It 'reads the flags and the SACL after a DACL without entries' -ForEach @(
+        @{ Sddl = 'D:PS:(AU;SA;RP;;;WD)'; Flag = @('P') }
+        @{ Sddl = 'D:AIS:(AU;SA;RP;;;WD)'; Flag = @('AI') }
+        @{ Sddl = 'D:S:(AU;SA;RP;;;WD)'; Flag = @() }
+    ) {
+        $result = ConvertFrom-Sddl $Sddl
+
+        @($result.Flag) | Should -Be $Flag
+        @($result.Entry).Count | Should -Be 0
+    }
+
+    It 'reads the protection flags in lower case' {
+        (ConvertFrom-Sddl 'D:pai(A;;GA;;;SY)').Flag | Should -Be @('AI', 'P')
+    }
+
+    It 'gives the same key for a GUID written <Form>' -ForEach @(
+        @{ Form = 'with braces'; Guid = '{ab721a53-1e2f-11d0-9819-00aa0040529b}' }
+        @{ Form = 'without dashes'; Guid = 'ab721a531e2f11d0981900aa0040529b' }
+        @{ Form = 'in upper case'; Guid = 'AB721A53-1E2F-11D0-9819-00AA0040529B' }
+    ) {
+        $plain = (ConvertFrom-Sddl 'D:(OA;;CR;ab721a53-1e2f-11d0-9819-00aa0040529b;;WD)').Entry[0]
+        $other = (ConvertFrom-Sddl "D:(OA;;CR;$Guid;;WD)").Entry[0]
+
+        $other.Key | Should -Be $plain.Key
+    }
+
     It 'gives the same key for an alias and the SID that it stands for' -ForEach @(
+        @{ Alias = 'OW'; Sid = 'S-1-3-4' }
+        @{ Alias = 'WR'; Sid = 'S-1-5-33' }
+        @{ Alias = 'ER'; Sid = 'S-1-5-32-573' }
+        @{ Alias = 'CY'; Sid = 'S-1-5-32-569' }
+        @{ Alias = 'CD'; Sid = 'S-1-5-32-574' }
+        @{ Alias = 'RA'; Sid = 'S-1-5-32-575' }
+        @{ Alias = 'ES'; Sid = 'S-1-5-32-576' }
+        @{ Alias = 'MS'; Sid = 'S-1-5-32-577' }
+        @{ Alias = 'HA'; Sid = 'S-1-5-32-578' }
+        @{ Alias = 'AA'; Sid = 'S-1-5-32-579' }
+        @{ Alias = 'IS'; Sid = 'S-1-5-32-568' }
+        @{ Alias = 'SU'; Sid = 'S-1-5-6' }
         @{ Alias = 'BA'; Sid = 'S-1-5-32-544' }
         @{ Alias = 'RU'; Sid = 'S-1-5-32-554' }
         @{ Alias = 'SY'; Sid = 'S-1-5-18' }
@@ -69,6 +107,17 @@ Describe 'ConvertFrom-MtAnssiAdSddl' {
         $codes = (ConvertFrom-Sddl 'D:(A;;RPWP;;;DA)').Entry[0].Key
 
         $number | Should -Be $codes
+    }
+
+    It 'reads a number with the high bit set, such as 0x80000000, like the code GR' {
+        $number = (ConvertFrom-Sddl 'D:(A;;0x80000000;;;DA)').Entry[0].Key
+        $code = (ConvertFrom-Sddl 'D:(A;;GR;;;DA)').Entry[0].Key
+
+        $number | Should -Be $code
+    }
+
+    It 'says that the rights are not known for a number that is too large' {
+        { ConvertFrom-Sddl 'D:(A;;0x1FFFFFFFF;;;DA)' } | Should -Throw '*rights*not known*'
     }
 
     It 'leaves out the owner, the group and the SACL' {
