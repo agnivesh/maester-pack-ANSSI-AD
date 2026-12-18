@@ -1,6 +1,6 @@
 ﻿This test checks that the attributes in which LAPS stores local administrator passwords are confidential in the schema.
 
-This check is not part of the ANSSI checklist. It was added because, when the confidential bit is missing, any account that can read a computer object can read the local administrator password of that computer, which gives administrator rights on it and often on many others that share the same weakness. Microsoft documents the bit as part of the schema of Windows LAPS.
+This check is not part of the ANSSI checklist. It was added because, when the confidential bit is missing, any account that can read a computer object can read the LAPS attributes of that computer. For a clear-text attribute that is the local administrator password itself, which gives administrator rights on it and often on many others that share the same weakness. For an encrypted attribute it is the encrypted data only. Microsoft documents the bit as part of the schema of Windows LAPS.
 
 #### Remediation action
 
@@ -21,10 +21,10 @@ What the bit means: with it, reading the value needs the extended right "Control
 
 An attribute whose `searchFlags` was not returned, or is not a number, is not assessed and never counts as a pass. A `systemFlags` that was not returned counts as 0, because attributes added by schema extension often have none.
 
-Base schema attributes (`systemFlags` has `0x10`) need two readings, because Microsoft does not say what the directory does with the bit there. Its article on confidential attributes says that a base schema attribute cannot be marked confidential, which suggests that the directory ignores the bit. MS-ADTS 3.1.1.4.4 describes the bit without such an exception, which suggests that the directory honours it. If the directory ignores the bit, a base attribute is exposed with or without it. If it honours the bit, the attribute is exposed without it and protected with it. So:
+Base schema attributes (`systemFlags` has `0x10`) need two readings. Microsoft's Search-Flags page says for the value 128: "Mark attribute as confidential. Ignored for base schema attributes (systemFlags=0x10)." So the directory may ignore the bit there. That page lists the schemas up to Windows Server 2012, which had no Windows LAPS attributes, and MS-ADTS 3.1.1.4.4 describes the bit without such an exception. How a Windows Server 2025 domain controller treats the LAPS attributes of its own schema, if it ships any as base attributes, is not confirmed. If the directory ignores the bit, a base attribute is exposed with or without it. If it honours the bit, the attribute is exposed without it and protected with it. So:
 
 - **Without the bit, it is a finding in both readings.** The result says that it is a base schema attribute, where an administrator cannot set the bit.
-- **With the bit, it is not assessed**, and the test is skipped when nothing else is exposed: no source read settles which reading holds.
+- **With the bit, it is not assessed**, and the test is skipped when nothing else is exposed. The Search-Flags page says the bit is ignored, but it does not cover the schema of Windows Server 2025, so the check does not pass on it.
 
 The documentation gives the Windows LAPS password attributes as schema extensions that `Update-LapsADSchema` adds, and names only `msLAPS-CurrentPasswordVersion`, which holds no password, as part of the Windows Server 2025 schema. So the password attributes are not expected to be base attributes. A forest in which Microsoft ships them as base attributes would be skipped, when they carry the bit, until a lab confirms how the directory treats them. This stays open.
 

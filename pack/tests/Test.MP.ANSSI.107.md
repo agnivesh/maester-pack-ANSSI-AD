@@ -11,7 +11,7 @@ $creds = Get-Credential
 Update-AzureADSSOForest -OnPremCredentials $creds
 ```
 
-Do not run it more than once per forest in a row: Seamless SSO stops working until the issued Kerberos tickets expire. Remove delegation settings from the account and from any other account that is allowed to delegate to it. To move from RC4 to AES, roll over the key first, then set the encryption types of the account (Microsoft: the key must be rolled before the type is changed).
+Do not run it more than once per forest in a row: Seamless SSO stops working until the issued Kerberos tickets expire. Remove delegation settings from the account, and from any other account whose `msDS-AllowedToDelegateTo` names the service names of the feature (the test does not look for such accounts). To move from RC4 to AES, roll over the key first, then set the encryption types of the account (Microsoft: the key must be rolled before the type is changed).
 
 #### How the test works
 
@@ -28,7 +28,7 @@ A `msDS-SupportedEncryptionTypes` that is not set is shown as a note, never as R
 
 Severity: the check is rated High. The result is Medium when the only problem is a password from 31 to 90 days old, because the key is stale but the account is otherwise as Microsoft asks. It is High for a password more than 90 days old or never set, for any delegation on or to the account, and for an encryption type set without AES. With several accounts, the worst one decides.
 
-Not checked: who may change the account. Microsoft asks that only Domain Admins manage the account and that no other account has delegation permissions on it. The test does not read the permissions of the account.
+Not checked: who may change the account, and whether another account is allowed to delegate to the service names of the feature (an `msDS-AllowedToDelegateTo` on another account that names them is not looked for; only the account itself and the resource-based delegation to it are read). Microsoft asks that only Domain Admins manage the account and that no other account has delegation permissions on it. The test does not read the permissions of the account.
 
 A value the verdict needs that was not read (`pwdLastSet`, `userAccountControl`, or a delegation descriptor that cannot be parsed) is never a pass. When another problem is found, the test fails and names what was not assessed; otherwise it is skipped.
 
