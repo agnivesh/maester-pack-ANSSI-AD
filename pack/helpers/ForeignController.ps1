@@ -137,6 +137,7 @@ function Add-MtAnssiAdForeignEntry {
         $Result.Unmatched++
     }
     $short = [string]$Entry.Name
+    if (-not $short) { $short = ($dnsName -split '\.')[0] }
     if ($short -and -not $LocalName.ContainsKey($short)) { $Result.Host[$short] = $label }
 }
 
@@ -217,8 +218,10 @@ function Get-MtAnssiAdGuidControllerTarget {
     .DESCRIPTION
     The forms are ldap/<guid>._msdcs.<forest> and the replication service
     E3514235-4B06-11D1-AB04-00C04FC2DCD2/<guid>/<domain>. A domain controller of the scanned
-    domain holds its names as service principal names, so a name in that form that no such account
-    holds names a domain controller of another domain, or one that no longer exists. The GUID of
+    domain holds its names as service principal names, so a name in that form whose GUID no such
+    account holds names a domain controller of another domain, or one that no longer exists. The
+    GUIDs are compared without regard to case, and not the whole names, so that a trailing dot or
+    another domain part does not make a controller of this domain look unknown. The GUID of
     a controller of another domain is not in the data Maester collects.
 
     .PARAMETER Row
@@ -243,12 +246,47 @@ function Get-MtAnssiAdGuidControllerTarget {
         [hashtable] $ControllerSpn
     )
 
-    $guid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+    $guid = '(?<g>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})'
     $form = "(?i)^(?:ldap/$guid\._msdcs\.|E3514235-4B06-11D1-AB04-00C04FC2DCD2/$guid(?:/|\z))"
+    $known = @{}
+    foreach ($spn in $ControllerSpn.Keys) {
+        if ($spn -match $form) { $known[$Matches['g']] = $true }
+    }
     foreach ($item in $Row) {
         foreach ($spn in @($item.Attribute['msDS-AllowedToDelegateTo'])) {
-            if ($spn -match $form -and -not $ControllerSpn.ContainsKey([string]$spn)) { $spn }
+            if ($spn -match $form -and -not $known.ContainsKey($Matches['g'])) { $spn }
         }
+    }
+}
+
+function Select-MtAnssiAdTransitionRow {
+    <#
+    .SYNOPSIS
+    Keeps the accounts that may have protocol transition.
+
+    .DESCRIPTION
+    An account whose userAccountControl was read and lacks TRUSTED_TO_AUTH_FOR_DELEGATION
+    (0x1000000) cannot use protocol transition, whatever its targets are, and is left out.
+
+    .PARAMETER Row
+    The rows returned by Search-MtAnssiAdLdap with userAccountControl.
+
+    .EXAMPLE
+    Select-MtAnssiAdTransitionRow -Row $rows
+
+    Returns the rows whose flags were not read or have protocol transition.
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [AllowNull()] [AllowEmptyCollection()]
+        [object[]] $Row
+    )
+
+    foreach ($item in $Row) {
+        $flags = ConvertTo-MtAnssiAdUserAccountControl `
+            -Value @($item.Attribute['userAccountControl'])[0]
+        if ($null -eq $flags -or ($flags -band 0x1000000) -ne 0) { $item }
     }
 }
 

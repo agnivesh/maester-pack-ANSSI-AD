@@ -384,7 +384,8 @@ function Get-MtAnssiAdDcDelegation {
     without msDS-AllowedToDelegateTo values (Format-MtAnssiAdUnreadDelegation; empty when there
     are none), ReadNote says how the pack read them and which domain controllers it considered
     (Format-MtAnssiAdForeignController), and ForeignGap says why the check must not pass: entries
-    without a host name, or targets named by a GUID that no known controller holds. The
+    without a host name, or targets named by a GUID that no known controller holds; with
+    ProtocolTransitionOnly only for the accounts that may have protocol transition. The
     domain controller entries of the configuration partition that have no computer account here,
     those of other domains, are matched by host name.
 
@@ -456,7 +457,9 @@ function Get-MtAnssiAdDcDelegation {
         -Subject "The $($rows.Count) accounts with constrained delegation"
     $result = Add-MtAnssiAdPrivilegedTarget -Result $result -Row $rows `
         -Controller $controllers -Privileged $Privileged -ForeignHost $foreign.Host
-    $text = Format-MtAnssiAdForeignController -Foreign $foreign -Row $rows `
+    $gapRow = $rows
+    if ($ProtocolTransitionOnly) { $gapRow = @(Select-MtAnssiAdTransitionRow -Row $rows) }
+    $text = Format-MtAnssiAdForeignController -Foreign $foreign -Row $gapRow `
         -ControllerSpn (Get-MtAnssiAdControllerName -Controller $controllers).Spn
     $result.ForeignGap = $text.Gap
     $result.ReadNote = "$($result.ReadNote) $($text.Note)".Trim()

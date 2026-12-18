@@ -164,6 +164,30 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
         }
     }
 
+    Context 'accounts that cannot have protocol transition' {
+        It 'passes with <Why>, since no account that may have protocol transition is affected' `
+            -ForEach @(
+            @{ Why = 'an entry without a host name'; Target = 'cifs/app1.contoso.com'
+                NoHost = $true }
+            @{ Why = 'a target in GUID form no known controller holds'
+                Target = 'ldap/11111111-2222-3333-4444-555555555555._msdcs.contoso.com'
+                NoHost = $false }
+        ) {
+            $other = if ($NoHost) { Get-ForeignEntry -DnsHostName '' } else { Get-ForeignEntry }
+            Use-Ad -Entry @((Get-EntryFixture), $other) -Row @(
+                Get-Row -Target @($Target) -Uac '512')
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $true
+        }
+
+        It 'is skipped when the flags of the account were not read' {
+            Use-Ad -Entry @((Get-EntryFixture), (Get-ForeignEntry -DnsHostName '')) `
+                -Row @(Get-Row -Target @('cifs/app1.contoso.com') -Uac $null)
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'List Object mode' {
         It '<Verb> when the mode is on, and says why' -ForEach @(
             @{ Verb = 'is skipped'; Target = 'cifs/app1.contoso.com'; Expected = $null }

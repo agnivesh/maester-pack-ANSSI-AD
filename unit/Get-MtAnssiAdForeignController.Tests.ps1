@@ -87,6 +87,12 @@ Describe 'Get-MtAnssiAdForeignController' {
         $result.Host.ContainsKey('dc2.child.contoso.com') | Should -BeTrue
     }
 
+    It 'takes the first label of the host name as the short name of an entry without a name' {
+        $result = Find-Foreign -Entry @(Get-Entry -Name '')
+
+        $result.Host.ContainsKey('dc2') | Should -BeTrue
+    }
+
     It 'returns nothing for no entries' {
         $result = Find-Foreign -Entry @()
 
@@ -132,6 +138,20 @@ Describe 'Get-MtAnssiAdGuidControllerTarget' {
         }
 
         $found.Count | Should -Be $Count
+    }
+
+    It 'leaves out a target whose GUID a controller account holds: <Spn>' -ForEach @(
+        @{ Spn = 'ldap/7A1F3C2E-0B4D-4E5F-9A8B-1C2D3E4F5A6B._msdcs.contoso.com.' }
+        @{ Spn = 'E3514235-4B06-11D1-AB04-00C04FC2DCD2/7a1f3c2e-0b4d-4e5f-9a8b-1c2d3e4f5a6b' }
+    ) {
+        $found = InModuleScope Maester -Parameters @{ Spn = $Spn } {
+            param($Spn)
+            $row = [PSCustomObject]@{ Attribute = @{ 'msDS-AllowedToDelegateTo' = @($Spn) } }
+            $held = 'ldap/7a1f3c2e-0b4d-4e5f-9a8b-1c2d3e4f5a6b._msdcs.contoso.com'
+            , @(Get-MtAnssiAdGuidControllerTarget -Row @($row) -ControllerSpn @{ $held = $true })
+        }
+
+        $found.Count | Should -Be 0
     }
 
     It 'leaves out a target that a controller account holds, whatever its case' {

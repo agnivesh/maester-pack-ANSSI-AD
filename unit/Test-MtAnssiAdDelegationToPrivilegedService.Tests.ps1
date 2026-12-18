@@ -313,6 +313,19 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
         }
     }
 
+    Context 'target in GUID form that a controller of this domain holds' {
+        It 'fails without the GUID gap for <Spn>, a name of a controller of this domain' `
+            -ForEach @(
+            @{ Spn = 'ldap/7A1F3C2E-0B4D-4E5F-9A8B-1C2D3E4F5A6B._msdcs.contoso.com.' }
+            @{ Spn = 'E3514235-4B06-11D1-AB04-00C04FC2DCD2/7a1f3c2e-0b4d-4e5f-9a8b-1c2d3e4f5a6b' }
+        ) {
+            Use-Ad -Entry @((Get-EntryFixture), (Get-ForeignEntry)) -Row @(Get-Row -Target @($Spn))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter { $Result -notmatch 'by GUID' }
+        }
+    }
+
     Context 'service of a privileged account' {
         It 'fails for a service principal name of a privileged user, whatever its case' {
             $user = Get-FixtureObject -Name 'alice' -Rid '1100' -Extra @{

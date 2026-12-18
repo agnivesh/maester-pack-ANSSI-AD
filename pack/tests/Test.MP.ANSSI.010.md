@@ -72,8 +72,9 @@ What the test does not check:
 
 The test does not pass on data it could not read:
 
-- A domain controller entry that has no host name cannot be matched. When an account has a
-  delegation and the test finds nothing, it is skipped and gives their number; when it finds one
+- A domain controller entry that has no host name cannot be matched. When an account that may have
+  protocol transition has a delegation (one whose `userAccountControl` was read and lacks
+  `TRUSTED_TO_AUTH_FOR_DELEGATION` cannot) and the test finds nothing, it is skipped and gives their number; when it finds one
   anyway, it fails and gives their number.
 - A target in GUID form (`ldap/<guid>._msdcs.<forest>` or the replication service) that no
   controller account of this domain holds may name a controller of another domain, whose GUID
