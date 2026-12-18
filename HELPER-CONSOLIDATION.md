@@ -116,6 +116,28 @@ each, `main` without this slice against this branch): before (386 files) median 
 noise rather than a slowdown: slice 3, like slice 2, shows no measurable load-time gain. The stop rule
 above applies, so decide whether to continue before starting the remaining slices.
 
+## Slice for #85: Pki.ps1, PasswordAndUac.ps1, Spn.ps1
+
+30 helpers are merged verbatim into `pack/helpers/Pki.ps1`, 12 into
+`pack/helpers/PasswordAndUac.ps1` and 5 into `pack/helpers/Spn.ps1`; the PowerShell AST text of
+every function is identical to its original (398 functions before and after,
+0 different). The issue estimated 28, 8 and 5 helpers; the assignment gives 30, 12 and 5
+because helpers were added since the issue was written and the assignment rules were re-applied.
+No assignment departs from the table. `Spn.ps1` was listed earlier among the small targets that
+stay separate while cohesive; it is a new file of its own here. No unit test imports any of the
+deleted files by path.
+
+A byte-order mark at the start of two of the source files was dropped.
+It marks the encoding of a file and is not part of the function; in the middle of a file it would
+hide the function after it.
+
+Load time was measured once for all the slices from #85 to #89, because single slices showed only
+noise: every helper dot-sourced in a fresh `pwsh`, layouts in rotating order, n = 9 each. The 302
+files that `main` holds after the second and third slice: median 3128 ms (2695-3626). The same 398
+functions in 26 files: median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not
+the final one, and the ranges overlap, so read it as a small gain at most. The maintainer waived the
+stop rule above for these slices: their purpose is easier navigation, not load time.
+
 ## Slice for #87: SecurityDescriptor.ps1, AccountClassification.ps1, DomainController.ps1
 
 49 helpers are merged verbatim into three files: 19 in `pack/helpers/SecurityDescriptor.ps1`,
@@ -133,9 +155,4 @@ A byte-order mark at the start of one of the source files was dropped.
 It marks the encoding of a file and is not part of the function; in the middle of a file it would
 hide the function after it.
 
-Load time was measured once for all the slices from #85 to #89, because single slices showed only
-noise: every helper dot-sourced in a fresh `pwsh`, layouts in rotating order, n = 9 each. The 302
-files that `main` holds after the second and third slice: median 3128 ms (2695-3626). The same 398
-functions in 26 files: median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not
-the final one, and the ranges overlap, so read it as a small gain at most. The maintainer waived the
-stop rule above for these slices: their purpose is easier navigation, not load time.
+Load time: measured together with the slice for #85, see there.
