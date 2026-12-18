@@ -6,17 +6,17 @@
     .DESCRIPTION
     Reads the schema for the attributes of Windows LAPS and of the older Microsoft LAPS that hold
     a local administrator password, and fails when one of them lacks the confidential bit (0x80)
-    in its searchFlags. The severity is High when a clear-text attribute lacks it and Medium when
-    only encrypted attributes do. Without the bit, everybody who can read the computer object can read the
+    in its searchFlags. Without the bit, everybody who can read the computer object can read the
     password, or the encrypted password for an encrypted attribute. The result table shows the
-    attributes without the bit.
+    attributes without the bit. Severity: High for a clear-text attribute, Medium when only
+    encrypted ones lack the bit.
 
     This check is not part of the ANSSI checklist.
 
-    The test passes when the schema has none of these attributes, and says so. It is skipped when
-    the schema could not be read, when a returned attribute cannot be assessed (searchFlags
-    missing, or a base schema attribute, where the directory ignores the bit), or when List Object
-    mode may hide an attribute and none is exposed.
+    The test passes when the schema has none of these attributes, and says so. It is skipped
+    when the schema could not be read, when a returned attribute cannot be assessed (searchFlags
+    missing, or a base schema attribute), or when List Object mode may hide one and none is
+    exposed.
 
     .EXAMPLE
     Test-MtAnssiAdLapsConfidential
