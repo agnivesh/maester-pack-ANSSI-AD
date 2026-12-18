@@ -8,7 +8,8 @@ function Get-MtAnssiAdDuplicateDnsZoneGap {
     partitions that the domain controller does not hold, the crossRef objects that were returned
     without their name or class (a partition may have been missed), the DNS objects with a
     distinguished name the pack cannot read, a read that failed in a custom partition, the case
-    that no zone was found at all, and List Object mode that may hide a zone.
+    that no zone was found at all (objects that are not zones aside), and List Object mode that
+    may hide a zone.
 
     .PARAMETER Scope
     The result of Get-MtAnssiAdDnsZoneScope.
@@ -50,7 +51,7 @@ function Get-MtAnssiAdDuplicateDnsZoneGap {
         $gap.Add("$($Result.Unparsed) DNS object(s) have a distinguished name the pack cannot " +
             'read, so they were not compared.')
     }
-    if (@($Read.Row).Count -eq 0) {
+    if ($Result.Compared -eq 0 -and $Result.Unparsed -eq 0) {
         $gap.Add('No DNS zone stored in Active Directory was found: the identity may lack read ' +
             'access, or DNS may not be stored in Active Directory.')
     }

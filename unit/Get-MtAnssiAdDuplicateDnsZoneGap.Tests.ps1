@@ -8,9 +8,9 @@
         )
         $scopeValue = [PSCustomObject]@{ Unhosted = @(); UnreadCrossRef = @() }
         foreach ($key in $Scope.Keys) { $scopeValue.$key = $Scope[$key] }
-        $readValue = [PSCustomObject]@{ Row = @('a'); Failure = '' }
+        $readValue = [PSCustomObject]@{ Failure = '' }
         foreach ($key in $Read.Keys) { $readValue.$key = $Read[$key] }
-        $resultValue = [PSCustomObject]@{ Unparsed = 0 }
+        $resultValue = [PSCustomObject]@{ Compared = 1; Unparsed = 0 }
         foreach ($key in $Result.Keys) { $resultValue.$key = $Result[$key] }
         InModuleScope Maester -Parameters @{
             Scope = $scopeValue; Read = $readValue; Result = $resultValue; List = $ListObjectGap
@@ -44,7 +44,12 @@ Describe 'Get-MtAnssiAdDuplicateDnsZoneGap' {
     }
 
     It 'says that no zone was found' {
-        (Get-Gap -Read @{ Row = @() }) | Should -Match 'No DNS zone stored in Active Directory'
+        (Get-Gap -Result @{ Compared = 0 }) |
+            Should -Match 'No DNS zone stored in Active Directory'
+    }
+
+    It 'does not say that no zone was found when a name could not be read' {
+        @(Get-Gap -Result @{ Compared = 0; Unparsed = 1 }).Count | Should -Be 1
     }
 
     It 'gives the failure of a custom partition and the List Object mode, trimmed' {

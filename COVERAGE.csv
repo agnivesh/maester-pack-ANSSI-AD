@@ -85,3 +85,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 083,warning_reversible_password,Accounts with passwords stored using reversible encryption,3,MP.ANSSI.083,No account should store its password with reversible encryption,Full,
 084,warning_misc_metadata_date,AD objects created or modified in the future,1,MP.ANSSI.084,No object should be dated later than the domain controller time,Full,
 085,warning_dnszone_duplicated_zones,Duplicated DNS zones,1,MP.ANSSI.085,A DNS zone should be stored in a single Active Directory partition,Partial,"Compares the partitions that the connected domain controller holds, for the domain scanned. The partitions of other domains and those the controller does not hold are not compared."
+086,warning_sd_repl_perm,Security descriptor with replication permissions,2,MP.ANSSI.086,Only privileged principals should hold replica installation and topology rights,Partial,"Judges the roots of the domain, configuration, schema and DNS partitions only (as ANSSI-AD-027); rights of unexpected principals on other objects are not read."
+087,warning_sd_adminsdholder_protec,AdminSDHolder bad configuration,2,MP.ANSSI.087,AdminSDHolder should not inherit permissions,Full,
+089,warning_schema_posssuperiors,Schema class allowing dangerous object creation,2,MP.ANSSI.089,"No schema class should allow user, computer or GPO objects below a computer",Full,
+090,warning_display_specifier_sysvol,Display Specifiers on sysvol share,1,MP.ANSSI.090,Display specifiers should not point to scripts on SYSVOL or NETLOGON,Full,
