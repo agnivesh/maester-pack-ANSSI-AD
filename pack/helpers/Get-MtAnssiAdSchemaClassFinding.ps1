@@ -4,10 +4,11 @@ function Get-MtAnssiAdSchemaClassFinding {
     Finds the classes below a parent class from which a dangerous class can be reached.
 
     .DESCRIPTION
-    For each class that can be created directly below the parent, follows the classes that can be
-    created below it (Get-MtAnssiAdSchemaClassReach) and, when one of the target classes is the
-    class itself or is reached, returns Class (its name), Target (the target classes, with a
-    comma) and Path (the shortest way from the parent to the first target, with >).
+    For each class that can be created directly below the parent, looks up whether one of the
+    target classes is the class itself or can be reached from it, and returns Class (its name),
+    Target (the target classes, with a comma) and Path (the shortest way from the parent to the
+    first target, with >). The ways come from Get-MtAnssiAdSchemaClassBackward, one walk for each
+    target, which the caller gives in Backward.
 
     .PARAMETER Model
     The model returned by ConvertTo-MtAnssiAdSchemaClassModel.
@@ -15,11 +16,12 @@ function Get-MtAnssiAdSchemaClassFinding {
     .PARAMETER Parent
     The lower case name of the parent class.
 
-    .PARAMETER Target
-    The lower case names of the dangerous classes (Get-MtAnssiAdSchemaClassTarget).
+    .PARAMETER Backward
+    A hashtable from the lower case name of each target class to its result of
+    Get-MtAnssiAdSchemaClassBackward.
 
     .EXAMPLE
-    Get-MtAnssiAdSchemaClassFinding -Model $model -Parent 'computer' -Target $target
+    Get-MtAnssiAdSchemaClassFinding -Model $model -Parent 'computer' -Backward $backward
 
     Returns the classes below computer that allow a dangerous creation.
     #>
@@ -33,18 +35,17 @@ function Get-MtAnssiAdSchemaClassFinding {
         [string] $Parent,
 
         [Parameter(Mandatory)]
-        [AllowEmptyCollection()]
-        [string[]] $Target
+        [hashtable] $Backward
     )
 
+    $target = @($Backward.Keys | Sort-Object)
     foreach ($child in Get-MtAnssiAdSchemaClassChild -Model $Model -Parent $Parent) {
-        $below = Get-MtAnssiAdSchemaClassReach -Model $Model -Start $child
-        $hit = @($Target | Where-Object { $_ -eq $child -or $below.ContainsKey($_) } |
-                Sort-Object)
+        $hit = @($target | Where-Object { $_ -eq $child -or $Backward[$_].ContainsKey($child) })
         if ($hit.Count -eq 0) { continue }
         $path = [System.Collections.Generic.List[string]]::new()
-        for ($node = $hit[0]; $node -ne $child; $node = $below[$node]) {
-            $path.Insert(0, $Model.Class[$node].Name)
+        for ($node = $child; $node -ne $hit[0];) {
+            $node = $Backward[$hit[0]][$node]
+            $path.Add($Model.Class[$node].Name)
         }
         [pscustomobject]@{
             Class  = $Model.Class[$child].Name

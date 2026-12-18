@@ -7,7 +7,7 @@ function ConvertTo-MtAnssiAdSchemaClassModel {
     Takes the rows of Search-MtAnssiAdLdap with lDAPDisplayName, subClassOf, possSuperiors,
     systemPossSuperiors, objectClassCategory and isDefunct, and returns Class (a hashtable by
     lower case name, each an item of ConvertTo-MtAnssiAdSchemaClassItem with its Chain), Cache
-    (what Get-MtAnssiAdSchemaClassChild and Get-MtAnssiAdSchemaClassReach worked out), Inferior (a
+    (what Get-MtAnssiAdSchemaClassChild and Get-MtAnssiAdSchemaClassBelow worked out), Inferior (a
     hashtable from a lower case class name to the lower case names of the classes that can be
     created below an object of it, by their own possible superiors) and Unassessed (the objects
     without a name and the classes whose chain of superclasses is not known).
@@ -63,6 +63,6 @@ function ConvertTo-MtAnssiAdSchemaClassModel {
     }
     return [pscustomobject]@{
         Class = $class; Inferior = $inferior; Unassessed = [string[]]$unassessed.ToArray()
-        Cache = @{ Child = @{}; Reach = @{} }
+        Cache = @{ Child = @{} }
     }
 }

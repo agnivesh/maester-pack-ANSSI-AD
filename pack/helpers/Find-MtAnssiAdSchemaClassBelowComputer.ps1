@@ -49,10 +49,14 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
     $parent = @($model.Class.Keys | Where-Object {
             $model.Class[$_].Instantiable -and $model.Class[$_].Chain -contains 'computer' } |
             Sort-Object { $_ -ne 'computer' }, { $_ })
+    $backward = @{}
+    foreach ($name in $target) {
+        $backward[$name] = Get-MtAnssiAdSchemaClassBackward -Model $model -Target $name
+    }
     $seen = @{}
     $result.Finding = @(foreach ($name in $parent) {
             foreach ($item in Get-MtAnssiAdSchemaClassFinding -Model $model -Parent $name `
-                    -Target $target) {
+                    -Backward $backward) {
                 if ($seen.ContainsKey($item.Class)) { continue }
                 $seen[$item.Class] = $true
                 $item
