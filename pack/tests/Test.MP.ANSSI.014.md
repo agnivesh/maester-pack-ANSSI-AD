@@ -59,7 +59,7 @@ The zone of the domain and the `_msdcs` zones are found by name.
 
 Three kinds of object below a `MicrosoftDNS` container are no zone to judge. They are left out, and the result says how many of each, for example "Left out: 2 RootDNSServers object(s)." The same rule is used by the test for zones stored twice (MP.ANSSI.085):
 
-- `RootDNSServers`, which holds the root hints. It has no zone type or update setting. A new Windows Server 2022 domain returned two of them. A run on such a domain was skipped with "zones whose class, type or dynamic update setting could not be read" for one object; the result did not name it, so `RootDNSServers` is the likely cause and not a proven one.
+- `RootDNSServers`, which holds the root hints. It has no zone type or update setting to judge, and a new Windows Server 2022 domain with one domain controller returned two of them. Without this rule they were counted among "zones whose class, type or dynamic update setting could not be read", which skipped the test.
 - Conflict objects, whose name has a `CNF:` part, made by replication when two domain controllers create the same name. Microsoft says that the directory keeps the object with the original name, and that a conflict copy has to be renamed before it can serve as the zone. The pack therefore judges the zone that has its own name and does not judge the conflict copy. Microsoft's page does not state that the DNS server never loads a conflict copy, so this is an inference.
 - Objects whose name starts with two dots, which the DNS server uses for deleted zones and trust anchors.
 

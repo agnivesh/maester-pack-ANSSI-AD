@@ -108,6 +108,16 @@ Describe 'Test-MtAnssiAdSchemaDangerousSuperior' {
             }
         }
 
+        It 'passes without the note when computer is no superior of the class' {
+            Use-Ad -NoGroupManagedServiceAccount -Add (Get-ClassRow `
+                    -Name 'msDS-GroupManagedServiceAccount' -Sub 'computer' `
+                    -System 'container', 'organizationalUnit')
+
+            Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'left out' }
+        }
+
         It 'fails for a class that can hold a user and is allowed below the default class' {
             Use-Ad -Add (Get-ClassRow -Name 'x' -Sub 'container' `
                     -Poss 'msDS-GroupManagedServiceAccount')

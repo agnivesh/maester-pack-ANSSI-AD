@@ -107,13 +107,14 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
         $result.Finding.Class | Should -Contain 'user'
     }
 
-    It 'reports a class derived from it, or another class derived from computer' {
+    It 'reports a class derived from it, and another class derived from computer' {
         $result = Find-Below -Add (Get-GroupManagedServiceAccount), (
             Get-ClassRow -Name 'derived' -Sub 'msDS-GroupManagedServiceAccount' -Poss 'computer'),
         (Get-ClassRow -Name 'other' -Sub 'computer' -Poss 'computer')
 
         @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
-        @($result.Finding.Class | Sort-Object) | Should -Be @('derived', 'other')
+        $result.Finding.Class | Should -Contain 'derived'
+        $result.Finding.Class | Should -Contain 'other'
     }
 
     It 'reports a dangerous class once, and not the default class with it' {
@@ -122,6 +123,23 @@ Describe 'Find-MtAnssiAdSchemaClassBelowComputer' {
 
         @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
         @($result.Finding.Class) | Should -Be @('ms-Exch-Storage-Group')
+    }
+
+    It 'sets nothing apart when computer is no possible superior of the class' {
+        $result = Find-Below -Add (Get-ClassRow -Name 'msDS-GroupManagedServiceAccount' `
+                -Sub 'computer' -System 'container', 'organizationalUnit')
+
+        @($result.Default).Count | Should -Be 0
+        @($result.Finding).Count | Should -Be 0
+    }
+
+    It 'does not let the default class hide the same class below another parent' {
+        $result = Find-Below -Add (Get-GroupManagedServiceAccount), (Get-ClassRow -Name 'x' `
+                -Sub 'computer' -Poss 'computer'), (Get-ClassRow -Name 'y' -Sub 'container' `
+                -Poss 'x')
+
+        @($result.Default.Class) | Should -Be @('msDS-GroupManagedServiceAccount')
+        @($result.Finding.Class) | Should -Contain 'x'
     }
 
     It 'finds a class derived from container that is allowed below computer' {

@@ -61,15 +61,19 @@ function Find-MtAnssiAdSchemaClassBelowComputer {
         $backward[$name] = Get-MtAnssiAdSchemaClassBackward -Model $model -Target $name
     }
     $seen = @{}
-    $all = @(foreach ($name in $parent) {
+    $default = [System.Collections.Generic.List[object]]::new()
+    $result.Finding = @(foreach ($name in $parent) {
             foreach ($item in Get-MtAnssiAdSchemaClassFinding -Model $model -Parent $name `
                     -Backward $backward) {
+                if (Test-MtAnssiAdSchemaDefaultClass -Finding $item) {
+                    $default.Add($item)
+                    continue
+                }
                 if ($seen.ContainsKey($item.Class)) { continue }
                 $seen[$item.Class] = $true
                 $item
             }
         })
-    $result.Default = @($all | Where-Object { Test-MtAnssiAdSchemaDefaultClass -Finding $_ })
-    $result.Finding = @($all | Where-Object { -not (Test-MtAnssiAdSchemaDefaultClass -Finding $_) })
+    $result.Default = @($default | Select-Object -First 1)
     return $result
 }

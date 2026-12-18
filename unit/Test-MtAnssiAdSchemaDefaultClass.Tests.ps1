@@ -22,6 +22,12 @@ Describe 'Test-MtAnssiAdSchemaDefaultClass' {
             'computer > msDS-GroupManagedServiceAccount > x > computer') | Should -BeTrue
     }
 
+    It 'is true for the class below its own objects' {
+        Test-Default 'msDS-GroupManagedServiceAccount' (
+            'msDS-GroupManagedServiceAccount > msDS-GroupManagedServiceAccount') |
+            Should -BeTrue
+    }
+
     It 'compares the name without regard to case' {
         Test-Default 'MSDS-GroupManagedServiceAccount' (
             'computer > MSDS-GroupManagedServiceAccount') | Should -BeTrue
