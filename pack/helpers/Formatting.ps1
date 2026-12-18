@@ -364,8 +364,9 @@ function Format-MtAnssiAdDelegationTable {
 
     .DESCRIPTION
     One row per account of Get-MtAnssiAdPrivilegedDelegation, sorted by name, with its type,
-    enabled state, protocol transition and privileged targets. Every cell is escaped by
-    ConvertTo-MtAnssiAdMarkdownTable; a value that was not read shows empty.
+    enabled state, protocol transition and privileged targets. A target on a domain controller
+    that has no computer account in this domain is followed by what it is, in parentheses. Every
+    cell is escaped by ConvertTo-MtAnssiAdMarkdownTable; a value that was not read shows empty.
 
     .PARAMETER Account
     The accounts returned by Get-MtAnssiAdPrivilegedDelegation.
@@ -390,7 +391,7 @@ function Format-MtAnssiAdDelegationTable {
             'Type'                = { $_.Type }
             'Enabled'             = { $_.Enabled }
             'Protocol transition' = { $_.ProtocolTransition }
-            'Privileged targets'  = { @($_.Target) -join ', ' }
+            'Privileged targets'  = { Format-MtAnssiAdDelegationTarget -Account $_ }
         })
 }
 

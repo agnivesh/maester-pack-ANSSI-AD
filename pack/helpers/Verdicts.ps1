@@ -681,7 +681,8 @@ function Write-MtAnssiAdResourceDelegationVerdict {
     another privileged account, with a table, and gives the number of objects whose account name
     was not read. Otherwise skips when there are such objects, since one of them could be a
     krbtgt account, or when another object could belong to a privileged account the pack does
-    not know (TargetGap, which ReadNote states). Passes when neither is the case.
+    not know (TargetGap, which ReadNote states). Passes when neither is the case, and says that the
+    domain controllers of other domains were not read.
 
     .PARAMETER Read
     The object returned by Read-MtAnssiAdResourceDelegation, without a Reason.
@@ -734,7 +735,9 @@ function Write-MtAnssiAdResourceDelegationVerdict {
     if ($findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "None of the $($Read.ControllerCount) domain controllers, nor a krbtgt account, nor " +
-            "another privileged account, allows resource-based constrained delegation. $note")
+            "another privileged account, allows resource-based constrained delegation. " +
+            "If the forest has other domains, their domain controllers were not read: run the " +
+            "pack there. $note")
         return $true
     }
 

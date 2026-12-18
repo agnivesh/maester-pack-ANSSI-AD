@@ -29,6 +29,17 @@ context, attributes `sAMAccountName`, `objectClass`, `userAccountControl` and
 connection and binds with no credential, as the identity that runs Maester; the result names that
 identity. When Maester was given a credential, the pack cannot use it, and the result says so.
 
+Maester's domain controller entries come from the configuration partition, so they list the
+controllers of every domain of the forest, but only those of the scanned domain have a computer
+account in the collected data. The test also treats the controllers of other domains as privileged
+targets: a target is privileged when its host is the DNS name of such an entry, or its short name
+(the name of its server object), compared without regard to case as for the controllers of this
+domain. The KDC looks a short name up in its own domain first and in the global catalog next, so a
+short name that an ordinary computer of the scanned domain also has is not taken as the controller
+of another domain. The result table marks a target of this kind as a domain controller of another
+domain and names the domain, so that you know which run to look at. The entry of a controller of
+this domain whose computer account was not returned is treated the same way, by host name only.
+
 An SPN has the form `service/host[:port][/name]`. A delegation target is privileged when its
 service is `krbtgt`, when its host is the DNS name or the short name of a domain controller or
 read-only domain controller of the domain, or the host part of any SPN of a domain controller
@@ -62,7 +73,15 @@ What the test does not check:
   the SPNs of its account, such as its IP address or a DNS alias not registered on the account.
 - The host parts of the SPNs of the krbtgt accounts. Their only SPN by default,
   `kadmin/changepw`, names no server; the krbtgt service itself is matched by its class.
-- Domain controllers of other domains of the forest.
+- Targets that name a domain controller of another domain in another way: its IP address, a DNS
+  alias that its account registers, or the GUID of its directory service object (the accounts of
+  other domains are not in the data). A target in GUID form that no controller of this domain
+  holds is counted and can keep the test from passing, see below.
+- Accounts of other domains that delegate to a controller: the pack reads the accounts of the
+  scanned domain only, and `msDS-AllowedToDelegateTo` is not in the global catalog. Run the pack
+  against each domain. The result says so when the forest has controllers of other domains.
+- A target in the DNS name of another domain that matches no controller entry is not reported: it
+  is an ordinary server of that domain.
 - In a child domain, the members of Enterprise Admins of the forest root, who administer the domain
   too. Every pass and every failure says so: run the pack against the forest root domain too.
   Neither run judges an account of this domain that is an administrator only through that group:
@@ -72,6 +91,17 @@ What the test does not check:
 
 The test does not pass on data it could not read:
 
+- A domain controller entry that has no host name cannot be matched by its full host name (its
+  short name still is). When an account has a
+  delegation and the test finds nothing, it is skipped and gives their number; when it finds one
+  anyway, it fails and gives their number.
+- A target in GUID form (`ldap/<guid>._msdcs.<forest>` or the replication service) that no
+  controller account of this domain holds may name a controller of another domain, whose GUID
+  the pack does not read. When the forest has a controller entry without a computer account among
+  those read (a controller of another domain, or one of this domain whose account was not
+  returned), or an entry without host name, the test treats the target as not assessed in the
+  same way. Only when every entry belongs to an account that was read is the target ignored: it
+  can then only be a controller that no longer exists.
 - If the privileged accounts could not be listed, or the list may be incomplete (see
   ANSSI-AD-015), a service the test does not recognize may be privileged. When the test finds
   nothing but an account delegates to another service, it is skipped with the reason. When it

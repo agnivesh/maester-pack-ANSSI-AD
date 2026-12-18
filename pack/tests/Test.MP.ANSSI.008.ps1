@@ -67,7 +67,7 @@
     }
 
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $gapText = (@($read.UnreadText, $listObject.Gap |
+    $gapText = (@($read.UnreadText, $read.ForeignGap, $listObject.Gap |
             Where-Object { $_ } | Where-Object { -not $read.ReadNote.Contains($_) })) -join ' '
     $readNote = ((@($read.ReadNote) + @($listObject.Note |
             Where-Object { $_ } |
