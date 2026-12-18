@@ -87,6 +87,18 @@ Describe 'Merge-MtAnssiAdInheritedRight' {
         $merged[0].DisplayName | Should -Be 'inherited by 1 object below'
     }
 
+    It 'counts an object once when it holds two inherited entries of the right' {
+        $rows = @(Get-Right -Dn 'DC=contoso,DC=com'
+            Get-Right -Dn 'OU=A,DC=contoso,DC=com' -Inherited $true
+            Get-Right -Dn 'OU=A,DC=contoso,DC=com' -Inherited $true
+            Get-Right -Dn 'ou=a,DC=contoso,DC=com' -Inherited $true)
+
+        $merged = @(Merge-Right -Row $rows)
+
+        $merged.Count | Should -Be 1
+        $merged[0].DisplayName | Should -Be 'inherited by 1 object below'
+    }
+
     It 'returns nothing for no rows' {
         @(Merge-Right -Row @()).Count | Should -Be 0
     }

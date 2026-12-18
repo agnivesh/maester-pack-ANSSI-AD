@@ -111,4 +111,27 @@ Describe 'Read-MtAnssiAdDmsaSchema' {
 
         (Read-Schema -Row $rows).Reason | Should -Match 'schemaIDGUID'
     }
+
+    It 'does not call the class absent when a class row came back without a name' {
+        $rows = @(Get-SchemaRow -NoClass) + [PSCustomObject]@{
+            DistinguishedName = 'CN=x,CN=Schema'
+            Attribute         = @{ objectClass = @('top', 'classSchema'); subClassOf = @('top') }
+        }
+
+        $schema = Read-Schema -Row $rows
+
+        $schema.Present | Should -BeFalse
+        $schema.Reason | Should -Match 'without a name'
+    }
+
+    It 'calls the class absent for a schema in which every class has a name' {
+        (Read-Schema -Row (Get-SchemaRow -NoClass)).Reason | Should -BeNullOrEmpty
+    }
+
+    It 'asks for a reason when the name of the class appears twice' {
+        $rows = @(Get-SchemaRow) + (Get-ClassRow -Name 'msDS-DelegatedManagedServiceAccount' `
+                -Sub 'msDS-GroupManagedServiceAccount' -Guid $classGuid)
+
+        (Read-Schema -Row $rows).Reason | Should -Match 'more than once|ambiguous'
+    }
 }

@@ -38,7 +38,7 @@ function Write-MtAnssiAdDmsaVerdict {
 
     $guid = @{ ClassGuid = $Schema.ClassGuid; LinkGuid = $Schema.LinkGuid
         StateGuid = $Schema.StateGuid }
-    $severity = Get-MtAnssiAdDmsaSeverity -State $State
+    $severity = Get-MtAnssiAdDmsaSeverity -State $State -DomainDn $Context.NamingContext.Domain
     $level = $severity.Level
     $containerRule = @(Get-MtAnssiAdDmsaRule -For Container -Parent $Schema.Parent @guid)
     $found = @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $Read.Container `

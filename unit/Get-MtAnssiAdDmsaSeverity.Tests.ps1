@@ -2,18 +2,24 @@ BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     function Get-Severity {
-        param([AllowNull()] [string[]] $System, [switch] $NoController, [switch] $NoComputer)
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSReviewUnusedParameter', 'Unseen',
+            Justification = 'The mock uses it through GetNewClosure.')]
+        param([AllowNull()] [string[]] $System, [switch] $NoController, [switch] $NoComputer,
+            [string[]] $Unseen = @())
         $controller = @(foreach ($item in $System) {
                 [PSCustomObject]@{ Computer = [PSCustomObject]@{ OperatingSystem = $item } }
             })
         Mock Get-MtAnssiAdDomainController -ModuleName Maester -MockWith (
             { $controller }.GetNewClosure())
+        Mock Get-MtAnssiAdUnseenController -ModuleName Maester -MockWith (
+            { $Unseen }.GetNewClosure())
         $state = [PSCustomObject]@{ Computers = @(); DomainControllers = @() }
         if ($NoComputer) { $state.Computers = $null }
         if ($NoController) { $state.DomainControllers = $null }
         InModuleScope Maester -Parameters @{ State = $state } {
             param($State)
-            Get-MtAnssiAdDmsaSeverity -State $State
+            Get-MtAnssiAdDmsaSeverity -State $State -DomainDn 'DC=contoso,DC=com'
         }
     }
 }
@@ -61,5 +67,22 @@ Describe 'Get-MtAnssiAdDmsaSeverity' {
 
         $result.Level | Should -Be 2
         $result.Text | Should -Match 'not a known version older'
+    }
+
+    It 'is High, and says the system was not read, for a controller seen only as an entry' {
+        $result = Get-Severity -System 'Windows Server 2022 Standard' `
+            -Unseen 'CN=DC9,OU=Domain Controllers,DC=contoso,DC=com'
+
+        $result.Level | Should -Be 2
+        $result.Text | Should -Match '1 of 2 domain controllers'
+        $result.Text | Should -Match 'computer account was not returned'
+    }
+
+    It 'asks for the controllers of this domain only' {
+        $null = Get-Severity -System 'Windows Server 2022 Standard'
+
+        Should -Invoke Get-MtAnssiAdUnseenController -ModuleName Maester -ParameterFilter {
+            $DomainDn -eq 'DC=contoso,DC=com'
+        }
     }
 }

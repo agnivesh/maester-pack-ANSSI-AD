@@ -48,8 +48,10 @@ function Read-MtAnssiAdDmsaSchema {
             Where-Object { @($_.Attribute['objectClass']) -contains 'classSchema' })
     $parent = Get-MtAnssiAdDmsaParent -Model (ConvertTo-MtAnssiAdSchemaClassModel `
             -SchemaClass $classRow)
+    $name = $classRow | ForEach-Object { [string]@($_.Attribute['lDAPDisplayName'])[0] }
+    $unnamed = @($name | Where-Object { -not $_ }).Count
     $result.Reason = Get-MtAnssiAdDmsaSchemaReason -Status $parent.Status `
-        -Hidden $read.Hidden.Count
+        -Hidden $read.Hidden.Count -Unnamed $unnamed
     if ($result.Reason -or $parent.Status -eq 'Absent') { return $result }
 
     $result.Present = $true

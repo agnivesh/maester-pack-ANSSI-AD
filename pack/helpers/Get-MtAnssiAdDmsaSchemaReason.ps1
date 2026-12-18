@@ -14,6 +14,9 @@ function Get-MtAnssiAdDmsaSchemaReason {
     .PARAMETER Hidden
     How many objects of the schema hide their class.
 
+    .PARAMETER Unnamed
+    How many classSchema objects came back without lDAPDisplayName.
+
     .EXAMPLE
     Get-MtAnssiAdDmsaSchemaReason -Status 'Unknown' -Hidden 0
 
@@ -23,16 +26,19 @@ function Get-MtAnssiAdDmsaSchemaReason {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)] [string] $Status,
-        [Parameter(Mandatory)] [int] $Hidden
+        [Parameter(Mandatory)] [int] $Hidden,
+        [int] $Unnamed = 0
     )
 
-    if ($Status -eq 'Absent' -and $Hidden -gt 0) {
-        return "$Hidden objects of the schema hide their class, and one of them could be the " +
-        'class msDS-DelegatedManagedServiceAccount, so it cannot be said that the schema has none.'
+    $unseen = $Hidden + $Unnamed
+    if ($Status -eq 'Absent' -and $unseen -gt 0) {
+        return "$Hidden objects of the schema hide their class and $Unnamed class objects came " +
+        'back without a name, and one of them could be the class ' +
+        'msDS-DelegatedManagedServiceAccount, so it cannot be said that the schema has none.'
     }
     if ($Status -eq 'Unknown') {
-        return 'A superclass of the class msDS-DelegatedManagedServiceAccount was not returned, ' +
-        'so where it can be created is not known.'
+        return 'The class msDS-DelegatedManagedServiceAccount appears more than once, or a ' +
+        'superclass of it was not returned, so where it can be created is not known.'
     }
     return ''
 }

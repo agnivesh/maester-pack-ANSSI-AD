@@ -14,6 +14,10 @@ function Get-MtAnssiAdDmsaSeverity {
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Computers and DomainControllers categories.
 
+    .PARAMETER DomainDn
+    The distinguished name of the domain root, to find the controllers that only the sites show
+    (Get-MtAnssiAdUnseenController).
+
     .EXAMPLE
     Get-MtAnssiAdDmsaSeverity -State $adState
 
@@ -22,7 +26,8 @@ function Get-MtAnssiAdDmsaSeverity {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory)] [AllowNull()] [object] $State
+        [Parameter(Mandatory)] [AllowNull()] [object] $State,
+        [Parameter(Mandatory)] [string] $DomainDn
     )
 
     $level = 2
@@ -37,7 +42,9 @@ function Get-MtAnssiAdDmsaSeverity {
     $new = @($system | Where-Object { $_ -like '*2025*' }).Count
     $older = '\bWindows Server (2000|2003|2008|2012|2016|2019|2022)\b'
     $unread = @($system | Where-Object { $_ -notlike '*2025*' -and $_ -notmatch $older }).Count
-    $total = $controller.Count
+    $unseen = @(Get-MtAnssiAdUnseenController -State $State -DomainDn $DomainDn).Count
+    $total = $controller.Count + $unseen
+    $unread += $unseen
     if ($total -eq 0) {
         $text = 'No domain controller was found, so it is not known whether one runs ' +
         'Windows Server 2025.'
@@ -46,6 +53,10 @@ function Get-MtAnssiAdDmsaSeverity {
     } elseif ($unread -gt 0) {
         $text = "The operating system of $unread of $total domain controllers was not read or " +
         'is not a known version older than Windows Server 2025, so one may support dMSAs.'
+        if ($unseen -gt 0) {
+            $text += " $unseen of them appear only as an entry of the sites, and their " +
+            'computer account was not returned.'
+        }
     } else {
         $level = 3
         $text = "No domain controller runs Windows Server 2025 ($total read), so a dMSA " +
