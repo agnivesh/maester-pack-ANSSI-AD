@@ -7,8 +7,8 @@ function Get-MtAnssiAdDelegationDoubt {
     Returns a sentence, or an empty string. Two cases: the host is an IPv6 address
     (Test-MtAnssiAdSpnIpv6; the exact name was looked up first, so an unheld one is not assessed),
     or the target has a port or an instance name and an account holds only the HOST name of the
-    server without them (Get-MtAnssiAdSpnCandidate -Bare), which Microsoft does not document the
-    KDC to accept.
+    server without them (Get-MtAnssiAdSpnCandidate -Bare), or only the HOST name written with a
+    trailing dot (-Dotted). Microsoft does not document the KDC to accept either.
 
     .PARAMETER ServicePrincipalName
     A value of msDS-AllowedToDelegateTo.
@@ -41,6 +41,12 @@ function Get-MtAnssiAdDelegationDoubt {
     if ($bare.Count -gt 0) {
         return 'an account holds the HOST name of the server without the port or instance, and ' +
         'Microsoft does not document whether the KDC accepts that for a name with them'
+    }
+    $dotted = @(Get-MtAnssiAdSpnCandidate -ServicePrincipalName $ServicePrincipalName `
+            -Mapping $Mapping -Dotted | Where-Object { $Registered.ContainsKey($_) })
+    if ($dotted.Count -gt 0) {
+        return 'an account holds the HOST name written with a trailing dot, and Microsoft does ' +
+        'not document whether the KDC treats it like the name without'
     }
     return ''
 }

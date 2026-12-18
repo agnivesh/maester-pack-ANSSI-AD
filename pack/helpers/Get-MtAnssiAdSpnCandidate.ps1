@@ -13,7 +13,8 @@ function Get-MtAnssiAdSpnCandidate {
     With Bare, returns instead the name of the alias without the port and instance
     (host/host), when the class has an alias and the target has a port or an instance. An account
     that holds only that name does not settle the target: Microsoft does not document whether the
-    KDC accepts it.
+    KDC accepts it. The class of the target may be an alias itself (HOST), which the values of the
+    mapping show.
 
     .PARAMETER ServicePrincipalName
     A value of msDS-AllowedToDelegateTo.
@@ -23,6 +24,11 @@ function Get-MtAnssiAdSpnCandidate {
 
     .PARAMETER Bare
     Return the name of the alias without the port and instance.
+
+    .PARAMETER Dotted
+    Return the name of the alias with the same port and instance and a dot after the host: an
+    account may hold it that way, and Microsoft does not document whether the KDC treats the two
+    alike.
 
     .EXAMPLE
     Get-MtAnssiAdSpnCandidate -ServicePrincipalName 'cifs/app1.contoso.com' -Mapping $map
@@ -38,21 +44,25 @@ function Get-MtAnssiAdSpnCandidate {
         [Parameter(Mandatory)]
         [hashtable] $Mapping,
 
-        [switch] $Bare
+        [switch] $Bare,
+
+        [switch] $Dotted
     )
 
     $name = $ServicePrincipalName.Trim().ToLowerInvariant()
-    $hostPart = (Get-MtAnssiAdSpnHost -ServicePrincipalName $name)
-    if (-not $hostPart) { return @() }
-
-    $plain = $name -replace '^([^/]*/[^:/]*?)\.(?=[:/]|$)', '$1'
     $class = ($name -split '/')[0]
-    $alias = $Mapping[$class]
+    if (-not $name.Contains('/') -or -not $class) { return @() }
+
+    $hostPart = Get-MtAnssiAdSpnHost -ServicePrincipalName $name
+    $plain = $name -replace '^([^/]*/[^:/]*?)\.(?=[:/]|$)', '$1'
+    $alias = Get-MtAnssiAdSpnAlias -Class $class -Mapping $Mapping
     $rest = ($plain -split '/', 2)[1]
-    if ($Bare) {
-        if ($alias -and $rest -ne $hostPart) { return @("$alias/$hostPart") }
+    if ($Bare -or $Dotted) {
+        if (-not $alias -or -not $hostPart) { return @() }
+        if ($Dotted) { return @("$alias/" + ($rest -replace '^([^:/]+)', '$1.')) }
+        if ($rest -ne $hostPart) { return @("$alias/$hostPart") }
         return @()
     }
-    $names = @($name, $plain) + @(if ($alias) { "$alias/$rest" })
+    $names = @($name, $plain) + @(if ($Mapping.ContainsKey($class)) { "$alias/$rest" })
     return @($names | Where-Object { $_ } | Select-Object -Unique)
 }

@@ -307,6 +307,29 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
             }
         }
 
+        It 'is skipped for a HOST name with a port when only the name without it is held' {
+            Use-Ad -Row @(Get-Row -Target 'HOST/app.contoso.com:445') -Holder 'host/app.contoso.com'
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'without the port or instance'
+            }
+        }
+
+        It 'is skipped, never a finding, when only the HOST name with a trailing dot is held' {
+            Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com.') -Holder 'host/app.contoso.com.'
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter { $SkippedCustomReason -match 'trailing dot' }
+        }
+
+        It 'does not turn a value without a service class into a finding' {
+            Use-Ad -Row @(Get-Row -Target '/ghost.contoso.com')
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
+            Should -Invoke @detail -ParameterFilter { $SkippedCustomReason -match 'service class' }
+        }
+
         It 'passes for a plain target that is held through HOST' {
             Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com') -Holder 'host/app.contoso.com'
 

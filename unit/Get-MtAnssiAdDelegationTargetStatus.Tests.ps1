@@ -126,6 +126,41 @@ Describe 'Get-MtAnssiAdDelegationTargetStatus' {
         $status.Reason | Should -Match 'IPv6'
     }
 
+    It 'is not assessed for a value without a service class: <Spn>' -ForEach @(
+        @{ Spn = '/ghost.contoso.com' }
+        @{ Spn = ' /ghost.contoso.com' }
+        @{ Spn = 'ghost.contoso.com' }
+    ) {
+        $status = Get-Status -Spn $Spn
+
+        $status.Status | Should -Be 'NotAssessed'
+        $status.Reason | Should -Match 'service class'
+    }
+
+    It 'compares the exact name of <Spn> before it gives up on an empty host' -ForEach @(
+        @{ Spn = 'cifs/::1' }
+        @{ Spn = 'cifs/[::1]' }
+    ) {
+        (Get-Status -Spn $Spn -Registered @{ $Spn = $true }).Status | Should -Be 'Registered'
+        (Get-Status -Spn $Spn).Reason | Should -Match 'IPv6'
+    }
+
+    It 'is not assessed for HOST/app:445 when only HOST/app, the alias itself, is held' {
+        $held = @{ 'host/a.contoso.com' = $true }
+
+        (Get-Status -Spn 'host/a.contoso.com:445' -Registered $held).Status |
+            Should -Be 'NotAssessed'
+    }
+
+    It 'is not assessed when only the HOST name written with a trailing dot is held' {
+        $held = @{ 'host/a.contoso.com.' = $true }
+
+        $status = Get-Status -Spn 'cifs/a.contoso.com.' -Registered $held
+
+        $status.Status | Should -Be 'NotAssessed'
+        $status.Reason | Should -Match 'trailing dot'
+    }
+
     It 'is not assessed for a value that is not a service principal name' {
         (Get-Status -Spn 'ghost').Status | Should -Be 'NotAssessed'
     }

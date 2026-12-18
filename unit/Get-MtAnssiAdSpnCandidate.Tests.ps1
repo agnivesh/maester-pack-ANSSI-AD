@@ -3,10 +3,13 @@ BeforeAll {
 
     function Get-Candidate {
         param([string] $Spn, [hashtable] $Mapping = @{ cifs = 'host'; http = 'host' },
-            [switch] $Bare)
-        InModuleScope Maester -Parameters @{ Spn = $Spn; Mapping = $Mapping; Bare = $Bare } {
-            param($Spn, $Mapping, $Bare)
-            Get-MtAnssiAdSpnCandidate -ServicePrincipalName $Spn -Mapping $Mapping -Bare:$Bare
+            [switch] $Bare, [switch] $Dotted)
+        InModuleScope Maester -Parameters @{
+            Spn = $Spn; Mapping = $Mapping; Bare = $Bare; Dotted = $Dotted
+        } {
+            param($Spn, $Mapping, $Bare, $Dotted)
+            Get-MtAnssiAdSpnCandidate -ServicePrincipalName $Spn -Mapping $Mapping `
+                -Bare:$Bare -Dotted:$Dotted
         }
     }
 }
@@ -62,5 +65,30 @@ Describe 'Get-MtAnssiAdSpnCandidate' {
 
     It 'returns nothing for a value that is not a service principal name' {
         @(Get-Candidate -Spn 'app1').Count | Should -Be 0
+    }
+
+    It 'keeps the exact name when the host is empty, as for an IPv6 address' {
+        Get-Candidate -Spn 'cifs/::1' | Should -Contain 'cifs/::1'
+    }
+
+    It 'returns nothing without a slash' {
+        @(Get-Candidate -Spn 'app1').Count | Should -Be 0
+    }
+
+    It 'gives the bare name for a target of the alias class itself, from the mapping values' {
+        $spn = 'HOST/app.contoso.com:445'
+
+        @(Get-Candidate -Spn $spn -Bare) | Should -Be @('host/app.contoso.com')
+        @(Get-Candidate -Spn $spn -Bare -Mapping @{}) | Should -Be @()
+    }
+
+    It 'gives the HOST name with a trailing dot, with port and instance, when asked' -ForEach @(
+        @{ Spn = 'cifs/app.contoso.com.'; Expected = @('host/app.contoso.com.') }
+        @{ Spn = 'cifs/app.contoso.com'; Expected = @('host/app.contoso.com.') }
+        @{ Spn = 'cifs/app.contoso.com.:445/i'
+            Expected = @('host/app.contoso.com.:445/i') }
+        @{ Spn = 'MSSQLSvc/db.contoso.com.'; Expected = @() }
+    ) {
+        @(Get-Candidate -Spn $Spn -Dotted) | Should -Be $Expected
     }
 }

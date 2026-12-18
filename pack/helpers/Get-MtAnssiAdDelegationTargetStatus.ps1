@@ -9,10 +9,10 @@ function Get-MtAnssiAdDelegationTargetStatus {
     holds it, which can be told only when the scanned domain is the only domain of the forest (a
     service principal name may belong to an account of any domain of the forest) and the host is
     a single label or in the DNS name of the domain (a host elsewhere may belong to another
-    forest). NotAssessed otherwise, with the reason (Get-MtAnssiAdDelegationDoubt): a host that is
+    forest). NotAssessed otherwise, with the reason (Get-MtAnssiAdDelegationReason): no service class, a host that is
     an IP address that no account holds as written, an account that holds only the HOST name
-    without the port or instance of the target, or the mapping of service classes not read, since
-    the class could then have an alias.
+    without the port or instance of the target or with a trailing dot, or the mapping of service
+    classes not read, since the class could then have an alias.
 
     .PARAMETER ServicePrincipalName
     A value of msDS-AllowedToDelegateTo.
@@ -45,11 +45,11 @@ function Get-MtAnssiAdDelegationTargetStatus {
         [Parameter(Mandatory)] [bool] $SingleDomain
     )
 
-    $hostPart = Get-MtAnssiAdSpnHost -ServicePrincipalName $ServicePrincipalName
-    $hostPart = $hostPart.ToLowerInvariant()
-    if (-not $hostPart) {
+    $parts = $ServicePrincipalName.Trim() -split '/', 2
+    if ($parts.Count -lt 2 -or -not $parts[0].Trim()) {
         return [pscustomobject]@{
-            Status = 'NotAssessed'; Reason = 'it is not a service principal name with a host'
+            Status = 'NotAssessed'
+            Reason = 'it is not a service principal name with a service class and a host'
         }
     }
     $alias = if ($null -ne $Mapping) { $Mapping } else { @{} }
@@ -57,12 +57,8 @@ function Get-MtAnssiAdDelegationTargetStatus {
     if (@($names | Where-Object { $Registered.ContainsKey($_) }).Count -gt 0) {
         return [pscustomobject]@{ Status = 'Registered'; Reason = '' }
     }
-    $reason = Get-MtAnssiAdDelegationDoubt -ServicePrincipalName $ServicePrincipalName `
-        -Registered $Registered -Mapping $Mapping
-    if (-not $reason) {
-        $reason = Get-MtAnssiAdUnsettledReason -HostName $hostPart -DnsRoot $DnsRoot `
-            -SingleDomain $SingleDomain -MappingRead ($null -ne $Mapping)
-    }
+    $reason = Get-MtAnssiAdDelegationReason -ServicePrincipalName $ServicePrincipalName `
+        -Registered $Registered -Mapping $Mapping -DnsRoot $DnsRoot -SingleDomain $SingleDomain
     $status = 'Unregistered'
     if ($reason) { $status = 'NotAssessed' }
     return [pscustomobject]@{ Status = $status; Reason = $reason }
