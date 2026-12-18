@@ -66,19 +66,8 @@
     $gap = Get-MtAnssiAdPasswordDateGap -Evidence $adState.ProtocolEvidence `
         -Account @($candidates | Where-Object -Property Assessed -EQ -Value $false) `
         -SafeIdentity $context.SafeIdentity
-    $total = @($adState.Users).Count + @($adState.Computers).Count
-    $notes = @()
-    if ($gap.NeverSet -gt 0) {
-        $notes += "$($gap.NeverSet) account(s) have pwdLastSet 0 (no password set, or one that " +
-        'must be changed at next logon, as the disabled Guest account has by default). Their ' +
-        'password is not older than 3 years, so they are not judged.'
-    }
-    if ($gap.Unread -gt 0) {
-        $notes += "$($gap.Unread) of $total user and computer accounts could not be assessed: " +
-        'the domain controller returned no password date for them and no pwdLastSet 0. ' +
-        $gap.Failure
-    }
-    $note = ($notes -join ' ').Trim()
+    $note = Format-MtAnssiAdPasswordDateNote -Gap $gap `
+        -Total (@($adState.Users).Count + @($adState.Computers).Count)
     $disabled = @($old | Where-Object -Property Enabled -EQ -Value $false)
 
     if ($old.Count -eq 0 -and $gap.Unread -gt 0) {
