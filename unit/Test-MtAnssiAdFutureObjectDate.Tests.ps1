@@ -216,6 +216,8 @@ Describe 'Test-MtAnssiAdFutureObjectDate' {
             $null = Test-MtAnssiAdFutureObjectDate
 
             Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'Found 1 object' -and
+                $Result -match [regex]::Escape('\[click\]\(') -and
                 $Result -notmatch [regex]::Escape('[click](https://evil.example)') -and
                 $Result -notmatch [regex]::Escape('evil.example)|x')
             }
