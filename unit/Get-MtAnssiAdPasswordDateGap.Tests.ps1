@@ -55,6 +55,16 @@ Describe 'Get-MtAnssiAdPasswordDateGap' {
         }
     }
 
+    It 'does not explain an account that Maester did not return, nor one the search does not show' {
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith {
+            @(New-Row -Name 'unknownToMaester') }
+
+        $gap = Get-Gap -Account @((New-Account -Name 'hidden'))
+
+        $gap.NeverSet | Should -Be 0
+        $gap.Unread | Should -Be 1
+    }
+
     It 'does not count a row whose pwdLastSet is not 0 (<Value>)' -ForEach @(
         @{ Value = @('133000000000000000') }
         @{ Value = @('x') }
