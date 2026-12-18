@@ -127,3 +127,10 @@ they were re-derived from the assignment rules against the files present now.
 `Read-MtAnssiAdRodcKrbtgt`, so `Get-MtAnssiAdKrbtgtLink` goes into `Rodc.ps1`. The help example of
 `tools/Invoke-PackAnalyzer.ps1` now names `ForestScope.ps1`, where `Get-MtAnssiAdServer` moved.
 No unit test imports one of these helpers by path.
+
+Load time was measured once for all the slices from #85 to #89, because single slices showed only
+noise: every helper dot-sourced in a fresh `pwsh`, layouts in rotating order, n = 9 each. The 302
+files that `main` holds after the second and third slice: median 3128 ms (2695-3626). The same 398
+functions in 26 files: median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not
+the final one, and the ranges overlap, so read it as a small gain at most. The maintainer waived the
+stop rule above for these slices: their purpose is easier navigation, not load time.
