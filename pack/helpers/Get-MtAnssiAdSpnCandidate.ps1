@@ -53,9 +53,6 @@ function Get-MtAnssiAdSpnCandidate {
         if ($alias -and $rest -ne $hostPart) { return @("$alias/$hostPart") }
         return @()
     }
-    $names = [System.Collections.Generic.List[string]]::new()
-    foreach ($item in @($name, $plain) + @(if ($alias) { "$alias/$rest" })) {
-        if ($item -and -not $names.Contains($item)) { $names.Add($item) }
-    }
-    return $names.ToArray()
+    $names = @($name, $plain) + @(if ($alias) { "$alias/$rest" })
+    return @($names | Where-Object { $_ } | Select-Object -Unique)
 }
