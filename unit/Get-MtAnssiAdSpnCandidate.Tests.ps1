@@ -3,92 +3,94 @@ BeforeAll {
 
     function Get-Candidate {
         param([string] $Spn, [hashtable] $Mapping = @{ cifs = 'host'; http = 'host' },
-            [switch] $Bare, [switch] $Dotted)
-        InModuleScope Maester -Parameters @{
-            Spn = $Spn; Mapping = $Mapping; Bare = $Bare; Dotted = $Dotted
-        } {
-            param($Spn, $Mapping, $Bare, $Dotted)
-            Get-MtAnssiAdSpnCandidate -ServicePrincipalName $Spn -Mapping $Mapping `
-                -Bare:$Bare -Dotted:$Dotted
+            [switch] $Doubt)
+        InModuleScope Maester -Parameters @{ Spn = $Spn; Mapping = $Mapping; Doubt = $Doubt } {
+            param($Spn, $Mapping, $Doubt)
+            Get-MtAnssiAdSpnCandidate -ServicePrincipalName $Spn -Mapping $Mapping -Doubt:$Doubt
         }
     }
 }
 
 Describe 'Get-MtAnssiAdSpnCandidate' {
-    It 'names the SPN itself and the HOST name of a mapped class, in lower case' {
-        $names = Get-Candidate -Spn 'CIFS/App1.Contoso.com'
+    Context 'the names that settle a target (held)' {
+        It 'names the SPN itself and the HOST name of a mapped class, in lower case' {
+            Get-Candidate -Spn 'CIFS/App1.Contoso.com' |
+                Should -Be @('cifs/app1.contoso.com', 'host/app1.contoso.com')
+        }
 
-        $names | Should -Be @('cifs/app1.contoso.com', 'host/app1.contoso.com')
+        It 'keeps the port in the HOST name' {
+            Get-Candidate -Spn 'http/app1.contoso.com:8080' |
+                Should -Be @('http/app1.contoso.com:8080', 'host/app1.contoso.com:8080')
+        }
+
+        It 'keeps the instance in the HOST name' {
+            Get-Candidate -Spn 'cifs/app.contoso.com/instance' |
+                Should -Be @('cifs/app.contoso.com/instance', 'host/app.contoso.com/instance')
+        }
+
+        It 'keeps the port and the instance together' {
+            Get-Candidate -Spn 'cifs/app.contoso.com:445/inst' |
+                Should -Contain 'host/app.contoso.com:445/inst'
+        }
+
+        It 'names only the SPN itself for a class without an alias' {
+            Get-Candidate -Spn 'MSSQLSvc/db1.contoso.com:1433' |
+                Should -Be @('mssqlsvc/db1.contoso.com:1433')
+        }
+
+        It 'keeps the trailing dot, in the SPN and in the HOST name' {
+            Get-Candidate -Spn 'cifs/app1.contoso.com.' |
+                Should -Be @('cifs/app1.contoso.com.', 'host/app1.contoso.com.')
+        }
+
+        It 'keeps the exact name when the host is empty, as for an IPv6 address' {
+            Get-Candidate -Spn 'cifs/::1' | Should -Contain 'cifs/::1'
+        }
+
+        It 'returns nothing for a value without a slash or a class' -ForEach @(
+            @{ Spn = 'app1' }
+            @{ Spn = '/app1.contoso.com' }
+        ) {
+            @(Get-Candidate -Spn $Spn).Count | Should -Be 0
+            @(Get-Candidate -Spn $Spn -Doubt).Count | Should -Be 0
+        }
     }
 
-    It 'keeps the port in the HOST name, and does not add the name without it' {
-        $names = Get-Candidate -Spn 'http/app1.contoso.com:8080'
+    Context 'the names that leave a target in doubt' {
+        It 'gives the other forms of <Spn>' -ForEach @(
+            @{ Spn = 'cifs/app.contoso.com'
+                Expected = @('cifs/app.contoso.com.', 'host/app.contoso.com.') }
+            @{ Spn = 'cifs/app.contoso.com.'
+                Expected = @('cifs/app.contoso.com', 'host/app.contoso.com') }
+            @{ Spn = 'cifs/app.contoso.com:445'
+                Expected = @('cifs/app.contoso.com.:445', 'host/app.contoso.com.:445',
+                    'host/app.contoso.com', 'host/app.contoso.com.') }
+            @{ Spn = 'cifs/app.contoso.com/inst'
+                Expected = @('cifs/app.contoso.com./inst', 'host/app.contoso.com./inst',
+                    'host/app.contoso.com', 'host/app.contoso.com.') }
+            @{ Spn = 'MSSQLSvc/db.contoso.com:1433'
+                Expected = @('mssqlsvc/db.contoso.com.:1433') }
+            @{ Spn = 'HOST/app.contoso.com:445'
+                Expected = @('host/app.contoso.com.:445', 'host/app.contoso.com',
+                    'host/app.contoso.com.') }
+        ) {
+            $names = @(Get-Candidate -Spn $Spn -Doubt)
 
-        $names | Should -Be @('http/app1.contoso.com:8080', 'host/app1.contoso.com:8080')
-    }
+            $names | Sort-Object | Should -Be @($Expected | Sort-Object)
+        }
 
-    It 'keeps the instance in the HOST name, and does not add the name without it' {
-        $names = Get-Candidate -Spn 'cifs/app.contoso.com/instance'
+        It 'never repeats a held name' {
+            $held = @(Get-Candidate -Spn 'cifs/app.contoso.com:445')
+            $doubt = @(Get-Candidate -Spn 'cifs/app.contoso.com:445' -Doubt)
 
-        $names | Should -Be @('cifs/app.contoso.com/instance', 'host/app.contoso.com/instance')
-    }
+            @($doubt | Where-Object { $_ -in $held }).Count | Should -Be 0
+        }
 
-    It 'keeps the port and the instance together' {
-        $names = Get-Candidate -Spn 'cifs/app.contoso.com:445/inst'
-
-        $names | Should -Contain 'host/app.contoso.com:445/inst'
-    }
-
-    It 'gives the HOST name without the port and instance only when asked' -ForEach @(
-        @{ Spn = 'http/app1.contoso.com:8080'; Expected = @('host/app1.contoso.com') }
-        @{ Spn = 'cifs/app.contoso.com/instance'; Expected = @('host/app.contoso.com') }
-        @{ Spn = 'cifs/app.contoso.com'; Expected = @() }
-        @{ Spn = 'MSSQLSvc/db1.contoso.com:1433'; Expected = @() }
-    ) {
-        @(Get-Candidate -Spn $Spn -Bare) | Should -Be $Expected
-    }
-
-    It 'names only the SPN itself for a class without an alias' {
-        Get-Candidate -Spn 'MSSQLSvc/db1.contoso.com:1433' |
-            Should -Be @('mssqlsvc/db1.contoso.com:1433')
-    }
-
-    It 'drops the trailing dot of the host' {
-        Get-Candidate -Spn 'cifs/app1.contoso.com.' | Should -Contain 'host/app1.contoso.com'
-    }
-
-    It 'names the SPN without the trailing dot too, also for a class without an alias' {
-        $names = Get-Candidate -Spn 'MSSQLSvc/sql.contoso.com.:1433'
-
-        $names | Should -Be @('mssqlsvc/sql.contoso.com.:1433', 'mssqlsvc/sql.contoso.com:1433')
-    }
-
-    It 'returns nothing for a value that is not a service principal name' {
-        @(Get-Candidate -Spn 'app1').Count | Should -Be 0
-    }
-
-    It 'keeps the exact name when the host is empty, as for an IPv6 address' {
-        Get-Candidate -Spn 'cifs/::1' | Should -Contain 'cifs/::1'
-    }
-
-    It 'returns nothing without a slash' {
-        @(Get-Candidate -Spn 'app1').Count | Should -Be 0
-    }
-
-    It 'gives the bare name for a target of the alias class itself, from the mapping values' {
-        $spn = 'HOST/app.contoso.com:445'
-
-        @(Get-Candidate -Spn $spn -Bare) | Should -Be @('host/app.contoso.com')
-        @(Get-Candidate -Spn $spn -Bare -Mapping @{}) | Should -Be @()
-    }
-
-    It 'gives the HOST name with a trailing dot, with port and instance, when asked' -ForEach @(
-        @{ Spn = 'cifs/app.contoso.com.'; Expected = @('host/app.contoso.com.') }
-        @{ Spn = 'cifs/app.contoso.com'; Expected = @('host/app.contoso.com.') }
-        @{ Spn = 'cifs/app.contoso.com.:445/i'
-            Expected = @('host/app.contoso.com.:445/i') }
-        @{ Spn = 'MSSQLSvc/db.contoso.com.'; Expected = @() }
-    ) {
-        @(Get-Candidate -Spn $Spn -Dotted) | Should -Be $Expected
+        It 'gives the bare name for a target of the alias class itself, from the mapping values' {
+            Get-Candidate -Spn 'HOST/app.contoso.com:445' -Doubt |
+                Should -Contain 'host/app.contoso.com'
+            Get-Candidate -Spn 'HOST/app.contoso.com:445' -Doubt -Mapping @{} |
+                Should -Not -Contain 'host/app.contoso.com'
+        }
     }
 }

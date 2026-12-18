@@ -316,8 +316,22 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
             }
         }
 
-        It 'is skipped, never a finding, when only the HOST name with a trailing dot is held' {
-            Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com.') -Holder 'host/app.contoso.com.'
+        It 'passes for a target with a trailing dot when the same form is held: <Held>' -ForEach @(
+            @{ Held = 'cifs/app.contoso.com.' }
+            @{ Held = 'host/app.contoso.com.' }
+        ) {
+            Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com.') -Holder $Held
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeTrue
+        }
+
+        It 'is skipped, never a finding, when only the other dot form is held: <Target>' -ForEach @(
+            @{ Target = 'cifs/app.contoso.com.'; Held = 'host/app.contoso.com' }
+            @{ Target = 'cifs/app.contoso.com.'; Held = 'cifs/app.contoso.com' }
+            @{ Target = 'cifs/app.contoso.com'; Held = 'host/app.contoso.com.' }
+            @{ Target = 'cifs/app.contoso.com'; Held = 'cifs/app.contoso.com.' }
+        ) {
+            Use-Ad -Row @(Get-Row -Target $Target) -Holder $Held
 
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
             Should -Invoke @detail -ParameterFilter { $SkippedCustomReason -match 'trailing dot' }

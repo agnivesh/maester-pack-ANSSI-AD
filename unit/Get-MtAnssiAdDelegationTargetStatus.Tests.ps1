@@ -152,10 +152,32 @@ Describe 'Get-MtAnssiAdDelegationTargetStatus' {
             Should -Be 'NotAssessed'
     }
 
-    It 'is not assessed when only the HOST name written with a trailing dot is held' {
-        $held = @{ 'host/a.contoso.com.' = $true }
+    It 'is Registered for a dotted target when the same form is held: <Held>' -ForEach @(
+        @{ Held = 'cifs/a.contoso.com.' }
+        @{ Held = 'host/a.contoso.com.' }
+    ) {
+        $status = Get-Status -Spn 'cifs/a.contoso.com.' -Registered @{ $Held = $true }
 
-        $status = Get-Status -Spn 'cifs/a.contoso.com.' -Registered $held
+        $status.Status | Should -Be 'Registered'
+    }
+
+    It 'is not assessed when only the other dot form is held: <Spn> with <Held>' -ForEach @(
+        @{ Spn = 'cifs/a.contoso.com.'; Held = 'cifs/a.contoso.com' }
+        @{ Spn = 'cifs/a.contoso.com.'; Held = 'host/a.contoso.com' }
+        @{ Spn = 'cifs/a.contoso.com'; Held = 'cifs/a.contoso.com.' }
+        @{ Spn = 'cifs/a.contoso.com'; Held = 'host/a.contoso.com.' }
+        @{ Spn = 'cifs/a.contoso.com:445'; Held = 'host/a.contoso.com.:445' }
+    ) {
+        $status = Get-Status -Spn $Spn -Registered @{ $Held = $true }
+
+        $status.Status | Should -Be 'NotAssessed'
+        $status.Reason | Should -Match 'trailing dot'
+        $status.Reason | Should -Match 'does not document'
+    }
+
+    It 'is not assessed, with a reason, when the mapping was not read and another form is held' {
+        $held = @{ 'cifs/a.contoso.com' = $true }
+        $status = Get-Status -Spn 'cifs/a.contoso.com.' -Registered $held -Mapping $null
 
         $status.Status | Should -Be 'NotAssessed'
         $status.Reason | Should -Match 'trailing dot'

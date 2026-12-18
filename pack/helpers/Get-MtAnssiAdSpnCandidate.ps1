@@ -1,20 +1,19 @@
 function Get-MtAnssiAdSpnCandidate {
     <#
     .SYNOPSIS
-    Lists the service principal names whose registration lets a delegation target resolve.
+    Lists the service principal names that settle a delegation target, or that leave it in doubt.
 
     .DESCRIPTION
-    A target class/host[:port][/instance] resolves when an account holds it, or holds the name of
-    its alias in sPNMappings with the same port and instance (host/host[:port][/instance]). A host
-    written with a trailing dot is named without it too. Returns these names in lower case, the
-    target itself first, or nothing when the value has no class and host part. A target whose
-    class has no alias gives only itself.
+    A target class/host[:port][/instance] is held when an account holds that exact name, or the
+    name of its alias in sPNMappings in the same form (host/host[:port][/instance], with the same
+    trailing dot or none). Returns these names in lower case, the target itself first, or nothing
+    when the value has no class or no slash. A target whose class has no alias gives only itself.
 
-    With Bare, returns instead the name of the alias without the port and instance
-    (host/host), when the class has an alias and the target has a port or an instance. An account
-    that holds only that name does not settle the target: Microsoft does not document whether the
-    KDC accepts it. The class of the target may be an alias itself (HOST), which the values of the
-    mapping show.
+    With Doubt, returns the other forms instead (Get-MtAnssiAdSpnDoubtName): the names with the
+    trailing dot added or taken away, and the HOST name without the port and instance. An account
+    that holds only one of them does not settle the target, since Microsoft does not document
+    whether the KDC treats them alike. The class of the target may be an alias itself (HOST),
+    which the values of the mapping show.
 
     .PARAMETER ServicePrincipalName
     A value of msDS-AllowedToDelegateTo.
@@ -22,13 +21,8 @@ function Get-MtAnssiAdSpnCandidate {
     .PARAMETER Mapping
     The table of ConvertFrom-MtAnssiAdSpnMapping.
 
-    .PARAMETER Bare
-    Return the name of the alias without the port and instance.
-
-    .PARAMETER Dotted
-    Return the name of the alias with the same port and instance and a dot after the host: an
-    account may hold it that way, and Microsoft does not document whether the KDC treats the two
-    alike.
+    .PARAMETER Doubt
+    Return the names that leave the target in doubt.
 
     .EXAMPLE
     Get-MtAnssiAdSpnCandidate -ServicePrincipalName 'cifs/app1.contoso.com' -Mapping $map
@@ -44,23 +38,18 @@ function Get-MtAnssiAdSpnCandidate {
         [Parameter(Mandatory)]
         [hashtable] $Mapping,
 
-        [switch] $Bare,
-
-        [switch] $Dotted
+        [switch] $Doubt
     )
 
     $name = $ServicePrincipalName.Trim().ToLowerInvariant()
     $class = ($name -split '/')[0]
     if (-not $name.Contains('/') -or -not $class) { return @() }
 
-    $hostPart = Get-MtAnssiAdSpnHost -ServicePrincipalName $name
-    $plain = $name -replace '^([^/]*/[^:/]*?)\.(?=[:/]|$)', '$1'
+    $rest = ($name -split '/', 2)[1]
     $alias = Get-MtAnssiAdSpnAlias -Class $class -Mapping $Mapping
-    $rest = ($plain -split '/', 2)[1]
-    if ($Bare -or $Dotted) {
-        return Get-MtAnssiAdSpnAliasVariant -Alias $alias -HostPart $hostPart -Rest $rest `
-            -Dotted:$Dotted
+    if ($Doubt) {
+        return Get-MtAnssiAdSpnDoubtName -Class $class -Alias $alias -Rest $rest
     }
-    $names = @($name, $plain) + @(if ($Mapping.ContainsKey($class)) { "$alias/$rest" })
-    return @($names | Where-Object { $_ } | Select-Object -Unique)
+    $names = @($name) + @(if ($Mapping.ContainsKey($class)) { "$alias/$rest" })
+    return @($names | Select-Object -Unique)
 }

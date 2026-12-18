@@ -6,9 +6,9 @@ function Get-MtAnssiAdDelegationDoubt {
     .DESCRIPTION
     Returns a sentence, or an empty string. Two cases: the host is an IPv6 address
     (Test-MtAnssiAdSpnIpv6; the exact name was looked up first, so an unheld one is not assessed),
-    or the target has a port or an instance name and an account holds only the HOST name of the
-    server without them (Get-MtAnssiAdSpnCandidate -Bare), or only the HOST name written with a
-    trailing dot (-Dotted). Microsoft does not document the KDC to accept either.
+    or an account holds the name of the target only in another form (Get-MtAnssiAdSpnCandidate
+    -Doubt): the HOST name without the port or instance, or the name with the trailing dot of the
+    host added or taken away. Microsoft does not document the KDC to accept either way.
 
     .PARAMETER ServicePrincipalName
     A value of msDS-AllowedToDelegateTo.
@@ -35,18 +35,13 @@ function Get-MtAnssiAdDelegationDoubt {
     if (Test-MtAnssiAdSpnIpv6 -ServicePrincipalName $ServicePrincipalName) {
         return 'the host is an IPv6 address, which names no account'
     }
-    if ($null -eq $Mapping) { return '' }
-    $bare = @(Get-MtAnssiAdSpnCandidate -ServicePrincipalName $ServicePrincipalName `
-            -Mapping $Mapping -Bare | Where-Object { $Registered.ContainsKey($_) })
-    if ($bare.Count -gt 0) {
-        return 'an account holds the HOST name of the server without the port or instance, and ' +
-        'Microsoft does not document whether the KDC accepts that for a name with them'
-    }
-    $dotted = @(Get-MtAnssiAdSpnCandidate -ServicePrincipalName $ServicePrincipalName `
-            -Mapping $Mapping -Dotted | Where-Object { $Registered.ContainsKey($_) })
-    if ($dotted.Count -gt 0) {
-        return 'an account holds the HOST name written with a trailing dot, and Microsoft does ' +
-        'not document whether the KDC treats it like the name without'
+    $alias = if ($null -ne $Mapping) { $Mapping } else { @{} }
+    $other = @(Get-MtAnssiAdSpnCandidate -ServicePrincipalName $ServicePrincipalName `
+            -Mapping $alias -Doubt | Where-Object { $Registered.ContainsKey($_) })
+    if ($other.Count -gt 0) {
+        return 'an account holds the name in another form (the HOST name without the port or ' +
+        'instance, or the name written with or without the trailing dot), and Microsoft does ' +
+        'not document whether the KDC treats them alike'
     }
     return ''
 }
