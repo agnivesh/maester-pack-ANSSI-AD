@@ -74,29 +74,49 @@ Describe 'Get-MtAnssiAdDelegationTargetStatus' {
         $status.Reason | Should -Match 'IP address'
     }
 
-    It 'marks a target with <Case> that is held only through HOST as assumed' -ForEach @(
+    It 'is Registered for a target with <Case> when the HOST name has the same one' -ForEach @(
+        @{ Case = 'a port'; Spn = 'cifs/a.contoso.com:445'; Held = 'host/a.contoso.com:445' }
+        @{ Case = 'an instance'; Spn = 'cifs/a.contoso.com/inst'
+            Held = 'host/a.contoso.com/inst' }
+        @{ Case = 'a port held exactly'; Spn = 'cifs/a.contoso.com:445'
+            Held = 'cifs/a.contoso.com:445' }
+        @{ Case = 'no port, held through HOST'; Spn = 'cifs/a.contoso.com'
+            Held = 'host/a.contoso.com' }
+    ) {
+        (Get-Status -Spn $Spn -Registered @{ $Held = $true }).Status | Should -Be 'Registered'
+    }
+
+    It 'is not assessed for <Case> when only the HOST name without it is held' -ForEach @(
         @{ Case = 'a port'; Spn = 'cifs/a.contoso.com:445' }
-        @{ Case = 'an instance name'; Spn = 'cifs/a.contoso.com/inst' }
+        @{ Case = 'an instance'; Spn = 'cifs/a.contoso.com/inst' }
     ) {
         $status = Get-Status -Spn $Spn -Registered @{ 'host/a.contoso.com' = $true }
 
-        $status.Status | Should -Be 'Registered'
-        $status.Assumed | Should -BeTrue
+        $status.Status | Should -Be 'NotAssessed'
+        $status.Reason | Should -Match 'without the port or instance'
+        $status.Reason | Should -Match 'does not document'
     }
 
-    It 'does not mark a held target as assumed: <Case>' -ForEach @(
-        @{ Case = 'plain target through HOST'; Spn = 'cifs/a.contoso.com'
-            Held = 'host/a.contoso.com' }
-        @{ Case = 'port held exactly'; Spn = 'cifs/a.contoso.com:445'
-            Held = 'cifs/a.contoso.com:445' }
+    It 'is Unregistered for a target with a port that nobody holds in any form' {
+        (Get-Status -Spn 'cifs/a.contoso.com:445').Status | Should -Be 'Unregistered'
+    }
+
+    It 'is Registered for a host that is an IPv6 address when its exact name is held' -ForEach @(
+        @{ Spn = 'cifs/[fe80::1]:445' }
+        @{ Spn = 'cifs/fe80::1' }
     ) {
-        $status = Get-Status -Spn $Spn -Registered @{ $Held = $true }
+        $status = Get-Status -Spn $Spn -Registered @{ $Spn.ToLowerInvariant() = $true }
 
         $status.Status | Should -Be 'Registered'
-        $status.Assumed | Should -BeFalse
     }
 
-    It 'is not assessed for a host that is an IPv6 address: <Spn>' -ForEach @(
+    It 'is Registered for a host that is an IPv4 address when its exact name is held' {
+        $status = Get-Status -Spn 'cifs/10.0.0.5' -Registered @{ 'cifs/10.0.0.5' = $true }
+
+        $status.Status | Should -Be 'Registered'
+    }
+
+    It 'is not assessed for an unheld host that is an IPv6 address: <Spn>' -ForEach @(
         @{ Spn = 'cifs/[fe80::1]:445' }
         @{ Spn = 'cifs/fe80::1' }
     ) {

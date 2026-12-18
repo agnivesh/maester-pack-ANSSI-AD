@@ -44,7 +44,8 @@ function Get-MtAnssiAdGhostDelegation {
         $alias = if ($null -ne $map.Mapping) { $map.Mapping } else { @{} }
         $names = @($rows | ForEach-Object { $_.Attribute['msDS-AllowedToDelegateTo'] } |
                 Where-Object { $_ } | ForEach-Object {
-                    Get-MtAnssiAdSpnCandidate -ServicePrincipalName $_ -Mapping $alias })
+                    Get-MtAnssiAdSpnCandidate -ServicePrincipalName $_ -Mapping $alias
+                    Get-MtAnssiAdSpnCandidate -ServicePrincipalName $_ -Mapping $alias -Bare })
         $held = Read-MtAnssiAdRegisteredSpn -Evidence $State.ProtocolEvidence -Name $names
     } catch {
         $result.Reason = Format-MtAnssiAdReadFailure -ErrorRecord $_ `

@@ -2,10 +2,11 @@ BeforeAll {
     . "$PSScriptRoot/Initialize-AnssiPackTest.ps1"
 
     function Get-Candidate {
-        param([string] $Spn, [hashtable] $Mapping = @{ cifs = 'host'; http = 'host' })
-        InModuleScope Maester -Parameters @{ Spn = $Spn; Mapping = $Mapping } {
-            param($Spn, $Mapping)
-            Get-MtAnssiAdSpnCandidate -ServicePrincipalName $Spn -Mapping $Mapping
+        param([string] $Spn, [hashtable] $Mapping = @{ cifs = 'host'; http = 'host' },
+            [switch] $Bare)
+        InModuleScope Maester -Parameters @{ Spn = $Spn; Mapping = $Mapping; Bare = $Bare } {
+            param($Spn, $Mapping, $Bare)
+            Get-MtAnssiAdSpnCandidate -ServicePrincipalName $Spn -Mapping $Mapping -Bare:$Bare
         }
     }
 }
@@ -17,11 +18,31 @@ Describe 'Get-MtAnssiAdSpnCandidate' {
         $names | Should -Be @('cifs/app1.contoso.com', 'host/app1.contoso.com')
     }
 
-    It 'adds the HOST name with and without the port' {
+    It 'keeps the port in the HOST name, and does not add the name without it' {
         $names = Get-Candidate -Spn 'http/app1.contoso.com:8080'
 
-        $names | Should -Be @(
-            'http/app1.contoso.com:8080', 'host/app1.contoso.com:8080', 'host/app1.contoso.com')
+        $names | Should -Be @('http/app1.contoso.com:8080', 'host/app1.contoso.com:8080')
+    }
+
+    It 'keeps the instance in the HOST name, and does not add the name without it' {
+        $names = Get-Candidate -Spn 'cifs/app.contoso.com/instance'
+
+        $names | Should -Be @('cifs/app.contoso.com/instance', 'host/app.contoso.com/instance')
+    }
+
+    It 'keeps the port and the instance together' {
+        $names = Get-Candidate -Spn 'cifs/app.contoso.com:445/inst'
+
+        $names | Should -Contain 'host/app.contoso.com:445/inst'
+    }
+
+    It 'gives the HOST name without the port and instance only when asked' -ForEach @(
+        @{ Spn = 'http/app1.contoso.com:8080'; Expected = @('host/app1.contoso.com') }
+        @{ Spn = 'cifs/app.contoso.com/instance'; Expected = @('host/app.contoso.com') }
+        @{ Spn = 'cifs/app.contoso.com'; Expected = @() }
+        @{ Spn = 'MSSQLSvc/db1.contoso.com:1433'; Expected = @() }
+    ) {
+        @(Get-Candidate -Spn $Spn -Bare) | Should -Be $Expected
     }
 
     It 'names only the SPN itself for a class without an alias' {

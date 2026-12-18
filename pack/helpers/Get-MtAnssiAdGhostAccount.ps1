@@ -9,8 +9,7 @@ function Get-MtAnssiAdGhostAccount {
     DistinguishedName, Type (Computer when objectClass holds computer, otherwise User), Enabled
     ($null when userAccountControl was not read), Ghost (the targets that nobody holds) and
     Unsettled (an object with Account, Target and Reason for each target whose absence proves
-    nothing), Assumed (how many targets with a port or an instance name count as held only through
-    their HOST alias),
+    nothing),
     from Get-MtAnssiAdDelegationTargetStatus. Targets that an account holds are left out.
 
     .PARAMETER Row
@@ -50,14 +49,12 @@ function Get-MtAnssiAdGhostAccount {
         if ($targets.Count -eq 0) { continue }
         $ghost = [System.Collections.Generic.List[string]]::new()
         $unsettled = [System.Collections.Generic.List[object]]::new()
-        $assumed = 0
         $account = [string]@($item.Attribute['sAMAccountName'])[0]
         foreach ($target in $targets) {
             $status = Get-MtAnssiAdDelegationTargetStatus -ServicePrincipalName $target `
                 -Registered $Registered -Mapping $Mapping -DnsRoot $DnsRoot `
                 -SingleDomain $SingleDomain
             if ($status.Status -eq 'Unregistered') { $ghost.Add($target) }
-            if ($status.Assumed) { $assumed++ }
             if ($status.Status -eq 'NotAssessed') {
                 $unsettled.Add([pscustomobject]@{
                     Account = $account; Target = $target; Reason = $status.Reason })
@@ -68,7 +65,7 @@ function Get-MtAnssiAdGhostAccount {
             Name = $account
             DistinguishedName = $item.DistinguishedName
             Type = $kind.Type; Enabled = $kind.Enabled
-            Ghost = $ghost.ToArray(); Unsettled = $unsettled.ToArray(); Assumed = $assumed
+            Ghost = $ghost.ToArray(); Unsettled = $unsettled.ToArray()
         }
     }
 }

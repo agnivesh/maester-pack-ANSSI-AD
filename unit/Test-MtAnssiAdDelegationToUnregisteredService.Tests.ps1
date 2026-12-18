@@ -281,22 +281,36 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
         }
     }
 
-    Context 'assumptions and the accounts that are not read' {
-        It 'counts a target with a port that is held through HOST, and passes' {
-            Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com:445') -Holder 'host/app.contoso.com'
+    Context 'a port or an instance name, and the accounts that are not read' {
+        It 'passes when the HOST name has the same <Case>' -ForEach @(
+            @{ Case = 'port'; Target = 'cifs/app.contoso.com:445'
+                Held = 'host/app.contoso.com:445' }
+            @{ Case = 'instance'; Target = 'cifs/app.contoso.com/inst'
+                Held = 'host/app.contoso.com/inst' }
+        ) {
+            Use-Ad -Row @(Get-Row -Target $Target) -Holder $Held
 
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeTrue
+        }
+
+        It 'is skipped when only the HOST name without the <Case> is held' -ForEach @(
+            @{ Case = 'port'; Target = 'cifs/app.contoso.com:445' }
+            @{ Case = 'instance'; Target = 'cifs/app.contoso.com/inst' }
+        ) {
+            Use-Ad -Row @(Get-Row -Target $Target) -Holder 'host/app.contoso.com'
+
+            Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
             Should -Invoke @detail -ParameterFilter {
-                $Result -match '1 targets with a port or an instance name were counted'
+                $SkippedCustomReason -match 'without the port or instance' -and
+                $SkippedCustomReason -match 'does not document' -and
+                $SkippedCustomReason -notmatch 'were counted as held'
             }
         }
 
-        It 'does not mention an assumption when the target is held as it is' {
-            Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com:445') `
-                -Holder 'cifs/app.contoso.com:445'
+        It 'passes for a plain target that is held through HOST' {
+            Use-Ad -Row @(Get-Row -Target 'cifs/app.contoso.com') -Holder 'host/app.contoso.com'
 
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeTrue
-            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'were counted as held' }
         }
 
         It 'says in every verdict that accounts of other domains are not read' -ForEach @(
