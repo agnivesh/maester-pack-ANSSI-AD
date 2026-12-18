@@ -71,12 +71,10 @@
     $counted = @(Select-MtAnssiAdCountedPrivilegedAccount -Privileged $privileged `
             -Controller $controllers)
     $limit = [Math]::Max(50, 3 * $domains)
-    $names = Get-MtAnssiAdDomainNameText -Domain $adState.Forest.Domains
-    $summary = "The domain has $($counted.Count) privileged accounts. The limit is $limit (50, " +
-    "or 3 per domain of the $domains-domain forest ($names) when that is higher)."
-    if ($privileged.RootNote) {
-        $summary += ' The count leaves out the Enterprise Admins of the forest root domain.'
-    }
+    $part = Get-MtAnssiAdPrivilegedCountText -Counted $counted -Limit $limit `
+        -DomainCount $domains -DomainName $adState.Forest.Domains `
+        -RootNote ([bool]$privileged.RootNote)
+    $summary = $part.Summary
     # ANSSI rates this checkpoint at level 1 when the count deduplicated by sAMAccountName is
     # over the limit and at level 2 when only the distinct count is, both forest-wide. In one
     # domain sAMAccountName is unique, so the two counts coincide and the forest deduplicated
@@ -87,15 +85,6 @@
         $finding = $counted
         $severity = Get-MtAnssiAdSeverity -Grade 1
     }
-    $byGroup = @($counted | ForEach-Object { $_.Group } | Where-Object { $_ } |
-            Group-Object | Sort-Object -Property @{ Expression = 'Count'; Descending = $true }, Name)
-    $leadTable = ''
-    if ($byGroup.Count -gt 0) {
-        $leadTable = ConvertTo-MtAnssiAdMarkdownTable -InputObject $byGroup -Column ([ordered]@{
-                'Privileged group' = { $_.Name }
-                'Accounts'         = { $_.Count }
-            })
-    }
     $text = @{
         Scope  = 'privileged accounts'
         Unread = ''
@@ -105,5 +94,6 @@
         'review who really needs these rights.'
     }
     return Write-MtAnssiAdPrivilegedVerdict -Privileged $privileged -Finding $finding `
-        -Unassessed 0 -Total $counted.Count -Text $text -Severity $severity -LeadTable $leadTable
+        -Unassessed 0 -Total $counted.Count -Text $text -Severity $severity `
+        -LeadTable $part.LeadTable
 }
