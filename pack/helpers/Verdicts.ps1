@@ -736,7 +736,8 @@ function Write-MtAnssiAdResourceDelegationVerdict {
         Add-MtTestResultDetail -Result (
             "None of the $($Read.ControllerCount) domain controllers, nor a krbtgt account, nor " +
             "another privileged account, allows resource-based constrained delegation. " +
-            "Domain controllers of other domains were not read: run the pack there. $note")
+            "If the forest has other domains, their domain controllers were not read: run the " +
+            "pack there. $note")
         return $true
     }
 

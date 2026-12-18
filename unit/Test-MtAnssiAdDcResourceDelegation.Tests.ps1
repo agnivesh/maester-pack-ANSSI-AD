@@ -304,7 +304,7 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
             Test-MtAnssiAdDcResourceDelegation
 
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'Domain controllers of other domains were not read: ' +
+                $Result -match 'their domain controllers were not read: ' +
                 'run the pack there'
             }
         }
