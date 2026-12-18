@@ -201,7 +201,7 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $false
 
             Should -Invoke @detail -ParameterFilter {
-                $Result -match 'could not be read were not assessed: 1\.' -and
+                $Result -match 'were not assessed \(1\): child\.contoso\.com\.' -and
                 $Result -match 'does not hold these DNS partitions, whose zones were not assessed'
             }
         }
@@ -411,7 +411,7 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Should -Invoke @detail -ParameterFilter {
                 $text = "$Result$SkippedCustomReason"
-                $text -match 'DNS zones whose class, .* not assessed: 1\. ' -and
+                $text -match 'class, .* not assessed \(1\): apps\.contoso\.com\. ' -and
                 $text -match 'The DNS zones \(1\) were read'
             }
         }
@@ -502,9 +502,76 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Should -Invoke @detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match 'could not be read were not assessed: 1\.' -and
+                $SkippedCustomReason -match 'not assessed \(1\): apps\.contoso\.com\. ' -and
                 $SkippedCustomReason -match 'CONTOSO\\\\reader'
             }
+        }
+
+        It 'passes on a default domain, where the root hints are no zone, and counts them' {
+            $root = @{ AllowUpdate = $null; Type = $null }
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'child.contoso.com'
+                Get-ZoneFixture -Name '_msdcs.contoso.com' -Base $script:forestDns
+                Get-ZoneFixture -Name 'RootDNSServers' @root
+                Get-ZoneFixture -Name 'RootDNSServers' @root -Base $script:forestDns
+            )
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^None of the 2 primary DNS zones' -and
+                $Result -match 'Left out: 2 RootDNSServers object\(s\)' -and
+                $Result -notmatch 'not assessed'
+            }
+        }
+
+        It 'is skipped when only the root hints were returned, and says what was left out' {
+            $root = @{ AllowUpdate = $null; Type = $null }
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'RootDNSServers' @root
+                Get-ZoneFixture -Name 'RootDNSServers' @root -Base $script:forestDns
+            )
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No DNS zone stored in Active Directory was found' -and
+                $SkippedCustomReason -match 'Left out: 2 RootDNSServers object\(s\)'
+            }
+        }
+
+        It 'does not judge a conflict copy of a zone, and counts it' {
+            $copy = Get-ZoneFixture -Name "child.contoso.com`nCNF:0a1b2c3d" -AllowUpdate 1
+            Use-Ad -Zone @(Get-ZoneFixture -Name 'child.contoso.com'; $copy)
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^None of the 1 primary DNS zones' -and
+                $Result -match 'Left out: 1 conflict object\(s\)'
+            }
+        }
+
+        It 'counts the objects whose name starts with two dots' {
+            Use-Ad -Zone @(
+                Get-ZoneFixture -Name 'child.contoso.com'
+                Get-ZoneFixture -Name '..TrustAnchors' -AllowUpdate $null -Type $null
+            )
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Left out: .*1 object\(s\) whose name starts with two dots'
+            }
+        }
+
+        It 'does not mention objects left out when there are none' {
+            Use-Ad
+
+            Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'Left out' }
         }
 
         It 'is skipped when the type of a zone could not be read' {

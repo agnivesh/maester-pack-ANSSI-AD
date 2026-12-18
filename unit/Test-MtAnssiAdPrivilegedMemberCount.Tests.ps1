@@ -20,7 +20,7 @@
     # and a domain controller, in a forest of the given number of domains.
     function Use-Count {
         param([int] $Count, [AllowNull()] [object] $Domains = 1, [hashtable] $ExtraMember = @{},
-            [switch] $Child)
+            [switch] $Child, [string[]] $DomainName)
         $users = @(Get-FixtureObject -Name 'Administrator' -Rid '500') +
         @(foreach ($n in 1..$Count) {
                 Get-FixtureObject -Name "admin$n" -Rid ([string](1100 + $n))
@@ -30,8 +30,11 @@
         foreach ($key in $ExtraMember.Keys) { $member[$key] = $ExtraMember[$key] }
         $dc = Get-FixtureObject -Name 'DC1' -Rid '1000' -Extra @{
             PrimaryGroupId = 516; UserAccountControl = 532480 }
+        $name = if ($DomainName) { $DomainName } else {
+            [string[]]@(1..$Domains | ForEach-Object { "d$_.com" })
+        }
         $forest = if ($null -eq $Domains) { $null } else {
-            [PSCustomObject]@{ Domains = [string[]]@(1..$Domains | ForEach-Object { "d$_.com" }) }
+            [PSCustomObject]@{ Domains = $name }
         }
         $entry = [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false }
         $set = @{
@@ -87,6 +90,49 @@ Describe 'Test-MtAnssiAdPrivilegedMemberCount' {
             Use-Count -Count $Count -Domains 20
 
             Test-MtAnssiAdPrivilegedMemberCount | Should -Be $Expected
+        }
+
+        It 'names the domains behind the count: <Name>' -ForEach @(
+            @{ Name = 'one domain'; Domains = 1; Expected = '1-domain forest \(d1\.com\)' }
+            @{ Name = 'two domains'; Domains = 2
+                Expected = '2-domain forest \(d1\.com, d2\.com\)' }
+            @{ Name = '10 domains'; Domains = 10; Expected = 'd9\.com, d10\.com\)' }
+            @{ Name = '11 domains'; Domains = 11
+                Expected = 'd10\.com, and 1 more\)' }
+        ) {
+            Use-Count -Count 3 -Domains $Domains
+
+            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $true
+
+            Should -Invoke @script:detail -ParameterFilter { $Result -match $Expected }
+        }
+
+        It 'does not name the eleventh domain' {
+            Use-Count -Count 3 -Domains 11
+
+            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $true
+
+            Should -Invoke @script:detail -ParameterFilter { $Result -notmatch 'd11\.com' }
+        }
+
+        It 'leaves a domain without a name out of the count and of the names' {
+            Use-Count -Count 3 -Domains 3 -DomainName 'd1.com', '', 'd2.com'
+
+            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $true
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '2-domain forest \(d1\.com, d2\.com\)'
+            }
+        }
+
+        It 'escapes markdown in the name of a domain' {
+            Use-Count -Count 3 -Domains 1 -DomainName 'a_b[x](https://e.example)'
+
+            Test-MtAnssiAdPrivilegedMemberCount | Should -Be $true
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match [regex]::Escape('a\_b\[x\]\(https\://e.example\)')
+            }
         }
 
         It 'counts an account reached through several groups once' {

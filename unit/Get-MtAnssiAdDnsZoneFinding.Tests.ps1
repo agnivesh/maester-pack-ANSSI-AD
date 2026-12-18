@@ -72,13 +72,25 @@ Describe 'Get-MtAnssiAdDnsZoneFinding' {
         $null -eq $result[0].AllowUpdate | Should -Be $true
     }
 
-    It 'leaves out zones whose name starts with two dots' {
-        $result = Get-Zone -Zone @(
-            Get-ZoneFixture -Name '..Deleted-old.contoso.com' -AllowUpdate 1
-            Get-ZoneFixture -Name '..TrustAnchors' -AllowUpdate $null
-        )
+    It 'gives the kind <Kind> to the object <Name>' -ForEach @(
+        @{ Name = 'apps.contoso.com'; Kind = 'Zone' }
+        @{ Name = '..Deleted-old.contoso.com'; Kind = 'Internal' }
+        @{ Name = '..TrustAnchors'; Kind = 'Internal' }
+        @{ Name = 'RootDNSServers'; Kind = 'RootHint' }
+        @{ Name = 'rootdnsservers'; Kind = 'RootHint' }
+        @{ Name = "apps.contoso.com`nCNF:0a1b2c3d-0000-0000-0000-000000000000"; Kind = 'Conflict' }
+    ) {
+        $result = Get-Zone -Zone @(Get-ZoneFixture -Name $Name -AllowUpdate 1)
 
-        $result.Count | Should -Be 0
+        $result.Count | Should -Be 1
+        $result[0].Kind | Should -Be $Kind
+    }
+
+    It 'gives the kind Conflict when only the DN has the name' {
+        $zone = Get-ZoneFixture -Name 'apps.contoso.com\0ACNF:0a1b2c3d' -AllowUpdate 1
+        $zone.Attribute.Remove('name')
+
+        (Get-Zone -Zone @($zone))[0].Kind | Should -Be 'Conflict'
     }
 
     It 'reads the zone name from the DN when the name was not returned' {
@@ -86,6 +98,20 @@ Describe 'Get-MtAnssiAdDnsZoneFinding' {
         $zone.Attribute.Remove('name')
 
         (Get-Zone -Zone @($zone))[0].Name | Should -BeExactly 'apps.contoso.com'
+    }
+
+    It 'names an object without a readable name by its DN, and goes on with the others' {
+        $odd = [PSCustomObject]@{
+            DistinguishedName = 'CN=odd,CN=MicrosoftDNS,DC=DomainDnsZones,DC=x'; Attribute = @{}
+        }
+
+        $result = Get-Zone -Zone @($odd, (Get-ZoneFixture -Name 'a.com' -AllowUpdate 1))
+
+        $result.Count | Should -Be 2
+        $row = $result | Where-Object Name -NE 'a.com'
+        $row.Name | Should -Be $odd.DistinguishedName
+        $row.Kind | Should -Be 'Zone'
+        $row.Type | Should -BeNullOrEmpty
     }
 
     It 'returns nothing for no zone' {
