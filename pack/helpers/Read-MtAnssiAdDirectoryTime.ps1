@@ -9,6 +9,9 @@
     with the timestamps of the directory should use this time, not the clock of the machine that
     runs Maester, which may differ.
 
+    After a transport failure it sends the request once more on a fresh connection
+    (Send-MtAnssiAdLdapRequestWithRetry).
+
     Throws when the details of the connection are missing, the request fails, or the root DSE
     gives no entry or no currentTime that reads as a time, so the caller never compares with a
     guess.
@@ -29,11 +32,11 @@
     )
 
     $endpoint = Get-MtAnssiAdLdapEndpoint -Evidence $Evidence
-    $connection = Get-MtAnssiAdSharedLdapConnection -Endpoint $endpoint -Evidence $Evidence
     $request = New-Object -TypeName System.DirectoryServices.Protocols.SearchRequest `
         -ArgumentList @('', '(objectClass=*)',
         [System.DirectoryServices.Protocols.SearchScope]::Base, [string[]]@('currentTime'))
-    $response = Send-MtAnssiAdLdapRequest -Connection $connection -Request $request
+    $response = Send-MtAnssiAdLdapRequestWithRetry -Endpoint $endpoint -Evidence $Evidence `
+        -Request $request
     $entry = @($response.Entries)[0]
     if ($null -eq $entry) {
         throw "The domain controller $($endpoint.Server) returned no root DSE entry."

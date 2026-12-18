@@ -66,48 +66,17 @@
         return $null
     }
     $limit = $clock.Time.AddMinutes(5)
-    $stamp = $limit.AddSeconds(1).ToString('yyyyMMddHHmmss', [cultureinfo]::InvariantCulture) +
-        '.0Z'
-    $filter = "(|(whenCreated>=$stamp)(whenChanged>=$stamp))"
-    $server = Get-MtSafeMarkdown ([string]$clock.Server)
-
-    $partition = [ordered]@{
-        'The domain partition'        = [string]$adState.RootDSE.DefaultNamingContext
-        'The configuration partition' = [string]$adState.RootDSE.ConfigurationNamingContext
-        'The schema partition'        = [string]$adState.RootDSE.SchemaNamingContext
-    }
-    $gap = [System.Collections.Generic.List[string]]::new()
-    $rows = [System.Collections.Generic.List[object]]::new()
-    foreach ($name in $partition.Keys) {
-        $base = $partition[$name]
-        if (-not $base) {
-            $gap.Add("$name was not returned by the root DSE, so it was not read.")
-            continue
-        }
-        try {
-            $rows.AddRange([object[]]@(Search-MtAnssiAdLdap -Evidence $adState.ProtocolEvidence `
-                        -SearchBase $base -Filter $filter `
-                        -Attribute @('whenCreated', 'whenChanged')))
-        } catch {
-            $gap.Add((Format-MtAnssiAdReadFailure -ErrorRecord $_ `
-                        -SafeIdentity $context.SafeIdentity `
-                        -Subject "The objects of $(Get-MtSafeMarkdown $base)"))
-        }
-    }
-    $future = Get-MtAnssiAdFutureDateObject -Row $rows.ToArray() -Limit $limit
+    $future = Read-MtAnssiAdFutureDate -State $adState -Limit $limit `
+        -SafeIdentity $context.SafeIdentity
     $found = @($future.Object)
-    if ($future.Unparsed -gt 0) {
-        $gap.Add("$($future.Unparsed) object(s) returned a date the pack cannot read, so they " +
-            'were not assessed.')
-    }
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    if ($listObject.Gap) { $gap.Add($listObject.Gap) }
+    $gap = @($future.Gap) + @($listObject.Gap | Where-Object { $_ })
 
     $shownTime = $clock.Time.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
-    $note = "The time of $server was $shownTime UTC, and the limit 5 minutes later. whenChanged " +
-        'is not replicated: only the values this controller holds were read. The pack read ' +
-        "the domain, configuration and schema partitions as $($context.SafeIdentity). " +
-        "$($listObject.Note)".Trim()
+    $note = "The time of $(Get-MtSafeMarkdown ([string]$clock.Server)) was $shownTime UTC, and " +
+        'the limit 5 minutes later. whenChanged is not replicated: only the values this ' +
+        'controller holds were read. The pack read the domain, configuration and schema ' +
+        "partitions as $($context.SafeIdentity). $($listObject.Note)".Trim()
     Write-Verbose "Objects dated in the future: $($found.Count), gaps: $($gap.Count)"
 
     if ($found.Count -eq 0 -and $gap.Count -gt 0) {
@@ -121,21 +90,10 @@
         return $true
     }
 
-    $utc = {
-        param($Date)
-        if ($null -ne $Date) {
-            $Date.ToString('yyyy-MM-dd HH:mm:ss', [cultureinfo]::InvariantCulture)
-        }
-    }
-    $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $found -Column ([ordered]@{
-            'Object'               = { $_.Name }
-            'Date after the limit' = { $_.Which }
-            'whenCreated (UTC)'    = { & $utc $_.Created }
-            'whenChanged (UTC)'    = { & $utc $_.Changed }
-        })
     Add-MtTestResultDetail -Result ("Found $($found.Count) object(s) with a creation or change " +
         'date later than the time of the domain controller plus 5 minutes. A clock that was ' +
         'wrong, or a change of the timestamps, can cause this. ANSSI lists this as a warning, ' +
-        "not as a vulnerability. $($gap -join ' ') $note`n`n$table")
+        "not as a vulnerability. $($gap -join ' ') $note`n`n" +
+        (Format-MtAnssiAdFutureDateTable -Object $found))
     return $false
 }
