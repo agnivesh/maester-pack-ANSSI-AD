@@ -17,6 +17,9 @@ function Get-MtAnssiAdAddedTemplateAssessment {
     is hidden), HeldCount, UnpublishedCount, Publication and CertificateFailure. Throws when a
     search fails.
 
+    A template whose owner, permissions or class were not read is in Unread whatever its kind: an
+    object that hides its class can hide its usage and its policies, so that it looks of no kind.
+
     .PARAMETER AdState
     The collected state, with RootDSE and ProtocolEvidence.
 
@@ -64,7 +67,12 @@ function Get-MtAnssiAdAddedTemplateAssessment {
     $isPublished = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@(Get-MtAnssiAdPublishedTemplateName -Template $open `
                 -Publication $read.Publication), [System.StringComparer]::OrdinalIgnoreCase)
-    $unread = @(ConvertTo-MtAnssiAdUnreadTemplate -Template $selected)
+    $selectedDn = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($selected | ForEach-Object { [string]$_.DistinguishedName }),
+        [System.StringComparer]::OrdinalIgnoreCase)
+    $hidden = @($profiles | Where-Object {
+            $_.Problem -and -not $selectedDn.Contains([string]$_.DistinguishedName) })
+    $unread = @(ConvertTo-MtAnssiAdUnreadTemplate -Template (@($selected) + $hidden))
     $missing = @(Get-MtAnssiAdMissingTemplate -EnrollmentService $read.EnrollmentService `
             -Template $read.Template)
     return [PSCustomObject]@{

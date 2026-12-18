@@ -43,7 +43,8 @@ Describe 'Test-MtAnssiAdPkiEnrollmentAgentTemplate' {
             Attribute = @{ pKIExtendedKeyUsage = @('1.3.6.1.4.1.311.20.2.1')
                 'msPKI-Certificate-Name-Flag' = @('1') } }
         @{ Name = 'with the usage as application policy'
-            Attribute = @{ 'msPKI-Certificate-Application-Policy' = @('1.3.6.1.4.1.311.20.2.1') } }
+            Attribute = @{ pKIExtendedKeyUsage = @('1.3.6.1.5.5.7.3.2')
+                'msPKI-Certificate-Application-Policy' = @('1.3.6.1.4.1.311.20.2.1') } }
     ) {
         Use-AgentTarget -ByUsers -Attribute $Attribute
 
@@ -102,6 +103,16 @@ Describe 'Test-MtAnssiAdPkiEnrollmentAgentTemplate' {
         Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -Be $false
 
         Assert-Detail -Result 'Hidden\\_1'
+    }
+
+    It 'is skipped for a template that hides its class and its usage' {
+        $hidden = Get-AddedTemplate -Name 'Hidden_1' -Set @{ Class = $null } -Attribute @{
+            pKIExtendedKeyUsage = $null }
+        Use-AgentTarget -More $hidden
+
+        Test-MtAnssiAdPkiEnrollmentAgentTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Hidden'
     }
 
     Context 'List Object mode' {

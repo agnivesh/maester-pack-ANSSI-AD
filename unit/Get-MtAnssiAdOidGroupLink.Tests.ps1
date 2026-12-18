@@ -42,4 +42,23 @@ Describe 'Get-MtAnssiAdOidGroupLink' {
         $result.Unread.Count | Should -Be 1
         $result.Unread[0].Problem | Should -Not -BeNullOrEmpty
     }
+
+    It 'merges the groups of OID objects with the same policy OID, without regard to case' {
+        $item = @(
+            @('CN=a', 'CN=G1,DC=x'), @('CN=b', 'CN=G2,DC=x'), @('CN=c', 'CN=g1,DC=x')
+        ) | ForEach-Object {
+            [PSCustomObject]@{
+                DistinguishedName = $_[0]; Name = 'x'; ObjectClass = @('top')
+                Attribute         = @{ 'msPKI-Cert-Template-OID' = @('1.2')
+                    'msDS-OIDToGroupLink' = @($_[1]) }
+            }
+        }
+        $result = InModuleScope Maester -Parameters @{ Item = $item } {
+            param($Item)
+            Get-MtAnssiAdOidGroupLink -OidObject $Item
+        }
+
+        @($result.Group['1.2']).Count | Should -Be 2
+        $result.Group['1.2'] | Should -Contain 'CN=G2,DC=x'
+    }
 }

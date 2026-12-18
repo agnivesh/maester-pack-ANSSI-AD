@@ -25,7 +25,7 @@ What a default Windows Server 2022 or 2025 forest returns (not yet confirmed in 
 
 The test does not pass on data it could not read:
 
-- A template whose permissions or class were not returned is not assessed, and neither is one that a CA publishes but that was not found. An OID object that hides its class, or that links a group without returning its policy OID, is not assessed either. The result names them.
+- A template whose owner, permissions or class were not returned is not assessed, whatever its kind, since an object that hides its class can hide its issuance policies too. Neither is one that a CA publishes but that was not found. A policy attribute that the identity may not read looks like one that is not set: the directory omits it. An OID object that hides its class, or that links a group without returning its policy OID, is not assessed either. The result names them.
 - An issuance policy that has no OID object is taken as not linked, as a domain controller does. A link that the identity that reads cannot see looks the same: the directory omits an attribute that the identity may not read.
 - In List Object mode (third character of `dSHeuristics` is 1), an object can be hidden without a trace. The test does not pass then, unless it finds a right.
 - It is skipped when a search fails, and the result gives the error.

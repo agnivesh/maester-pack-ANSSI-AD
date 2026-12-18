@@ -11,7 +11,8 @@ function Get-MtAnssiAdOidGroupLink {
     looks like no link: the result cannot tell them apart, which the page of the check says.
 
     Returns Group, a table from the OID to the groups it is linked to (OIDs compared without
-    regard to case), and Unread: one row with Problem for each object that hides its class, and
+    regard to case; when two OID objects have the same OID, as after a replication conflict,
+    their groups are merged), and Unread: one row with Problem for each object that hides its class, and
     for each that has a link but no policy OID, since such a link cannot be matched to a template.
 
     .PARAMETER OidObject
@@ -48,7 +49,10 @@ function Get-MtAnssiAdOidGroupLink {
                     DistinguishedName = $item.DistinguishedName; Name = $item.Name
                     Problem           = $problem })
         } elseif ($target.Count -gt 0) {
-            $group[$oid] = [string[]]$target
+            $known = @($group[$oid] | Where-Object { $_ }) + $target
+            $merged = [System.Collections.Generic.HashSet[string]]::new(
+                [string[]]$known, [System.StringComparer]::OrdinalIgnoreCase)
+            $group[$oid] = [string[]]@($merged)
         }
     }
     return [PSCustomObject]@{ Group = $group; Unread = $unread.ToArray() }

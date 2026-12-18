@@ -28,7 +28,8 @@ Describe 'Test-MtAnssiAdPkiAnyPurposeTemplate' {
         @{ Name = 'with Any Purpose'
             Attribute = @{ pKIExtendedKeyUsage = @('1.3.6.1.5.5.7.3.2', '2.5.29.37.0') } }
         @{ Name = 'with Any Purpose as application policy'
-            Attribute = @{ 'msPKI-Certificate-Application-Policy' = @('2.5.29.37.0') } }
+            Attribute = @{ pKIExtendedKeyUsage = @('1.3.6.1.5.5.7.3.2')
+                'msPKI-Certificate-Application-Policy' = @('2.5.29.37.0') } }
     ) {
         Use-AddedTarget -ByUsers -Attribute $Attribute
 

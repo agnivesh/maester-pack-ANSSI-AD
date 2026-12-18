@@ -166,6 +166,15 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
         Assert-Detail -Result 'class of the object was not returned'
     }
 
+    It 'is skipped for a template that hides its class and its policies' {
+        $hidden = Get-AddedTemplate -Name 'Hidden_1' -Set @{ Class = $null }
+        Use-OidTarget -More $hidden
+
+        Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
+
+        Assert-Detail -Skipped 'Hidden'
+    }
+
     Context 'List Object mode' {
         It 'is skipped when dSHeuristics turns the mode on' {
             Use-OidTarget
