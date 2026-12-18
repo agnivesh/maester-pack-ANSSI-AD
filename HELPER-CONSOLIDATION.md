@@ -127,9 +127,13 @@ No assignment departs from the table. `Spn.ps1` was listed earlier among the sma
 stay separate while cohesive; it is a new file of its own here. No unit test imports any of the
 deleted files by path.
 
-Load time was measured once for the remaining slices together, because single slices showed only
+A byte-order mark at the start of two of the source files was dropped.
+It marks the encoding of a file and is not part of the function; in the middle of a file it would
+hide the function after it.
+
+Load time was measured once for all the slices from #85 to #89, because single slices showed only
 noise: every helper dot-sourced in a fresh `pwsh`, layouts in rotating order, n = 9 each. The 302
-files of `main` before this slice: median 3128 ms (2695-3626). The same 398 functions in 26 files:
-median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not the final one, and the
-ranges overlap, so read it as a small gain at most. The stop rule above was waived for the
-remaining slices, which are done for easier navigation.
+files that `main` holds after the second and third slice: median 3128 ms (2695-3626). The same 398
+functions in 26 files: median 2698 ms (2482-3120). The 26 files are a trial grouping by name, not
+the final one, and the ranges overlap, so read it as a small gain at most. The maintainer waived the
+stop rule above for these slices: their purpose is easier navigation, not load time.
