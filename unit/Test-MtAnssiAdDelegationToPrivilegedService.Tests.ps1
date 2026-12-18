@@ -57,6 +57,28 @@
         }
     }
 
+    function Get-EntryFixture {
+        param(
+            [string] $Name = 'DC1',
+            [AllowEmptyString()] [string] $DnsHostName = "$($Name.ToLowerInvariant()).contoso.com",
+            [AllowEmptyString()] [string] $Domain = 'DC=contoso,DC=com'
+        )
+        [PSCustomObject]@{
+            Name            = $Name
+            DnsHostName     = $DnsHostName
+            ServerReference = if ($Domain) { "CN=$Name,OU=Domain Controllers,$Domain" } else { '' }
+            IsReadOnly      = $false
+        }
+    }
+
+    function Get-ForeignEntry {
+        param(
+            [string] $Name = 'DC2',
+            [AllowEmptyString()] [string] $DnsHostName = 'dc2.child.contoso.com'
+        )
+        Get-EntryFixture -Name $Name -DnsHostName $DnsHostName -Domain 'DC=child,DC=contoso,DC=com'
+    }
+
     function Use-Ad {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
             'PSReviewUnusedParameter', 'Row',
@@ -66,12 +88,12 @@
             [AllowNull()] [object[]] $Row = @(Get-Row -Target @('cifs/app1.contoso.com')),
             [object[]] $User = @(Get-FixtureObject -Name 'alice' -Rid '1100'),
             [hashtable] $Member = @{ 'Domain Admins' = @('alice') },
-            [AllowNull()] [object] $Configuration = [PSCustomObject]@{ DsHeuristics = '000' }
+            [AllowNull()] [object] $Configuration = [PSCustomObject]@{ DsHeuristics = '000' },
+            [object[]] $Entry = @(Get-EntryFixture)
         )
         Use-PrivilegedAd -User $User -Computer $Computer -Member $Member -Extra @{
             Configuration     = $Configuration
-            DomainControllers = @(
-                [PSCustomObject]@{ ServerReference = 'CN=x'; IsReadOnly = $false })
+            DomainControllers = $Entry
         }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
     }
@@ -170,6 +192,138 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             Use-Ad -Row @(Get-Row -Target @('cifs/alt2.contoso.com', 'cifs/ALTX'))
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+    }
+
+    Context 'domain controller of another domain of the forest' {
+        BeforeEach { $script:other = @((Get-EntryFixture), (Get-ForeignEntry)) }
+
+        It 'fails for <Spn>, a service on a controller of another domain, and names its domain' `
+            -ForEach @(
+            @{ Spn = 'ldap/dc2.child.contoso.com' }
+            @{ Spn = 'CIFS/DC2.CHILD.CONTOSO.COM:389/child.contoso.com' }
+            @{ Spn = 'cifs/dc2.child.contoso.com.' }
+            @{ Spn = 'cifs/DC2' }
+        ) {
+            Use-Ad -Entry $script:other -Row @(Get-Row -Target @($Spn))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'domain controller of another domain\\: child\.contoso\.com'
+            }
+        }
+
+        It 'passes for a short name that is an ordinary computer of this domain' {
+            $pc = Get-ComputerFixture -Name 'DC2' -Uac 4096 -Group 515
+            Use-Ad -Computer @((Get-ComputerFixture), $pc) -Entry $script:other `
+                -Row @(Get-Row -Target @('cifs/dc2'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+
+        It 'still fails for the full name when an ordinary computer has the short name' {
+            $pc = Get-ComputerFixture -Name 'DC2' -Uac 4096 -Group 515
+            Use-Ad -Computer @((Get-ComputerFixture), $pc) -Entry $script:other `
+                -Row @(Get-Row -Target @('cifs/dc2.child.contoso.com'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+        }
+
+        It 'passes for an ordinary server of the other domain' {
+            Use-Ad -Entry $script:other -Row @(Get-Row -Target @('cifs/srv1.child.contoso.com'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+        }
+
+        It 'says in the pass text what was considered and what was not' {
+            Use-Ad -Entry $script:other
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'by host name only those of other domains \(1\)' -and
+                $Result -match 'Accounts of other domains are not read: run the pack there'
+            }
+        }
+
+        It 'keeps the text of a single domain forest' {
+            Use-Ad
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter { $Result -notmatch 'other domains' }
+        }
+
+        It 'fails for a controller of this domain whose computer account was not returned' {
+            $entry = Get-EntryFixture -Name 'DC3'
+            Use-Ad -Entry @((Get-EntryFixture), $entry) `
+                -Row @(Get-Row -Target @('ldap/dc3.contoso.com'))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'computer account not returned'
+            }
+        }
+    }
+
+    Context 'domain controller entry that cannot be matched' {
+        It '<Verb> when <Why>' -ForEach @(
+            @{ Verb = 'is skipped'; Why = 'an account has a delegation'; Expected = $null
+                Target = 'cifs/app1.contoso.com' }
+            @{ Verb = 'passes'; Why = 'no account has a delegation'; Expected = $true
+                Target = $null }
+        ) {
+            $rows = @(if ($Target) { Get-Row -Target $Target })
+            Use-Ad -Row $rows -Entry @((Get-EntryFixture), (Get-ForeignEntry -DnsHostName ''))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $Expected
+            if ($Target) {
+                Should -Invoke @script:detail -ParameterFilter {
+                    $SkippedCustomReason -match '1 domain controller entries have no host name' -and
+                    $SkippedCustomReason -match 'by its full host name'
+                }
+            }
+        }
+
+        It 'fails and gives the count when a finding exists' {
+            Use-Ad -Row @(Get-Row) -Entry @((Get-EntryFixture), (Get-ForeignEntry -DnsHostName ''))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 domain controller entries have no host name'
+            }
+        }
+    }
+
+    Context 'target that names a controller by a GUID that no known controller holds' {
+        It '<Verb> when <Why>' -ForEach @(
+            @{ Verb = 'is skipped'; Why = 'the forest has other domains'; Other = $true
+                Expected = $null }
+            @{ Verb = 'passes'; Why = 'the forest has one domain'; Other = $false
+                Expected = $true }
+        ) {
+            $unknown = 'ldap/11111111-2222-3333-4444-555555555555._msdcs.contoso.com'
+            $entries = @(Get-EntryFixture)
+            if ($Other) { $entries += Get-ForeignEntry }
+            Use-Ad -Entry $entries -Row @(Get-Row -Target @($unknown))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $Expected
+            if ($Other) {
+                Should -Invoke @script:detail -ParameterFilter {
+                    $SkippedCustomReason -match '1 targets name a domain controller by GUID'
+                }
+            }
+        }
+    }
+
+    Context 'target in GUID form that a controller of this domain holds' {
+        It 'fails without the GUID gap for <Spn>, a name of a controller of this domain' `
+            -ForEach @(
+            @{ Spn = 'ldap/7A1F3C2E-0B4D-4E5F-9A8B-1C2D3E4F5A6B._msdcs.contoso.com.' }
+            @{ Spn = 'E3514235-4B06-11D1-AB04-00C04FC2DCD2/7a1f3c2e-0b4d-4e5f-9a8b-1c2d3e4f5a6b' }
+        ) {
+            Use-Ad -Entry @((Get-EntryFixture), (Get-ForeignEntry)) -Row @(Get-Row -Target @($Spn))
+
+            Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter { $Result -notmatch 'by GUID' }
         }
     }
 
