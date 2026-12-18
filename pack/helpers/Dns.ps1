@@ -274,13 +274,15 @@ function Get-MtAnssiAdDnsZoneFinding {
     Reads the dynamic update setting of each DNS zone, with the ANSSI level of the zone.
 
     .DESCRIPTION
-    Returns one row per zone with Name, DistinguishedName, Type and AllowUpdate (from
+    Returns one row per object with Name (the distinguished name when no name can be read, so
+    that the object is reported and not lost), DistinguishedName, Kind (from
+    Get-MtAnssiAdDnsZoneKind: Zone, Conflict, RootHint or Internal; only a Zone is a zone that
+    the DNS server serves and the caller judges), Type and AllowUpdate (from
     Get-MtAnssiAdDnsZoneSetting: Type 1 is a primary zone; AllowUpdate 0 none, 1 nonsecure and
     secure, 2 secure only; $null when not read), Partition (the custom partition that holds the
     zone, $null for the standard places) and Level. ANSSI checks the zone of the domain
-    and the _msdcs zones at level 1 and every other zone at level 3. Zones whose name starts
-    with two dots (deleted zones kept by the DNS server, trust anchors) are left out. Rows are
-    sorted by level, then name.
+    and the _msdcs zones at level 1 and every other zone at level 3. Rows are sorted by level,
+    then name.
 
     .PARAMETER Zone
     The dnsZone objects, as Read-MtAnssiAdDnsZone returns them in Row: DistinguishedName, an
@@ -292,7 +294,7 @@ function Get-MtAnssiAdDnsZoneFinding {
     .EXAMPLE
     Get-MtAnssiAdDnsZoneFinding -Zone $zones -DnsRoot 'contoso.com'
 
-    Returns rows with Name, DistinguishedName, Type, AllowUpdate, Partition and Level.
+    Returns rows with Name, DistinguishedName, Kind, Type, AllowUpdate, Partition and Level.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -308,13 +310,14 @@ function Get-MtAnssiAdDnsZoneFinding {
     $rows = foreach ($item in $Zone) {
         $name = [string]@($item.Attribute['name'])[0]
         if (-not $name -and $item.DistinguishedName -match '^DC=([^,]+),') { $name = $Matches[1] }
-        if ($name.StartsWith('..')) { continue }
+        if (-not $name) { $name = [string]$item.DistinguishedName }
         $level = 3
         if ($name -eq $DnsRoot -or $name -like '_msdcs.*') { $level = 1 }
         $setting = Get-MtAnssiAdDnsZoneSetting -Property $item.Attribute['dNSProperty']
         [PSCustomObject]@{
             Name              = $name
             DistinguishedName = $item.DistinguishedName
+            Kind              = Get-MtAnssiAdDnsZoneKind -Name $name
             Type              = $setting.Type
             AllowUpdate       = $setting.AllowUpdate
             Partition         = $item.Partition
@@ -336,14 +339,15 @@ function Get-MtAnssiAdDnsZoneGap {
       (Get-MtAnssiAdDnsZoneScope), whose zones the pack cannot read there;
     - the objects of CN=Partitions returned without their nCName or their class: the partition
       that each may stand for is unknown;
-    - the number of zones whose type was not read, among them the objects that hide their class,
-      and of primary zones whose dynamic update setting is not 0, 1 or 2, for example because it
-      was not read; zones of other types are not judged, so their update setting does not matter;
+    - the zones whose type was not read, among them the objects that hide their class, and the
+      primary zones whose dynamic update setting is not 0, 1 or 2, for example because it was not
+      read; their number and their names, up to 10, then "and N more". Zones of other types are
+      not judged, so their update setting does not matter;
     - that no zone was found at all: the identity may lack read access, or DNS may not be stored
       in Active Directory.
 
     .PARAMETER Zone
-    The zones returned by Get-MtAnssiAdDnsZoneFinding.
+    The rows of Get-MtAnssiAdDnsZoneFinding whose Kind is Zone.
 
     .PARAMETER Unhosted
     The standard DNS partitions that the domain controller does not hold.
@@ -385,8 +389,10 @@ function Get-MtAnssiAdDnsZoneGap {
             $null -eq $_.Type -or ($_.Type -eq 1 -and $_.AllowUpdate -notin 0, 1, 2)
         })
     if ($unread.Count -gt 0) {
+        $list = ($unread | Select-Object -First 10 | ForEach-Object { $_.Name }) -join ', '
+        if ($unread.Count -gt 10) { $list += ", and $($unread.Count - 10) more" }
         $gap += 'DNS zones whose class, type or dynamic update setting could not be read were ' +
-        "not assessed: $($unread.Count). "
+        "not assessed ($($unread.Count)): $(Get-MtSafeMarkdown $list). "
     }
     if ($Zone.Count -eq 0) {
         $gap += 'No DNS zone stored in Active Directory was found: the identity may lack read ' +

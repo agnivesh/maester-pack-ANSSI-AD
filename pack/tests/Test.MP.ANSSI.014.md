@@ -55,8 +55,13 @@ For each zone the test decodes the `dNSProperty` values as Microsoft documents t
 (`DSPROPERTY_ZONE_ALLOW_UPDATE`: 0 none, 1 nonsecure and secure, 2 secure only). Only primary zones
 are judged, since they are the ones that accept updates; stub zones, conditional forwarders and
 secondary zones stored in Active Directory are left out. The test fails when a primary zone has 1.
-Zones whose name starts with two dots, which the DNS server uses for deleted zones and trust
-anchors, are left out. The zone of the domain and the `_msdcs` zones are found by name.
+The zone of the domain and the `_msdcs` zones are found by name.
+
+Three kinds of object below a `MicrosoftDNS` container are no zone to judge. They are left out, and the result says how many of each, for example "Left out: 2 RootDNSServers object(s)." The same rule is used by the test for zones stored twice (MP.ANSSI.085):
+
+- `RootDNSServers`, which holds the root hints. It has no zone type or update setting to judge, and a new Windows Server 2022 domain with one domain controller returned two of them. Without this rule they were counted among "zones whose class, type or dynamic update setting could not be read", which skipped the test.
+- Conflict objects, whose name has a `CNF:` part, made by replication when two domain controllers create the same name. Microsoft says that the directory keeps the object with the original name, and that a conflict copy has to be renamed before it can serve as the zone. The pack therefore judges the zone that has its own name and does not judge the conflict copy. Microsoft's page does not state that the DNS server never loads a conflict copy, so this is an inference.
+- Objects whose name starts with two dots, which the DNS server uses for deleted zones and trust anchors.
 
 The searches use the same domain controller and the same TLS mode as Maester's connection, and bind
 with no credential, as the identity that runs Maester. The result names that identity. When Maester
@@ -104,10 +109,12 @@ The test does not pass on data it could not read:
   too. When `dSHeuristics` returns no value, as by default, the result says so: an attribute
   that is not readable looks the same.
 - A zone whose type is missing, or a primary zone whose dynamic update setting is missing, holds no
-  data (MS-DNSP gives no default for it) or has another value, cannot be assessed. A type property
+  data (MS-DNSP gives no default for it) or has another value, cannot be assessed. The result names
+  these zones, up to 10, then "and N more", so that an administrator can find them. A type property
   without data means a primary zone, the default MS-DNSP gives.
 - When no zone is found at all, the identity may lack read access, or DNS may not be stored in
-  Active Directory.
+  Active Directory. A domain where only `RootDNSServers` or other objects that are no zone were
+  returned does not pass: no zone was assessed.
 
 In the last eight cases the test is skipped and says what was not assessed, unless it finds a zone
 that accepts nonsecure updates: it then fails and says what was not assessed in the result.
@@ -123,6 +130,7 @@ with the distinguished name of the partition.
 - [Microsoft Learn: Referrals, external cross references](https://learn.microsoft.com/windows/win32/ad/referrals)
 - [Microsoft Learn: MS-ADTS, Access Checks](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/8271b44d-a755-4872-a762-1ac57152099d)
 - [Microsoft Learn: MS-ADTS, Checking Object Visibility](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
+- [Microsoft Learn: DNS zones are CNF or conflict mangled in Active Directory](https://learn.microsoft.com/troubleshoot/windows-server/networking/dns-records-not-present)
 - [Microsoft Learn: MS-DNSP, dnsProperty](https://learn.microsoft.com/openspecs/windows_protocols/ms-dnsp/445c7843-e4a1-4222-8c0f-630c230a4c80)
 - [Microsoft Learn: MS-DNSP, Property Id](https://learn.microsoft.com/openspecs/windows_protocols/ms-dnsp/3af63871-0cc4-4179-916c-5caade55a8f3)
 

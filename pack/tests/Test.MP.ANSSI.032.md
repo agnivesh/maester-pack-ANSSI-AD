@@ -21,7 +21,7 @@ account is a domain controller when its `userAccountControl` has `SERVER_TRUST_A
 it, or when its primary group is Domain Controllers (516) or Read-only Domain Controllers (521).
 
 The limit is 50, or 3 per domain of the forest when that is higher; the number of domains comes
-from the forest data Maester collects. The test fails when the count is over the limit, and lists
+from the forest data Maester collects. The result names these domains, up to 10 and then "and N more": the names show a domain that no longer exists but still has its cross-reference. The test fails when the count is over the limit, and lists
 the accounts. ANSSI rates the finding at level 1 (`Critical`) when the count of accounts
 deduplicated by `sAMAccountName` exceeds the limit, and at level 2 (`High`) when only the count of
 distinct accounts exceeds it, both over the whole forest. This test counts one domain, where
