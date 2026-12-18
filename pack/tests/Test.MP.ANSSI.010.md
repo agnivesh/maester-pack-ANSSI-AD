@@ -72,7 +72,8 @@ What the test does not check:
 
 The test does not pass on data it could not read:
 
-- A domain controller entry that has no host name cannot be matched. When an account that may have
+- A domain controller entry that has no host name cannot be matched by its full host name (its
+  short name still is). When an account that may have
   protocol transition has a delegation (one whose `userAccountControl` was read and lacks
   `TRUSTED_TO_AUTH_FOR_DELEGATION` cannot) and the test finds nothing, it is skipped and gives their number; when it finds one
   anyway, it fails and gives their number.

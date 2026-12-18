@@ -277,7 +277,8 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $Expected
             if ($Target) {
                 Should -Invoke @script:detail -ParameterFilter {
-                    $SkippedCustomReason -match '1 domain controller entries have no host name'
+                    $SkippedCustomReason -match '1 domain controller entries have no host name' -and
+                    $SkippedCustomReason -match 'by its full host name'
                 }
             }
         }

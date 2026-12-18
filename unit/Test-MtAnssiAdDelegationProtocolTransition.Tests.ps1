@@ -146,6 +146,17 @@ Describe 'Test-MtAnssiAdDelegationProtocolTransition' {
     }
 
     Context 'domain controller entry that cannot be matched' {
+        It 'fails and gives the count beside the finding' {
+            Use-Ad -Row @(Get-Row -Target @('cifs/dc1.contoso.com')) `
+                -Entry @((Get-EntryFixture), (Get-ForeignEntry -DnsHostName ''))
+
+            Test-MtAnssiAdDelegationProtocolTransition | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '1 domain controller entries have no host name' -and
+                $Result -match '\| cifs/dc1\.contoso\.com \|'
+            }
+        }
+
         It '<Verb> when <Why>' -ForEach @(
             @{ Verb = 'is skipped'; Why = 'an account has a delegation'; Expected = $null
                 Target = 'cifs/app1.contoso.com' }

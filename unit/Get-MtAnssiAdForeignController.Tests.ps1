@@ -93,6 +93,20 @@ Describe 'Get-MtAnssiAdForeignController' {
         $result.Host.ContainsKey('dc2') | Should -BeTrue
     }
 
+    It 'names every domain that shares a short name, whatever the order' -ForEach @(
+        @{ Order = @('b', 'c') }, @{ Order = @('c', 'b') }
+    ) {
+        $entries = foreach ($letter in $Order) {
+            Get-Entry -DnsHostName "dc2.$letter.contoso.com" -Reference (
+                "CN=DC2,OU=Domain Controllers,DC=$letter,DC=contoso,DC=com")
+        }
+
+        $result = Find-Foreign -Entry @($entries)
+
+        $result.Host['dc2'] | Should -Match 'b\.contoso\.com, c\.contoso\.com'
+        $result.Host['dc2.b.contoso.com'] | Should -Match 'another domain: b\.contoso\.com$'
+    }
+
     It 'returns nothing for no entries' {
         $result = Find-Foreign -Entry @()
 

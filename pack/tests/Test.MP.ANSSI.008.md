@@ -91,7 +91,8 @@ What the test does not check:
 
 The test does not pass on data it could not read:
 
-- A domain controller entry that has no host name cannot be matched. When an account has a
+- A domain controller entry that has no host name cannot be matched by its full host name (its
+  short name still is). When an account has a
   delegation and the test finds nothing, it is skipped and gives their number; when it finds one
   anyway, it fails and gives their number.
 - A target in GUID form (`ldap/<guid>._msdcs.<forest>` or the replication service) that no

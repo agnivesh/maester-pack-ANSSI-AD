@@ -49,7 +49,9 @@ function Get-MtAnssiAdForeignController {
         [object[]] $DomainController
     )
 
-    $result = [pscustomobject]@{ Host = @{}; Foreign = 0; Other = 0; Unmatched = 0 }
+    $result = [pscustomobject]@{
+        Host = @{}; Foreign = 0; Other = 0; Unmatched = 0; ShortLabel = @{}
+    }
     $own = @{}
     foreach ($item in $Controller) { $own[[string]$item.DistinguishedName] = $true }
     $ownDomain = Get-MtAnssiAdDnDomain -DistinguishedName (
@@ -100,7 +102,8 @@ function Add-MtAnssiAdForeignEntry {
     Get-MtAnssiAdForeignController.
 
     .PARAMETER Result
-    The result being built: Host, Foreign, Other and Unmatched.
+    The result being built: Host, Foreign, Other, Unmatched and ShortLabel (the domains of each
+    short name, kept so that a name shared by several domains names all of them).
 
     .PARAMETER Entry
     The domain controller entry.
@@ -138,7 +141,14 @@ function Add-MtAnssiAdForeignEntry {
     }
     $short = [string]$Entry.Name
     if (-not $short) { $short = ($dnsName -split '\.')[0] }
-    if ($short -and -not $LocalName.ContainsKey($short)) { $Result.Host[$short] = $label }
+    if (-not $short -or $LocalName.ContainsKey($short)) { return }
+    if (-not $Result.ShortLabel.ContainsKey($short)) { $Result.ShortLabel[$short] = @() }
+    $Result.ShortLabel[$short] = @($Result.ShortLabel[$short] + $domain | Sort-Object -Unique)
+    $Result.Host[$short] = $label
+    if ($Result.ShortLabel[$short].Count -gt 1) {
+        $Result.Host[$short] = 'domain controller of another domain, one of: ' +
+        ($Result.ShortLabel[$short] -join ', ')
+    }
 }
 
 function Add-MtAnssiAdForeignHost {
@@ -336,7 +346,7 @@ function Format-MtAnssiAdForeignController {
     $parts = @()
     if ($Foreign.Unmatched -gt 0) {
         $parts += "$($Foreign.Unmatched) domain controller entries have no host name, so a " +
-        'delegation to them cannot be recognized.'
+        'delegation to them by its full host name cannot be recognized.'
     }
     $guidTarget = @(Get-MtAnssiAdGuidControllerTarget -Row $Row -ControllerSpn $ControllerSpn)
     if ($guidTarget.Count -gt 0 -and $Foreign.Foreign + $Foreign.Unmatched -gt 0) {
