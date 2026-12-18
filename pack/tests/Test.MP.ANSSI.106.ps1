@@ -13,8 +13,9 @@
     This check is not part of the ANSSI checklist.
 
     The test is skipped when the users or the computers were not returned, or none was. An
-    account whose userAccountControl was not returned cannot be assessed: the test fails when
-    another account is reported, and is skipped otherwise.
+    account whose userAccountControl was not returned cannot be assessed, and List Object mode
+    may hide an account: the test fails when another account is reported, and is skipped
+    otherwise.
 
     .EXAMPLE
     Test-MtAnssiAdPasswordNotRequired
@@ -46,7 +47,7 @@
     Write-Verbose 'Starting Test-MtAnssiAdPasswordNotRequired'
 
     $categories = @('Users', 'Computers')
-    $adState = Get-MtADDomainState -Categories $categories
+    $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
 
     $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name $categories
     if ($reason) {
@@ -59,17 +60,21 @@
     $found = @($candidates | Where-Object -Property Assessed -EQ -Value $true)
     $unread = $candidates.Count - $found.Count
     $total = @($adState.Users).Count + @($adState.Computers).Count
-    $unreadNote = "$unread of $total user and computer accounts could not be assessed: the " +
-        'domain controller did not return their userAccountControl.'
+    $unreadNote = if ($unread -gt 0) {
+        "$unread of $total user and computer accounts could not be assessed: the domain " +
+        'controller did not return their userAccountControl.'
+    }
+    $listObject = Get-MtAnssiAdListObjectGap -State $adState
+    $note = @($unreadNote, $listObject.Gap, $listObject.Note | Where-Object { $_ }) -join ' '
     Write-Verbose "Accounts with PASSWD_NOTREQD: $($found.Count), unread: $unread"
 
+    if ($found.Count -eq 0 -and ($unread -gt 0 -or $listObject.Gap)) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $note
+        return $null
+    }
     if ($found.Count -eq 0) {
-        if ($unread -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $unreadNote
-            return $null
-        }
         Add-MtTestResultDetail -Result ('No enabled user or computer account has the ' +
-            'PASSWD_NOTREQD flag. Disabled accounts and trust accounts are not judged.')
+            "PASSWD_NOTREQD flag. Disabled accounts and trust accounts are not judged. $note")
         return $true
     }
 
@@ -82,9 +87,7 @@
 
     $result = "Found $($found.Count) enabled account(s) with the PASSWD_NOTREQD flag. The flag " +
         'permits an empty password, whatever the password policy says. It does not show that ' +
-        'the password is empty.'
-    if ($unread -gt 0) { $result += " $unreadNote" }
-    $result += "`n`n$table"
+        "the password is empty. $note`n`n$table"
 
     Add-MtTestResultDetail -Result $result
     return $false

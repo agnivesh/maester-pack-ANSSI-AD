@@ -46,10 +46,19 @@
             Justification = 'The mock uses the parameters through GetNewClosure.')]
         param(
             [AllowNull()] [object[]] $User = @(Get-UserFixture -Name 'fine'),
-            [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture -Name 'FINEPC$')
+            [AllowNull()] [object[]] $Computer = @(Get-ComputerFixture -Name 'FINEPC$'),
+            [string] $ListObjectGap = '',
+            [string] $ListObjectNote = ''
         )
-        $state = [PSCustomObject]@{ Users = $User; Computers = $Computer }
+        $state = [PSCustomObject]@{
+            Users         = $User
+            Computers     = $Computer
+            Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+        }
+        $listObject = [PSCustomObject]@{ Gap = $ListObjectGap; Note = $ListObjectNote }
         Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+        Mock Get-MtAnssiAdListObjectGap -ModuleName Maester -MockWith (
+            { $listObject }.GetNewClosure())
     }
 }
 
@@ -86,15 +95,15 @@ Describe 'Test-MtAnssiAdPasswordNotRequired' {
             Test-MtAnssiAdPasswordNotRequired | Should -Be $Expected
         }
 
-        It 'reads only the Users and Computers categories of the AD state' {
+        It 'reads the Users, Computers and Configuration categories of the AD state' {
             Use-State
 
             $null = Test-MtAnssiAdPasswordNotRequired
 
             Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter {
-                @($Categories).Count -eq 2 -and $Categories -contains 'Users' -and
-                $Categories -contains 'Computers'
+                @($Categories).Count -eq 3 -and $Categories -contains 'Users' -and
+                $Categories -contains 'Computers' -and $Categories -contains 'Configuration'
             }
         }
     }
@@ -182,6 +191,34 @@ Describe 'Test-MtAnssiAdPasswordNotRequired' {
                 $Result -match '1 of 3 user and computer accounts could not be assessed' -and
                 $Result -match 'flagged' -and $Result -notmatch 'unread'
             }
+        }
+    }
+
+    Context 'List Object mode' {
+        It 'is skipped when List Object mode may hide an account and none is found' {
+            Use-State -ListObjectGap 'List Object mode may be on.'
+
+            Test-MtAnssiAdPasswordNotRequired | Should -Be $null
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match 'List Object mode'
+            }
+        }
+
+        It 'fails for a finding and gives the doubt' {
+            Use-State -ListObjectGap 'List Object mode may be on.' -User @(
+                Get-UserFixture -Name 'flagged' -Uac 544)
+
+            Test-MtAnssiAdPasswordNotRequired | Should -Be $false
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'flagged' -and $Result -match 'List Object mode'
+            }
+        }
+
+        It 'passes with the note when dSHeuristics returned no value' {
+            Use-State -ListObjectNote 'The attribute dSHeuristics returned no value.'
+
+            Test-MtAnssiAdPasswordNotRequired | Should -Be $true
+            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics returned' }
         }
     }
 

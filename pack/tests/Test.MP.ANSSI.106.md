@@ -30,6 +30,8 @@ An account whose `userAccountControl` was not returned cannot be assessed, and i
 
 The test is skipped when the users or the computers were not returned, or when none was: a domain always has some of both, so the account that ran Maester may not be allowed to read them.
 
+List Object mode (third character of `dSHeuristics`) lets whoever controls an object hide it from a search without a trace. When it may be on, a test that finds no account is skipped instead of passing, and a test that finds one fails and gives the doubt.
+
 The test does not look at the password policy, and it does not try any password.
 
 A default Windows Server 2022 or 2025 domain has no enabled account with the flag, so the test passes. This is inferred from the defaults and is not yet confirmed in a lab. Accounts created with some tools can carry the flag until a password is set (Microsoft documents this for accounts created through the ADSI and NetUserAdd interfaces), so a domain with many such accounts may fail.
