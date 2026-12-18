@@ -75,5 +75,6 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 074,vuln_smartcard_expire_passwords,Missing password expiration for smart card users,4,MP.ANSSI.074,Passwords of smart card only accounts should expire,Full,
 075,vuln_user_accounts_machineaccountquota,Unrestricted domain join,4,MP.ANSSI.075,Authenticated users should not be able to join computers to the domain,Full,
 -,vuln_sd_failed_sd_read_on_priv,Critical information missing for privileged accounts,3,,,None,"Not planned. ANSSI reports it when its own collection could not read the security descriptors of privileged accounts: a note on that run, not a directory setting."
+081,warning_admincount,Accounts with adminCount attribute,"1,3",MP.ANSSI.081,Accounts outside the protected groups should not have adminCount set,Full,
 082,warning_password_change,Password age too old,1,MP.ANSSI.082,Accounts should change their password at least every 3 years,Full,
 083,warning_reversible_password,Accounts with passwords stored using reversible encryption,3,MP.ANSSI.083,No account should store its password with reversible encryption,Full,
