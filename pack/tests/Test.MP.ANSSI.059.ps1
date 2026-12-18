@@ -46,10 +46,8 @@
     Write-Verbose 'Starting Test-MtAnssiAdServerInactive'
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
-
     $adState = Get-MtADDomainState -Categories (
         'Computers', 'DomainControllers', 'ServiceAccounts', 'Configuration')
-
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
@@ -97,7 +95,6 @@
         "authenticated for more than $maxAgeDays days. Servers must authenticate and change " +
         'their password at least every 30 days: a lack of authentication reveals an ' +
         'out-of-sync machine.'
-    Add-MtTestResultDetail -Result (
-        "$result$($doubt.Note) $listNote`n`n$table$($doubt.Table)")
+    Add-MtTestResultDetail -Result "$result$($doubt.Note) $listNote`n`n$table$($doubt.Table)"
     return $false
 }

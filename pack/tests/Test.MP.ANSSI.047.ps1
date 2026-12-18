@@ -41,9 +41,7 @@
     param()
 
     Write-Verbose 'Starting Test-MtAnssiAdClusterStalePassword'
-
     $now = (Get-Date).ToUniversalTime()
-
     $adState = Get-MtADDomainState -Categories @('Computers', 'Configuration')
 
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers'

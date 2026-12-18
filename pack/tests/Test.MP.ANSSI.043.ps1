@@ -44,11 +44,9 @@
 
     Write-Verbose 'Starting Test-MtAnssiAdUserKerberosDesKeyOnly'
 
-    $adState = Get-MtADDomainState -Categories (
-        'Users', 'Computers', 'ServiceAccounts', 'Configuration')
-
-    $collectionGap = Get-MtAnssiAdMissingDataReason -State $adState `
-        -Name @('Users', 'Computers', 'ServiceAccounts')
+    $categories = @('Users', 'Computers', 'ServiceAccounts')
+    $adState = Get-MtADDomainState -Categories ($categories + 'Configuration')
+    $collectionGap = Get-MtAnssiAdMissingDataReason -State $adState -Name $categories
     if (-not $collectionGap) {
         $collectionGap = Get-MtAnssiAdEmptyDataReason -State $adState -Name @('Users', 'Computers')
     }
@@ -73,7 +71,6 @@
         'did not return their userAccountControl.'
     $disabled = @($desOnly | Where-Object -Property Enabled -EQ -Value $false)
     Write-Verbose "Accounts restricted to DES: $($desOnly.Count), unread: $unread"
-
     if ($desOnly.Count -eq 0) {
         if ($collectionGap -or $unread -gt 0) {
             $skipReason = if ($collectionGap) { $collectionGap } else { $unreadNote }
@@ -99,7 +96,6 @@
     if ($unread -gt 0) { $result += " $unreadNote" }
     if ($collectionGap) { $result += " $collectionGap" }
     $result += "$searchGap $(Get-MtAnssiAdListObjectNote -State $adState)`n`n$table"
-
     Add-MtTestResultDetail -Result $result
     return $false
 }

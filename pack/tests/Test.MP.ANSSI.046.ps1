@@ -45,13 +45,10 @@
     param()
 
     Write-Verbose 'Starting Test-MtAnssiAdServerStalePassword90Day'
-
     $maxAgeDays = 90
     $now = (Get-Date).ToUniversalTime()
-
     $adState = Get-MtADDomainState -Categories (
         'Computers', 'DomainControllers', 'ServiceAccounts', 'Configuration')
-
     $missing = Get-MtAnssiAdMissingDataReason -State $adState -Name 'Computers', 'DomainControllers'
     if ($missing) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $missing
@@ -98,7 +95,6 @@
     $result = "$($stale.Count) of $($found.EnabledCount) enabled servers have not changed " +
         "their password for more than $maxAgeDays days, which indicates their secrets are not " +
         'renewed. The cause must be investigated: it may be a sign of compromise.'
-    Add-MtTestResultDetail -Result (
-        "$result$($doubt.Note) $listNote`n`n$table$($doubt.Table)")
+    Add-MtTestResultDetail -Result "$result$($doubt.Note) $listNote`n`n$table$($doubt.Table)"
     return $false
 }

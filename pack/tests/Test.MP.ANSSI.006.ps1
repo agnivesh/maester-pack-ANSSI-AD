@@ -79,8 +79,7 @@
     if ($problems.Count -eq 0) {
         $pass = "All $($controllers.Count) domain controller computer accounts have the " +
             'expected attributes.'
-        return Write-MtAnssiAdListPass -State $adState -Result (
-            (@($pass, $entraNote) -ne '') -join ' ')
+        return Write-MtAnssiAdListPass -State $adState -Result ("$pass $entraNote".Trim())
     }
 
     $affected = @($problems | Select-Object -ExpandProperty Name -Unique).Count
