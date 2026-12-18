@@ -6,7 +6,7 @@ function Get-MtAnssiAdInheritedOrigin {
     .DESCRIPTION
     Walks up the distinguished name of an inherited row, one name at a time (a comma escaped with
     a backslash is part of a name), and returns the first key of Set that has the same trustee and
-    right, or $null.
+    right, or $null. It stops when a name cannot be shortened (only an escaped comma is left).
 
     .PARAMETER Row
     An inherited row, with DistinguishedName, Sid and Control.
@@ -28,7 +28,9 @@ function Get-MtAnssiAdInheritedOrigin {
 
     $parent = [string]$Row.DistinguishedName
     while ($parent -match ',') {
-        $parent = $parent -replace '^(?:[^,\\]|\\.)+,', ''
+        $next = $parent -replace '^(?:[^,\\]|\\.)+,', ''
+        if ($next -eq $parent) { return $null }
+        $parent = $next
         $key = "$($Row.Sid)|$($Row.Control)|$parent".ToLowerInvariant()
         if ($Set.ContainsKey($key)) { return $key }
     }

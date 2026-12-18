@@ -69,6 +69,13 @@ Describe 'Merge-MtAnssiAdInheritedRight' {
         @(Merge-Right -Row $rows).Count | Should -Be 2
     }
 
+    It 'returns a name that holds only an escaped comma unchanged, and ends' {
+        $merged = @(Merge-Right -Row @(Get-Right -Dn 'CN=a\,b' -Inherited $true))
+
+        $merged.Count | Should -Be 1
+        $merged[0].DisplayName | Should -BeNullOrEmpty
+    }
+
     It 'returns nothing for no rows' {
         @(Merge-Right -Row @()).Count | Should -Be 0
     }
