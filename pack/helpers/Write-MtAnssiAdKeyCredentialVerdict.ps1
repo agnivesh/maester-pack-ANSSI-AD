@@ -45,15 +45,15 @@ function Write-MtAnssiAdKeyCredentialVerdict {
         'Created' = { Format-MtAnssiAdDate $_.Created }; 'Why' = { $_.Why }
     }
     $unassessed = @($Judgement.Unassessed)
-    $gaps = @($Doubt) + @(Format-MtAnssiAdUnresolvedNote -Privileged $Privileged) |
-        Where-Object { $_ }
+    $gaps = @(@($Doubt) + @(Format-MtAnssiAdUnresolvedNote -Privileged $Privileged) |
+            Where-Object { $_ })
     if ($unassessed.Count -gt 0) {
         $names = $unassessed | ForEach-Object { "$(Get-MtSafeMarkdown $_.Name) ($($_.Why))" }
         $gaps = @("$($unassessed.Count) key credential(s) could not be assessed: " +
             "$($names -join '; ').") + $gaps
     }
     $tail = @("$($Privileged.ReadNote) $($Privileged.SearchNote)".Trim(), $ReadNote)
-    $tail = ($gaps + $tail | Where-Object { $_ }) -join ' '
+    $tail = (@($gaps) + $tail | Where-Object { $_ }) -join ' '
     $other = ''
     if ($OutsideCount -gt 0) {
         $other = "$OutsideCount other object(s) hold a key credential and were not judged: " +

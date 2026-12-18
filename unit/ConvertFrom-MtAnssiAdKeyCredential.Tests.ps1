@@ -35,6 +35,19 @@ Describe 'ConvertFrom-MtAnssiAdKeyCredential' {
         (Read-Credential (New-KeyCredentialValue)).DeviceId | Should -Be ''
     }
 
+    It 'reads a creation time that is no FILETIME as absent, and does not throw' {
+        $read = Read-Credential (New-KeyCredentialValue -CreatedTicks ([long]::MaxValue))
+
+        $read.Valid | Should -BeTrue
+        $read.Created | Should -BeNullOrEmpty
+    }
+
+    It 'is not valid, and does not throw, for a stated length beyond the integer range' {
+        $read = Read-Credential 'B:99999999999:00020000:CN=a,DC=b'
+
+        $read.Valid | Should -BeFalse
+    }
+
     It 'is not valid: <Name>' -ForEach @(
         @{ Name = 'text that is no DN-Binary value'; Kind = 'text'; Value = 'garbage' }
         @{ Name = 'an empty value'; Kind = 'text'; Value = '' }

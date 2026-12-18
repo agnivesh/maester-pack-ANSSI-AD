@@ -272,7 +272,8 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $null
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'may be incomplete'
+                $SkippedCustomReason -match 'may be incomplete' -and
+                $SkippedCustomReason -match 'were not assessed\. The pack read the groups'
             }
         }
 

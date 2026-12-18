@@ -83,10 +83,12 @@
         } else {
             Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { $script:ssoRows }
         }
-        $script:delegation = $Delegation
-        Mock Get-MtAnssiAdResourceDelegationPrincipal -ModuleName Maester -MockWith {
-            if ($script:delegation) { $script:delegation } else {
-                [PSCustomObject]@{ Parsed = $true; Principal = @(); Unsettled = $false } }
+        # Only a test that gives a descriptor mocks the parser: a row without one must reach the
+        # real code, which is not called for it.
+        if ($Delegation) {
+            $script:delegation = $Delegation
+            Mock Get-MtAnssiAdResourceDelegationPrincipal -ModuleName Maester -MockWith {
+                $script:delegation }
         }
     }
 }
@@ -246,6 +248,27 @@ Describe 'Test-MtAnssiAdSsoAccount' {
 
             Test-MtAnssiAdSsoAccount | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter { $Result -match 'RC4' }
+        }
+
+        It 'fails for <Name>: a set value with no AES type' -ForEach @(
+            @{ Name = 'DES only'; Types = '3' }
+            @{ Name = 'a feature bit only'; Types = '65536' }
+        ) {
+            Use-Ad -Rows @(New-SsoRow -EncryptionType $Types)
+
+            Test-MtAnssiAdSsoAccount | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'no AES type' }
+        }
+
+        It 'shows a value from the directory once escaped in the table' {
+            Use-Ad -Rows @(New-SsoRow -DelegateTo @('cifs/[x]'))
+
+            $null = Test-MtAnssiAdSsoAccount
+
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match [regex]::Escape('lists cifs/\[x\]') -and
+                $Result -notmatch [regex]::Escape('cifs/\\')
+            }
         }
 
         It 'passes with a note when the encryption types are not set' {

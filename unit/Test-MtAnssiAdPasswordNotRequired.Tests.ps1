@@ -126,6 +126,14 @@ Describe 'Test-MtAnssiAdPasswordNotRequired' {
             }
         }
 
+        It 'calls a read-only domain controller a domain controller' {
+            Use-State -Computer @((Get-ComputerFixture -Name 'RODC1$' -Uac 67112992))
+
+            $null = Test-MtAnssiAdPasswordNotRequired
+
+            Should -Invoke @detail -ParameterFilter { $Result -match 'Domain controller \| RODC1' }
+        }
+
         It 'says that the flag permits an empty password and does not prove one' {
             $null = Test-MtAnssiAdPasswordNotRequired
 

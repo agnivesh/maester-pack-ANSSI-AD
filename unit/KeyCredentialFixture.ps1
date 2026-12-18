@@ -11,6 +11,7 @@ function New-KeyCredentialValue {
         [int] $Source = 0,
         [guid] $Device = [guid]::Empty,
         [datetime] $Created = [datetime]::new(2026, 3, 1, 0, 0, 0, [DateTimeKind]::Utc),
+        [AllowNull()] [object] $CreatedTicks = $null,
         [switch] $NoUsage,
         [switch] $Truncate,
         [int] $Version = 0x200
@@ -23,6 +24,7 @@ function New-KeyCredentialValue {
         '6' = $Device.ToByteArray()
         '9' = [BitConverter]::GetBytes($Created.ToFileTimeUtc())
     }
+    if ($null -ne $CreatedTicks) { $entries['9'] = [BitConverter]::GetBytes([long]$CreatedTicks) }
     if ($NoUsage) { $entries.Remove('4') }
     $bytes = [System.Collections.Generic.List[byte]]::new()
     $bytes.AddRange([BitConverter]::GetBytes([uint32]$Version))

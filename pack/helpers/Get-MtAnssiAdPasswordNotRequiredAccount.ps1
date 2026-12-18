@@ -13,7 +13,8 @@ function Get-MtAnssiAdPasswordNotRequiredAccount {
     Assessed false: the caller reports it as not assessed.
 
     The Type of an account is User, Computer, or Domain controller when SERVER_TRUST_ACCOUNT
-    (0x2000) is set. The accounts are read in plain loops: a directory can hold hundreds of
+    (0x2000, a writable controller) or PARTIAL_SECRETS_ACCOUNT (0x4000000, a read-only one) is
+    set. The accounts are read in plain loops: a directory can hold hundreds of
     thousands of accounts.
 
     .PARAMETER User
@@ -38,7 +39,7 @@ function Get-MtAnssiAdPasswordNotRequiredAccount {
         [object[]] $Computer
     )
 
-    $serverTrust = 0x2000
+    $controller = 0x2000 + 0x4000000
     $found = [System.Collections.Generic.List[object]]::new()
     $accountsByType = [ordered]@{ User = $User; Computer = $Computer }
     foreach ($type in $accountsByType.Keys) {
@@ -51,7 +52,7 @@ function Get-MtAnssiAdPasswordNotRequiredAccount {
                 continue
             }
             $kind = $type
-            if (($flags -band $serverTrust) -ne 0) { $kind = 'Domain controller' }
+            if (($flags -band $controller) -ne 0) { $kind = 'Domain controller' }
             $found.Add([PSCustomObject]@{
                     Type              = $kind
                     Name              = $item.SamAccountName

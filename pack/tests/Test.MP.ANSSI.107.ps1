@@ -7,7 +7,7 @@
     Finds the computer account that Microsoft Entra seamless single sign-on creates in a forest,
     AZUREADSSOACC$, by its name and by its service principal names, and fails when the Kerberos
     key of the account is old (the password was changed more than 30 days ago), when delegation
-    is set on the account or to it, or when the account allows RC4 and no AES type. Its Kerberos
+    is set on the account or to it, or when the account allows no AES type. Its Kerberos
     key is shared with Entra ID: whoever holds it can forge tickets that sign in as any
     synchronized user.
 

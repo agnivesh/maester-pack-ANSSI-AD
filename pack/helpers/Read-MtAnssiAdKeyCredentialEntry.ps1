@@ -39,7 +39,10 @@ function Read-MtAnssiAdKeyCredentialEntry {
             $result.Reason = "the entry $id has a length that the specification does not give"
             return $result
         }
-        $result.Field[$id] = [byte[]]@($Bytes[$position..($position + $size - 1)])
+        $result.Field[$id] = [byte[]]::new($size)
+        if ($size -gt 0) {
+            [Array]::Copy($Bytes, $position, $result.Field[$id], 0, $size)
+        }
         $position += $size
     }
     $result.Valid = $true

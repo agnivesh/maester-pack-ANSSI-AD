@@ -22,7 +22,7 @@ The test fails when an account has at least one of these:
 - **Password older than 30 days, or never set.** Microsoft asks for the key to be rolled over at least every 30 days ("highly recommend"). The rollover is manual, so a forest that installed Seamless SSO and never ran the cmdlet fails 30 days later. This is a real finding. The age is measured with the time of the domain controller that answered, not with the clock of the machine running Maester. This test follows Microsoft's own statement, not a longer limit.
 - **Delegation set on the account.** `TRUSTED_FOR_DELEGATION` or `TRUSTED_TO_AUTH_FOR_DELEGATION` in `userAccountControl`, or a value in `msDS-AllowedToDelegateTo`.
 - **Resource-based delegation to the account.** An allowed principal in `msDS-AllowedToActOnBehalfOfOtherIdentity`. The result names the principals.
-- **RC4 without AES.** `msDS-SupportedEncryptionTypes` has the RC4 bit and neither AES bit. RC4 next to AES is shown as a note and does not fail.
+- **No AES type.** `msDS-SupportedEncryptionTypes` is set and has neither AES bit: RC4 only, DES only, or feature bits only. RC4 next to AES is shown as a note and does not fail.
 
 A `msDS-SupportedEncryptionTypes` that is not set is shown as a note, never as RC4: the directory does not show which type is used then. Microsoft says the default type of the domain changes from RC4 to AES-256 with the July 2026 Windows Server update, so the result depends on the update level of the domain controllers.
 

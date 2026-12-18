@@ -40,8 +40,7 @@ function Get-MtAnssiAdSsoDelegationFinding {
     }
     $target = @($Attribute['msDS-AllowedToDelegateTo'] | Where-Object { $_ })
     if ($target.Count -gt 0) {
-        $shown = ($target | ForEach-Object { Get-MtSafeMarkdown ([string]$_) }) -join ', '
-        $finding.Add("msDS-AllowedToDelegateTo lists $shown")
+        $finding.Add("msDS-AllowedToDelegateTo lists $($target -join ', ')")
     }
     $resource = Get-MtAnssiAdSsoResourceDelegation `
         -Value $Attribute['msDS-AllowedToActOnBehalfOfOtherIdentity']

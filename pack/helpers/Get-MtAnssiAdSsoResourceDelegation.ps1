@@ -6,7 +6,8 @@ function Get-MtAnssiAdSsoResourceDelegation {
     .DESCRIPTION
     Reads msDS-AllowedToActOnBehalfOfOtherIdentity with Get-MtAnssiAdResourceDelegationPrincipal.
     An allowed principal is a finding. A descriptor that cannot be parsed, or whose deny entries
-    cannot be settled, is not assessed. No value is no finding. Returns Finding and Unassessed,
+    cannot be settled, is not assessed. No value (the directory returns no key for an attribute
+    that is not set) is no finding. Returns Finding and Unassessed,
     lists of sentences.
 
     .PARAMETER Value
@@ -23,12 +24,12 @@ function Get-MtAnssiAdSsoResourceDelegation {
     )
 
     $result = [pscustomobject]@{ Finding = @(); Unassessed = @() }
-    if (@($Value).Count -eq 0) { return $result }
-    $rbcd = Get-MtAnssiAdResourceDelegationPrincipal -Value $Value
+    $present = @($Value | Where-Object { $null -ne $_ -and @($_).Count -gt 0 })
+    if ($present.Count -eq 0) { return $result }
+    $rbcd = Get-MtAnssiAdResourceDelegationPrincipal -Value $present
     if (@($rbcd.Principal).Count -gt 0) {
-        $names = @($rbcd.Principal | ForEach-Object { Get-MtSafeMarkdown ([string]$_) })
         $result.Finding = @('resource-based delegation to the account is allowed for ' +
-            ($names -join ', '))
+            (@($rbcd.Principal) -join ', '))
     } elseif (-not $rbcd.Parsed -or $rbcd.Unsettled) {
         $result.Unassessed = @('msDS-AllowedToActOnBehalfOfOtherIdentity could not be read as ' +
             'a list of allowed accounts')

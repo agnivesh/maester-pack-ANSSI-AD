@@ -33,7 +33,11 @@ function ConvertFrom-MtAnssiAdKeyCredential {
         $result.Reason = 'it is not a DN-Binary value'
         return $result
     }
-    $bytes = ConvertFrom-MtAnssiAdKeyCredentialHex -Hex $Matches[2] -Length ([int]$Matches[1])
+    $stated = 0
+    $bytes = $null
+    if ([int]::TryParse($Matches[1], [ref]$stated)) {
+        $bytes = ConvertFrom-MtAnssiAdKeyCredentialHex -Hex $Matches[2] -Length $stated
+    }
     if ($null -eq $bytes) {
         $result.Reason = 'its length does not match its content'
         return $result

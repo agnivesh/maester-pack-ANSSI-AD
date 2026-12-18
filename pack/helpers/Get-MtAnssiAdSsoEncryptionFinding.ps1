@@ -4,8 +4,9 @@ function Get-MtAnssiAdSsoEncryptionFinding {
     Judges the Kerberos encryption types of the account of Entra seamless single sign-on.
 
     .DESCRIPTION
-    Microsoft recommends AES for the account instead of RC4. A msDS-SupportedEncryptionTypes with
-    the RC4 bit (0x4) and no AES bit (0x8, 0x10) is a finding. RC4 next to AES is a note. A value
+    Microsoft recommends AES for the account instead of RC4. A msDS-SupportedEncryptionTypes that
+    is set and has no AES bit (0x8, 0x10) is a finding, whether it has the RC4 bit (0x4), only
+    DES or only feature bits. RC4 next to AES is a note. A value
     that is not set is a note too: the directory does not show which type the domain controllers
     use then, and Microsoft says the default changes from RC4 to AES-256 with the July 2026
     Windows Server update. A value that is not a number is not assessed. Returns Finding,
@@ -39,8 +40,9 @@ function Get-MtAnssiAdSsoEncryptionFinding {
     }
     $rc4 = ($types -band 0x4) -ne 0
     $aes = ($types -band 0x18) -ne 0
-    if ($rc4 -and -not $aes) {
-        $result.Finding = @('Kerberos allows RC4 and no AES type ' +
+    if (-not $aes) {
+        $allows = if ($rc4) { 'RC4 and ' } else { '' }
+        $result.Finding = @("Kerberos allows $($allows)no AES type " +
             "(msDS-SupportedEncryptionTypes $types)")
     } elseif ($rc4) {
         $result.Note = @("RC4 is still allowed next to AES (msDS-SupportedEncryptionTypes $types)")
