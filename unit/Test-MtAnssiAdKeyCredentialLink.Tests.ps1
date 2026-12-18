@@ -61,7 +61,9 @@
             [switch] $Incomplete,
             [switch] $HolderSearchFails,
             [switch] $DeviceSearchFails,
-            [string] $ListObjectGap = ''
+            [string] $ListObjectGap = '',
+            [switch] $MoreDomains,
+            [string] $ForestReason = ''
         )
         $dc = [PSCustomObject]@{
             DistinguishedName = $script:dcDn; SamAccountName = 'DC1$'
@@ -88,6 +90,12 @@
             { $privileged }.GetNewClosure())
         Mock Get-MtAnssiAdListObjectGap -ModuleName Maester -MockWith (
             { $listObject }.GetNewClosure())
+        $forest = [PSCustomObject]@{
+            Sid    = @('S-1-5-21-1-2-3') + @(if ($MoreDomains) { 'S-1-5-21-4-5-6' })
+            Reason = $ForestReason
+        }
+        Mock Get-MtAnssiAdForestDomainSid -ModuleName Maester -MockWith (
+            { $forest }.GetNewClosure())
         $script:holderRows = $Rows
         $script:deviceRows = $DeviceRows
         $script:holderFails = [bool]$HolderSearchFails
@@ -121,12 +129,13 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
     BeforeEach {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
         Mock Get-MtSession -ModuleName Maester -MockWith { @{ ADCredential = $null } }
-        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+        # The reading identity is a privileged account unless a test says otherwise.
+        Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\admin' }
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith { throw 'unexpected search' }
     }
 
     Context 'nothing is found' {
-        It 'passes, searches the domain for the attribute, and states the limit of the read' {
+        It 'passes for a privileged identity, and searches the domain for the attribute' {
             Use-Ad
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $true
@@ -137,46 +146,49 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
                 $SearchBase -eq 'DC=contoso,DC=com' -and
                 $BinaryAttribute -contains 'objectGUID'
             }
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'CONTOSO\\\\admin' }
+        }
+
+        It 'is skipped for another identity, and says to run as a Domain Admin' {
+            Use-Ad
+            Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'CONTOSO\\\\reader' -and
-                $Result -match 'cannot show that the identity may read'
+                $SkippedCustomReason -match 'Domain Admin' -and
+                $SkippedCustomReason -match 'who may write the attribute, not who may read it'
             }
         }
     }
 
     Context 'domain controllers' {
-        It 'passes for a key that the domain controller made for itself, and lists it' {
+        It 'lists a key that the domain controller made for itself, and does not fail' {
             Use-Ad -Rows @(New-HolderRow -Dn $script:dcDn -Name 'DC1$' -Guid $script:dcGuid `
                     -Value (New-KeyCredentialValue -OwnerDn $script:dcDn -Device $script:dcGuid))
+            Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'DC1\$' -and $Result -match 'its own device key' -and
-                $Result -match 'Windows Server 2016'
+                $Result -match 'DC1\$' -and $Result -match 'objectGUID of the account itself' -and
+                $Result -match 'Windows Server 2016' -and
+                $Result -match '1 of 1 key credential\(s\) are only listed'
             }
         }
 
-        It 'fails for a key of another device on a domain controller' {
+        It 'lists, and does not fail, a key of another device on a domain controller' {
             Use-Ad -Rows @(New-HolderRow -Dn $script:dcDn -Name 'DC1$' -Guid $script:dcGuid `
                     -Value (New-KeyCredentialValue -OwnerDn $script:dcDn -Device $script:evilGuid))
 
-            Test-MtAnssiAdKeyCredentialLink | Should -Be $false
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'Found 1 key credential' -and
-                $Result -match 'DC1\$' -and $Result -match 'not the device key of the account'
+                $Result -match 'is not the objectGUID of the account' -and
+                $Result -match 'cannot tell whether'
             }
-        }
-
-        It 'fails for a key without a device on a domain controller' {
-            Use-Ad -Rows @(New-HolderRow -Dn $script:dcDn -Name 'DC1$' -Guid $script:dcGuid `
-                    -Value (New-KeyCredentialValue -OwnerDn $script:dcDn))
-
-            Test-MtAnssiAdKeyCredentialLink | Should -Be $false
         }
     }
 
     Context 'privileged users' {
-        It 'passes for an AD key whose device is a computer of the domain, and says so' {
+        It 'lists an AD key whose device is a computer of the domain' {
             Use-Ad -DeviceRows @(New-DeviceRow -Guid $script:pcGuid) -Rows @(
                 New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
                     -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
@@ -191,54 +203,75 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
                 $Filter -match [regex]::Escape('\bb\bb\bb\bb') }
         }
 
-        It 'fails for an AD key whose device is no computer of the domain' {
+        It 'fails for an AD key whose device is no computer of the only domain of the forest' {
             Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
                     -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'admin' -and $Result -match 'no computer of this domain'
+                $Result -match 'Found 1 key credential' -and
+                $Result -match 'device is not known here' -and
+                $Result -match 'left over, or the key was planted'
             }
         }
 
-        It 'fails for an AD key without a device' {
-            Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
-                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn))
-
-            Test-MtAnssiAdKeyCredentialLink | Should -Be $false
-        }
-
-        It 'lists but does not fail a key from another source than AD' {
-            Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
-                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Source 1))
+        It 'lists the same key when the forest has other domains' {
+            Use-Ad -MoreDomains -Rows @(
+                New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
+                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'source 1' -and $Result -match 'cannot be checked'
+                $Result -match 'another domain of the forest'
             }
         }
 
-        It 'lists but does not fail a FIDO key' {
-            Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
-                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Usage 7))
+        It 'lists the same key when the domains of the forest could not be read' {
+            Use-Ad -ForestReason 'cross-references unreadable' -Rows @(
+                New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
+                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $true
         }
 
-        It 'fails for a key usage that the specification does not list' {
+        It 'lists <Name> and does not fail' -ForEach @(
+            @{ Name = 'a key from Entra ID'; Source = 1; Usage = 1; Device = 'pc' }
+            @{ Name = 'a FIDO key'; Source = 0; Usage = 7; Device = 'pc' }
+            @{ Name = 'a file encryption key'; Source = 0; Usage = 8; Device = 'pc' }
+            @{ Name = 'a key with an unknown usage'; Source = 0; Usage = 9; Device = 'pc' }
+            @{ Name = 'an AD key with no device'; Source = 0; Usage = 1; Device = 'none' }
+        ) {
+            $device = if ($Device -eq 'pc') { $script:pcGuid } else { [guid]::Empty }
             Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
-                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Usage 9))
+                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Usage $Usage `
+                        -Source $Source -Device $device))
 
-            Test-MtAnssiAdKeyCredentialLink | Should -Be $false
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $true
+            Should -Invoke @script:detail -ParameterFilter { $Result -match 'only listed' }
         }
+    }
 
-        It 'fails for a value that does not follow the specification' {
+    Context 'values that cannot be read' {
+        It 'is skipped, never a pass, for a value that does not follow the specification' {
             Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
                     -Value 'garbage')
 
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'not a DN-Binary value' -and
+                $SkippedCustomReason -match 'could not be assessed'
+            }
+        }
+
+        It 'fails for a finding and counts the value it could not assess' {
+            Use-Ad -DeviceRows @() -Rows @(
+                New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid -Value @(
+                    (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid)
+                    'garbage'))
+
             Test-MtAnssiAdKeyCredentialLink | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'not a DN-Binary value'
+                $Result -match '1 key credential\(s\) could not be assessed'
             }
         }
     }
@@ -254,6 +287,15 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
                 $Result -match '1 other object\(s\) hold a key credential' -and
                 $Result -notmatch '\| bob \|'
             }
+        }
+
+        It 'does not take values of ordinary accounts as proof that the identity can read' {
+            Use-Ad -Rows @(New-HolderRow -Dn 'CN=bob,CN=Users,DC=contoso,DC=com' -Name 'bob' `
+                    -Guid $script:evilGuid -Value (
+                    New-KeyCredentialValue -Device $script:evilGuid))
+            Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $null
         }
     }
 
@@ -280,10 +322,20 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
         It 'fails for a finding when the list is incomplete, and gives the doubt' {
             Use-Ad -Incomplete -Rows @(
                 New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
-                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn))
+                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
 
             Test-MtAnssiAdKeyCredentialLink | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter { $Result -match 'may be incomplete' }
+        }
+
+        It 'fails for a finding, and gives no read doubt when values of privileged accounts came' {
+            Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
+                    -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
+            Mock Get-MtAnssiAdCurrentIdentity -ModuleName Maester -MockWith { 'CONTOSO\reader' }
+
+            Test-MtAnssiAdKeyCredentialLink | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match 'Found 1' -and $Result -notmatch 'Domain Admin' }
         }
 
         It 'is skipped when the search for key credentials fails' {
@@ -295,7 +347,7 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
             }
         }
 
-        It 'is skipped when the devices cannot be looked up and no other finding exists' {
+        It 'is skipped when the devices cannot be looked up and no finding exists' {
             Use-Ad -DeviceSearchFails -Rows @(
                 New-HolderRow -Dn $script:adminDn -Name 'admin' -Guid $script:evilGuid `
                     -Value (New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
@@ -322,7 +374,7 @@ Describe 'Test-MtAnssiAdKeyCredentialLink' {
             $evil = '[click](https://evil.example)|x'
             Use-Ad -Rows @(New-HolderRow -Dn $script:adminDn -Name $evil `
                     -Guid $script:evilGuid -Value (
-                    New-KeyCredentialValue -OwnerDn $script:adminDn))
+                    New-KeyCredentialValue -OwnerDn $script:adminDn -Device $script:pcGuid))
 
             $null = Test-MtAnssiAdKeyCredentialLink
 

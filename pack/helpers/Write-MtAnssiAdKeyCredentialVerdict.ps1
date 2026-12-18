@@ -7,8 +7,8 @@ function Write-MtAnssiAdKeyCredentialVerdict {
     Fails when a value is a finding, with a table of the findings, and gives the other doubts.
     Otherwise skips when something was not assessed or the list of privileged accounts may be
     incomplete (Format-MtAnssiAdUnresolvedNote), and passes when not. Every result lists the
-    values that are explained, says how many other objects hold a key credential, and states
-    that a search cannot show whether the identity may read the attribute.
+    values that are only listed (the directory holds nothing that tells them from a planted key,
+    and the result says so), and says how many other objects hold a key credential.
 
     .PARAMETER Judgement
     The result of Get-MtAnssiAdKeyCredentialJudgement.
@@ -17,7 +17,8 @@ function Write-MtAnssiAdKeyCredentialVerdict {
     The result of Get-MtAnssiAdPrivilegedAccount.
 
     .PARAMETER Doubt
-    The sentences of other gaps: the device lookup that failed, and List Object mode.
+    The sentences of other gaps: the device lookup that failed, List Object mode, and a read
+    access that is not proven.
 
     .PARAMETER OutsideCount
     The number of objects with a key credential that were not judged.
@@ -60,13 +61,18 @@ function Write-MtAnssiAdKeyCredentialVerdict {
             'they are not privileged accounts or domain controllers, and Windows Hello for ' +
             'Business and registered devices write the attribute on ordinary accounts. '
     }
+    $listedCount = @($Judgement.Listed).Count
+    $total = $listedCount + @($Judgement.Finding).Count + @($Judgement.Unassessed).Count
     $limit = 'Domain-joined devices running Windows 10 or Windows Server 2016 and later ' +
-        'register a key for their own computer account, so a domain controller may hold one. ' +
-        'A search on an attribute shows nothing for an object whose attribute the identity ' +
-        'cannot read, so this result cannot show that the identity may read it.'
+        'register a key for their own computer account, so a domain controller may hold one.'
+    if ($listedCount -gt 0) {
+        $limit += " $listedCount of $total key credential(s) are only listed: for them the " +
+            'directory holds nothing that separates a legitimate key from a planted one, so ' +
+            'the result is a note about them and not a verdict.'
+    }
     $listed = ''
     if (@($Judgement.Listed).Count -gt 0) {
-        $listed = "`n`nExplained values:`n`n" + (ConvertTo-MtAnssiAdMarkdownTable `
+        $listed = "`n`nListed values:`n`n" + (ConvertTo-MtAnssiAdMarkdownTable `
                 -InputObject @($Judgement.Listed) -Column $column)
     }
 
@@ -74,9 +80,9 @@ function Write-MtAnssiAdKeyCredentialVerdict {
         $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject @($Judgement.Finding) `
             -Column $column
         Add-MtTestResultDetail -Result ("Found $(@($Judgement.Finding).Count) key credential(s) " +
-            'that the directory cannot explain on privileged accounts or domain controllers. ' +
-            'Whoever holds the private key of such a value can sign in as the account ' +
-            "(shadow credentials), but a value can also be legitimate. $other$limit $tail" +
+            'on privileged accounts that the directory cannot explain. Whoever holds the ' +
+            'private key of such a value can sign in as the account (shadow credentials). ' +
+            "$other$limit $tail" +
             "`n`n$table$listed")
         return $false
     }
@@ -84,7 +90,7 @@ function Write-MtAnssiAdKeyCredentialVerdict {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "$other$limit $tail"
         return $null
     }
-    Add-MtTestResultDetail -Result ('Every key credential on a privileged account or domain ' +
-        "controller is explained. $other$limit $tail$listed")
+    Add-MtTestResultDetail -Result ('No key credential on a privileged account or domain ' +
+        "controller is a finding. $other$limit $tail$listed")
     return $true
 }

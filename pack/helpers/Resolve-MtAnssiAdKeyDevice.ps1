@@ -9,8 +9,11 @@ function Resolve-MtAnssiAdKeyDevice {
     collects the DeviceId of the keys of privileged users that come from AD (source 0, usage
     NGC; Get-MtAnssiAdKeyDeviceId) and asks the directory, with the pack's own search and in
     chunks of 40, which of them is the objectGUID of a computer. Returns Resolved (the GUIDs
-    found, as text) and Gap, the sentence for a search that failed; the caller then does not
-    know the answer for the rest.
+    found, as text), Gap, the sentence for a search that failed (the caller then does not know the
+    answer for the rest), and SingleDomain, true only when a device was not found and the
+    cross-references of the configuration partition show that this domain is the only one of the
+    forest (Test-MtAnssiAdSingleDomainForest): only then can a device that is no computer here be
+    said to be unknown in the forest.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState, with RootDSE and ProtocolEvidence.
@@ -37,19 +40,16 @@ function Resolve-MtAnssiAdKeyDevice {
         [StringComparer]::OrdinalIgnoreCase)
     for ($start = 0; $start -lt $all.Count; $start += 40) {
         $chunk = $all[$start..([math]::Min($start + 39, $all.Count - 1))]
-        $terms = foreach ($id in $chunk) {
-            $escaped = foreach ($byte in ([guid]$id).ToByteArray()) { '\{0:x2}' -f $byte }
-            "(objectGUID=$($escaped -join ''))"
-        }
+        $filter = '(&(objectClass=computer)(|' + (ConvertTo-MtAnssiAdGuidFilter -Guid $chunk) + '))'
         try {
             $rows = @(Search-MtAnssiAdLdap -Evidence $State.ProtocolEvidence `
                     -SearchBase ([string]$State.RootDSE.DefaultNamingContext) `
-                    -Filter "(&(objectClass=computer)(|$($terms -join '')))" `
+                    -Filter $filter `
                     -Attribute @('sAMAccountName') -BinaryAttribute 'objectGUID')
         } catch {
             $failure = Format-MtAnssiAdReadFailure -ErrorRecord $_ -SafeIdentity $SafeIdentity `
                 -Subject 'The computers that created the keys'
-            return [pscustomobject]@{ Resolved = @(); Gap = $failure }
+            return [pscustomobject]@{ Resolved = @(); Gap = $failure; SingleDomain = $false }
         }
         foreach ($row in $rows) {
             $bytes = @($row.Attribute['objectGUID'])[0]
@@ -58,5 +58,9 @@ function Resolve-MtAnssiAdKeyDevice {
             }
         }
     }
-    return [pscustomobject]@{ Resolved = @($resolved); Gap = '' }
+    $single = $false
+    if (@($all | Where-Object { $_ -notin $resolved }).Count -gt 0) {
+        $single = Test-MtAnssiAdSingleDomainForest -State $State
+    }
+    return [pscustomobject]@{ Resolved = @($resolved); Gap = ''; SingleDomain = $single }
 }

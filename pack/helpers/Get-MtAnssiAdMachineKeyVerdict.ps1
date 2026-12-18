@@ -1,12 +1,13 @@
 function Get-MtAnssiAdMachineKeyVerdict {
     <#
     .SYNOPSIS
-    Judges a key credential on a domain controller or privileged computer account.
+    Words a key credential on a domain controller or privileged computer account.
 
     .DESCRIPTION
-    The only expected key is the device key that the computer made for itself: usage NGC, source
-    AD and a DeviceId equal to its own objectGUID. Anything else is a finding. A computer whose
-    objectGUID was not read is not assessed.
+    Microsoft documents that domain-joined devices register a key for their own computer account,
+    and documents no property of that key that a planted key could not copy. The value is
+    therefore always listed (Kind Listed), with a sentence that says whether its device ID is the
+    objectGUID of the account, which the pack takes to be the own-device sign.
 
     .PARAMETER Holder
     The holder, with its Guid.
@@ -28,15 +29,13 @@ function Get-MtAnssiAdMachineKeyVerdict {
         [Parameter(Mandatory)] [object] $Verdict
     )
 
-    if (-not $Holder.Guid) {
-        $Verdict.Kind = 'Unassessed'
-        $Verdict.Why = 'the objectGUID of the account was not read'
-    } elseif ($Value.Usage -eq 1 -and $Value.Source -eq 0 -and
-        $Value.DeviceId -eq $Holder.Guid) {
-        $Verdict.Kind = 'Listed'
-        $Verdict.Why = 'its own device key, which a computer registers for itself'
+    $own = $Holder.Guid -and $Value.DeviceId -eq $Holder.Guid
+    $Verdict.Why = if ($own) {
+        'its device ID is the objectGUID of the account itself, as for a key that the computer ' +
+        'registered for itself'
     } else {
-        $Verdict.Why = 'not the device key of the account: its device is not the account itself'
+        'its device ID is not the objectGUID of the account; the directory cannot tell whether ' +
+        'it is a key of another device or a planted one'
     }
     return $Verdict
 }

@@ -4,10 +4,12 @@ function Get-MtAnssiAdUserKeyVerdict {
     Judges a key credential on a privileged user account.
 
     .DESCRIPTION
-    A key of another source than AD, a FIDO key and a FEK key are listed: the directory cannot
-    check them. A key from AD with usage NGC is listed when its DeviceId is a computer of the
-    domain, and a finding without a device or with another device. When the device lookup failed
-    the key is not assessed. Any other usage is a finding.
+    A key of another source than AD (Microsoft documents Entra ID as a source: its device ID is
+    then an Entra device ID, which this directory cannot look up), a FIDO or FEK key, a key with
+    no device ID and a key with an unknown usage are listed. A key from AD with usage NGC has the
+    objectGUID of a computer as its device ID (Microsoft). It is listed when that computer is in
+    this domain, not assessed when the lookup failed, a finding when this domain is the only one
+    of the forest, and listed otherwise, because the computer may belong to another domain.
 
     .PARAMETER Value
     The parsed value.
@@ -21,6 +23,9 @@ function Get-MtAnssiAdUserKeyVerdict {
     .PARAMETER DeviceGap
     The sentence of a failed device lookup, or empty.
 
+    .PARAMETER SingleDomain
+    True when this domain is the only one of the forest.
+
     .EXAMPLE
     Get-MtAnssiAdUserKeyVerdict -Value $value -Verdict $verdict -Resolved @() -DeviceGap ''
     #>
@@ -30,26 +35,28 @@ function Get-MtAnssiAdUserKeyVerdict {
         [Parameter(Mandatory)] [object] $Value,
         [Parameter(Mandatory)] [object] $Verdict,
         [AllowNull()] [AllowEmptyCollection()] [string[]] $Resolved,
-        [AllowEmptyString()] [string] $DeviceGap = ''
+        [AllowEmptyString()] [string] $DeviceGap = '',
+        [switch] $SingleDomain
     )
 
-    $unchecked = 'written by Windows Hello for Business or a security key; its owner ' +
-        'cannot be checked from the directory'
-    if ($Value.Usage -notin 1, 7, 8) {
-        $Verdict.Why = "key usage $($Value.Usage) is not one that MS-ADTS 2.2.20 lists"
-    } elseif ($Value.Usage -ne 1 -or $Value.Source -ne 0) {
-        $Verdict.Kind = 'Listed'
-        $Verdict.Why = $unchecked
+    if ($Value.Usage -ne 1 -or $Value.Source -ne 0) {
+        $Verdict.Why = 'written by Windows Hello for Business, Entra ID or a security key; its ' +
+            'owner cannot be checked from this directory'
     } elseif (-not $Value.DeviceId) {
-        $Verdict.Why = 'a key made in AD with no device'
+        $Verdict.Why = 'a key made in AD with no device ID; the directory cannot say who made it'
     } elseif ($Value.DeviceId -in $Resolved) {
-        $Verdict.Kind = 'Listed'
         $Verdict.Why = 'made on a computer of this domain (Windows Hello for Business)'
     } elseif ($DeviceGap) {
         $Verdict.Kind = 'Unassessed'
         $Verdict.Why = 'the computer that made the key could not be looked up'
+    } elseif ($SingleDomain) {
+        $Verdict.Kind = 'Finding'
+        $Verdict.Why = 'a key whose device is not known here: it is made in AD on no computer ' +
+            'of this domain, the only domain of the forest, so the device was deleted and the ' +
+            'key is left over, or the key was planted'
     } else {
-        $Verdict.Why = 'a key made in AD on no computer of this domain'
+        $Verdict.Why = 'made in AD on no computer of this domain; the computer may belong to ' +
+            'another domain of the forest, which this test cannot read'
     }
     return $Verdict
 }

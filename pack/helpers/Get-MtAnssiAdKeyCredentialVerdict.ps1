@@ -5,7 +5,8 @@ function Get-MtAnssiAdKeyCredentialVerdict {
 
     .DESCRIPTION
     Returns Kind (Finding, Listed or Unassessed), Why (the sentence), and Usage and Source as
-    text. See Get-MtAnssiAdKeyCredentialJudgement for the rules.
+    text. A value that does not follow the specification is not assessed. See
+    Get-MtAnssiAdKeyCredentialJudgement for the rules.
 
     .PARAMETER Holder
     One holder of Select-MtAnssiAdKeyCredentialHolder.
@@ -19,6 +20,9 @@ function Get-MtAnssiAdKeyCredentialVerdict {
     .PARAMETER DeviceGap
     The sentence of a failed device lookup, or empty.
 
+    .PARAMETER SingleDomain
+    True when this domain is the only one of the forest.
+
     .EXAMPLE
     Get-MtAnssiAdKeyCredentialVerdict -Holder $item -Value $value -Resolved @() -DeviceGap ''
     #>
@@ -28,12 +32,14 @@ function Get-MtAnssiAdKeyCredentialVerdict {
         [Parameter(Mandatory)] [object] $Holder,
         [Parameter(Mandatory)] [object] $Value,
         [AllowNull()] [AllowEmptyCollection()] [string[]] $Resolved,
-        [AllowEmptyString()] [string] $DeviceGap = ''
+        [AllowEmptyString()] [string] $DeviceGap = '',
+        [switch] $SingleDomain
     )
 
     $usageName = @{ 1 = 'NGC (Windows Hello for Business)'; 7 = 'FIDO'; 8 = 'FEK' }
-    $verdict = [pscustomobject]@{ Kind = 'Finding'; Why = ''; Usage = ''; Source = '' }
+    $verdict = [pscustomobject]@{ Kind = 'Listed'; Why = ''; Usage = ''; Source = '' }
     if (-not $Value.Valid) {
+        $verdict.Kind = 'Unassessed'
         $verdict.Why = "the value does not follow MS-ADTS 2.2.20: $($Value.Reason)"
         return $verdict
     }
@@ -44,5 +50,5 @@ function Get-MtAnssiAdKeyCredentialVerdict {
         return Get-MtAnssiAdMachineKeyVerdict -Holder $Holder -Value $Value -Verdict $verdict
     }
     return Get-MtAnssiAdUserKeyVerdict -Value $Value -Verdict $verdict -Resolved $Resolved `
-        -DeviceGap $DeviceGap
+        -DeviceGap $DeviceGap -SingleDomain:$SingleDomain
 }
