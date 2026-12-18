@@ -54,6 +54,15 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Tag 'certificate-services'
 
 ---
 
+## Beyond the ANSSI checklist
+
+In addition to the ANSSI checklist, the pack has checks for known weaknesses that the checklist does not cover. They are numbered from `MP.ANSSI.101`, they have no ANSSI level, and `COVERAGE.csv` does not count them. A check is added only when the weakness gives a real path to more privileges or lasting access, the directory alone can show it, Microsoft, a national agency or the original researchers document it, and neither this pack nor Maester judges it already.
+
+| ID | Check | Why it was added | Source |
+| --- | --- | --- | --- |
+
+---
+
 ## How it works
 
 - **Read-only LDAP fallback:** The pack only reads directory data and never makes changes. When an attribute isn't provided by Maester, it queries Active Directory directly over LDAP as the identity running Maester. Results that read the directory name that identity, the domain controller, and the TLS mode used.
