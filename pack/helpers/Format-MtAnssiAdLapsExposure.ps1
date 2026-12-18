@@ -36,8 +36,14 @@ function Format-MtAnssiAdLapsExposure {
         'These attributes hold encrypted data: a reader gets the encrypted value, which ' +
         'only an authorized decryptor can open.'
     }
+    $base = @($Exposed | Where-Object { $_.PSObject.Properties['Base'] }).Count
+    $baseNote = if ($base -gt 0) {
+        " $base of them are base schema attributes (systemFlags 0x10), where an administrator " +
+        'cannot set the bit: the attribute is exposed whether the directory ignores the bit ' +
+        'or not.'
+    }
     $head = "Found $($Exposed.Count) LAPS password attribute(s) without the confidential " +
         'bit (0x80) in searchFlags. Whoever can read a computer object can read them.'
     $severity = if ($clear) { 'High' } else { 'Medium' }
-    return [pscustomobject]@{ Text = "$head $holds"; Table = $table; Severity = $severity }
+    return [pscustomobject]@{ Text = "$head $holds$baseNote"; Table = $table; Severity = $severity }
 }

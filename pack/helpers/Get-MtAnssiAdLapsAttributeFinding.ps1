@@ -6,10 +6,17 @@ function Get-MtAnssiAdLapsAttributeFinding {
     .DESCRIPTION
     An attribute is protected when bit 0x80 (confidential) is set in its searchFlags: then a
     reader needs an extended right on the object, not just read access, to see its value. An
-    attribute without the bit is exposed. Two cases are not assessed and never pass: searchFlags
-    was not returned or is not a number, and a base schema attribute (systemFlags has 0x10),
-    where Microsoft documents that the bit is ignored, so its absence proves nothing either way.
-    A systemFlags that was not returned counts as 0: extension attributes often have none.
+    attribute without the bit is exposed. searchFlags that was not returned or is not a number is
+    not assessed and never passes.
+
+    A base schema attribute (systemFlags has 0x10) needs both readings. Microsoft documents that
+    a base schema attribute cannot be marked confidential, which means the directory may ignore
+    the bit there. If it ignores the bit, the attribute is exposed with and without it. If it
+    honours the bit, the attribute is exposed without it and protected with it. So without the
+    bit it is exposed in both readings, and is a finding (its Note says that an administrator
+    cannot set the bit on a base attribute). With the bit it is not assessed: no source settles
+    which reading holds. A systemFlags that was not returned counts as 0: extension attributes
+    often have none.
 
     Returns Exposed, Protected and Unassessed, each a list of the rows given, and Unassessed rows
     have a Reason.
@@ -39,13 +46,18 @@ function Get-MtAnssiAdLapsAttributeFinding {
             $unassessed.Add($item)
             $item | Add-Member -NotePropertyName Reason -NotePropertyValue (
                 'searchFlags was not returned or is not a number') -Force
+        } elseif (($item.SystemFlags -band $baseSchema) -ne 0) {
+            if (($item.SearchFlags -band $confidential) -ne 0) {
+                $unassessed.Add($item)
+                $item | Add-Member -NotePropertyName Reason -NotePropertyValue (
+                    'a base schema attribute (systemFlags has 0x10): the directory may ignore ' +
+                    'the bit') -Force
+            } else {
+                $exposed.Add($item)
+                $item | Add-Member -NotePropertyName Base -NotePropertyValue $true -Force
+            }
         } elseif (($item.SearchFlags -band $confidential) -ne 0) {
             $protected.Add($item)
-        } elseif (($item.SystemFlags -band $baseSchema) -ne 0) {
-            $unassessed.Add($item)
-            $item | Add-Member -NotePropertyName Reason -NotePropertyValue (
-                'a base schema attribute (systemFlags has 0x10), where the directory ignores ' +
-                'the bit') -Force
         } else {
             $exposed.Add($item)
         }

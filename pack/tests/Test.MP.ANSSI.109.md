@@ -19,7 +19,14 @@ It fails when one of them that exists has no `0x80` in `searchFlags`. Only attri
 
 What the bit means: with it, reading the value needs the extended right "Control access" on the object, and not only read access to the attribute. Without it, ordinary read access to the computer object is enough. For the encrypted attributes the password is encrypted for an authorized decryptor, so a reader without the bit gets encrypted data, not the password. This is a weaker exposure, but the bit is still part of the documented default. The result says which kind of attribute is exposed.
 
-An attribute is not assessed, and never counts as a pass, when `searchFlags` was not returned or when it is a base schema attribute (`systemFlags` has `0x10`): Microsoft documents that the bit is ignored for those, so its absence proves nothing in either direction. A `systemFlags` that was not returned counts as 0, because attributes added by schema extension often have none.
+An attribute whose `searchFlags` was not returned, or is not a number, is not assessed and never counts as a pass. A `systemFlags` that was not returned counts as 0, because attributes added by schema extension often have none.
+
+Base schema attributes (`systemFlags` has `0x10`) need two readings, because Microsoft does not say what the directory does with the bit there. Its article on confidential attributes says that a base schema attribute cannot be marked confidential, which suggests that the directory ignores the bit. MS-ADTS 3.1.1.4.4 describes the bit without such an exception, which suggests that the directory honours it. If the directory ignores the bit, a base attribute is exposed with or without it. If it honours the bit, the attribute is exposed without it and protected with it. So:
+
+- **Without the bit, it is a finding in both readings.** The result says that it is a base schema attribute, where an administrator cannot set the bit.
+- **With the bit, it is not assessed**, and the test is skipped when nothing else is exposed: no source read settles which reading holds.
+
+The documentation gives the Windows LAPS password attributes as schema extensions that `Update-LapsADSchema` adds, and names only `msLAPS-CurrentPasswordVersion`, which holds no password, as part of the Windows Server 2025 schema. So the password attributes are not expected to be base attributes. A forest in which Microsoft ships them as base attributes would be skipped, when they carry the bit, until a lab confirms how the directory treats them. This stays open.
 
 The test passes, and the result says so, when the schema was read and has none of these attributes (LAPS is not installed). It is skipped when the schema partition or the attributes could not be read. It is also skipped when List Object mode (third character of `dSHeuristics`) may hide a schema object and no exposed attribute was found, because a hidden attribute cannot be told from an absent one. A found attribute still fails the test and the result gives this doubt.
 
@@ -28,8 +35,6 @@ The test does not check who holds the extended right to read these attributes on
 The pack reads as the identity that runs Maester and the result names it.
 
 Severity: High when a clear-text attribute (`msLAPS-Password`, `ms-Mcs-AdmPwd`) lacks the bit, because a reader then gets the local administrator password itself. Medium when only encrypted attributes lack it, because a reader gets encrypted data. The check itself is rated High, and the result lowers it to Medium in the second case.
-
-About base schema attributes: Microsoft writes that a base schema attribute (`systemFlags` has `0x10`) cannot be marked confidential, and gives that as the reason the bit is ignored there. The documentation gives the Windows LAPS password attributes as schema extensions that `Update-LapsADSchema` adds, and names only `msLAPS-CurrentPasswordVersion`, which holds no password, as part of the Windows Server 2025 schema. So the password attributes are not expected to be base attributes, and a base attribute without the bit is shown as not assessed instead of as a finding or a pass. Whether a Windows Server 2025 domain controller protects a base-schema LAPS attribute some other way is not documented in what was read; this is open until a lab shows it.
 
 A default Windows Server 2022 or 2025 forest passes: without a LAPS schema extension there is no attribute, and the Microsoft cmdlets create the attributes with `904`. This is inferred from the documentation and is not yet confirmed in a lab.
 

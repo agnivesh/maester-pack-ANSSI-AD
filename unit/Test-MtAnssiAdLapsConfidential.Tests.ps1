@@ -234,15 +234,34 @@ Describe 'Test-MtAnssiAdLapsConfidential' {
             Should -Invoke @script:detail -ParameterFilter { $Result -match 'List Object mode' }
         }
 
-        It 'does not judge a base schema attribute: the bit is ignored there' {
+        It 'is a finding for a base schema attribute without the bit, with the note' {
             Use-Ad -Rows @((New-AttributeRow -Name 'msLAPS-Password' -SearchFlags 0 `
+                        -SystemFlags 16))
+
+            Test-MtAnssiAdLapsConfidential | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Severity -eq 'High' -and $Result -match 'base schema attribute' -and
+                $Result -match 'administrator cannot set the bit'
+            }
+        }
+
+        It 'is not assessed for a base schema attribute with the bit: it may be ignored' {
+            Use-Ad -Rows @((New-AttributeRow -Name 'msLAPS-Password' -SearchFlags 128 `
                         -SystemFlags 16))
 
             Test-MtAnssiAdLapsConfidential | Should -Be $null
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedCustomReason -match 'msLAPS-Password' -and
-                $SkippedCustomReason -match 'systemFlags'
+                $SkippedCustomReason -match 'base schema attribute'
             }
+        }
+
+        It 'fails for a base schema attribute without the bit even when another is not assessed' {
+            Use-Ad -Rows @(
+                (New-AttributeRow -Name 'msLAPS-Password' -SearchFlags 0 -SystemFlags 16)
+                (New-AttributeRow -Name 'ms-Mcs-AdmPwd' -SearchFlags 128 -SystemFlags 16))
+
+            Test-MtAnssiAdLapsConfidential | Should -Be $false
         }
 
         It 'treats a systemFlags that was not returned as 0, so the attribute is judged' {
