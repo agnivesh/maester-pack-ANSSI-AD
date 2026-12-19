@@ -28,7 +28,8 @@ function Read-MtAnssiAdDomainObjectAce {
         DistinguishedName = [string]$State.RootDSE.DefaultNamingContext
         Ace = @(); Note = ''; Reason = $null
     }
-    $result.Reason = Get-MtAnssiAdMissingDataReason -State $State -Name 'ProtocolEvidence', 'RootDSE'
+    $result.Reason = Get-MtAnssiAdMissingDataReason -State $State `
+        -Name 'ProtocolEvidence', 'RootDSE'
     if (-not $result.Reason -and -not $result.DistinguishedName) {
         $result.Reason = 'The RootDSE does not name the domain to read the permissions from.'
     }

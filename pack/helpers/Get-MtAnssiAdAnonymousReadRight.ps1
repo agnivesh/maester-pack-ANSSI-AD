@@ -31,6 +31,7 @@ function Get-MtAnssiAdAnonymousReadRight {
         'Read attributes' = 0x10; 'List contents' = 0x4; 'List object' = 0x80
         'Extended rights' = 0x100
     }
+    $place = '', 'This object', 'Objects below', 'This object, Objects below'
     $deniedHere = 0L
     $deniedBelow = 0L
     foreach ($entry in @($Ace | Where-Object { $_.Sid -eq 'S-1-5-7' })) {
@@ -46,7 +47,7 @@ function Get-MtAnssiAdAnonymousReadRight {
         if ($both -eq 0) { continue }
         [pscustomobject]@{
             Right       = @($right.Keys | Where-Object { $both -band $right[$_] }) -join ', '
-            AppliesTo   = @(if ($here) { 'This object' }; if ($below) { 'Objects below' }) -join ', '
+            AppliesTo   = $place[[int]($here -ne 0) + 2 * [int]($below -ne 0)]
             IsInherited = $entry.IsInherited
         }
     }

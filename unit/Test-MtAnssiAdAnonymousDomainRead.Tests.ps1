@@ -61,7 +61,9 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
         Use-Domain
 
         Test-MtAnssiAdAnonymousDomainRead | Should -BeTrue
-        Should -Invoke @script:detail -ParameterFilter { $Result -match 'no right to read.*scanner' }
+        Should -Invoke @script:detail -ParameterFilter {
+            $Result -match 'no right to read.*scanner'
+        }
         Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
             $SearchBase -eq 'DC=contoso,DC=com' -and $Scope -eq 'Base'
         }
@@ -73,7 +75,7 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
 
         Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
         Should -Invoke @script:detail -ParameterFilter {
-            $Result -match '\| Read attributes, List contents \| This object, Objects below \| No \|'
+            $Result -match 'Read attributes, List contents \| This object, Objects below \| No \|'
         }
     }
 
@@ -84,8 +86,10 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
         @{ Name = 'a right for the objects below only'; Mask = 0x10; Flags = 10
             Like = 'Read attributes \| Objects below \|' }
         @{ Name = 'an inherited entry'; Mask = 0x10; Flags = 0x12; Like = '\| Yes \|' }
-        @{ Name = 'full control'; Mask = 0xF01FF; Flags = 0; Like = 'Read attributes, List contents' }
-        @{ Name = 'generic read'; Mask = 2147483648; Flags = 0; Like = 'List contents, List object' }
+        @{ Name = 'full control'; Mask = 0xF01FF; Flags = 0
+            Like = 'Read attributes, List contents' }
+        @{ Name = 'generic read'; Mask = 2147483648; Flags = 0
+            Like = 'List contents, List object' }
         @{ Name = 'generic all'; Mask = 0x10000000; Flags = 0; Like = 'Extended rights' }
     ) {
         Use-Domain -Ace (Get-AnonymousAce -Mask $Mask -Flags $Flags)

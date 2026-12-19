@@ -68,8 +68,8 @@
         })
     Add-MtTestResultDetail -Result ("$($rights.Count) entries in the permissions of the domain " +
         'object let Anonymous Logon read. Somebody without an account who reaches a domain ' +
-        'controller can list users, groups and the password policy, unless the controller refuses ' +
-        'anonymous connections, which was not read. ' +
+        'controller can list users, groups and the password policy, unless the controller ' +
+        'refuses anonymous connections, which was not read. ' +
         "$(Format-MtAnssiAdAnonymousLdapNote -State $adState) $($read.Note)`n`n$table")
     return $false
 }
