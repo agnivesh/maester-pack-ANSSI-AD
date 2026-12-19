@@ -2,7 +2,7 @@
 
 ![ANSSI Active Directory pack banner](pack/assets/banner.png)
 
-A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **99 checks**: all 75 checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI lists as warnings, and 10 checks [beyond the checklist](#beyond-the-anssi-checklist). The checklist is [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
+A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **100 checks**: all 75 checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI lists as warnings, and 11 checks [beyond the checklist](#beyond-the-anssi-checklist). The checklist is [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
 
 The pack surfaces common attacker paths into a domain: unauthorized control over privileged accounts and permission-bearing objects, delegation to domain controllers, abusable certificate templates, and stale or weak passwords and Kerberos keys. Each finding integrates into your standard Maester report, mapped to its ANSSI checkpoint and enriched with triage context (affected accounts, templates, GPOs, last-logon dates, password ages, and linked containers).
 
@@ -70,6 +70,7 @@ In addition to the ANSSI checklist, the pack has checks for known weaknesses tha
 | `MP.ANSSI.108` | Key credentials on privileged accounts should come from a known device | A value in msDS-KeyCredentialLink lets whoever holds its key sign in as the account and keeps working after a password change. | [SpecterOps: Shadow Credentials](https://medium.com/specter-ops-posts/shadow-credentials-abusing-key-trust-account-mapping-for-takeover-8ee1a53566ab) |
 | `MP.ANSSI.109` | The LAPS password attributes should stay confidential | Without the confidential bit, anyone who can read a computer object can read its LAPS attributes: the local administrator password itself, or its encrypted form for the encrypted attributes. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
 | `MP.ANSSI.110` | Ordinary accounts should not be able to name a version 1 certificate | Whoever may enroll in an old template such as Web Server gets a certificate in any name they choose, and on a certification authority without the update of November 2024 one that logs on as any user. | [Microsoft: CVE-2024-49019](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-49019) |
+| `MP.ANSSI.111` | Anonymous users should not be able to read the domain | An entry for Anonymous Logon in the permissions of the domain lets somebody without an account list its users and its password policy, and the members of the group that ANSSI checks do not show it. | [SensePost: Guest vs Null session](https://sensepost.com/blog/2024/guest-vs-null-session-on-windows/) |
 
 ---
 
@@ -87,7 +88,7 @@ Every ANSSI checkpoint is tracked in [`COVERAGE.csv`](COVERAGE.csv) and kept in 
 
 - **Checkpoints, 61 Full / 14 Partial:** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (used by ANSSI to flag its own collection failures) is not planned.
 - **Warnings, 10 Full / 4 Partial:** `MP.ANSSI.076` to `MP.ANSSI.090` cover 14 of the points that ANSSI lists as warnings, below vulnerabilities. ANSSI lists more of them: the others are covered by a checkpoint, or the pack does not check them. `088` (default permissions in the schema) is planned and not implemented yet.
-- **Beyond the checklist:** `MP.ANSSI.101` to `MP.ANSSI.110` have no ANSSI level and are not counted here.
+- **Beyond the checklist:** `MP.ANSSI.101` to `MP.ANSSI.111` have no ANSSI level and are not counted here.
 - **Multi-domain forests:** Each run scans a single domain. In multi-domain forests, run the pack against every domain, including the forest root, and review the reports together.
 
 Partial coverage reflects scope boundaries rather than reduced check depth:
