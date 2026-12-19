@@ -16,7 +16,7 @@ Invoke-Maester -Pack ANSSI
 
 ## What the pack reads itself
 
-19 of the 99 tests use only the data that Maester collects. The other 80 also need data that Maester
+19 of the 100 tests use only the data that Maester collects. The other 81 also need data that Maester
 does not collect, such as the members of groups, the permissions of objects, certificates and DNS
 zones, so the pack reads it with its own LDAP searches. These searches only read. They use the domain
 controller and the TLS mode of Maester's connection, and bind with no credential, as the identity
@@ -34,7 +34,7 @@ the forest root domain only. In a child domain, the tests of privileged accounts
 the Enterprise Admins group of the root, and the result says so. The run against the root judges the
 members that belong to the root; a member from a child domain is named there and prevents a pass.
 
-## Tests (99)
+## Tests (100)
 
 The level is ANSSI's, from 1 (most severe) to 4; several levels mean that it depends on what the test
 finds. Coverage says how much of ANSSI's checkpoint the test covers. What a Partial test leaves out is
@@ -154,3 +154,4 @@ says why each was added. The severity can be lower than the one shown, depending
 | MP.ANSSI.108 | Key credentials on privileged accounts should come from a known device | Medium |
 | MP.ANSSI.109 | The LAPS password attributes should stay confidential | High |
 | MP.ANSSI.110 | Ordinary accounts should not be able to name a version 1 certificate | High |
+| MP.ANSSI.111 | Anonymous users should not be able to read the domain | High |
