@@ -18,6 +18,8 @@ function ConvertTo-MtAnssiAdTemplateProfile {
       template asks for authorized signatures (msPKI-RA-Signature above 0). A missing value of
       these two counts as none, as in Get-MtAnssiAdAuthenticationTemplate.
     - Policy: the issuance policy OIDs (msPKI-Certificate-Policy).
+    - SchemaVersion: msPKI-Template-Schema-Version. A template without it counts as version 1,
+      as for the CA (MS-WCCE 3.2.2.6.2.1.4.2): Windows 2000 did not write the attribute.
 
     .PARAMETER Template
     The template objects, as Search-MtAnssiAdObjectSecurity returns them, with these attributes.
@@ -50,6 +52,7 @@ function ConvertTo-MtAnssiAdTemplateProfile {
         $isRead = [int64]::TryParse($text, [ref]$nameFlag)
         $holdsRequests = ((@($attribute['msPKI-Enrollment-Flag'])[0] -as [int64]) -band 2) -ne 0
         $signed = (@($attribute['msPKI-RA-Signature'])[0] -as [int64]) -gt 0
+        $version = @($attribute['msPKI-Template-Schema-Version'])[0] -as [int]
         [PSCustomObject]@{
             DistinguishedName = $item.DistinguishedName
             Name              = $item.Name
@@ -59,6 +62,7 @@ function ConvertTo-MtAnssiAdTemplateProfile {
             NameFlag          = $nameFlag
             IsNameFlagRead    = $isRead
             ApprovalRequired  = $holdsRequests -or $signed
+            SchemaVersion     = if ($version) { $version } else { 1 }
             Policy            = @($attribute['msPKI-Certificate-Policy'] | Where-Object { $_ })
         }
     }

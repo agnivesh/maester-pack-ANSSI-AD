@@ -1,7 +1,7 @@
 function Read-MtAnssiAdAddedTemplate {
     <#
     .SYNOPSIS
-    Assesses the templates of one weakness (ESC2, ESC3, ESC13), or says why not.
+    Assesses the templates of one weakness, such as ESC2, or says why not.
 
     .DESCRIPTION
     Wraps Get-MtAnssiAdAddedTemplateAssessment. Returns Object (each template judged, and each
@@ -19,7 +19,7 @@ function Read-MtAnssiAdAddedTemplate {
     The result of Get-MtAnssiAdPermissionContext.
 
     .PARAMETER Kind
-    AnyPurpose (ESC2), EnrollmentAgent (ESC3) or OidGroup (ESC13).
+    AnyPurpose (ESC2), EnrollmentAgent (ESC3), OidGroup (ESC13) or VersionOne (ESC15).
 
     .EXAMPLE
     Read-MtAnssiAdAddedTemplate -State $adState -Context $context -Kind AnyPurpose
@@ -36,7 +36,7 @@ function Read-MtAnssiAdAddedTemplate {
         [object] $Context,
 
         [Parameter(Mandatory)]
-        [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup')]
+        [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup', 'VersionOne')]
         [string] $Kind
     )
 

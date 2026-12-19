@@ -35,8 +35,7 @@ function Get-MtAnssiAdAuthenticationTemplate {
         [object[]] $Template
     )
 
-    $logon = @('1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2') +
-    (Get-MtAnssiAdAnyPurposeOid)
+    $logon = @(Get-MtAnssiAdLogonUsageOid)
     foreach ($item in $Template) {
         $attribute = $item.Attribute
         if ($null -eq $attribute) { $attribute = @{} }
