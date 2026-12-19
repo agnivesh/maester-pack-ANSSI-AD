@@ -281,6 +281,8 @@ Describe 'Test-MtAnssiAdObjectOwner' {
                 Dn = 'CN=BCKUPKEY_P Secret,CN=System,DC=contoso,DC=com' }
             @{ Name = 'it is the quota container'; Owner = $null
                 Dn = 'CN=NTDS Quotas,DC=contoso,DC=com' }
+            @{ Name = 'it is the container of key credentials'; Owner = $null
+                Dn = 'CN=Keys,DC=contoso,DC=com' }
             @{ Name = 'it is below the TPM container'; Owner = 'S-1-5-21-1-2-3-1105'
                 Dn = 'CN=t,CN=TPM Devices,DC=contoso,DC=com' }
             @{ Name = 'it is the BitLocker data of a computer'; Owner = $null
@@ -298,6 +300,24 @@ Describe 'Test-MtAnssiAdObjectOwner' {
             Should -Invoke @detail -ParameterFilter {
                 $Result -notmatch 'not assessed' -and
                 ($Result -match 'Left out: 1 objects that hide their class') -eq $leftOut
+            }
+        }
+
+        It 'is skipped for an object without a class <Name>' -ForEach @(
+            @{ Name = 'below the container of key credentials'
+                Dn = 'CN=hidden,CN=Keys,DC=contoso,DC=com' }
+            @{ Name = 'named like that container, elsewhere'
+                Dn = 'CN=Keys,OU=Staff,DC=contoso,DC=com' }
+        ) {
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'pc1' -Class @('top', 'person', 'user', 'computer')
+                Get-ObjectRow -Name 'hidden' -Dn $Dn -Owner $null -Class $null
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -BeNullOrEmpty
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedCustomReason -match '1 hide their class'
             }
         }
 
