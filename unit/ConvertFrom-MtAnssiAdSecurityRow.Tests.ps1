@@ -110,6 +110,20 @@ Describe 'ConvertFrom-MtAnssiAdSecurityRow' {
     It 'keeps the DACL of an unknown class, <Want> when it has <Name>' -ForEach @(
         @{ Name = 'a property write on an object type'; Want = 'not assessed'
             Ace = @{ Type = 5; Mask = 0x20; Flags = 0 } }
+        @{ Name = 'the right to change the permissions on an object type'; Want = 'not assessed'
+            Ace = @{ Type = 5; Mask = 0x40000; Flags = 0 } }
+        @{ Name = 'the right to change the owner on an object type'; Want = 'not assessed'
+            Ace = @{ Type = 5; Mask = 0x80000; Flags = 0 } }
+        @{ Name = 'generic all on an object type'; Want = 'not assessed'
+            Ace = @{ Type = 5; Mask = 0x10000000; Flags = 0 } }
+        @{ Name = 'generic write on an object type'; Want = 'not assessed'
+            Ace = @{ Type = 5; Mask = 0x40000000; Flags = 0 } }
+        @{ Name = 'full control on a class of Exchange'; Want = 'assessed'
+            Ace = @{ Type = 5; Mask = 0xF01FF; Flags = 2
+                ObjectType = '018849b0-a981-11d2-a9ff-00c04f8eedd8' } }
+        @{ Name = 'full control on the class user'; Want = 'assessed'
+            Ace = @{ Type = 5; Mask = 0xF01FF; Flags = 2
+                ObjectType = 'bf967aba-0de6-11d0-a285-00aa003049e2' } }
         @{ Name = 'a write of a known attribute'; Want = 'assessed'
             Ace = @{ Type = 5; Mask = 0x20; Flags = 0
                 ObjectType = 'bf9679c0-0de6-11d0-a285-00aa003049e2' } }
@@ -136,6 +150,23 @@ Describe 'ConvertFrom-MtAnssiAdSecurityRow' {
         [bool]$result.Problem | Should -Be ($Want -eq 'not assessed')
         @($result.Ace).Count | Should -Be 2
         if ($Want -eq 'not assessed') { $result.Problem | Should -BeLike '*contosoThing*' }
+    }
+
+    It 'knows the class of a dynamic distribution list, so that full control on it counts' {
+        $row = Get-Row -Descriptor (ConvertTo-BinaryDescriptor -Ace @(@{
+                    Type = 5; Sid = 'S-1-5-11'; Flags = 0; Mask = 0xF01FF
+                    ObjectType = '018849b0-a981-11d2-a9ff-00c04f8eedd8' }))
+        $row.Attribute['objectClass'] = @('top', 'msExchDynamicDistributionList')
+
+        $object = ConvertFrom-Row -Row $row
+
+        $object.Problem | Should -BeNullOrEmpty
+        $rows = InModuleScope Maester -Parameters @{ Object = $object } {
+            param($Object)
+            $trusted = [System.Collections.Generic.HashSet[string]]::new([string[]]@('S-1-5-18'))
+            @(Get-MtAnssiAdAceControl -Object @($Object) -TrustedSid $trusted)
+        }
+        @($rows.Control) | Should -Contain 'GenericAll'
     }
 
     It 'takes the name from the distinguished name when it was not returned: <Dn>' -ForEach @(

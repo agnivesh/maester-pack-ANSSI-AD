@@ -12,11 +12,11 @@ Describe 'Get-MtAnssiAdPkiContainerRule' {
 
         @($rows | ForEach-Object { '{0}|0x{1:X}|{2}' -f $_.Control, $_.Mask, $_.ObjectType }) |
             Should -Be @(
-            'GenericAll|0x10000000|*'
-            'GenericAll|0xF01FF|*'
-            'WriteDacl|0x40000|*'
-            'WriteOwner|0x80000|*'
-            'GenericWrite|0x40000000|*'
+            'GenericAll|0x10000000|'
+            'GenericAll|0xF01FF|'
+            'WriteDacl|0x40000|'
+            'WriteOwner|0x80000|'
+            'GenericWrite|0x40000000|'
             'GenericWrite|0x20|'
             'WriteCaCertificate|0x20|bf967932-0de6-11d0-a285-00aa003049e2'
             'WriteCertificateTemplates|0x20|2a39c5b1-8960-11d1-aebc-0000f80367c1'

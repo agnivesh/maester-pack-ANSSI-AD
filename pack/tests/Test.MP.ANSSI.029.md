@@ -44,6 +44,10 @@ Authenticated Users. An owner outside the privileged set is reported too: an own
 rewrite the permissions. On a partition root, an organizational unit or a container, an entry that
 the objects below inherit is only taken away by a deny entry that they inherit too.
 
+The right to create only users, computers, groups, contacts or organizational units is no finding
+here: the DNS service reads none of them below these objects. Exchange gives this right to its group
+Exchange Windows Permissions on the whole domain.
+
 The other default entries, of administrators, domain controllers and Local System, belong to the
 privileged set.
 

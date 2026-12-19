@@ -19,6 +19,10 @@
         Restrict   = '4c164200-20c0-11d0-a768-00aa006e0529'
         Enroll     = '0e10c968-78fb-11d2-90d4-00c04f79dc55'
         AutoEnroll = 'a05b8cc2-17bc-4802-a710-e7c15ab866a2'
+        DynamicList = '018849b0-a981-11d2-a9ff-00c04f8eedd8'
+        DeviceList  = 'c975c901-6cea-4b6f-8319-d67f45449506'
+        Device      = 'e8b2aff2-59a7-4eac-9a70-819adef701dd'
+        PublicFolder = 'f0f8ffac-1191-11d0-a060-00aa006c33ed'
     }
 
     function Get-AceFixture {
@@ -357,6 +361,47 @@ Describe 'Get-MtAnssiAdAceControl' {
         $object = Get-TargetFixture -Class @('top', $On) -Ace @($ace)
 
         @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    # Exchange sets the first entry on the domain, and every object inherits it.
+    It 'reports nothing for mask <Mask> limited to <Type> on <On>' -ForEach @(
+        foreach ($on in 'group', 'secret', 'container', 'domainDNS', 'computer') {
+            @{ Mask = 0xF01FF; Type = 'DynamicList'; On = $on }
+        }
+        @{ Mask = 0x10000000; Type = 'DynamicList'; On = 'group' }
+        @{ Mask = 0x40000000; Type = 'DynamicList'; On = 'group' }
+        @{ Mask = 0x40000; Type = 'Member'; On = 'group' }
+        @{ Mask = 0x80000; Type = 'Other'; On = 'user' }
+        @{ Mask = 0x7; Type = 'DeviceList'; On = 'container' }
+        @{ Mask = 0x3; Type = 'Device'; On = 'domainDNS' }
+        @{ Mask = 0x3; Type = 'PublicFolder'; On = 'container' }
+    ) {
+        $ace = Get-AceFixture -Mask $Mask -ObjectType $script:guid[$Type] -Inherits $true
+        $object = Get-TargetFixture -Class @('top', $On) -Ace @($ace)
+
+        @(Get-Control -Object @($object)).Count | Should -Be 0
+    }
+
+    It 'reports <Want> for mask <Mask> limited to the class <Class> on <On>' -ForEach @(
+        @{ Mask = 0xF01FF; Class = 'group'; On = 'group'; Want = 'GenericAll' }
+        @{ Mask = 0x40000; Class = 'user'; On = 'user'; Want = 'WriteDacl' }
+        @{ Mask = 0x80000; Class = 'user'; On = 'domainDNS'; Want = 'WriteOwner' }
+    ) {
+        $ace = Get-AceFixture -Mask $Mask -ObjectType (Get-ClassGuid $Class) -Inherits $true
+        $object = Get-TargetFixture -Class @('top', $On) -Ace @($ace)
+
+        @((Get-Control -Object @($object)).Control) | Should -Be @($Want)
+    }
+
+    It 'reports the right on the attribute or extended right that full control is limited to' {
+        $object = @(
+            Get-TargetFixture -Class @('top', 'group') -Ace @(
+                Get-AceFixture -Mask 0xF01FF -ObjectType $script:guid.Member)
+            Get-TargetFixture -Ace @(
+                Get-AceFixture -Mask 0xF01FF -ObjectType $script:guid.Reset)
+        )
+
+        @((Get-Control -Object $object).Control) | Should -Be @('WriteMember', 'ResetPassword')
     }
 
     It 'skips trusted trustees, not the Enterprise Admins group of another forest' {

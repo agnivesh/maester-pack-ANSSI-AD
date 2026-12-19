@@ -42,6 +42,14 @@
         }
     }
 
+    function Get-ChildGuid {
+        param([string] $Class)
+        InModuleScope Maester -Parameters @{ Class = $Class } {
+            param($Class)
+            Get-MtAnssiAdClassGuid -ObjectClass $Class
+        }
+    }
+
     function Use-Target {
         param([hashtable[]] $Ace = @(), [hashtable] $Privileged = @{}, [switch] $NoGroup,
             [switch] $NoSettings, [switch] $HideClass, [string] $RodcCreator = '1002',
@@ -100,6 +108,26 @@ Describe 'Test-MtAnssiAdDfsrSysvolPermission' {
         Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
 
         Assert-Detail -Result "\| $Right \| $Level \|" -Severity $Level
+    }
+
+    It 'passes for the right to create only <Class> objects' -ForEach @(
+        foreach ($class in 'user', 'inetOrgPerson', 'computer', 'group', 'contact',
+            'organizationalUnit') { @{ Class = $class } }
+    ) {
+        Use-Target -Ace (Get-StrangerAce -Mask 0x1 -ObjectType (Get-ChildGuid $Class))
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $true
+    }
+
+    It 'fails for the right to create only <Class> objects' -ForEach @(
+        @{ Class = 'msDFSR-Member' }
+        @{ Class = 'container' }
+    ) {
+        Use-Target -Ace (Get-StrangerAce -Mask 0x1 -ObjectType (Get-ChildGuid $Class))
+
+        Test-MtAnssiAdDfsrSysvolPermission | Should -Be $false
+
+        Assert-Detail -Result '\| CreateChild \|'
     }
 
     It 'does not accept a read-only domain controller on the settings of others' {

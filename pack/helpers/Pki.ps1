@@ -852,8 +852,8 @@ function Get-MtAnssiAdEnrollmentRight {
     )
 
     $table = @(
-        , @('GenericAll', 0x10000000, '*')
-        , @('GenericAll', 0xF01FF, '*')
+        , @('GenericAll', 0x10000000, '')
+        , @('GenericAll', 0xF01FF, '')
         , @('Enroll', 0x100, '0e10c968-78fb-11d2-90d4-00c04f79dc55')
         , @('AllExtendedRights', 0x100, '')
     )
@@ -948,11 +948,11 @@ function Get-MtAnssiAdPkiContainerRule {
     $caCertificate = 'bf967932-0de6-11d0-a285-00aa003049e2'
     $certTemplates = '2a39c5b1-8960-11d1-aebc-0000f80367c1'
     $table = @(
-        , @('GenericAll', 0x10000000, '*', $null)
-        , @('GenericAll', 0xF01FF, '*', $null)
-        , @('WriteDacl', 0x40000, '*', $null)
-        , @('WriteOwner', 0x80000, '*', $null)
-        , @('GenericWrite', 0x40000000, '*', $null)
+        , @('GenericAll', 0x10000000, '', $null)
+        , @('GenericAll', 0xF01FF, '', $null)
+        , @('WriteDacl', 0x40000, '', $null)
+        , @('WriteOwner', 0x80000, '', $null)
+        , @('GenericWrite', 0x40000000, '', $null)
         , @('GenericWrite', 0x20, '', $null)
         , @('WriteCaCertificate', 0x20, $caCertificate, $null)
         , @('WriteCertificateTemplates', 0x20, $certTemplates, @('pKIEnrollmentService'))
