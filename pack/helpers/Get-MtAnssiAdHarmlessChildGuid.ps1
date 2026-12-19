@@ -26,11 +26,10 @@ function Get-MtAnssiAdHarmlessChildGuid {
         [switch] $Account
     )
 
-    $guid = @('018849b0-a981-11d2-a9ff-00c04f8eedd8', 'c975c901-6cea-4b6f-8319-d67f45449506',
-        'e8b2aff2-59a7-4eac-9a70-819adef701dd', 'f0f8ffac-1191-11d0-a060-00aa006c33ed')
+    $class = @('msExchDynamicDistributionList', 'msExchActiveSyncDevices', 'msExchActiveSyncDevice',
+        'publicFolder')
     if ($Account) {
-        $class = 'user', 'inetOrgPerson', 'computer', 'group', 'contact', 'organizationalUnit'
-        $guid += @($class | ForEach-Object { Get-MtAnssiAdClassGuid -ObjectClass $_ })
+        $class += 'user', 'inetOrgPerson', 'computer', 'group', 'contact', 'organizationalUnit'
     }
-    return [string[]]$guid
+    return [string[]]@($class | ForEach-Object { Get-MtAnssiAdClassGuid -ObjectClass $_ })
 }

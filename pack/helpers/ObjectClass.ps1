@@ -98,11 +98,15 @@ function Get-MtAnssiAdClassGuid {
         'msDS-GroupManagedServiceAccount'     = '7b8b558a-93a5-4af7-adca-c017e67f1057'
         'msDS-ManagedServiceAccount'          = 'ce206244-5827-4a86-ba1c-1c0c386c1b64'
         'msKds-ProvRootKey'                   = 'aa02fd41-17e0-4f18-8687-b2239649736b'
+        'msExchActiveSyncDevice'              = 'e8b2aff2-59a7-4eac-9a70-819adef701dd'
+        'msExchActiveSyncDevices'             = 'c975c901-6cea-4b6f-8319-d67f45449506'
+        'msExchDynamicDistributionList'       = '018849b0-a981-11d2-a9ff-00c04f8eedd8'
         'msPKI-Enterprise-Oid'                = '37cfd85c-6719-4ad8-8f9e-8678ba627563'
         'msPKI-PrivateKeyRecoveryAgent'       = '1562a632-44b9-4a7e-a2d3-e426c96a3acc'
         'organizationalUnit'                  = 'bf967aa5-0de6-11d0-a285-00aa003049e2'
         'pKICertificateTemplate'              = 'e5209ca2-3bba-11d2-90cc-00c04fd91ab1'
         'pKIEnrollmentService'                = 'ee4aa692-3bba-11d2-90cc-00c04fd91ab1'
+        'publicFolder'                        = 'f0f8ffac-1191-11d0-a060-00aa006c33ed'
         'secret'                              = 'bf967aae-0de6-11d0-a285-00aa003049e2'
         'site'                                = 'bf967ab3-0de6-11d0-a285-00aa003049e2'
         'subSchema'                           = '5a8b3261-c38d-11d1-bbc9-0080c76670c0'
@@ -119,11 +123,12 @@ function Get-MtAnssiAdClassProblem {
     .DESCRIPTION
     Some rights matter only on some classes, so an object whose objectClass was not returned
     cannot be judged. Neither can an object of a class whose schemaIDGUID is not known here
-    (Get-MtAnssiAdClassGuid) when its DACL allows writing a property of some object type: that
-    object type may be the class itself, and the entry then grants writing every property
-    (MS-ADTS 5.1.3.3.3). An object type that is an attribute of Get-MtAnssiAdAceRule or a
-    property set (Get-MtAnssiAdPropertySetGuid) is not a class and does not count, nor do deny
-    entries and entries for children only. The other entries of the DACL can still be judged.
+    (Get-MtAnssiAdClassGuid) when its DACL allows writing, or changing the permissions or the
+    owner, on some object type: that object type may be the class itself, and the entry then
+    grants the right on the whole object (MS-ADTS 5.1.3.3.3). An object type that is an attribute
+    of Get-MtAnssiAdAceRule, a property set (Get-MtAnssiAdPropertySetGuid) or a common class that
+    the pack knows (Get-MtAnssiAdHarmlessChildGuid) is not the unknown class and does not count,
+    nor do deny entries and entries for children only. The other entries can still be judged.
 
     Returns a sentence, or nothing when the object can be judged.
 
@@ -156,14 +161,17 @@ function Get-MtAnssiAdClassProblem {
     }
     if (Get-MtAnssiAdClassGuid -ObjectClass $ObjectClass) { return }
 
-    $certain = @('') + @((Get-MtAnssiAdAceRule).ObjectType) + @(Get-MtAnssiAdPropertySetGuid)
+    $certain = @('') + @((Get-MtAnssiAdAceRule).ObjectType) + @(Get-MtAnssiAdPropertySetGuid) +
+    @(Get-MtAnssiAdHarmlessChildGuid -Account)
+    # Write property, WRITE_DAC, WRITE_OWNER, generic write and generic all.
+    $whole = 0x20 -bor 0x40000 -bor 0x80000 -bor 0x40000000 -bor 0x10000000
     $write = @($Ace | Where-Object {
             $_.Type -eq 'Allow' -and -not $_.InheritOnly -and $_.ObjectType -notin $certain -and
-            ($_.Mask -band 0x20) -ne 0
+            ($_.Mask -band $whole) -ne 0
         })
     if ($write.Count -gt 0) {
         return "The class $($ObjectClass[-1]) is not known to the pack: an entry that allows " +
-        'writing a property may allow writing all of them.'
+        'writing one part of the object may allow writing all of it.'
     }
 }
 
