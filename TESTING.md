@@ -1,13 +1,14 @@
 # Testing the pack on a lab forest
 
-The 99 checks have passed unit tests on mocked data. Checks 001 to 090 have run on a domain with one
+The 100 checks have passed unit tests on mocked data. Checks 001 to 090 have run on a domain with one
 Windows Server 2022 domain controller and no certification authority. Checks 001 to 109 have run on the
 three domains of a vulnerable lab (GOAD): a forest root and its child on Windows Server 2019, and a
-second forest on Windows Server 2016, both forests with an enterprise root CA. A domain administrator read
-each domain. No check ended with an error, and three gave a wrong result, which is fixed (001, 014 and
-089). Check 110 has run on the second forest only. These runs replace none of the runs below. Do them
-before any release. It takes one person and five virtual machines, or six with
-run K, and more than a week in all, because one check ignores objects younger than 7 days.
+second forest on Windows Server 2016, both forests with an enterprise root CA. A domain administrator
+read each domain. No check ended with an error, and three gave a wrong result, which is fixed (001, 014
+and 089). Check 110 has run on the second forest only, and 111 on the child domain and the second
+forest. These runs replace none of the runs below. Do them before any release. It takes one person and
+five virtual machines, or six with run K, and more than a week in all, because one check ignores objects
+younger than 7 days.
 
 Use a forest you can wipe. Never make the changes of run I, or run a tool that fills a directory with
 test objects, against a real domain.
@@ -448,6 +449,7 @@ fails too. On Windows Server 2016, 038 fails too.
 | 108 | Pass | Pass | Needs an administrator. A key that a domain controller registered for itself is only listed. |
 | 109 | Pass | Pass | Without the LAPS schema extension there is nothing to judge. Windows Server 2025: to be found out. |
 | 110 | Pass | Pass | Only administrators may enroll in the version 1 templates that let the requester name the certificate. |
+| 111 | Pass | Pass | The permissions of a new domain have no entry for Anonymous Logon. |
 
 In a child domain, the pack recognizes the Enterprise Admins of the root by their SID. When the domain
 controller does not return that SID, the list of privileged accounts is incomplete, and 018, 021, 030,
