@@ -47,6 +47,10 @@ Authenticated Users. An owner outside the privileged set is reported too: an own
 rewrite the permissions. On a partition root, an organizational unit or a container, an entry that
 the objects below inherit is only taken away by a deny entry that they inherit too.
 
+The right to create only users, computers, groups, contacts or organizational units is no finding
+here: the DFS Replication service reads none of them below these objects. Exchange gives this right to its group
+Exchange Windows Permissions on the whole domain.
+
 The default permissions of the DFSR classes (Microsoft, ms-DFSR-ReplicationGroup and
 ms-DFSR-LocalSettings classes) give full control to Domain Admins, Local System and the creator of
 the object. A read-only domain controller is not privileged, so its rights on the settings below

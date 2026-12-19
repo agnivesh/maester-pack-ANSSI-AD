@@ -21,6 +21,8 @@
         AutoEnroll = 'a05b8cc2-17bc-4802-a710-e7c15ab866a2'
         DynamicList = '018849b0-a981-11d2-a9ff-00c04f8eedd8'
         DeviceList  = 'c975c901-6cea-4b6f-8319-d67f45449506'
+        Device      = 'e8b2aff2-59a7-4eac-9a70-819adef701dd'
+        PublicFolder = 'f0f8ffac-1191-11d0-a060-00aa006c33ed'
     }
 
     function Get-AceFixture {
@@ -371,6 +373,8 @@ Describe 'Get-MtAnssiAdAceControl' {
         @{ Mask = 0x40000; Type = 'Member'; On = 'group' }
         @{ Mask = 0x80000; Type = 'Other'; On = 'user' }
         @{ Mask = 0x7; Type = 'DeviceList'; On = 'container' }
+        @{ Mask = 0x3; Type = 'Device'; On = 'domainDNS' }
+        @{ Mask = 0x3; Type = 'PublicFolder'; On = 'container' }
     ) {
         $ace = Get-AceFixture -Mask $Mask -ObjectType $script:guid[$Type] -Inherits $true
         $object = Get-TargetFixture -Class @('top', $On) -Ace @($ace)

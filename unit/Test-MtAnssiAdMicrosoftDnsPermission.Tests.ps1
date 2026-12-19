@@ -12,6 +12,14 @@
     $script:dnsAdmins = "$script:domainSid-1101"
 
     # The container with its default entry for DnsAdmins, and the group with the members given.
+    function Get-ChildGuid {
+        param([string] $Class)
+        InModuleScope Maester -Parameters @{ Class = $Class } {
+            param($Class)
+            Get-MtAnssiAdClassGuid -ObjectClass $Class
+        }
+    }
+
     function Use-Target {
         param([hashtable[]] $Ace = @(), [hashtable] $Privileged = @{}, [object[]] $DnsMember = @(),
             [hashtable] $MemberOf = @{}, [switch] $NoDefault)
@@ -172,6 +180,26 @@ Describe 'Test-MtAnssiAdMicrosoftDnsPermission' {
         Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
 
         Assert-Detail -Result '\| CreateChild \| Critical \|' -Severity 'Critical'
+    }
+
+    It 'passes for the right to create only <Class> objects' -ForEach @(
+        foreach ($class in 'user', 'inetOrgPerson', 'computer', 'group', 'contact',
+            'organizationalUnit') { @{ Class = $class } }
+    ) {
+        Use-Target -Ace (Get-StrangerAce -Mask 0x1 -ObjectType (Get-ChildGuid $Class))
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $true
+    }
+
+    It 'fails for the right to create only <Class> objects' -ForEach @(
+        @{ Class = 'dnsZone' }
+        @{ Class = 'container' }
+    ) {
+        Use-Target -Ace (Get-StrangerAce -Mask 0x1 -ObjectType (Get-ChildGuid $Class))
+
+        Test-MtAnssiAdMicrosoftDnsPermission | Should -Be $false
+
+        Assert-Detail -Result '\| CreateChild \|'
     }
 
     It 'accepts the read access that ANSSI recommends for a delegation' {

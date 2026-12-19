@@ -78,7 +78,7 @@
     }
 
     $rights = @(Get-MtAnssiAdUntrustedRight -Context $context -Object $read.Object `
-            -Rule @(Get-MtAnssiAdObjectRule; Get-MtAnssiAdDfsrRule))
+            -Rule @(Get-MtAnssiAdObjectRule -ServiceObject; Get-MtAnssiAdDfsrRule))
     $findings = @(Select-MtAnssiAdOwnDfsrRight -Row $rights -Controller $controllers)
     Write-Verbose "DFSR objects: $($read.Object.Count), dangerous rights: $($findings.Count)"
     $note = (@($read.Note, $entraNote) -ne '') -join ' '

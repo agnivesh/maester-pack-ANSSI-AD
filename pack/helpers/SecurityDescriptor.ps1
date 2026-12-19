@@ -11,7 +11,7 @@ function Get-MtAnssiAdAceRule {
     The first matching row is the most telling control of an entry.
 
     Creating children matters on containers with sensitive children, such as the topology of a
-    DFSR replication group, where it adds a member. Ignored (IgnoreType) are the two classes that
+    DFSR replication group, where it adds a member. Ignored (IgnoreType) are the classes that
     Exchange lets its groups create everywhere, and the enrollment rights as a write on a
     template, where writing any attribute is level 1.
 
@@ -53,8 +53,7 @@ function Get-MtAnssiAdAceRule {
     $gpo = @('groupPolicyContainer')
     $enrollmentRight = @('0e10c968-78fb-11d2-90d4-00c04f79dc55',
         'a05b8cc2-17bc-4802-a710-e7c15ab866a2')
-    # msExchDynamicDistributionList and msExchActiveSyncDevices, which hold no account.
-    $exchangeChild = '018849b0-a981-11d2-a9ff-00c04f8eedd8', 'c975c901-6cea-4b6f-8319-d67f45449506'
+    $exchangeChild = @(Get-MtAnssiAdHarmlessChildGuid)
     $rows = @(
         , @('GenericAll', 1, 0x10000000, '', $null)
         , @('GenericAll', 1, 0xF01FF, '', $null)
@@ -616,8 +615,14 @@ function Get-MtAnssiAdObjectRule {
     permissions or the owner, writing every attribute, every extended right, and creating child
     objects. Rows for one right that matters on an object type can be added.
 
+    With ServiceObject, creating only accounts, groups, contacts or organizational units does not
+    count (Get-MtAnssiAdHarmlessChildGuid): for the objects of a service that reads none of them.
+
     .PARAMETER Extra
     The rights to add, each a hashtable with Control, Level, Mask and ObjectType.
+
+    .PARAMETER ServiceObject
+    The rules are for the objects of the DFS Replication or DNS service.
 
     .EXAMPLE
     Get-MtAnssiAdObjectRule -Extra @{ Control = 'X'; Level = 1; Mask = 0x20; ObjectType = $guid }
@@ -628,12 +633,19 @@ function Get-MtAnssiAdObjectRule {
     [OutputType([object[]])]
     param(
         [AllowEmptyCollection()]
-        [hashtable[]] $Extra = @()
+        [hashtable[]] $Extra = @(),
+
+        [switch] $ServiceObject
     )
 
     $general = 'GenericAll', 'WriteDacl', 'WriteOwner', 'GenericWrite', 'AllExtendedRights',
     'CreateChild'
-    Get-MtAnssiAdAceRule | Where-Object { $_.Control -in $general }
+    foreach ($row in Get-MtAnssiAdAceRule | Where-Object { $_.Control -in $general }) {
+        if ($ServiceObject -and $row.Control -eq 'CreateChild') {
+            $row.IgnoreType = @(Get-MtAnssiAdHarmlessChildGuid -Account)
+        }
+        $row
+    }
     foreach ($row in $Extra) {
         [PSCustomObject]@{
             Control = $row.Control; Level = $row.Level; Mask = [uint32]$row.Mask
