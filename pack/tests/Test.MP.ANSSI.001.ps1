@@ -7,8 +7,8 @@
     Fails when a principal outside the privileged set owns a certificate container or an object of
     a certification authority (CA) in the Configuration partition, or holds a right that allows
     adding or replacing a CA. The Cert Publishers group on the AIA and CDP containers and their
-    descendants and on the CA objects below CN=Certification Authorities, and the server of a CA on the objects of that CA alone, are expected to have
-    rights there.
+    descendants and on the CA objects below CN=Certification Authorities, and the server of a CA
+    on the objects of that CA alone, are expected to have rights there.
 
     The privileged set holds the members of ANSSI's privileged groups, nested ones included, these
     groups, and the principals to which Windows gives rights by default (Get-MtAnssiAdTrustedSid).

@@ -1149,11 +1149,11 @@ function Get-MtAnssiAdPkiContainerAssessment {
     $readable = @($objects | Where-Object { $null -ne $_.Ace })
     $rights = @(Get-MtAnssiAdAceControl -Object $readable -TrustedSid $TrustedSid `
             -Rule @(Get-MtAnssiAdPkiContainerRule))
+    $publishedBelow = "CN=AIA,$pks", "CN=CDP,$pks", "CN=Certification Authorities,$pks"
     $finding = foreach ($row in $rights) {
         $dn = $row.DistinguishedName
-        $isPublished = $dn -eq "CN=AIA,$pks" -or $dn -like "*,CN=AIA,$pks" -or
-            $dn -eq "CN=CDP,$pks" -or $dn -like "*,CN=CDP,$pks" -or
-            $dn -like "*,CN=Certification Authorities,$pks"
+        $isPublished = $dn -in "CN=AIA,$pks", "CN=CDP,$pks" -or $publishedBelow.Where({
+                Test-MtAnssiAdDnBelow -DistinguishedName $dn -ContainerDn $_ }).Count -gt 0
         $isPublisher = $certPublishers.Contains($row.Sid) -and $isPublished
         $own = $caHost.Where({ $_.OwnDn -contains $dn -and $_.Sid -eq $row.Sid })
         if (-not $isPublisher -and $own.Count -eq 0) { $row }
