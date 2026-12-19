@@ -31,7 +31,7 @@ The right to read only the permissions is no finding. What an earlier deny entry
 
 The result also says whether the forest allows anonymous LDAP searches (seventh character of `dSHeuristics`, judged by ANSSI-AD-016). They are blocked by default, which does not block SAMR.
 
-A new domain has no entry for Anonymous Logon on the domain object, so the test passes. This was seen on a domain created with Windows Server 2016. The entries for Everyone are no finding: the token of an anonymous user does not hold Everyone, unless a setting of the controllers says so.
+A new domain has no entry for Anonymous Logon on the domain object, so the test passes. This was confirmed in a lab on a domain created with Windows Server 2016. The entries for Everyone are no finding: the token of an anonymous user does not hold Everyone, unless a setting of the controllers says so.
 
 The test is skipped when the domain object or its permissions were not returned, or when the search fails. The reason is given.
 

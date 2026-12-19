@@ -3,12 +3,12 @@
 The 100 checks have passed unit tests on mocked data. Checks 001 to 090 have run on a domain with one
 Windows Server 2022 domain controller and no certification authority. Checks 001 to 109 have run on the
 three domains of a vulnerable lab (GOAD): a forest root and its child on Windows Server 2019, and a
-second forest on Windows Server 2016, both forests with an enterprise root CA. A domain administrator read
-each domain. No check ended with an error, and three gave a wrong result, which is fixed (001, 014 and
-089). Check 110 has run on the second forest only, and
-111 not yet. These runs replace none of the runs below. Do them
-before any release. It takes one person and five virtual machines, or six with
-run K, and more than a week in all, because one check ignores objects younger than 7 days.
+second forest on Windows Server 2016, both forests with an enterprise root CA. A domain administrator
+read each domain. No check ended with an error, and three gave a wrong result, which is fixed (001, 014
+and 089). Check 110 has run on the second forest only, and 111 on the child domain and the second
+forest. These runs replace none of the runs below. Do them before any release. It takes one person and
+five virtual machines, or six with run K, and more than a week in all, because one check ignores objects
+younger than 7 days.
 
 Use a forest you can wipe. Never make the changes of run I, or run a tool that fills a directory with
 test objects, against a real domain.
