@@ -10,23 +10,23 @@ function Get-MtAnssiAdAceRule {
     only matters on some object classes, those classes (a case-insensitive set, $null for any).
     The first matching row is the most telling control of an entry.
 
-    Creating child objects matters on containers that hold sensitive children, such as the
-    topology of a DFSR replication group, where it adds a member. On a certificate template,
-    writing any one attribute is level 1; an entry for the enrollment or autoenrollment right is
-    not such a write (IgnoreType).
+    Creating children matters on containers with sensitive children, such as the topology of a
+    DFSR replication group, where it adds a member. Ignored (IgnoreType) are the two classes that
+    Exchange lets its groups create everywhere, and the enrollment rights as a write on a
+    template, where writing any attribute is level 1.
 
-    Writing one attribute matters only on the classes that have it: elsewhere the entry grants
-    nothing (MS-ADTS 5.1.3.3.3), as when an entry about group members is inherited by a domain
-    controller. Test-MtAnssiAdRuleClass adds the objects that pass an entry on to such classes.
+    Full control, WriteDacl and WriteOwner concern the whole object: an entry with an object type
+    gives them only when it is the class of the object (MS-ADTS 5.1.3.3.3). Exchange sets such an
+    entry for msExchDynamicDistributionList on the domain. Writing one attribute matters only on
+    the classes that have it. Test-MtAnssiAdRuleClass adds the objects that pass an entry on to
+    such classes.
 
-    Writing a property set writes every attribute in it, whatever the class the set is
-    documented for. Membership (bc0ac240) holds member, User-Account-Restrictions (4c164200)
-    holds msDS-AllowedToActOnBehalfOfOtherIdentity, Public-Information (e48d0154) holds
-    servicePrincipalName, altSecurityIdentities and userPrincipalName, User-Logon (5f202010)
-    holds scriptPath and profilePath. No other set that
-    Microsoft documents holds an attribute of this table (the lists end with Windows Server 2012).
-    By default one such entry grants writing: the account that creates a computer may write its
-    User-Account-Restrictions. It is reported when that account is not trusted.
+    Writing a property set writes every attribute in it, whatever class it is documented for:
+    Membership (bc0ac240) holds member, User-Account-Restrictions (4c164200)
+    msDS-AllowedToActOnBehalfOfOtherIdentity, Public-Information (e48d0154) servicePrincipalName,
+    altSecurityIdentities and userPrincipalName, User-Logon (5f202010) scriptPath and profilePath.
+    By default the account that creates a computer may write its User-Account-Restrictions; it is
+    reported when it is not trusted.
 
     The other GUIDs (Microsoft Learn, Active Directory schema): member and Self-Membership
     bf9679c0, User-Force-Change-Password 00299570, DS-Replication-Get-Changes-All 1131f6ad,
@@ -53,12 +53,14 @@ function Get-MtAnssiAdAceRule {
     $gpo = @('groupPolicyContainer')
     $enrollmentRight = @('0e10c968-78fb-11d2-90d4-00c04f79dc55',
         'a05b8cc2-17bc-4802-a710-e7c15ab866a2')
+    # msExchDynamicDistributionList and msExchActiveSyncDevices, which hold no account.
+    $exchangeChild = '018849b0-a981-11d2-a9ff-00c04f8eedd8', 'c975c901-6cea-4b6f-8319-d67f45449506'
     $rows = @(
-        , @('GenericAll', 1, 0x10000000, '*', $null)
-        , @('GenericAll', 1, 0xF01FF, '*', $null)
-        , @('WriteDacl', 1, 0x40000, '*', $null)
-        , @('WriteOwner', 1, 0x80000, '*', $null)
-        , @('GenericWrite', 1, 0x40000000, '*', $null)
+        , @('GenericAll', 1, 0x10000000, '', $null)
+        , @('GenericAll', 1, 0xF01FF, '', $null)
+        , @('WriteDacl', 1, 0x40000, '', $null)
+        , @('WriteOwner', 1, 0x80000, '', $null)
+        , @('GenericWrite', 1, 0x40000000, '', $null)
         , @('GenericWrite', 1, 0x20, '', $null)
         , @('AllExtendedRights', 1, 0x100, '', $null)
         , @('ResetPassword', 1, 0x100, '00299570-246d-11d0-a768-00aa006e0529', $account)
@@ -82,7 +84,7 @@ function Get-MtAnssiAdAceRule {
         , @('WriteManagedBy', 2, 0x20, '0296c120-40da-11d1-a9c0-0000f80367c1', ($account + 'group'))
         , @('WriteScriptPath', 2, 0x20, 'bf9679a8-0de6-11d0-a285-00aa003049e2', $account)
         , @('WriteUserPrincipalName', 2, 0x20, '28630ebb-41d5-11d1-a9c1-0000f80367c1', $account)
-        , @('CreateChild', 2, 0x1, '*', $container)
+        , @('CreateChild', 2, 0x1, '*', $container, $exchangeChild)
     )
     foreach ($row in $rows) {
         $class = $null
@@ -231,17 +233,17 @@ function Select-MtAnssiAdAceControl {
     holds all of the rule's bits, its object type fits the rule ('*' takes any, '' only an entry
     without object type, a GUID only that GUID), the object type is not one the rule ignores
     (IgnoreType) and, for a rule limited to some classes, the object has one of them or passes the
-    entry on to objects that do (Test-MtAnssiAdRuleClass). For a property write (0x20), an entry
-    whose object type is the class of the object itself counts as one without object type: the
-    class is the root of the object type tree, above every property (MS-ADTS 5.1.3.3.3). An entry
-    whose object type is the property set of the rule's attribute counts the same way (the set
-    stands above the attribute in that tree). The class
-    of objects below that inherit the entry counts too (Get-MtAnssiAdWriteRoot). Parent and
-    auxiliary classes are not in that tree, and it does not hold for control access rights and
-    validated writes (5.1.3.3.4 and 5.1.3.3.5). A matched rule is cancelled when
-    Test-MtAnssiAdDenied finds it denied wherever the entry gives it. Returns the first rule that
-    is matched and not cancelled, or nothing. The tests are written inline because this runs for
-    every candidate entry.
+    entry on to objects that do (Test-MtAnssiAdRuleClass). For a property write (0x20) and for the
+    rights on the object as a whole (full control, permissions, owner), an entry whose object type
+    is the class of the object itself counts as one without object type: the class is the root of
+    the object type tree, above every property (MS-ADTS 5.1.3.3.3). An entry whose object type is
+    the property set of the rule's attribute counts the same way (the set stands above the
+    attribute in that tree). The class of objects below that inherit the entry counts too
+    (Get-MtAnssiAdWriteRoot). Parent and auxiliary classes are not in that tree, and it does not
+    hold for control access rights, validated writes (5.1.3.3.4 and 5.1.3.3.5) and the creation of
+    children. A matched rule is cancelled when Test-MtAnssiAdDenied finds it denied wherever the
+    entry gives it. Returns the first rule that is matched and not cancelled, or nothing. The
+    tests are written inline because this runs for every candidate entry.
 
     .PARAMETER Ace
     The allow entry, as returned by Get-MtAnssiAdSecurityDescriptorAce.
@@ -279,13 +281,15 @@ function Select-MtAnssiAdAceControl {
 
     $classGuid = Get-MtAnssiAdWriteRoot -Ace $Ace -ObjectClass $ObjectClass
     $ruleObjectTypes = @($Rule.ObjectType)
-    $typeByIsWrite = @{
+    # Create child, validated write and control access: the object type is no part of the tree.
+    $outsideTree = 0x1, 0x8, 0x100
+    $typeByIsTree = @{
         $true  = $Ace.ObjectType -replace "^$classGuid$", ''
         $false = $Ace.ObjectType
     }
     foreach ($row in $Rule) {
         if (($Ace.Mask -band $row.Mask) -ne $row.Mask) { continue }
-        $type = $typeByIsWrite[$row.Mask -eq 0x20]
+        $type = $typeByIsTree[$row.Mask -notin $outsideTree]
         # A set with a rule row of its own (Membership, Public-Information, ...) keeps matching
         # that row; the expansion only fills sets no row covers, such as User-Logon for scriptPath.
         $setMatch = $row.Mask -eq 0x20 -and $type -and $type -notin $ruleObjectTypes -and
