@@ -18,8 +18,9 @@
     # An entry of Anonymous Logon that applies to the object and is inherited below it.
     function Get-AnonymousAce {
         param([int] $Type = 0, [int64] $Mask = 0x10, [int] $Flags = 2, [string] $Sid = 'S-1-5-7',
-            [string] $ObjectType)
-        @{ Type = $Type; Sid = $Sid; Flags = $Flags; Mask = $Mask; ObjectType = $ObjectType }
+            [string] $ObjectType, [string] $InheritedObjectType)
+        @{ Type = $Type; Sid = $Sid; Flags = $Flags; Mask = $Mask; ObjectType = $ObjectType
+            InheritedObjectType = $InheritedObjectType }
     }
 
     $script:description = 'bf967950-0de6-11d0-a285-00aa003049e2'
@@ -113,7 +114,9 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
         Use-Domain -NullDacl
 
         Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
-        Should -Invoke @script:detail -ParameterFilter { $Result -match 'Read attributes' }
+        Should -Invoke @script:detail -ParameterFilter {
+            $Result -match '\| Everything, as the object has no access list \|'
+        }
     }
 
     It 'fails for a right that reaches <Name>' -ForEach @(
@@ -124,6 +127,48 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
 
         Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
         Should -Invoke @script:detail -ParameterFilter { $Result -match '\| Objects below \|' }
+    }
+
+    It 'names the direct children for a right on the object that stops there' {
+        Use-Domain -Ace (Get-AnonymousAce -Flags 0x06)
+
+        Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
+        Should -Invoke @script:detail -ParameterFilter {
+            $Result -match '\| This object, Objects below \|'
+        }
+    }
+
+    It 'fails for the direct children when only the object itself is denied' {
+        Use-Domain -Ace @((Get-AnonymousAce -Type 1 -Flags 0), (Get-AnonymousAce -Flags 0x06))
+
+        Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
+        Should -Invoke @script:detail -ParameterFilter { $Result -match '\| Objects below \|' }
+    }
+
+    It '<Verdict> below when an earlier entry denies <Name>' -ForEach @(
+        @{ Verdict = 'passes'; Name = 'the same class'; Expected = $true
+            Deny = @{ Flags = 10; Class = 'description' }
+            Allow = @{ Flags = 10; Class = 'description' } }
+        @{ Verdict = 'fails'; Name = 'another class'; Expected = $false
+            Deny = @{ Flags = 10; Class = 'other' }
+            Allow = @{ Flags = 10; Class = 'description' } }
+        @{ Verdict = 'fails'; Name = 'one class of all'; Expected = $false
+            Deny = @{ Flags = 10; Class = 'other' }; Allow = @{ Flags = 10 } }
+        @{ Verdict = 'passes'; Name = 'the direct children, where the right stops too'
+            Expected = $true; Deny = @{ Flags = 0x0E }; Allow = @{ Flags = 0x0E } }
+        @{ Verdict = 'passes'; Name = 'every level, and the right stops at the direct children'
+            Expected = $true; Deny = @{ Flags = 10 }; Allow = @{ Flags = 0x0E } }
+    ) {
+        $entry = foreach ($part in @{ Type = 6; Set = $Deny }, @{ Type = 5; Set = $Allow }) {
+            $class = ''
+            if ($part.Set.Class) {
+                $class = Get-Variable -Scope Script -Name $part.Set.Class -ValueOnly
+            }
+            Get-AnonymousAce -Type $part.Type -Flags $part.Set.Flags -InheritedObjectType $class
+        }
+        Use-Domain -Ace @($entry)
+
+        Test-MtAnssiAdAnonymousDomainRead | Should -Be $Expected
     }
 
     It '<Verdict> for one attribute that an earlier entry denies <Name>' -ForEach @(

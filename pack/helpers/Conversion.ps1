@@ -7,7 +7,8 @@ function ConvertFrom-MtAnssiAdBinaryAce {
     Reads the entry that starts at the given offset: its type, flags, access mask and, for object
     entries (types 5, 6, 11 and 12), the object type and inherited object type GUIDs that the
     object flags announce, then the trustee SID. Inherits is true for an entry that every level
-    below inherits (CONTAINER_INHERIT without NO_PROPAGATE_INHERIT). Types 0 and 5 are Allow, 1
+    below inherits (CONTAINER_INHERIT without NO_PROPAGATE_INHERIT), and ReachesChildren for one
+    that the direct children inherit, at least (CONTAINER_INHERIT). Types 0 and 5 are Allow, 1
     and 6 are Deny. The callback types carry a condition that is not evaluated: 9 and 11 are read
     as Allow and 10 and 12 as ConditionalDeny, all with Conditional set. A compound allow entry
     (4) throws, because its grant cannot be read. Any other type is returned as Other with no Sid.
@@ -85,6 +86,7 @@ function ConvertFrom-MtAnssiAdBinaryAce {
         ObjectType          = $objectType
         InheritedObjectType = $inheritedObjectType
         Inherits            = ($aceFlags -band 0x06) -eq 0x02
+        ReachesChildren     = [bool]($aceFlags -band 0x02)
         InheritOnly         = [bool]($aceFlags -band 0x08)
         IsInherited         = [bool]($aceFlags -band 0x10)
         Conditional         = $conditional

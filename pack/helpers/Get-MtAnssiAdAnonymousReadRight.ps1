@@ -14,7 +14,7 @@ function Get-MtAnssiAdAnonymousReadRight {
 
     A missing access list (NULL DACL) lets everybody do everything, without an account too. It
     arrives as generic all for Everyone (Get-MtAnssiAdSecurityDescriptorAce), a mask that the
-    directory never stores in an entry, and is returned as a row.
+    directory never stores in an entry, and is returned as a row that says so.
 
     .PARAMETER Ace
     The entries of the DACL, as Get-MtAnssiAdSecurityDescriptorAce returns them.
@@ -50,7 +50,11 @@ function Get-MtAnssiAdAnonymousReadRight {
         $both = $here -bor $below
         if ($both -eq 0) { continue }
         [pscustomobject]@{
-            Right       = @($right.Keys | Where-Object { $both -band $right[$_] }) -join ', '
+            Right       = if ($entry.Sid -eq 'S-1-1-0') {
+                'Everything, as the object has no access list'
+            } else {
+                @($right.Keys | Where-Object { $both -band $right[$_] }) -join ', '
+            }
             LimitedTo   = [string]$entry.ObjectType
             AppliesTo   = $place[[int]($here -ne 0) + 2 * [int]($below -ne 0)]
             IsInherited = $entry.IsInherited

@@ -8,7 +8,8 @@
     read: attributes, the list of the contents, or an extended right. With it, somebody without an
     account can list the users, the groups and the password policy of the domain over the Security
     Account Manager protocol (SAMR), as through the Pre-Windows 2000 Compatible Access group, which
-    ANSSI-AD-039 judges. The result also says whether dSHeuristics allows anonymous LDAP.
+    ANSSI-AD-039 judges. When the test fails, the result also says whether dSHeuristics allows
+    anonymous LDAP.
 
     Only the domain object is read, with the pack's own LDAP search, as the identity running
     Maester; the result names that identity. The test is skipped when the object or its permissions

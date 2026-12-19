@@ -8,13 +8,13 @@ The severity is High, as for ANSSI-AD-039.
 
 #### Remediation action
 
-Find out which old system or application needs the access and give it an account. Then remove the entries of Anonymous Logon from the permissions of the domain: Active Directory Users and Computers with Advanced Features, Properties of the domain, Security, Advanced. Or run, for a domain `contoso.com`:
+1. Find out which old system or application needs the access, and give it an account.
+2. Open Active Directory Users and Computers with Advanced Features, then Properties of the domain, Security, Advanced.
+3. Remove the **Allow** entries of ANONYMOUS LOGON. Leave its **Deny** entries: they can hold back access that comes from elsewhere, such as the Pre-Windows 2000 Compatible Access group (ANSSI-AD-039).
 
-```powershell
-dsacls "DC=contoso,DC=com" /R "NT AUTHORITY\ANONYMOUS LOGON"
-```
+The objects below lose what they inherit from the removed entries. `dsacls "<domain>" /R "NT AUTHORITY\ANONYMOUS LOGON"` is quicker, but removes the Deny entries too. Use it only when there are none.
 
-The command removes every entry of Anonymous Logon from the domain object. The objects below lose what they inherit from it.
+When the result says that the object has no access list, there is no entry to remove. Restore the default permissions of the domain object: compare with another domain, or use a backup, then run ANSSI-AD-027 as well.
 
 #### How the test works
 
@@ -27,9 +27,9 @@ The test fails when an entry allows Anonymous Logon one of these rights, on the 
 - an extended right (0x100), such as enumerating the entire domain over SAMR;
 - a generic right that holds one of them, or full control.
 
-The right to read only the permissions is no finding. What an earlier deny entry for Anonymous Logon takes away is left out, when the entry is for everything or for the same attribute or right. A deny of a property set is not applied to one attribute of the set. A right limited to one attribute, property set or extended right shows its GUID in the result. An entry that depends on a condition is reported, since the condition is not evaluated.
+The right to read only the permissions is no finding. What an earlier deny entry for Anonymous Logon takes away is left out, when the entry is for everything or for the same attribute or right, and reaches the same objects. A deny of a property set is not applied to one attribute of the set. A right limited to one attribute, property set or extended right shows its GUID in the result. An entry that depends on a condition is reported, since the condition is not evaluated.
 
-The result also says whether the forest allows anonymous LDAP searches (seventh character of `dSHeuristics`, judged by ANSSI-AD-016). They are blocked by default, which does not block SAMR.
+When the test fails, the result also says whether the forest allows anonymous LDAP searches (seventh character of `dSHeuristics`, judged by ANSSI-AD-016). They are blocked by default, which does not block SAMR.
 
 A new domain has no entry for Anonymous Logon on the domain object, so the test passes. This was confirmed in a lab on a domain created with Windows Server 2016. The entries for Everyone are no finding: the token of an anonymous user does not hold Everyone, unless a setting of the controllers says so.
 

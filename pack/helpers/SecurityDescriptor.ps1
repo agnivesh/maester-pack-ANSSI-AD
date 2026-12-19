@@ -912,6 +912,7 @@ function Get-MtAnssiAdSecurityDescriptorAce {
                 ObjectType          = ''
                 InheritedObjectType = ''
                 Inherits            = $false
+                ReachesChildren     = $false
                 InheritOnly         = $false
                 IsInherited         = $false
                 Conditional         = $false
