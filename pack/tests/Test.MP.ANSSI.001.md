@@ -41,11 +41,15 @@ rewrite the permissions. On a partition root, an organizational unit or a contai
 the objects below inherit is only taken away by a deny entry that they inherit too.
 
 Two more principals have rights after the installation of an enterprise CA, and are expected only
-where documented (never on shared objects such as `NTAuthCertificates` or
-`CN=Certification Authorities`):
+where documented (never on shared objects such as `NTAuthCertificates` or the container
+`CN=Certification Authorities` itself):
 
 - the Cert Publishers group of the scanned domain and of the forest root domain, on the `CN=AIA`
-  and `CN=CDP` containers and the objects below them (never on `pKIEnrollmentService` objects);
+  and `CN=CDP` containers and the objects below them, and on the CA objects below
+  `CN=Certification Authorities`, where Microsoft documents full control (never on
+  `pKIEnrollmentService` objects). A member of the group can replace the certificate of a root CA
+  there, so it should hold the servers of the CAs only. The test does not judge its members: list
+  them with `net localgroup "Cert Publishers"` on a domain controller;
 - the server of a CA, on the objects of that CA only. Microsoft documents this right for its AIA
   object and its CRL distribution points. The server is accepted when the enrollment service names
   it, shares a certificate with the AIA object of the CA, and the CA has a CRL distribution point
@@ -130,6 +134,7 @@ With its default setup (the shared permissions model), Exchange gives its groups
 - [ANSSI Active Directory checkpoints: Dangerous ACLs expose certificate containers](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_adcs_control)
 - [Microsoft: MS-ADTS, Checking Object Visibility](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
 - [Microsoft: Migrate a Certification Authority, permissions on the AIA and CDP containers](https://learn.microsoft.com/windows-server/identity/ad-cs/migrate-certification-authority)
+- [Microsoft: Event ID 91, permissions that a CA requires on the containers and objects](https://learn.microsoft.com/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc774525(v=ws.10))
 - [Microsoft: Certification-Authority class, default security descriptor](https://learn.microsoft.com/windows/win32/adschema/c-certificationauthority)
 - [Microsoft: PKI objects in Active Directory](https://learn.microsoft.com/windows-server/identity/ad-cs/monitor-ad-cs-health-enterprise-pki)
 - [Microsoft: Split permissions in Exchange Server](https://learn.microsoft.com/exchange/permissions/split-permissions/split-permissions)

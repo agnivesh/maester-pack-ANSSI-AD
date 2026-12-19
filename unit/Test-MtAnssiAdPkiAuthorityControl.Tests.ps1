@@ -59,6 +59,9 @@
             'CN=AIA'                = @('container', $pub, @{})
             'CN=CDP'                = @('container', $pub, @{})
             "CN=$CaName,CN=AIA"     = @('certificationAuthority', $own, $certificate)
+            'CN=Certification Authorities' = @('container', @(), @{})
+            "CN=$CaName,CN=Certification Authorities" = @(
+                'certificationAuthority', $pub, $certificate)
             'CN=CA1,CN=CDP'         = @('container', $pub, @{})
             "CN=$CaName,CN=CA1,CN=CDP" = @('cRLDistributionPoint', $own, @{})
             "CN=$CaName,CN=Enrollment Services" = @(
@@ -121,7 +124,7 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
 
         Test-MtAnssiAdPkiAuthorityControl | Should -Be $true
 
-        Assert-Detail -Result 'on the 7 certificate containers and CA objects' `
+        Assert-Detail -Result 'on the 9 certificate containers and CA objects' `
             -Severity 'Critical'
     }
 
@@ -167,6 +170,14 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
 
         Assert-Detail -Result "\| $script:domainSid-517 \| GenericAll \| Critical \|" `
             -Severity 'Critical'
+    }
+
+    It 'fails for an ordinary account on the object of a root CA' {
+        Use-Target -On 'CN=CA1,CN=Certification Authorities' -Ace (Get-StrangerAce)
+
+        Test-MtAnssiAdPkiAuthorityControl | Should -Be $false
+
+        Assert-Detail -Result '^1 dangerous rights[\s\S]*CN=CA1,CN=Certification Authorities'
     }
 
     It 'fails when Cert Publishers of the forest root holds rights on CN=NTAuthCertificates' {
@@ -252,7 +263,7 @@ Describe 'Test-MtAnssiAdPkiAuthorityControl' {
 
         Test-MtAnssiAdPkiAuthorityControl | Should -BeNullOrEmpty
 
-        Assert-Detail -Skipped '1 of 7 certificate containers'
+        Assert-Detail -Skipped '1 of 9 certificate containers'
     }
 
     It 'is skipped when the PKI containers are not found' {

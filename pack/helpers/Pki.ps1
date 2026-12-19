@@ -1081,8 +1081,9 @@ function Get-MtAnssiAdPkiContainerAssessment {
     Get-MtAnssiAdPkiContainerRule. Besides the trusted set, a default CA installation is expected
     to give rights to the computer that hosts the CA on the objects of that CA alone
     (Get-MtAnssiAdCaHost), and to the Cert Publishers group of the domain (and of the forest root
-    when ForestRootSid is given) on CN=AIA, CN=CDP and their descendants, never on shared
-    containers such as NTAuthCertificates or Certification Authorities or on enrollment services.
+    when ForestRootSid is given) on CN=AIA, CN=CDP and their descendants and on the objects below
+    CN=Certification Authorities, never on that container itself, on shared objects such as
+    NTAuthCertificates or on enrollment services.
 
     Returns the objects read (Object), the findings on the objects that could be judged (Finding),
     the objects whose owner or permissions could not be read (Unread), for the caller to count as
@@ -1150,9 +1151,10 @@ function Get-MtAnssiAdPkiContainerAssessment {
             -Rule @(Get-MtAnssiAdPkiContainerRule))
     $finding = foreach ($row in $rights) {
         $dn = $row.DistinguishedName
-        $isAiaOrCdp = $dn -eq "CN=AIA,$pks" -or $dn -like "*,CN=AIA,$pks" -or
-            $dn -eq "CN=CDP,$pks" -or $dn -like "*,CN=CDP,$pks"
-        $isPublisher = $certPublishers.Contains($row.Sid) -and $isAiaOrCdp
+        $isPublished = $dn -eq "CN=AIA,$pks" -or $dn -like "*,CN=AIA,$pks" -or
+            $dn -eq "CN=CDP,$pks" -or $dn -like "*,CN=CDP,$pks" -or
+            $dn -like "*,CN=Certification Authorities,$pks"
+        $isPublisher = $certPublishers.Contains($row.Sid) -and $isPublished
         $own = $caHost.Where({ $_.OwnDn -contains $dn -and $_.Sid -eq $row.Sid })
         if (-not $isPublisher -and $own.Count -eq 0) { $row }
     }
