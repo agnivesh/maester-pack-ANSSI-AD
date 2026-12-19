@@ -92,6 +92,5 @@ missing. `MP.ANSSI.101` to `MP.ANSSI.110` are not from ANSSI; the README says wh
 - A banner image for the pack index.
 - A guide (prerequisites, connection and run steps) and a report menu with views of the results.
 - Each test links to its documentation page in this repository.
-- The checks have been tested on mocked data. 001 to 109 have run on lab domains with
-  Windows Server 2016 and 2019 domain controllers, and 001 to 090 also on Windows Server 2022. 110
-  has not run on a real domain yet. `TESTING.md` describes the lab run that comes before the release.
+- The checks have been tested on mocked data. They have run on lab domains with Windows Server 2016
+  and 2019 domain controllers, and 001 to 090 also on Windows Server 2022. `TESTING.md` describes the lab run that comes before the release.

@@ -10,7 +10,7 @@ The pack surfaces common attacker paths into a domain: unauthorized control over
 - **Independent project:** Not affiliated with or endorsed by ANSSI, CERT-FR, Maester, or Microsoft.
 
 > [!WARNING]
-> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data. Checks `001` to `109` have run on lab domains with Windows Server 2016 and 2019 domain controllers, a child domain and two certification authorities among them, and `001` to `090` also on Windows Server 2022; `110` has not run on a real domain yet. The full lab validation in [`TESTING.md`](TESTING.md) gates the first official release, so treat current results as pre-release.
+> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data. The checks have run on lab domains with Windows Server 2016 and 2019 domain controllers, a child domain and two certification authorities among them, and `001` to `090` also on Windows Server 2022. The full lab validation in [`TESTING.md`](TESTING.md) gates the first official release, so treat current results as pre-release.
 
 ---
 

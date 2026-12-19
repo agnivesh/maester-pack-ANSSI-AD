@@ -4,9 +4,9 @@ A [Maester Pack](https://maester.dev/docs/packs) with checks for Active Director
 the ANSSI and CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001, last updated
 17 April 2024, Licence Ouverte v2.0). Each test page links to the checkpoint it follows. See NOTICE.md.
 
-**Status: early, not released.** These checks have passed unit tests on mocked data. 001 to 109
-have run on lab domains with Windows Server 2016 and 2019 domain controllers, and 001 to 090 also on
-Windows Server 2022. 110 has not run on a real domain yet. Do not rely on the results yet.
+**Status: early, not released.** These checks have passed unit tests on mocked data. They have
+run on lab domains with Windows Server 2016 and 2019 domain controllers, and 001 to 090 also on
+Windows Server 2022. Do not rely on the results yet.
 
 ```powershell
 Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack

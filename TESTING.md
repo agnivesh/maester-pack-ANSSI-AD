@@ -5,7 +5,7 @@ Windows Server 2022 domain controller and no certification authority. Checks 001
 three domains of a vulnerable lab (GOAD): a forest root and its child on Windows Server 2019, and a
 second forest on Windows Server 2016, both forests with an enterprise root CA. A domain administrator read
 each domain. No check ended with an error, and three gave a wrong result, which is fixed (001, 014 and
-089). Check 110 has not run on a real domain yet. These runs replace none of the runs below. Do them
+089). Check 110 has run on the second forest only. These runs replace none of the runs below. Do them
 before any release. It takes one person and five virtual machines, or six with
 run K, and more than a week in all, because one check ignores objects younger than 7 days.
 
