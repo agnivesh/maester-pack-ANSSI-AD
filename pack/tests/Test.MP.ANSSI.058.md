@@ -73,6 +73,9 @@ number:
   default;
 - the `CN=NTDS Quotas`, `CN=TPM Devices` and `CN=Infrastructure` objects and what is below them,
   where the default schema does not allow the classes ANSSI judges;
+- the container `CN=Keys` of the domain, which Windows Server 2016 and later create for key
+  credentials. By default only administrators and key administrators can read it. An object below it
+  that hides its class is not left out;
 - the BitLocker recovery information of a computer, when its owner was not read either. It is told
   by its place, directly below a computer, and by its name: the date, time and time zone of its
   creation, then a GUID in braces, such as
@@ -93,6 +96,7 @@ organizational unit can deny that right on it, also outside List Object mode. Th
 - [ANSSI Active Directory checkpoints: Incorrect object owners](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_owner)
 - [Microsoft: MS-ADTS, LDAP_SERVER_SD_FLAGS_OID](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/3888c2b7-35b9-45b7-afeb-b772aa932dd0)
 - [Microsoft: Checking Object Visibility (MS-ADTS 5.1.3.3.6)](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/4a7705f7-c61e-4020-86a7-41a44fb233e5)
+- [Microsoft: Domain-wide updates, operations 82 and 83 (the Keys container)](https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/domain-wide-updates)
 - [Microsoft: Active Directory security groups](https://learn.microsoft.com/windows-server/identity/ad-ds/manage/understand-security-groups)
 
 <!--- Results --->

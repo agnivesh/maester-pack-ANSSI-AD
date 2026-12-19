@@ -811,9 +811,9 @@ function Format-MtAnssiAdLeftOutNote {
 
     if ($Count -eq 0) { return '' }
     return "Left out: $Count objects that hide their class and SID where Windows hides it by " +
-    'default: below CN=System, in the quota, TPM and infrastructure containers, or named like ' +
-    'the BitLocker data of a computer. The place or name is no proof that none is a user, ' +
-    'group, computer, organizational unit or GPO. '
+    'default: below CN=System, in the quota, TPM and infrastructure containers, the container ' +
+    'CN=Keys, or named like the BitLocker data of a computer. The place or name is no proof that ' +
+    'none is a user, group, computer, organizational unit or GPO. '
 }
 
 function Format-MtAnssiAdMemberGap {

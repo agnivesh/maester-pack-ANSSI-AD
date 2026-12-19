@@ -356,6 +356,9 @@ function Test-MtAnssiAdHiddenClassRelevant {
       or moving one takes a right on CN=System that ordinary accounts do not have by default;
     - the NTDS Quotas, TPM Devices and Infrastructure objects of the domain root and what is
       below them, where the default schema does not allow these classes;
+    - the container CN=Keys of the domain root, which Windows Server 2016 and later create for key
+      credentials with rights for administrators and key administrators only. An object below it
+      counts, since a container can hold a user;
     - the BitLocker recovery information of a computer, told by its name and place
       (Test-MtAnssiAdBitLockerName), when its owner was not read either. Its default security
       descriptor grants access only to Domain Admins and SYSTEM, so an ordinary account that can
@@ -406,6 +409,7 @@ function Test-MtAnssiAdHiddenClassRelevant {
     )
 
     if ($HasSid) { return $true }
+    if ($DistinguishedName -eq "CN=Keys,$DomainDn") { return $false }
     $policies = "CN=Policies,CN=System,$DomainDn"
     if (Test-MtAnssiAdDnBelow -DistinguishedName $DistinguishedName -ContainerDn $policies) {
         return $true
