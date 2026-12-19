@@ -347,7 +347,7 @@ fails too. On Windows Server 2016, 038 fails too.
 
 | Test | Forest root | Child domain | Why |
 | --- | --- | --- | --- |
-| 001 | To be found out | Skip | After an enterprise CA is installed, no documentation says whether its server holds rights on the containers that all CAs share; such a right is a finding. Child: the server of a CA in the root domain is not among the computers Maester collects, so it cannot be recognized. |
+| 001 | Pass | Skip | The default rights of an enterprise root CA are expected: its server on the objects of the CA, and Cert Publishers on the AIA and CDP containers and on the object of the CA below Certification Authorities. Seen on Windows Server 2016 and 2019. Child: the server of a CA in the root domain is not among the computers Maester collects, so it cannot be recognized. |
 | 002 | Pass | Pass | The default permissions of the templates give no finding. |
 | 003 | Pass | Pass | No default template combines a name from the requester, a logon usage and enrollment by ordinary accounts. |
 | 004 | Pass | Pass | The setup above creates the CA with RSA 2048 and SHA-256. A CA created with SHA-1 fails. |

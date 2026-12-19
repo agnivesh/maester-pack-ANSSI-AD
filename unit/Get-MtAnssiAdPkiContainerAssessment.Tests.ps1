@@ -123,12 +123,14 @@ Describe 'Get-MtAnssiAdPkiContainerAssessment' {
         }
     }
 
-    It 'accepts Cert Publishers on AIA and CDP containers and their descendants' {
+    It 'accepts Cert Publishers on AIA and CDP, and on the CAs below Certification Authorities' {
         $cert = [byte[]](0x30, 1, 2)
         $result = Get-Assessment -Row @(
             Get-PkiRow -Name 'AIA' -Writer 'S-1-5-21-1-2-3-517'
             Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' -In 'CN=AIA,' `
                 -Certificate $cert -Writer 'S-1-5-21-1-2-3-517'
+            Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' `
+                -In 'CN=Certification Authorities,' -Writer 'S-1-5-21-1-2-3-517'
             Get-PkiRow -Name 'CDP' -Writer 'S-1-5-21-1-2-3-517'
             Get-PkiRow -Name 'CA1' -In 'CN=CDP,' -Writer 'S-1-5-21-1-2-3-517'
             Get-PkiRow -Name 'CA1' -Class 'cRLDistributionPoint' -In 'CN=CA1,CN=CDP,' `
@@ -138,7 +140,7 @@ Describe 'Get-MtAnssiAdPkiContainerAssessment' {
         @($result.Finding).Count | Should -Be 0
     }
 
-    It 'reports Cert Publishers on pKIEnrollmentService and Certification Authorities' {
+    It 'reports Cert Publishers on an enrollment service, and others on the object of a root CA' {
         $cert = [byte[]](0x30, 1, 2)
         $result = Get-Assessment -Row @(
             Get-PkiRow -Name 'CA1' -Class 'pKIEnrollmentService' -In 'CN=Enrollment Services,' `
@@ -147,13 +149,27 @@ Describe 'Get-MtAnssiAdPkiContainerAssessment' {
                 -Certificate $cert
             Get-PkiRow -Name 'CA1' -Class 'cRLDistributionPoint' -In 'CN=CA1,CN=CDP,'
             Get-PkiRow -Name 'CA1' -Class 'certificationAuthority' `
-                -In 'CN=Certification Authorities,' -Writer 'S-1-5-21-1-2-3-517'
+                -In 'CN=Certification Authorities,' `
+                -Writer 'S-1-5-21-1-2-3-517', 'S-1-5-21-1-2-3-1105', 'S-1-5-21-7-8-9-517'
         )
 
+        @($result.Finding.Sid) | Should -Be @(
+            'S-1-5-21-1-2-3-517', 'S-1-5-21-1-2-3-1105', 'S-1-5-21-7-8-9-517')
         @($result.Finding.DistinguishedName) | Should -Be @(
             "CN=CA1,CN=Enrollment Services,$script:pks"
             "CN=CA1,CN=Certification Authorities,$script:pks"
+            "CN=CA1,CN=Certification Authorities,$script:pks"
         )
+    }
+
+    It 'reports Cert Publishers on an object below Certification Authorities that is no CA' {
+        $result = Get-Assessment -Row @(
+            Get-PkiRow -Name 'Folder' -In 'CN=Certification Authorities,' `
+                -Writer 'S-1-5-21-1-2-3-517'
+        )
+
+        @($result.Finding.DistinguishedName) | Should -Be @(
+            "CN=Folder,CN=Certification Authorities,$script:pks")
     }
 
     It 'returns an object whose descriptor was not read as not assessed, and judges the others' {
