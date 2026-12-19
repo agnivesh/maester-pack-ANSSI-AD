@@ -1066,6 +1066,51 @@ function Read-MtAnssiAdCaCertificate {
     return $result
 }
 
+function Get-MtAnssiAdPublishedPkiDn {
+    <#
+    .SYNOPSIS
+    Returns the PKI objects on which the Cert Publishers group has rights by default.
+
+    .DESCRIPTION
+    These are CN=AIA and CN=CDP with every object below them, and the CA objects (class
+    certificationAuthority) below CN=Certification Authorities. That container itself, and any
+    other object in it, is not among them.
+
+    .PARAMETER Object
+    The objects read below CN=Public Key Services, with DistinguishedName and ObjectClass.
+
+    .PARAMETER PublicKeyServicesDn
+    The distinguished name of CN=Public Key Services.
+
+    .EXAMPLE
+    Get-MtAnssiAdPublishedPkiDn -Object $objects -PublicKeyServicesDn $pks
+
+    Returns their distinguished names.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]] $Object,
+
+        [Parameter(Mandatory)]
+        [string] $PublicKeyServicesDn
+    )
+
+    foreach ($item in $Object) {
+        $dn = [string]$item.DistinguishedName
+        foreach ($name in 'AIA', 'CDP') {
+            $container = "CN=$name,$PublicKeyServicesDn"
+            if ($dn -eq $container -or
+                (Test-MtAnssiAdDnBelow -DistinguishedName $dn -ContainerDn $container)) { $dn }
+        }
+        if ($item.ObjectClass -contains 'certificationAuthority' -and
+            (Test-MtAnssiAdDnBelow -DistinguishedName $dn `
+                -ContainerDn "CN=Certification Authorities,$PublicKeyServicesDn")) { $dn }
+    }
+}
+
 function Get-MtAnssiAdPkiContainerAssessment {
     <#
     .SYNOPSIS
@@ -1081,9 +1126,8 @@ function Get-MtAnssiAdPkiContainerAssessment {
     Get-MtAnssiAdPkiContainerRule. Besides the trusted set, a default CA installation is expected
     to give rights to the computer that hosts the CA on the objects of that CA alone
     (Get-MtAnssiAdCaHost), and to the Cert Publishers group of the domain (and of the forest root
-    when ForestRootSid is given) on CN=AIA, CN=CDP and their descendants and on the objects below
-    CN=Certification Authorities, never on that container itself, on shared objects such as
-    NTAuthCertificates or on enrollment services.
+    when ForestRootSid is given) on the objects of Get-MtAnssiAdPublishedPkiDn, never on shared
+    objects such as NTAuthCertificates or on enrollment services.
 
     Returns the objects read (Object), the findings on the objects that could be judged (Finding),
     the objects whose owner or permissions could not be read (Unread), for the caller to count as
@@ -1149,12 +1193,10 @@ function Get-MtAnssiAdPkiContainerAssessment {
     $readable = @($objects | Where-Object { $null -ne $_.Ace })
     $rights = @(Get-MtAnssiAdAceControl -Object $readable -TrustedSid $TrustedSid `
             -Rule @(Get-MtAnssiAdPkiContainerRule))
-    $publishedBelow = "CN=AIA,$pks", "CN=CDP,$pks", "CN=Certification Authorities,$pks"
+    $published = @(Get-MtAnssiAdPublishedPkiDn -Object $objects -PublicKeyServicesDn $pks)
     $finding = foreach ($row in $rights) {
         $dn = $row.DistinguishedName
-        $isPublished = $dn -in "CN=AIA,$pks", "CN=CDP,$pks" -or $publishedBelow.Where({
-                Test-MtAnssiAdDnBelow -DistinguishedName $dn -ContainerDn $_ }).Count -gt 0
-        $isPublisher = $certPublishers.Contains($row.Sid) -and $isPublished
+        $isPublisher = $certPublishers.Contains($row.Sid) -and $published -contains $dn
         $own = $caHost.Where({ $_.OwnDn -contains $dn -and $_.Sid -eq $row.Sid })
         if (-not $isPublisher -and $own.Count -eq 0) { $row }
     }

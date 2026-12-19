@@ -162,6 +162,16 @@ Describe 'Get-MtAnssiAdPkiContainerAssessment' {
         )
     }
 
+    It 'reports Cert Publishers on an object below Certification Authorities that is no CA' {
+        $result = Get-Assessment -Row @(
+            Get-PkiRow -Name 'Folder' -In 'CN=Certification Authorities,' `
+                -Writer 'S-1-5-21-1-2-3-517'
+        )
+
+        @($result.Finding.DistinguishedName) | Should -Be @(
+            "CN=Folder,CN=Certification Authorities,$script:pks")
+    }
+
     It 'returns an object whose descriptor was not read as not assessed, and judges the others' {
         $result = Get-Assessment -Row @(
             Get-PkiRow -Name 'AIA' -NoDescriptor
