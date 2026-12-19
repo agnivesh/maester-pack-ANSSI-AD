@@ -1,9 +1,11 @@
 # Testing the pack on a lab forest
 
-The 98 checks have passed unit tests on mocked data. Checks 001 to 090 have run once on a real
-domain, with one Windows Server 2022 domain controller and no certification authority, read by a domain
-administrator: no check ended with an error, and two gave a wrong result, which is fixed (014 and 089).
-Checks 101 to 109 have not run on a real domain yet. That run replaces none of the runs below. Do them
+The 99 checks have passed unit tests on mocked data. Checks 001 to 090 have run on a domain with one
+Windows Server 2022 domain controller and no certification authority. Checks 001 to 109 have run on the
+three domains of a vulnerable lab (GOAD): a forest root and its child on Windows Server 2019, and a
+second forest on Windows Server 2016, both forests with an enterprise root CA. A domain administrator read
+each domain. No check ended with an error, and three gave a wrong result, which is fixed (001, 014 and
+089). Check 110 has run on the second forest only. These runs replace none of the runs below. Do them
 before any release. It takes one person and five virtual machines, or six with
 run K, and more than a week in all, because one check ignores objects younger than 7 days.
 
@@ -445,6 +447,7 @@ fails too. On Windows Server 2016, 038 fails too.
 | 107 | Pass | Pass | No account of seamless single sign-on. |
 | 108 | Pass | Pass | Needs an administrator. A key that a domain controller registered for itself is only listed. |
 | 109 | Pass | Pass | Without the LAPS schema extension there is nothing to judge. Windows Server 2025: to be found out. |
+| 110 | Pass | Pass | Only administrators may enroll in the version 1 templates that let the requester name the certificate. |
 
 In a child domain, the pack recognizes the Enterprise Admins of the root by their SID. When the domain
 controller does not return that SID, the list of privileged accounts is incomplete, and 018, 021, 030,
@@ -478,7 +481,8 @@ Note the answer to each, also when the check gave the expected result.
   computers included, and 072 searches for `(member=*)`. A request stops after two minutes.
 - 058 and 072: does a search for `(!(objectClass=top))` return the objects that hide their class? It
   could replace slower searches.
-- 003 and 103 to 105: do the default templates return `revision` and `flags`, and who may enroll in them?
+- 003, 103 to 105 and 110: do the default templates return `revision`, `flags` and the schema version, and
+  who may enroll in them?
 - 103: does every default object below `CN=OID` return `msPKI-Cert-Template-OID`?
 - 089, 101 and 109: what do they say on a Windows Server 2025 schema?
 - 108: does `tokenGroups` of the root DSE hold the administrator groups when the run is not elevated?

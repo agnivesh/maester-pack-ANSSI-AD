@@ -20,7 +20,7 @@ function Write-MtAnssiAdAddedTemplateVerdict {
     The result of Get-MtAnssiAdPermissionContext, without Reason.
 
     .PARAMETER Kind
-    AnyPurpose (ESC2), EnrollmentAgent (ESC3) or OidGroup (ESC13).
+    AnyPurpose (ESC2), EnrollmentAgent (ESC3), OidGroup (ESC13) or VersionOne (ESC15).
 
     .PARAMETER Text
     Scope (the templates, in the plural), Risk (what a finding means) and Pass (the sentence of
@@ -37,7 +37,8 @@ function Write-MtAnssiAdAddedTemplateVerdict {
     param(
         [Parameter(Mandatory)] [object] $State,
         [Parameter(Mandatory)] [object] $Context,
-        [Parameter(Mandatory)] [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup')]
+        [Parameter(Mandatory)]
+        [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup', 'VersionOne')]
         [string] $Kind,
         [Parameter(Mandatory)] [hashtable] $Text
     )

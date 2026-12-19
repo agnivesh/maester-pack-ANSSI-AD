@@ -1,4 +1,4 @@
-﻿# Test fixtures for the checks of certificate templates beyond the ANSSI checklist (104, 105, 103).
+﻿# Test fixtures for the checks of certificate templates beyond the ANSSI checklist (103 to 105, 110).
 # Dot-source it in BeforeAll after Initialize-AnssiPermissionFixture.ps1.
 
 $script:pks = "CN=Public Key Services,CN=Services,$script:configuration"
@@ -164,7 +164,11 @@ function Use-DefaultForest {
     param([hashtable] $Privileged = @{})
     $item = foreach ($name in $script:defaultTemplate.Keys) {
         $row = $script:defaultTemplate[$name]
+        # Schema versions of the same note: the templates with an application policy are newer.
+        $version = if ($name -eq 'OCSPResponseSigning') { '3' } elseif (
+            $row.App -or $name -eq 'CrossCA') { '2' } else { '1' }
         $attribute = @{
+            'msPKI-Template-Schema-Version' = @($version)
             'msPKI-Certificate-Name-Flag' = @($row.Flag); pKIExtendedKeyUsage = @($row.Eku)
             'msPKI-Enrollment-Flag'       = @($row.Enroll); 'msPKI-RA-Signature' = @($row.Ra)
         }

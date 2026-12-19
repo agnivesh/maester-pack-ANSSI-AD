@@ -1,14 +1,14 @@
 function Select-MtAnssiAdTemplateByKind {
     <#
     .SYNOPSIS
-    Selects the templates of the weakness asked: ESC2, ESC3 or ESC13.
+    Selects the templates of the weakness asked: ESC2, ESC3, ESC13 or ESC15.
 
     .DESCRIPTION
-    Calls Select-MtAnssiAdAnyPurposeTemplate, Select-MtAnssiAdEnrollmentAgentTemplate or
-    Select-MtAnssiAdOidGroupTemplate.
+    Calls Select-MtAnssiAdAnyPurposeTemplate, Select-MtAnssiAdEnrollmentAgentTemplate,
+    Select-MtAnssiAdOidGroupTemplate or Select-MtAnssiAdVersionOneTemplate.
 
     .PARAMETER Kind
-    AnyPurpose (ESC2), EnrollmentAgent (ESC3) or OidGroup (ESC13).
+    AnyPurpose (ESC2), EnrollmentAgent (ESC3), OidGroup (ESC13) or VersionOne (ESC15).
 
     .PARAMETER TemplateProfile
     The rows of ConvertTo-MtAnssiAdTemplateProfile.
@@ -25,7 +25,7 @@ function Select-MtAnssiAdTemplateByKind {
     [OutputType([object[]])]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup')]
+        [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup', 'VersionOne')]
         [string] $Kind,
 
         [Parameter(Mandatory)]
@@ -42,5 +42,6 @@ function Select-MtAnssiAdTemplateByKind {
             Select-MtAnssiAdEnrollmentAgentTemplate -TemplateProfile $TemplateProfile }
         'OidGroup' {
             Select-MtAnssiAdOidGroupTemplate -TemplateProfile $TemplateProfile -Link $Link }
+        'VersionOne' { Select-MtAnssiAdVersionOneTemplate -TemplateProfile $TemplateProfile }
     }
 }

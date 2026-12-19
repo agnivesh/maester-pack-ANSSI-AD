@@ -4,9 +4,9 @@ A [Maester Pack](https://maester.dev/docs/packs) with checks for Active Director
 the ANSSI and CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001, last updated
 17 April 2024, Licence Ouverte v2.0). Each test page links to the checkpoint it follows. See NOTICE.md.
 
-**Status: early, not released.** These checks have passed unit tests on mocked data. 001 to 090
-have run once on a real domain, with one Windows Server 2022 domain controller and no certification
-authority. 101 to 109 have not run on a real domain yet. Do not rely on the results yet.
+**Status: early, not released.** These checks have passed unit tests on mocked data. They have
+run on lab domains with Windows Server 2016 and 2019 domain controllers, and 001 to 090 also on
+Windows Server 2022. Do not rely on the results yet.
 
 ```powershell
 Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack
@@ -16,7 +16,7 @@ Invoke-Maester -Pack ANSSI
 
 ## What the pack reads itself
 
-19 of the 98 tests use only the data that Maester collects. The other 79 also need data that Maester
+19 of the 99 tests use only the data that Maester collects. The other 80 also need data that Maester
 does not collect, such as the members of groups, the permissions of objects, certificates and DNS
 zones, so the pack reads it with its own LDAP searches. These searches only read. They use the domain
 controller and the TLS mode of Maester's connection, and bind with no credential, as the identity
@@ -34,7 +34,7 @@ the forest root domain only. In a child domain, the tests of privileged accounts
 the Enterprise Admins group of the root, and the result says so. The run against the root judges the
 members that belong to the root; a member from a child domain is named there and prevents a pass.
 
-## Tests (98)
+## Tests (99)
 
 The level is ANSSI's, from 1 (most severe) to 4; several levels mean that it depends on what the test
 finds. Coverage says how much of ANSSI's checkpoint the test covers. What a Partial test leaves out is
@@ -153,3 +153,4 @@ says why each was added. The severity can be lower than the one shown, depending
 | MP.ANSSI.107 | The account of Entra seamless single sign-on should be protected | High |
 | MP.ANSSI.108 | Key credentials on privileged accounts should come from a known device | Medium |
 | MP.ANSSI.109 | The LAPS password attributes should stay confidential | High |
+| MP.ANSSI.110 | Ordinary accounts should not be able to name a version 1 certificate | High |

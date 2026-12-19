@@ -1,7 +1,7 @@
 function Get-MtAnssiAdAddedTemplateAssessment {
     <#
     .SYNOPSIS
-    Finds who outside the trusted set may enroll in templates of one weakness (ESC2, ESC3, ESC13).
+    Finds who outside the trusted set may enroll in templates of one weakness, such as ESC2.
 
     .DESCRIPTION
     Reads the PKI objects (Read-MtAnssiAdPkiTemplateObject), selects the templates of the kind
@@ -31,7 +31,7 @@ function Get-MtAnssiAdAddedTemplateAssessment {
     The SIDs whose rights are expected (see Select-MtAnssiAdUntrustedSid).
 
     .PARAMETER Kind
-    AnyPurpose (ESC2), EnrollmentAgent (ESC3) or OidGroup (ESC13).
+    AnyPurpose (ESC2), EnrollmentAgent (ESC3), OidGroup (ESC13) or VersionOne (ESC15).
 
     .EXAMPLE
     Get-MtAnssiAdAddedTemplateAssessment -AdState $adState -TrustedSid $trusted -Kind AnyPurpose
@@ -48,7 +48,7 @@ function Get-MtAnssiAdAddedTemplateAssessment {
         [System.Collections.Generic.HashSet[string]] $TrustedSid,
 
         [Parameter(Mandatory)]
-        [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup')]
+        [ValidateSet('AnyPurpose', 'EnrollmentAgent', 'OidGroup', 'VersionOne')]
         [string] $Kind
     )
 
