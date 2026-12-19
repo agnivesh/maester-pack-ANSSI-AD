@@ -7,11 +7,11 @@ version, which is the `Version` in `pack/maester-pack.json`.
 
 First release (not published yet).
 
-98 checks. `MP.ANSSI.001` to `MP.ANSSI.075` are one for each numbered checkpoint of the ANSSI and
+99 checks. `MP.ANSSI.001` to `MP.ANSSI.075` are one for each numbered checkpoint of the ANSSI and
 CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 61 cover their
 checkpoint fully and 14 in part. `MP.ANSSI.076` to `MP.ANSSI.090` cover 14 of the points that
 ANSSI lists as warnings (088 is not implemented). `COVERAGE.csv` in the repository says what is
-missing. `MP.ANSSI.101` to `MP.ANSSI.109` are not from ANSSI; the README says why each was added.
+missing. `MP.ANSSI.101` to `MP.ANSSI.110` are not from ANSSI; the README says why each was added.
 
 ### Checks
 
@@ -49,12 +49,12 @@ missing. `MP.ANSSI.101` to `MP.ANSSI.109` are not from ANSSI; the README says wh
   below computers, and menu scripts on SYSVOL (076 to 087, 089, 090).
 - Beyond the checklist: rights to create or control delegated managed service accounts, constrained
   delegation to a service name that nobody holds, certificate templates that give group rights, any
-  purpose or an enrollment agent certificate, accounts that need no password, the account of Entra
-  seamless single sign-on, key credentials, and the confidentiality of LAPS passwords (101 to 109).
+  purpose, an enrollment agent certificate or a name of choice from a version 1 template, accounts that need no password, the account of Entra
+  seamless single sign-on, key credentials, and the confidentiality of LAPS passwords (101 to 110).
 
 ### How the checks work
 
-- 19 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 79 also read
+- 19 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 80 also read
   the directory with LDAP searches of the pack: same domain controller and TLS mode as Maester's
   connection, no credential, as the identity that runs Maester. The result names that identity.
 - Checks 006, 007, 019, 020, 024, 040 and 054 exclude the Microsoft Entra Kerberos server object
@@ -92,5 +92,6 @@ missing. `MP.ANSSI.101` to `MP.ANSSI.109` are not from ANSSI; the README says wh
 - A banner image for the pack index.
 - A guide (prerequisites, connection and run steps) and a report menu with views of the results.
 - Each test links to its documentation page in this repository.
-- The checks have been tested on mocked data. 001 to 090 have run once on a real domain with one
-  Windows Server 2022 domain controller, 101 to 109 not yet. `TESTING.md` describes the lab run that comes before the release.
+- The checks have been tested on mocked data. 001 to 109 have run on lab domains with
+  Windows Server 2016 and 2019 domain controllers, and 001 to 090 also on Windows Server 2022. 110
+  has not run on a real domain yet. `TESTING.md` describes the lab run that comes before the release.
