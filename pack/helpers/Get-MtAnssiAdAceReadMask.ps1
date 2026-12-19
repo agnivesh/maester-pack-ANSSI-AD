@@ -6,7 +6,8 @@ function Get-MtAnssiAdAceReadMask {
     .DESCRIPTION
     Keeps read attributes (0x10), list contents (0x4), list object (0x80) and extended rights
     (0x100) of the mask, after generic all, read and execute are replaced by the rights of a
-    directory object that they stand for.
+    directory object that they stand for. An inherit-only entry that does not reach every level
+    still gives its rights on the direct children, so it counts as Below.
 
     .PARAMETER Ace
     An entry that Get-MtAnssiAdSecurityDescriptorAce returned.
@@ -30,6 +31,6 @@ function Get-MtAnssiAdAceReadMask {
     $read = $mask -band 0x194L
     return [pscustomobject]@{
         Here  = if ($Ace.InheritOnly) { 0L } else { $read }
-        Below = if ($Ace.Inherits) { $read } else { 0L }
+        Below = if ($Ace.Inherits -or $Ace.InheritOnly) { $read } else { 0L }
     }
 }

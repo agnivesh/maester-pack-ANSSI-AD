@@ -27,11 +27,13 @@ The test fails when an entry allows Anonymous Logon one of these rights, on the 
 - an extended right (0x100), such as enumerating the entire domain over SAMR;
 - a generic right that holds one of them, or full control.
 
-The right to read only the permissions is no finding. What an earlier deny entry for Anonymous Logon takes away is left out. An entry that depends on a condition is reported, since the condition is not evaluated.
+The right to read only the permissions is no finding. What an earlier deny entry for Anonymous Logon takes away is left out, when the entry is for everything or for the same attribute or right. A deny of a property set is not applied to one attribute of the set. A right limited to one attribute, property set or extended right shows its GUID in the result. An entry that depends on a condition is reported, since the condition is not evaluated.
 
 The result also says whether the forest allows anonymous LDAP searches (seventh character of `dSHeuristics`, judged by ANSSI-AD-016). They are blocked by default, which does not block SAMR.
 
 A new domain has no entry for Anonymous Logon on the domain object, so the test passes. This was confirmed in a lab on a domain created with Windows Server 2016. The entries for Everyone are no finding: the token of an anonymous user does not hold Everyone, unless a setting of the controllers says so.
+
+A domain object without any access list lets everybody do everything, so the test fails for it.
 
 The test is skipped when the domain object or its permissions were not returned, or when the search fails. The reason is given.
 
@@ -40,7 +42,7 @@ Some things are not checked:
 - whether the domain controllers refuse anonymous connections (Group Policy and registry settings);
 - entries for Anonymous Logon on single objects or organizational units below the domain, and on the other partitions;
 - the members of the Pre-Windows 2000 Compatible Access group (ANSSI-AD-039 and ANSSI-AD-056);
-- rights to write: ANSSI-AD-027 reports those of Anonymous Logon with the others. It also reports a domain object without any access list, which lets everybody do everything.
+- rights to write: ANSSI-AD-027 reports those of Anonymous Logon with the others.
 
 #### Related links
 

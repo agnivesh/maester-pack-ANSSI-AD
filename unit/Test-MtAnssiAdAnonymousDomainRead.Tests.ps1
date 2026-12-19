@@ -17,13 +17,17 @@
 
     # An entry of Anonymous Logon that applies to the object and is inherited below it.
     function Get-AnonymousAce {
-        param([int] $Type = 0, [int64] $Mask = 0x10, [int] $Flags = 2, [string] $Sid = 'S-1-5-7')
-        @{ Type = $Type; Sid = $Sid; Flags = $Flags; Mask = $Mask }
+        param([int] $Type = 0, [int64] $Mask = 0x10, [int] $Flags = 2, [string] $Sid = 'S-1-5-7',
+            [string] $ObjectType)
+        @{ Type = $Type; Sid = $Sid; Flags = $Flags; Mask = $Mask; ObjectType = $ObjectType }
     }
+
+    $script:description = 'bf967950-0de6-11d0-a285-00aa003049e2'
+    $script:other = 'bf967a0a-0de6-11d0-a285-00aa003049e2'
 
     function Use-Domain {
         param([hashtable[]] $Ace = @(), [hashtable] $State = @{}, [switch] $NoDescriptor,
-            [switch] $NoObject)
+            [switch] $NoObject, [switch] $NullDacl)
         # What a new domain grants on its root to other principals.
         $default = @(@{ Type = 0; Sid = 'S-1-1-0'; Flags = 0; Mask = 0x10 }
             @{ Type = 0; Sid = 'S-1-5-11'; Flags = 0; Mask = 0x20094 })
@@ -31,6 +35,11 @@
         if (-not $NoDescriptor) {
             $attribute['nTSecurityDescriptor'] = @(,
                 (ConvertTo-BinaryDescriptor -Ace ($default + $Ace)))
+        }
+        if ($NullDacl) {
+            $bytes = ConvertTo-BinaryDescriptor -Ace @()
+            foreach ($index in 16..19) { $bytes[$index] = 0 }
+            $attribute['nTSecurityDescriptor'] = @(, $bytes)
         }
         $row = @(if (-not $NoObject) {
                 [PSCustomObject]@{
@@ -75,16 +84,16 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
 
         Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
         Should -Invoke @script:detail -ParameterFilter {
-            $Result -match 'Read attributes, List contents \| This object, Objects below \| No \|'
+            $Result -match 'Read attributes, List contents \| No limit \| This object, Objects below \| No \|'
         }
     }
 
     It 'fails for <Name>' -ForEach @(
-        @{ Name = 'list contents'; Mask = 0x4; Flags = 0; Like = 'List contents \| This object \|' }
-        @{ Name = 'list object'; Mask = 0x80; Flags = 0; Like = 'List object \| This object \|' }
+        @{ Name = 'list contents'; Mask = 0x4; Flags = 0; Like = 'List contents \| No limit \| This object \|' }
+        @{ Name = 'list object'; Mask = 0x80; Flags = 0; Like = 'List object \| No limit \| This object \|' }
         @{ Name = 'an extended right'; Mask = 0x100; Flags = 0; Like = 'Extended rights' }
         @{ Name = 'a right for the objects below only'; Mask = 0x10; Flags = 10
-            Like = 'Read attributes \| Objects below \|' }
+            Like = 'Read attributes \| No limit \| Objects below \|' }
         @{ Name = 'an inherited entry'; Mask = 0x10; Flags = 0x12; Like = '\| Yes \|' }
         @{ Name = 'full control'; Mask = 0xF01FF; Flags = 0
             Like = 'Read attributes, List contents' }
@@ -96,6 +105,37 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
 
         Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
         Should -Invoke @script:detail -ParameterFilter { $Result -match $Like }
+    }
+
+    It 'fails for a domain object without any access list' {
+        Use-Domain -NullDacl
+
+        Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
+        Should -Invoke @script:detail -ParameterFilter { $Result -match 'Read attributes' }
+    }
+
+    It 'fails for a right that reaches <Name>' -ForEach @(
+        @{ Name = 'only the direct children'; Flags = 0x0E }
+        @{ Name = 'containers and other objects below'; Flags = 0x0B }
+    ) {
+        Use-Domain -Ace (Get-AnonymousAce -Flags $Flags)
+
+        Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
+        Should -Invoke @script:detail -ParameterFilter { $Result -match '\| Objects below \|' }
+    }
+
+    It '<Verdict> for one attribute that an earlier entry denies <Name>' -ForEach @(
+        @{ Verdict = 'passes'; Name = 'as such'; Denied = 'description'; Expected = $true }
+        @{ Verdict = 'fails'; Name = 'for another attribute'; Denied = 'other'; Expected = $false }
+    ) {
+        $guid = Get-Variable -Scope Script -Name $Denied -ValueOnly
+        Use-Domain -Ace @((Get-AnonymousAce -Type 6 -ObjectType $guid),
+            (Get-AnonymousAce -Type 5 -ObjectType $script:description))
+
+        Test-MtAnssiAdAnonymousDomainRead | Should -Be $Expected
+        if (-not $Expected) {
+            Should -Invoke @script:detail -ParameterFilter { $Result -match $script:description }
+        }
     }
 
     It 'passes when Anonymous Logon may <Name>' -ForEach @(
@@ -113,6 +153,8 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
         @{ Name = 'comes after the right'; Entry = @(@{}, @{ Type = 1 }) }
         @{ Name = 'covers only the object, and the right also those below'
             Entry = @(@{ Type = 1; Flags = 0 }, @{}) }
+        @{ Name = 'for the objects below reaches only the direct children'
+            Entry = @(@{ Type = 1; Flags = 0x0E }, @{ Flags = 10 }) }
         @{ Name = 'is for somebody else'; Entry = @(@{ Type = 1; Sid = 'S-1-1-0' }, @{}) }
         @{ Name = 'covers another right'; Entry = @(@{ Type = 1; Mask = 0x4 }, @{}) }
     ) {
@@ -126,6 +168,8 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
             Configuration = [PSCustomObject]@{ DsHeuristics = '0000002' } }
         @{ Name = 'anonymous LDAP is blocked when the value is short'; Like = 'searches are blocked'
             Configuration = [PSCustomObject]@{ DsHeuristics = '002' } }
+        @{ Name = 'the setting may be unreadable, without a value'; Like = 'If it is set but not readable'
+            Configuration = [PSCustomObject]@{ DsHeuristics = $null } }
         @{ Name = 'it is not known, without the configuration'; Like = 'it is not known'
             Configuration = $null }
     ) {

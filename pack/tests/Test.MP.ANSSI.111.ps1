@@ -63,13 +63,16 @@
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $rights -Column ([ordered]@{
             'Object'     = { $read.DistinguishedName }
             'Right'      = { $_.Right }
+            'Limited to' = { $_.LimitedTo ? $_.LimitedTo : 'No limit' }
             'Applies to' = { $_.AppliesTo }
             'Inherited'  = { if ($_.IsInherited) { 'Yes' } else { 'No' } }
         })
     Add-MtTestResultDetail -Result ("$($rights.Count) entries in the permissions of the domain " +
-        'object let Anonymous Logon read. Somebody without an account who reaches a domain ' +
-        'controller can list users, groups and the password policy, unless the controller ' +
-        'refuses anonymous connections, which was not read. ' +
+        'object let Anonymous Logon read. With the rights to read all attributes and to list the ' +
+        'contents, somebody without an account who reaches a domain controller can list users, ' +
+        'groups and the password policy. A right limited to one attribute, or to the objects ' +
+        'below, gives only that. Whether the controllers refuse anonymous connections was not ' +
+        'read. ' +
         "$(Format-MtAnssiAdAnonymousLdapNote -State $adState) $($read.Note)`n`n$table")
     return $false
 }
