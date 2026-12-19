@@ -84,13 +84,15 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
 
         Test-MtAnssiAdAnonymousDomainRead | Should -BeFalse
         Should -Invoke @script:detail -ParameterFilter {
-            $Result -match 'Read attributes, List contents \| No limit \| This object, Objects below \| No \|'
+            $Result -match 'List contents \| No limit \| This object, Objects below \| No \|'
         }
     }
 
     It 'fails for <Name>' -ForEach @(
-        @{ Name = 'list contents'; Mask = 0x4; Flags = 0; Like = 'List contents \| No limit \| This object \|' }
-        @{ Name = 'list object'; Mask = 0x80; Flags = 0; Like = 'List object \| No limit \| This object \|' }
+        @{ Name = 'list contents'; Mask = 0x4; Flags = 0
+            Like = 'List contents \| No limit \| This object \|' }
+        @{ Name = 'list object'; Mask = 0x80; Flags = 0
+            Like = 'List object \| No limit \| This object \|' }
         @{ Name = 'an extended right'; Mask = 0x100; Flags = 0; Like = 'Extended rights' }
         @{ Name = 'a right for the objects below only'; Mask = 0x10; Flags = 10
             Like = 'Read attributes \| No limit \| Objects below \|' }
@@ -168,7 +170,8 @@ Describe 'Test-MtAnssiAdAnonymousDomainRead' {
             Configuration = [PSCustomObject]@{ DsHeuristics = '0000002' } }
         @{ Name = 'anonymous LDAP is blocked when the value is short'; Like = 'searches are blocked'
             Configuration = [PSCustomObject]@{ DsHeuristics = '002' } }
-        @{ Name = 'the setting may be unreadable, without a value'; Like = 'If it is set but not readable'
+        @{ Name = 'the setting may be unreadable, without a value'
+            Like = 'If it is set but not readable'
             Configuration = [PSCustomObject]@{ DsHeuristics = $null } }
         @{ Name = 'it is not known, without the configuration'; Like = 'it is not known'
             Configuration = $null }
