@@ -49,9 +49,9 @@ missing. `MP.ANSSI.101` to `MP.ANSSI.111` are not from ANSSI; the README says wh
   below computers, and menu scripts on SYSVOL (076 to 087, 089, 090).
 - Beyond the checklist: rights to create or control delegated managed service accounts, constrained
   delegation to a service name that nobody holds, certificate templates that give group rights, any
-  purpose, an enrollment agent certificate or a name of choice from a version 1 template, accounts that need no password, the account of Entra
-  seamless single sign-on, key credentials, the confidentiality of LAPS passwords, and rights of
-  anonymous users to read the domain (101 to 111).
+  purpose, an enrollment agent certificate or a name of choice from a version 1 template, accounts that
+  need no password, the account of Entra seamless single sign-on, key credentials, the confidentiality
+  of LAPS passwords, and rights of anonymous users to read the domain (101 to 111).
 
 ### How the checks work
 

@@ -46,26 +46,13 @@
     Write-Verbose 'Starting Test-MtAnssiAdAnonymousDomainRead'
 
     $adState = Get-MtADDomainState -Categories @('Domain', 'Configuration')
-    $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'ProtocolEvidence', 'RootDSE'
-    $domainDn = [string]$adState.RootDSE.DefaultNamingContext
-    if (-not $reason -and -not $domainDn) {
-        $reason = 'The RootDSE does not name the domain to read the permissions from.'
-    }
-    if (-not $reason) {
-        $read = Read-MtAnssiAdPermission -State $adState -DistinguishedName $domainDn `
-            -Subject 'The permissions of the domain object'
-        $reason = $read.Reason
-    }
-    if (-not $reason -and $null -eq $read.Object[0].Ace) {
-        $reason = 'The permissions of the domain object were not assessed: ' +
-        "$(Get-MtSafeMarkdown ([string]$read.Object[0].Problem)) $($read.Note)"
-    }
-    if ($reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
+    $read = Read-MtAnssiAdDomainObjectAce -State $adState
+    if ($read.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
 
-    $rights = @(Get-MtAnssiAdAnonymousReadRight -Ace $read.Object[0].Ace)
+    $rights = @(Get-MtAnssiAdAnonymousReadRight -Ace $read.Ace)
     Write-Verbose "Rights of Anonymous Logon on the domain object: $($rights.Count)"
     if ($rights.Count -eq 0) {
         Add-MtTestResultDetail -Result ('The permissions of the domain object give Anonymous ' +
@@ -74,7 +61,7 @@
     }
 
     $table = ConvertTo-MtAnssiAdMarkdownTable -InputObject $rights -Column ([ordered]@{
-            'Object'     = { $domainDn }
+            'Object'     = { $read.DistinguishedName }
             'Right'      = { $_.Right }
             'Applies to' = { $_.AppliesTo }
             'Inherited'  = { if ($_.IsInherited) { 'Yes' } else { 'No' } }

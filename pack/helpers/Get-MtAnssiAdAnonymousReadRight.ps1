@@ -31,25 +31,21 @@ function Get-MtAnssiAdAnonymousReadRight {
         'Read attributes' = 0x10; 'List contents' = 0x4; 'List object' = 0x80
         'Extended rights' = 0x100
     }
-    # Generic all, read and execute, with the rights of directory objects that they stand for.
-    $generic = @(@(0x10000000L, 0x194L), @(0x80000000L, 0x94L), @(0x20000000L, 0x4L))
-    $denied = @{ Here = 0L; Below = 0L }
+    $deniedHere = 0L
+    $deniedBelow = 0L
     foreach ($entry in @($Ace | Where-Object { $_.Sid -eq 'S-1-5-7' })) {
-        $mask = [int64]$entry.Mask
-        foreach ($pair in $generic) { if ($mask -band $pair[0]) { $mask = $mask -bor $pair[1] } }
-        $here = if ($entry.InheritOnly) { 0L } else { $mask }
-        $below = if ($entry.Inherits) { $mask } else { 0L }
+        $mask = Get-MtAnssiAdAceReadMask -Ace $entry
         if ($entry.Type -eq 'Deny' -and -not $entry.ObjectType) {
-            $denied.Here = $denied.Here -bor $here
-            if (-not $entry.InheritedObjectType) { $denied.Below = $denied.Below -bor $below }
+            $deniedHere = $deniedHere -bor $mask.Here
+            if (-not $entry.InheritedObjectType) { $deniedBelow = $deniedBelow -bor $mask.Below }
         }
         if ($entry.Type -ne 'Allow') { continue }
-        $here = $here -band (-bnot $denied.Here) -band 0x194L
-        $below = $below -band (-bnot $denied.Below) -band 0x194L
-        if (($here -bor $below) -eq 0) { continue }
+        $here = $mask.Here -band (-bnot $deniedHere)
+        $below = $mask.Below -band (-bnot $deniedBelow)
+        $both = $here -bor $below
+        if ($both -eq 0) { continue }
         [pscustomobject]@{
-            Right       = @($right.Keys | Where-Object {
-                    ($here -bor $below) -band $right[$_] }) -join ', '
+            Right       = @($right.Keys | Where-Object { $both -band $right[$_] }) -join ', '
             AppliesTo   = @(if ($here) { 'This object' }; if ($below) { 'Objects below' }) -join ', '
             IsInherited = $entry.IsInherited
         }
