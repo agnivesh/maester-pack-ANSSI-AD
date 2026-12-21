@@ -17,7 +17,7 @@ Rotating the password is required because the stored reversible secret is only p
 #### Scope and notes
 
 - **Evaluated accounts:** Enabled and disabled privileged user and computer accounts. Accounts with unreadable `userAccountControl` cannot be assessed.
-- **Sibling check:** `MP.ANSSI.064` checks domain and fine-grained password policies that enable reversible encryption globally.
+- **Sibling check:** `MP.ANSSI.064` checks the domain-root `pwdProperties` flag (`DOMAIN_PASSWORD_STORE_CLEARTEXT`); it does not evaluate fine-grained password policies (PSOs).
 - **Privileged group resolution & fail-closed behavior:** Resolves ANSSI privileged groups by SID using read-only LDAP fallback for `member`, `memberOf`, and `primaryGroupID` (subject to the `Connect-Maester` credential caveat). Child-domain runs cannot enumerate members of forest-root `Enterprise Admins` (run the pack against the forest root domain too). Incomplete group resolution or List Object mode prevents a pass; see [Methodology](../METHODOLOGY.md).
 
 #### References

@@ -6,7 +6,7 @@ When an account is added to a protected group (directly or via nesting), the **S
 
 #### Remediation
 
-Investigate why `adminCount` was cleared or set to `0` on each listed account (for example, recent group addition before the next 60-minute SDProp cycle, or `dSHeuristics` excluding operator groups), then restore it to `1`:
+Investigate why `adminCount` is cleared or set to a value other than `1` (such as `0`) on each listed account (for example, recent group addition before the next 60-minute SDProp cycle, manual tampering, or `dSHeuristics` excluding operator groups), then restore it to `1`:
 
 ```powershell
 Set-ADObject -Identity '<distinguished name>' -Replace @{ adminCount = 1 }

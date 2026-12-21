@@ -9,7 +9,7 @@ Any authenticated domain user can request a Kerberos service ticket (TGS) for an
 If the account must remain privileged, clear its `servicePrincipalName` attribute and immediately rotate its password:
 
 ```powershell
-Set-ADUser -Identity <account> -ServicePrincipalNames $null
+Set-ADUser -Identity <account> -Clear servicePrincipalName
 ```
 
 If the account represents a service that requires an SPN, remove it from all privileged groups and delegate only the permissions it needs, or migrate the service to a **group Managed Service Account (gMSA)**, which uses a long, random, domain-rotated password.
@@ -17,11 +17,11 @@ If the account represents a service that requires an SPN, remove it from all pri
 #### Scope and notes
 
 - **Evaluated accounts:** Enabled and disabled privileged user accounts. Computer accounts—including standalone MSAs (`sMSA`) and group MSAs (`gMSA`), which ANSSI permits—are excluded. Because Maester returns an empty list for both absent and unreadable `servicePrincipalName`, unreadable values cannot be distinguished.
-- **ANSSI compensating-control exception:** A privileged user account with an SPN is accepted only when **all four** conditions are verified in a fresh, consistent LDAP read:
+- **ANSSI compensating-control exception:** A privileged user account with an SPN is accepted only when **all four** conditions are verified using fresh LDAP reads (account attributes in one search, PSOs in another):
   1. A resultant Fine-Grained Password Policy (PSO, `msDS-ResultantPSO`) enforces `msDS-MinimumPasswordLength >= 32`.
   2. That PSO enforces password expiration (`msDS-MaximumPasswordAge > 0` and `< 1095` days).
   3. The account's password was changed after the PSO was last modified (`pwdLastSet > PSO.whenChanged`).
-  4. The account enforces AES-only Kerberos (`msDS-SupportedEncryptionTypes` enables AES128 or AES256, enables neither DES nor RC4, and `userAccountControl` does not set `USE_DES_KEY_ONLY`).
+  4. The account enforces AES-only Kerberos and password expiration without smartcard-only enforcement (`msDS-SupportedEncryptionTypes` enables AES128 or AES256, enables neither DES nor RC4, and `userAccountControl` does not set `USE_DES_KEY_ONLY`, `DONT_EXPIRE_PASSWORD`, or `SMARTCARD_REQUIRED`).
   If PSOs are unreadable or the LDAP search fails, the test fails closed and reports the accounts.
 - **Privileged group resolution & fail-closed behavior:** Resolves ANSSI privileged groups by SID using read-only LDAP fallback for `member`, `memberOf`, and `primaryGroupID` (subject to the `Connect-Maester` credential caveat). Child-domain runs cannot enumerate members of forest-root `Enterprise Admins` (run the pack against the forest root domain too). Incomplete group resolution or List Object mode prevents a pass; see [Methodology](../METHODOLOGY.md).
 

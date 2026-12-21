@@ -6,7 +6,7 @@ An account configured for **Unconstrained Delegation** (`0x80000` in `userAccoun
 
 #### Remediation
 
-For each account in the result, remove the `TRUSTED_FOR_DELEGATION` flag on the **Delegation** tab in Active Directory Users and Computers by selecting **Do not trust this computer for delegation** or **Trust this computer for delegation to specified services only**, or run PowerShell:
+For each account in the result, remove the `TRUSTED_FOR_DELEGATION` flag on the **Delegation** tab in Active Directory Users and Computers by selecting **Do not trust this user/computer for delegation** or **Trust this user/computer for delegation to specified services only**, or run PowerShell:
 
 ```powershell
 Set-ADAccountControl -Identity <account> -TrustedForDelegation $false

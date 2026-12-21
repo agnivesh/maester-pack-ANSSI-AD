@@ -6,7 +6,13 @@ Setting `DONT_EXPIRE_PASSWORD` (`0x10000`) exempts a privileged account from dom
 
 #### Remediation
 
-ANSSI requires privileged group members to rotate passwords at least every 3 years. For each account in the result, clear **Password never expires** on the **Account** tab in Active Directory Users and Computers (or run `Set-ADUser` / `Set-ADAccountControl -PasswordNeverExpires $false`), rotate its password, and enforce expiration through the domain policy or a Fine-Grained Password Policy (PSO).
+ANSSI requires privileged group members to rotate passwords at least every 3 years. For each account in the result, clear **Password never expires** on the **Account** tab in Active Directory Users and Computers or via PowerShell, then rotate its password and enforce expiration through the domain policy or a Fine-Grained Password Policy (PSO):
+
+```powershell
+Set-ADAccountControl -Identity <account> -PasswordNeverExpires $false
+# Or for user accounts:
+Set-ADUser -Identity <account> -PasswordNeverExpires $false
+```
 
 If the flag was set for a service account that cannot easily rotate passwords, remove it from all privileged groups, delegate only the minimum required permissions, document its rotation procedure, and disable any unused accounts.
 

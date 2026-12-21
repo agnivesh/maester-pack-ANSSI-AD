@@ -2,7 +2,7 @@
 
 #### Why this matters
 
-When `DONT_REQ_PREAUTH` (`0x400000` in `userAccountControl`) is enabled, the KDC issues an encrypted TGT material (`AS-REP`) to anyone who requests it without proving knowledge of the account's password. An attacker can capture this response and perform **AS-REP Roasting** to crack the privileged account's password offline, potentially compromising the entire domain.
+When `DONT_REQ_PREAUTH` (`0x400000` in `userAccountControl`) is enabled, the KDC returns an `AS-REP` containing data encrypted with the account's long-term key to anyone who requests it without proving knowledge of the account's password. An attacker can capture this response and perform **AS-REP Roasting** to crack the privileged account's password offline, potentially compromising the entire domain.
 
 #### Remediation
 
