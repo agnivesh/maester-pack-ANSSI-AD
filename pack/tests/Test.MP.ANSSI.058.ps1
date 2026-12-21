@@ -8,7 +8,9 @@
     Fails when a user, computer, managed service account, group, organizational unit or GPO
     created more than 7 days ago is owned by anyone other than Domain Admins (RID 512),
     Enterprise Admins (RID 519 of the forest root domain), Administrators (S-1-5-32-544) or
-    SYSTEM (S-1-5-18). The owner of an object can always rewrite its permissions.
+    SYSTEM (S-1-5-18). The owner of an object can always rewrite its permissions. As ANSSI does,
+    it leaves out the Exchange health mailboxes: objects named HealthMailbox and 32 hexadecimal
+    digits directly in CN=Monitoring Mailboxes,CN=Microsoft Exchange System Objects.
 
     Maester does not collect owners, so the pack reads them itself with the SD flags control set
     to the owner alone, on the domain controller and with the TLS mode of Maester's connection,
