@@ -9,7 +9,7 @@
   "Connect": {
     "Steps": [
       { "Text": "On a domain-joined Windows host, connect with your current Windows sign-in.", "Command": "Connect-Maester -Service ActiveDirectory" },
-      { "Text": "On non-domain Windows, Linux, or macOS hosts, specify a DC and credentials (default uses TLS and requires trusting the DC's CA). The PowerShell process itself also needs a domain/Kerberos identity (e.g., via kinit) for the pack's 81 direct LDAP queries.", "Command": "Connect-Maester -Service ActiveDirectory -ActiveDirectoryServer dc01.contoso.com -ActiveDirectoryCredential (Get-Credential) -ActiveDirectoryAuthMode Basic" }
+      { "Text": "On non-domain Windows, Linux, or macOS hosts, specify a DC and credentials (default uses TLS and requires trusting the DC's CA). The PowerShell process itself also needs a domain/Kerberos identity (e.g., via kinit) for the pack's 81 checks that perform direct LDAP queries.", "Command": "Connect-Maester -Service ActiveDirectory -ActiveDirectoryServer dc01.contoso.com -ActiveDirectoryCredential (Get-Credential) -ActiveDirectoryAuthMode Basic" }
     ],
     "Notes": [
       "81 of the 100 checks run read-only LDAP queries using Maester's target domain controller and TLS mode, authenticating as the identity running PowerShell/Maester (not credentials passed to Connect-Maester). On non-domain Windows, Linux, or macOS machines, the PowerShell process needs a domain/Kerberos identity. Results record the executing identity."
