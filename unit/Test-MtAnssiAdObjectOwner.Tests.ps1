@@ -424,6 +424,71 @@ Describe 'Test-MtAnssiAdObjectOwner' {
         Test-MtAnssiAdObjectOwner | Should -Be $true
     }
 
+    Context 'an Exchange health mailbox' {
+        BeforeAll {
+            $script:monitoring = 'CN=Monitoring Mailboxes,CN=Microsoft Exchange System Objects,' +
+            'DC=contoso,DC=com'
+            $script:exchangeServer = 'S-1-5-21-1-2-3-1137'
+            $script:healthName = 'HealthMailboxf6a33453a083453bb613ebd48e885d44'
+        }
+
+        It 'is left out, as ANSSI does, and the result says so, when <Name>' -ForEach @(
+            @{ Name = 'its class was read'; Class = @('top', 'person', 'user'); Case = 'Upper' }
+            @{ Name = 'the names differ in case'; Class = @('top', 'person', 'user')
+                Case = 'Lower' }
+            @{ Name = 'it hides its class'; Class = $null; Case = 'Upper' }
+        ) {
+            $dn = "CN=$healthName,$monitoring"
+            if ($Case -eq 'Lower') { $dn = $dn.ToLowerInvariant() }
+            Use-Ad -Row @(
+                Get-ObjectRow -Name 'alice'
+                Get-ObjectRow -Name $healthName -Dn $dn -Owner $exchangeServer -Class $Class
+            )
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match 'Left out, as ANSSI does: 1 Exchange health mailbox account' -and
+                $Result -match 'CN=Monitoring Mailboxes,CN=Microsoft Exchange System Objects' -and
+                $Result -notmatch 'not assessed'
+            }
+        }
+
+        It 'is judged like any account when <Name>' -ForEach @(
+            @{ Name = 'it is in another container'
+                Dn = 'CN=HealthMailboxf6a33453a083453bb613ebd48e885d44,OU=Staff,DC=contoso,DC=com' }
+            @{ Name = 'it is below a container inside the monitoring container'
+                Dn = 'CN=HealthMailboxf6a33453a083453bb613ebd48e885d44,CN=sub,' +
+                'CN=Monitoring Mailboxes,CN=Microsoft Exchange System Objects,DC=contoso,DC=com' }
+            @{ Name = 'the monitoring container is not where Exchange puts it'
+                Dn = 'CN=HealthMailboxf6a33453a083453bb613ebd48e885d44,CN=Monitoring Mailboxes,' +
+                'CN=Microsoft Exchange System Objects,OU=Staff,DC=contoso,DC=com' }
+            @{ Name = 'its name is not followed by 32 hexadecimal digits'
+                Dn = 'CN=HealthMailboxAdmin,CN=Monitoring Mailboxes,' +
+                'CN=Microsoft Exchange System Objects,DC=contoso,DC=com' }
+            @{ Name = 'its name has more than 32 hexadecimal digits'
+                Dn = 'CN=HealthMailboxf6a33453a083453bb613ebd48e885d44ab,CN=Monitoring Mailboxes,' +
+                'CN=Microsoft Exchange System Objects,DC=contoso,DC=com' }
+        ) {
+            Use-Ad -Row @(Get-ObjectRow -Name 'h' -Dn $Dn -Owner $exchangeServer)
+
+            Test-MtAnssiAdObjectOwner | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '1 objects older than 7 days' -and $Result -match '1137' -and
+                $Result -notmatch 'health mailbox'
+            }
+        }
+
+        It 'is not mentioned when the domain has none' {
+            Use-Ad
+
+            Test-MtAnssiAdObjectOwner | Should -Be $true
+
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'health mailbox' }
+        }
+    }
+
     Context 'test cannot run' {
         It 'is skipped when the owner of an object could not be read' {
             Use-Ad -Row @((Get-ObjectRow -Name 'a'), (Get-ObjectRow -Name 'hidden' -Owner $null))

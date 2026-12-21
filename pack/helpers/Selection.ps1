@@ -65,8 +65,12 @@ function Select-MtAnssiAdOwnedRow {
     .DESCRIPTION
     Keeps the users (computers and managed service accounts have that class too), groups,
     organizational units and GPOs, and the objects without objectClass that may be one of them
-    (Test-MtAnssiAdHiddenClassRelevant). Returns Row, these objects, and LeftOutCount, the number
-    of the other objects without objectClass.
+    (Test-MtAnssiAdHiddenClassRelevant). Returns Row, these objects, LeftOutCount, the number
+    of the other objects without objectClass, and HealthMailboxCount, the number of Exchange health
+    mailboxes left out as ANSSI does: an object named HealthMailbox and 32 hexadecimal digits
+    directly in CN=Monitoring Mailboxes,CN=Microsoft Exchange System Objects of the domain, where
+    Exchange creates them. The name alone is no proof: whoever may create a user may give it that
+    name, so an object elsewhere is judged.
 
     .PARAMETER Row
     The objects, as Search-MtAnssiAdLdap returns them with objectClass, objectSid and
@@ -98,7 +102,10 @@ function Select-MtAnssiAdOwnedRow {
     $hidden = [System.Collections.Generic.List[object]]::new()
     $kept = [System.Collections.Generic.List[object]]::new()
     $leftOut = 0
-    foreach ($item in $Row) {
+    $healthPattern = '^CN=HealthMailbox[0-9a-f]{32},CN=Monitoring Mailboxes,' +
+    'CN=Microsoft Exchange System Objects,' + [regex]::Escape($DomainDn) + '$'
+    $health, $rest = $Row.Where({ [string]$_.DistinguishedName -match $healthPattern }, 'Split')
+    foreach ($item in $rest) {
         $class = [string[]]@($item.Attribute['objectClass'] | Where-Object { $_ })
         if ($class.Count -eq 0) { $hidden.Add($item); continue }
         if ($class -contains 'computer') { $null = $computer.Add($item.DistinguishedName) }
@@ -112,7 +119,9 @@ function Select-MtAnssiAdOwnedRow {
             $kept.Add($item)
         } else { $leftOut++ }
     }
-    return [pscustomobject]@{ Row = $kept.ToArray(); LeftOutCount = $leftOut }
+    return [pscustomobject]@{
+        Row = $kept.ToArray(); LeftOutCount = $leftOut; HealthMailboxCount = $health.Count
+    }
 }
 
 function Select-MtAnssiAdProtectedUserGap {

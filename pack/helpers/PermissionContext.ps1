@@ -937,6 +937,7 @@ function Search-MtAnssiAdObjectOwner {
     }
     return [pscustomobject]@{
         Object = @($objects); LeftOutCount = $wanted.LeftOutCount
+        HealthMailboxCount = $wanted.HealthMailboxCount
     }
 }
 
@@ -1007,7 +1008,8 @@ function Read-MtAnssiAdObjectOwner {
         return $result
     }
     $objects = @($search.Object)
-    $leftOut = Format-MtAnssiAdLeftOutNote -Count $search.LeftOutCount
+    $leftOut = Format-MtAnssiAdLeftOutNote -Count $search.LeftOutCount `
+        -HealthMailboxCount $search.HealthMailboxCount
     $known = @($objects | Where-Object { -not $_.ClassHidden })
     if ($known.Count -eq 0) {
         $result.Reason = "The pack, reading as $($context.SafeIdentity), found no user, group, " +
