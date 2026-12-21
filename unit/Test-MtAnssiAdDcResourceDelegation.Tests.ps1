@@ -550,7 +550,7 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
 
             Test-MtAnssiAdDcResourceDelegation | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'List Object mode is on'
+                $SkippedCustomReason -match 'List Object mode is enabled'
             }
         }
 
@@ -559,7 +559,7 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
 
             Test-MtAnssiAdDcResourceDelegation | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'List Object mode is on'
+                $Result -match 'List Object mode is enabled'
             }
         }
 
@@ -569,7 +569,7 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
 
             Test-MtAnssiAdDcResourceDelegation | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'List Object mode is on'
+                $Result -match 'List Object mode is enabled'
             }
         }
 
@@ -578,7 +578,7 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
 
             Test-MtAnssiAdDcResourceDelegation | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'did not return the configuration'
+                $SkippedCustomReason -match 'did not return the Configuration partition'
             }
         }
 
@@ -587,25 +587,25 @@ Describe 'Test-MtAnssiAdDcResourceDelegation' {
 
             Test-MtAnssiAdDcResourceDelegation | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'did not return the configuration'
+                $Result -match 'did not return the Configuration partition'
             }
         }
 
-        It 'passes with the note when dSHeuristics is unset' {
+        It 'passes without a List Object note when dSHeuristics is unset' {
             Use-Ad -Configuration ([PSCustomObject]@{ DsHeuristics = $null })
 
             Test-MtAnssiAdDcResourceDelegation | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'dSHeuristics returned no value'
+                $Result -notmatch 'List Object mode'
             }
         }
 
-        It 'fails with the note when dSHeuristics is unset and a finding exists' {
+        It 'fails without a List Object note when dSHeuristics is unset and a finding exists' {
             Use-Ad -Row @(Get-Row) -Configuration ([PSCustomObject]@{ DsHeuristics = $null })
 
             Test-MtAnssiAdDcResourceDelegation | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'dSHeuristics returned no value'
+                $Result -notmatch 'List Object mode'
             }
         }
     }

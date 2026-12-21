@@ -11,9 +11,8 @@ function Get-MtAnssiAdListObjectGap {
     it. An object read by its name is safe from this: it is reported as not found.
 
     Returns Gap, the sentence that must keep a check from passing when the mode is on or Maester
-    did not return the configuration, so that the mode is unknown, and Note, a sentence for the
-    result when the configuration holds no value of dSHeuristics: it has none by default, but
-    an attribute that the identity cannot read looks the same. Both are empty otherwise.
+    did not return the configuration, so that the mode is unknown, and Note, which is empty when
+    dSHeuristics is unset (the default) or readable and not set to List Object mode.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState with the Configuration category.
@@ -32,20 +31,14 @@ function Get-MtAnssiAdListObjectGap {
 
     $result = [pscustomobject]@{ Gap = ''; Note = '' }
     if ($null -eq $State.Configuration) {
-        $result.Gap = 'Maester did not return the configuration, so List Object mode (third ' +
-        'character of dSHeuristics) may be on. An object can then be hidden from the search ' +
-        'without a trace.'
+        $result.Gap = 'Maester did not return the Configuration partition, so List Object mode ' +
+        '(dSHeuristics) could not be checked and hidden objects cannot be ruled out.'
         return $result
     }
     $value = [string]$State.Configuration.DsHeuristics
-    if (-not $value) {
-        $result.Note = 'The attribute dSHeuristics returned no value, as in a default domain. If ' +
-        'it is set but not readable, List Object mode may be on, and an object could then be ' +
-        'hidden from the search without a trace.'
-    } elseif ($value -match '^..1') {
-        $result.Gap = 'List Object mode is on (third character of dSHeuristics): where the ' +
-        'identity lacks the List Contents right on a container, whoever controls an object in ' +
-        'it can hide it, and the search returns no sign of it. More objects may exist.'
+    if ($value -match '^..1') {
+        $result.Gap = 'List Object mode is enabled (dSHeuristics). Accounts or objects in ' +
+        'containers without List Contents access may be hidden from search results.'
     }
     return $result
 }

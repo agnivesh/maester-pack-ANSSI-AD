@@ -84,7 +84,7 @@ Describe 'Test-MtAnssiAdReversiblePassword' {
 
             Test-MtAnssiAdReversiblePassword | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'More objects may exist'
+                $Result -match 'hidden from search results'
             }
         }
     }

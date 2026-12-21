@@ -396,7 +396,7 @@ Describe 'Test-MtAnssiAdPkiOidGroupTemplate' {
 
             Test-MtAnssiAdPkiOidGroupTemplate | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped 'List Object mode is on'
+            Assert-Detail -Skipped 'List Object mode is enabled'
         }
 
         It 'fails for a right all the same' {

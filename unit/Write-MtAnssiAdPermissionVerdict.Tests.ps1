@@ -55,7 +55,9 @@ Describe 'Write-MtAnssiAdPermissionVerdict' {
         Write-Verdict | Should -Be $true
 
         Should -Invoke @detail -ParameterFilter {
-            $Severity -eq 'Critical' -and $Result -match 'dangerous right on the 1 things' -and
+            $Severity -eq 'Critical' -and
+            $Result -match ('No non-privileged principals hold dangerous permissions ' +
+                'on the 1 things checked\.') -and
             $Result -match 'Things read\.' -and $Result -match 'Members read\.'
         }
     }
@@ -64,7 +66,8 @@ Describe 'Write-MtAnssiAdPermissionVerdict' {
         Write-Verdict -Finding @(Get-Right -Level 2) | Should -Be $false
 
         Should -Invoke @detail -ParameterFilter {
-            $Severity -eq 'High' -and $Result -match '^1 dangerous rights on things' -and
+            $Severity -eq 'High' -and
+            $Result -match '^\*\*1 non-privileged permission\(s\) found\*\* on things\.' -and
             $Result -match 'They matter\.' -and $Result -match '\| bob\\_1 \| GenericAll \|'
         }
     }
@@ -132,7 +135,7 @@ Describe 'Write-MtAnssiAdPermissionVerdict' {
     It 'passes without an object when the domain may have none' {
         Write-Verdict -Object @() -AllowNone $true | Should -Be $true
 
-        Should -Invoke @detail -ParameterFilter { $Result -match 'on the 0 things' }
+        Should -Invoke @detail -ParameterFilter { $Result -match 'on the 0 things checked\.' }
     }
 
     It 'passes with the words of the caller when it gives some' {
@@ -177,7 +180,8 @@ Describe 'Write-MtAnssiAdPermissionVerdict' {
         Write-Verdict -Finding $rights -Doubt 'Why not.' | Should -Be $false
 
         Should -Invoke @detail -ParameterFilter {
-            $Result -match '^1 dangerous rights' -and $Result -match 'may be legitimate' -and
+            $Result -match '^\*\*1 non-privileged permission\(s\) found\*\*' -and
+            $Result -match 'may be legitimate' -and
             $Result -match '\| CN=other \| bob\\_1 \| GenericAll \|'
         }
     }

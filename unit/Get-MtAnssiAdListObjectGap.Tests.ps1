@@ -19,8 +19,8 @@ Describe 'Get-MtAnssiAdListObjectGap' {
         @{ Value = '002'; On = $false; Unread = $false }
         @{ Value = '100'; On = $false; Unread = $false }
         @{ Value = '11'; On = $false; Unread = $false }
-        @{ Value = ''; On = $false; Unread = $true }
-        @{ Value = $null; On = $false; Unread = $true }
+        @{ Value = ''; On = $false; Unread = $false }
+        @{ Value = $null; On = $false; Unread = $false }
     ) {
         $result = Get-Gap -Configuration ([PSCustomObject]@{ DsHeuristics = $Value })
 
@@ -31,7 +31,8 @@ Describe 'Get-MtAnssiAdListObjectGap' {
     It 'gives a gap when the configuration was not returned' {
         $result = Get-Gap -Configuration $null
 
-        $result.Gap | Should -Match 'did not return the configuration, so List Object mode'
+        $result.Gap | Should -Match (
+            'did not return the Configuration partition, so List Object mode')
         $result.Note | Should -BeNullOrEmpty
     }
 }

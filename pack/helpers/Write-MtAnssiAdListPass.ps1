@@ -44,7 +44,7 @@ function Write-MtAnssiAdListPass {
     $listObject = Get-MtAnssiAdListObjectGap -State $State
     if ($listObject.Gap) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "Judging only the objects that the search returned: $Result $($listObject.Gap)$Table")
+            "Could not verify all objects: $Result $($listObject.Gap)$Table")
         return $null
     }
     $grade = if ($Severity) { @{ Severity = $Severity } } else { @{} }

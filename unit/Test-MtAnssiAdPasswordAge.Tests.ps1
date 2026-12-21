@@ -93,7 +93,7 @@ Describe 'Test-MtAnssiAdPasswordAge' {
 
             Test-MtAnssiAdPasswordAge | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'More objects may exist'
+                $Result -match 'hidden from search results'
             }
         }
     }
