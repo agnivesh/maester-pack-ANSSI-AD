@@ -1,45 +1,45 @@
 # ANSSI Active Directory
 
-A [Maester Pack](https://maester.dev/docs/packs) with checks for Active Directory, written from
-the ANSSI and CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001, last updated
-17 April 2024, Licence Ouverte v2.0). Each test page links to the checkpoint it follows. See NOTICE.md.
+A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain against the ANSSI and CERT-FR hardening checklist [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`, updated 17 April 2024, Licence Ouverte v2.0), plus 11 additional checks for common AD and ADCS attack paths. See [`NOTICE.md`](NOTICE.md) for licensing and attribution.
 
-**Status: early, not released.** These checks have passed unit tests on mocked data. They have
-run on lab domains with Windows Server 2016 and 2019 domain controllers, and 001 to 090 also on
-Windows Server 2022. Do not rely on the results yet.
+> [!WARNING]
+> **Pre-release (`0.1.0`):** These checks pass unit tests against mocked data and have run on lab domains with Windows Server 2016 and 2019 domain controllers (`001`–`090` also on Windows Server 2022). Full lab validation is still in progress, so treat current results as pre-release.
+
+## Installing and running
+
+**Prerequisites:** PowerShell 7.4+ and Maester 3.0+.
 
 ```powershell
 Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack
 Connect-Maester -Service ActiveDirectory
-Invoke-Maester -Pack ANSSI
+Invoke-Maester -Pack ANSSI -SkipBuiltIn
 ```
 
-## What the pack reads itself
+To target a specific feature area (for example, ADCS, DNS, or trusts), filter by tag:
 
-19 of the 100 tests use only the data that Maester collects. The other 81 also need data that Maester
-does not collect, such as the members of groups, the permissions of objects, certificates and DNS
-zones, so the pack reads it with its own LDAP searches. These searches only read. They use the domain
-controller and the TLS mode of Maester's connection, and bind with no credential, as the identity
-that runs Maester. A credential given to Maester is not used. When the pack read something, the
-result names that identity. When a read fails, the test does not pass on the missing data: it is
-skipped and says why, or, when it found a problem anyway, fails and says what it could not assess.
+```powershell
+Invoke-Maester -Pack ANSSI -SkipBuiltIn -Tag 'certificate-services'
+```
 
-Run Maester as a member of Domain Admins of the domain you scan. With an ordinary account some tests
-are skipped: by default it cannot read the permissions of the DPAPI backup keys (MP.ANSSI.025) and of
-the KDS root keys (MP.ANSSI.026), or the fine-grained password policies (MP.ANSSI.050). The KDS root
-keys are readable only for Enterprise Admins and for Domain Admins of the forest root domain.
+## Permissions, collection, and scope
 
-Maester reads one domain per run. Run the pack against every domain of the forest. Some tests assess
-the forest root domain only. In a child domain, the tests of privileged accounts cannot see who is in
-the Enterprise Admins group of the root, and the result says so. The run against the root judges the
-members that belong to the root; a member from a child domain is named there and prevents a pass.
+- **Read-only LDAP fallback:** 19 checks use only the base data collected by `Connect-Maester -Service ActiveDirectory`. The other 81 run read-only LDAP queries using Maester's target DC and TLS mode, authenticating as the **current process identity** (any credential passed to `Connect-Maester` is not reused for these queries).
+- **Recommended permissions:** Run as a member of **Domain Admins** in the target domain (and **Enterprise Admins** or forest-root **Domain Admins** for KDS root keys). Standard accounts can still run the pack—checks are **fail-closed** and skip when required data (such as DPAPI backup key ACLs, KDS root key ACLs, or fine-grained password policies) is unreadable.
+- **Multi-domain forests:** Maester scans one domain per run. Run the pack against every domain in the forest, including the forest root, and review the reports together.
 
-## Tests (100)
+For full details on LDAP collection, privileged group resolution, List Object mode (`dSHeuristics`), and Exchange shared-permissions findings, see [`METHODOLOGY.md`](METHODOLOGY.md).
 
-The level is ANSSI's, from 1 (most severe) to 4; several levels mean that it depends on what the test
-finds. Coverage says how much of ANSSI's checkpoint the test covers. What a Partial test leaves out is
-in [COVERAGE.csv](https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/COVERAGE.csv) and on the
-page of the test.
+## Reading the results
+
+- **ANSSI Checkpoints (`MP.ANSSI.001`–`075`):** Map directly from ANSSI's levels to Maester severities: **Level 1 (`Critical`)**, **Level 2 (`High`)**, **Level 3 (`Medium`)**, and **Level 4 (`Low`)**. When a checkpoint lists multiple levels, the highest applicable severity is used.
+- **ANSSI Warnings (`MP.ANSSI.076`–`090`):** Cover points ANSSI classifies as warnings rather than vulnerabilities. They map to `Medium` for ANSSI grades 1–2 and `Low` for grades 3–4.
+- **Coverage:** `Full` means the entire ANSSI checkpoint is evaluated; `Partial` indicates scope boundaries (such as forest-wide checks or scoped directory reads) documented in [`COVERAGE.csv`](https://github.com/agnivesh/maester-pack-ANSSI-AD/blob/main/COVERAGE.csv) and on each check's result page.
+
+---
+
+## Check reference (100)
+
+### ANSSI Checkpoints (`001`–`075`)
 
 | ID | Title | ANSSI level | Coverage |
 | --- | --- | --- | --- |
@@ -118,6 +118,13 @@ page of the test.
 | MP.ANSSI.073 | Privileged accounts should be in an enforced authentication policy silo | 4 | Full |
 | MP.ANSSI.074 | Passwords of smart card only accounts should expire | 4 | Full |
 | MP.ANSSI.075 | Authenticated users should not be able to join computers to the domain | 4 | Full |
+
+### ANSSI Warnings (`076`–`090`)
+
+`MP.ANSSI.088` (default permissions in the schema) is planned and not yet implemented.
+
+| ID | Title | ANSSI level | Coverage |
+| --- | --- | --- | --- |
 | MP.ANSSI.076 | The built-in administrator account should not be used day to day | 1 | Full |
 | MP.ANSSI.077 | Privileged groups should not have members from outside the forest | 1 | Full |
 | MP.ANSSI.078 | Members of other domains in privileged groups should be protected there | 2 | Partial |
@@ -133,14 +140,9 @@ page of the test.
 | MP.ANSSI.089 | No schema class should allow user, computer or GPO objects below a computer | 2 | Full |
 | MP.ANSSI.090 | Display specifiers should not point to scripts on SYSVOL or NETLOGON | 1 | Full |
 
-MP.ANSSI.076 to 090 cover points that ANSSI lists as warnings, below vulnerabilities. They have the
-Maester severity Medium for the grades 1 and 2 and Low for the grades 3 and 4. The number 088 is not used yet.
+### Additional AD Attack Paths (`101`–`111`)
 
-### Beyond the ANSSI checklist
-
-These checks are not from ANSSI. The
-[README of the repository](https://github.com/agnivesh/maester-pack-ANSSI-AD#beyond-the-anssi-checklist)
-says why each was added. The severity can be lower than the one shown, depending on what the test finds.
+These checks are outside the ANSSI checklist (see the [repository README](https://github.com/agnivesh/maester-pack-ANSSI-AD#beyond-the-anssi-checklist) for background and references). Actual severity may be lower depending on the finding.
 
 | ID | Title | Severity |
 | --- | --- | --- |

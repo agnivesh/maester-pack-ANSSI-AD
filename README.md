@@ -2,15 +2,15 @@
 
 ![ANSSI Active Directory pack banner](pack/assets/banner.png)
 
-A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **100 checks**: all 75 checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI lists as warnings, and 11 checks [beyond the checklist](#beyond-the-anssi-checklist). The checklist is [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
+A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **100 checks**: all 75 numbered checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI classifies as warnings, and 11 additional checks [beyond the checklist](#beyond-the-anssi-checklist) for high-impact AD attack paths. The baseline is ANSSI's [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
 
-The pack surfaces common attacker paths into a domain: unauthorized control over privileged accounts and permission-bearing objects, delegation to domain controllers, abusable certificate templates, and stale or weak passwords and Kerberos keys. Each finding integrates into your standard Maester report, mapped to its ANSSI checkpoint and enriched with triage context (affected accounts, templates, GPOs, last-logon dates, password ages, and linked containers).
+For security auditors and AD administrators alike, the pack turns raw directory configuration into actionable findings: unauthorized control over privileged accounts and sensitive containers, risky Kerberos delegation, abusable ADCS certificate templates, weak encryption, and stale credentials. Every result integrates into your standard Maester report, mapped to its ANSSI checkpoint with triage context (affected accounts, templates, GPOs, logon/password dates, and linked containers).
 
-- **Read-only & Low risk:** Inspects directory configuration without making any changes.
+- **Read-only and non-intrusive:** Inspects directory configuration without modifying any objects or attributes.
 - **Independent project:** Not affiliated with or endorsed by ANSSI, CERT-FR, Maester, or Microsoft.
 
 > [!WARNING]
-> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data. The checks have run on lab domains with Windows Server 2016 and 2019 domain controllers, a child domain and two certification authorities among them, and `001` to `090` also on Windows Server 2022. The full lab validation in [`TESTING.md`](TESTING.md) gates the first official release, so treat current results as pre-release.
+> **Pre-release (`0.1.0`):** This pack passes unit tests against mocked data. Checks have been run on lab domains with Windows Server 2016 and 2019 domain controllers (including a child domain and two certification authorities), and `001`–`090` also on Windows Server 2022. Full lab validation in [`TESTING.md`](TESTING.md) gates the first official release, so treat current results as pre-release.
 
 ---
 
@@ -40,11 +40,11 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn
 
 | Maester tag | Checks | Scope |
 | --- | ---: | --- |
-| `privileged-access` | 39 | Control over privileged accounts, groups, GPOs, `AdminSDHolder`, schema, naming contexts, PKI templates, and delegation targets |
-| `access-control` | 11 | Delegation, primary-group manipulation, GPO linking, DNS, and RODC password-replication ACLs |
-| `infrastructure` | 10 | Domain controller configuration, exposure, and DC account password hygiene |
-| `identity-lifecycle` | 10 | Dormant, stale, and non-expiring accounts, password age, and accounts without passwords |
-| `authentication` | 5 | Kerberos encryption (DES-only, pre-authentication), SPNs on privileged accounts, smart-card enforcement, and reversible passwords |
+| `privileged-access` | 54 | Control over privileged accounts, groups, GPOs, `AdminSDHolder`, schema, naming contexts, PKI templates, DPAPI/KDS keys, and delegation targets |
+| `infrastructure` | 14 | Domain controller configuration, OS currency, SYSVOL replication, DNS zone security, and DC/krbtgt/trust account hygiene |
+| `access-control` | 12 | Delegation, primary-group manipulation, GPO linking, DNS, RODC password-replication ACLs, and anonymous/domain-join permissions |
+| `identity-lifecycle` | 11 | Dormant, stale, and non-expiring accounts, password age, `adminCount` hygiene, and accounts without passwords |
+| `authentication` | 9 | Kerberos encryption (DES/AES, pre-authentication), SPNs on privileged accounts, smart-card enforcement, Entra SSO, and reversible passwords |
 
 Checks are also tagged by feature (`permissions`, `domain-controllers`, `account-security`, `certificate-services`, `trusts`, `dns`, and others), so you can target subsets using `-Tag`:
 
@@ -56,46 +56,44 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Tag 'certificate-services'
 
 ## Beyond the ANSSI checklist
 
-In addition to the ANSSI checklist, the pack has checks for known weaknesses that the checklist does not cover. They are numbered from `MP.ANSSI.101`, they have no ANSSI level, and `COVERAGE.csv` does not count them. A check is added only when the weakness gives a real path to more privileges or lasting access, the directory alone can show it, Microsoft, a national agency or the original researchers document it, and neither this pack nor Maester judges it already.
+In addition to the ANSSI checklist, the pack includes 11 checks for well-known AD and ADCS attack paths that the checklist does not cover. They are numbered `MP.ANSSI.101`–`111`, carry no ANSSI level, and are excluded from `COVERAGE.csv`. A check is added only when the weakness provides a practical path to privilege escalation or persistence, can be detected from the directory alone, is documented by Microsoft, a national security agency, or the original researchers, and is not already covered by this pack or built-in Maester tests.
 
 | ID | Check | Why it was added | Source |
 | --- | --- | --- | --- |
-| `MP.ANSSI.101` | Only privileged principals should be able to create or control a dMSA | Whoever can create a delegated managed service account in an organizational unit can make it take over the rights of any account on a domain controller without the update of August 2025 (with it, control over the account is needed too), and a help desk delegation to create all objects allows it. | [Akamai: BadSuccessor](https://www.akamai.com/blog/security-research/abusing-dmsa-for-privilege-escalation-in-active-directory) |
-| `MP.ANSSI.102` | Constrained delegation should not name a service that no account holds | A delegation to a service name that nobody holds can be taken over by anyone who may write the name on any account, who then receives the delegated tickets. | [Elad Shamir: SPN-jacking](https://eladshamir.com/2022/02/10/SPN-jacking.html) |
-| `MP.ANSSI.103` | Ordinary accounts should not be able to get group rights from a certificate | A certificate template can be tied to a group, so that anyone who logs on with its certificate gets the rights of that group without being a member, and anyone who may request such a certificate gets them. | [SpecterOps: ADCS ESC13 Abuse Technique](https://specterops.io/blog/2024/02/14/adcs-esc13-abuse-technique/) |
-| `MP.ANSSI.104` | Ordinary accounts should not be able to get an any-purpose certificate | A certificate template with no limit on the use of its certificates lets anyone who may request one get a certificate that works for any purpose. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
-| `MP.ANSSI.105` | Ordinary accounts should not be able to get an enrollment agent certificate | An enrollment agent certificate lets its holder request certificates in the name of other users. Where the CA does not restrict enrollment agents and a template allows it, that can be a logon certificate of an administrator. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
-| `MP.ANSSI.106` | Enabled accounts should not be allowed to have no password | The PASSWD_NOTREQD flag lets an account have an empty password, whatever the password policy says. | [Microsoft: userAccountControl flags](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties) |
-| `MP.ANSSI.107` | The account of Entra seamless single sign-on should be protected | The Kerberos key of the account AZUREADSSOACC$ lets its holder sign in as any synchronized user, so Microsoft asks for it to be changed at least every 30 days and for delegation to be off. | [Microsoft: Seamless SSO](https://learn.microsoft.com/entra/identity/hybrid/connect/how-to-connect-sso-how-it-works) |
-| `MP.ANSSI.108` | Key credentials on privileged accounts should come from a known device | A value in msDS-KeyCredentialLink lets whoever holds its key sign in as the account and keeps working after a password change. | [SpecterOps: Shadow Credentials](https://medium.com/specter-ops-posts/shadow-credentials-abusing-key-trust-account-mapping-for-takeover-8ee1a53566ab) |
-| `MP.ANSSI.109` | The LAPS password attributes should stay confidential | Without the confidential bit, anyone who can read a computer object can read its LAPS attributes: the local administrator password itself, or its encrypted form for the encrypted attributes. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
-| `MP.ANSSI.110` | Ordinary accounts should not be able to name a version 1 certificate | Whoever may enroll in an old template such as Web Server gets a certificate in any name they choose, and on a certification authority without the update of November 2024 one that logs on as any user. | [Microsoft: CVE-2024-49019](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-49019) |
-| `MP.ANSSI.111` | Anonymous users should not be able to read the domain | An entry for Anonymous Logon in the permissions of the domain lets somebody without an account list its users and its password policy, and the members of the group that ANSSI checks do not show it. | [SensePost: Guest vs Null session](https://sensepost.com/blog/2024/guest-vs-null-session-on-windows/) |
+| `MP.ANSSI.101` | Only privileged principals should be able to create or control a dMSA | *BadSuccessor*: Creating or controlling a delegated Managed Service Account (dMSA) in an OU lets an attacker impersonate any account on DCs without the August 2025 update (or with control over the target account after it), including via helpdesk "create all objects" delegations. | [Akamai: BadSuccessor](https://www.akamai.com/blog/security-research/abusing-dmsa-for-privilege-escalation-in-active-directory) |
+| `MP.ANSSI.102` | Constrained delegation should not name a service that no account holds | *SPN-jacking*: If constrained delegation targets an SPN not registered on any account, anyone with permission to write `servicePrincipalName` on an account can claim that SPN and receive the delegated Kerberos tickets. | [Elad Shamir: SPN-jacking](https://eladshamir.com/2022/02/10/SPN-jacking.html) |
+| `MP.ANSSI.103` | Ordinary accounts should not be able to get group rights from a certificate | *ADCS ESC13*: A certificate template linked to an issuance policy OID that maps to an AD group grants any enrollee the privileges of that group upon authentication, even without direct group membership. | [SpecterOps: ADCS ESC13 Abuse Technique](https://specterops.io/blog/2024/02/14/adcs-esc13-abuse-technique/) |
+| `MP.ANSSI.104` | Ordinary accounts should not be able to get an any-purpose certificate | *ADCS ESC2*: A certificate template with the Any Purpose EKU (or no EKU) lets any enrollee obtain a certificate valid for client authentication, code signing, or enrollment agent use. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
+| `MP.ANSSI.105` | Ordinary accounts should not be able to get an enrollment agent certificate | *ADCS ESC3*: An enrollment agent certificate allows its holder to request certificates on behalf of other users—including Domain Admins—when the CA and target template do not restrict enrollment agents. | [SpecterOps: Certified Pre-Owned](https://specterops.io/blog/2021/06/17/certified-pre-owned/) |
+| `MP.ANSSI.106` | Enabled accounts should not be allowed to have no password | *PASSWD_NOTREQD*: Setting the `PASSWD_NOTREQD` flag in `userAccountControl` allows an enabled account to have an empty password, bypassing domain password policy requirements. | [Microsoft: userAccountControl flags](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties) |
+| `MP.ANSSI.107` | The account of Entra seamless single sign-on should be protected | *Entra Seamless SSO*: The `AZUREADSSOACC$` computer account's Kerberos key can be used to forge sign-in tokens for any synchronized user; Microsoft requires rotating its password at least every 30 days and keeping delegation disabled. | [Microsoft: Seamless SSO](https://learn.microsoft.com/entra/identity/hybrid/connect/how-to-connect-sso-how-it-works) |
+| `MP.ANSSI.108` | Key credentials on privileged accounts should come from a known device | *Shadow Credentials*: Writing a key to `msDS-KeyCredentialLink` lets an attacker authenticate as the account via PKINIT and retain access even after password resets. | [SpecterOps: Shadow Credentials](https://medium.com/specter-ops-posts/shadow-credentials-abusing-key-trust-account-mapping-for-takeover-8ee1a53566ab) |
+| `MP.ANSSI.109` | The LAPS password attributes should stay confidential | *Windows LAPS*: If the LAPS password attributes (`ms-Mcs-AdmPwd` or `msLAPS-Password` / `msLAPS-EncryptedPassword`) lack the confidential bit in the schema, any account with read access to computer objects can read local administrator passwords. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
+| `MP.ANSSI.110` | Ordinary accounts should not be able to name a version 1 certificate | *CVE-2024-49019*: Enrolling in an older version 1 template (such as `Web Server`) lets an attacker specify an arbitrary subject name and, on CAs missing the November 2024 security update, authenticate as any user. | [Microsoft: CVE-2024-49019](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-49019) |
+| `MP.ANSSI.111` | Anonymous users should not be able to read the domain | *Anonymous LDAP*: An `Anonymous Logon` ACE on the domain object lets unauthenticated callers enumerate users and password policy, even when `Pre-Windows 2000 Compatible Access` looks clean. | [SensePost: Guest vs Null session](https://sensepost.com/blog/2024/guest-vs-null-session-on-windows/) |
 
 ---
 
 ## How it works
 
-- **Read-only LDAP fallback:** The pack only reads directory data and never makes changes. When an attribute isn't provided by Maester, it queries Active Directory directly over LDAP as the identity running Maester. Results that read the directory name that identity, the domain controller, and the TLS mode used.
-- **Fail-closed evaluation:** Checks never pass on missing data. If required data cannot be retrieved, the check skips and explains why. If only a subset of objects is unreadable, the check still fails on confirmed findings and reports how many objects could not be assessed.
-- **ANSSI severity mapping:** Checkpoints map directly to Maester severities: Level 1 (`Critical`), Level 2 (`High`), Level 3 (`Medium`), and Level 4 (`Low`). When a checkpoint spans multiple levels, the highest severity applies. ANSSI also grades points that it lists as warnings, below vulnerabilities: checks `MP.ANSSI.076` to `MP.ANSSI.090` cover these and use `Medium` for grades 1 and 2, and `Low` for grades 3 and 4.
+- **Read-only LDAP fallback:** 19 checks use only the base snapshot collected by `Connect-Maester -Service ActiveDirectory`. The other 81 run read-only LDAP queries as the **current process identity** (credentials passed to `Connect-Maester` are not reused for these queries). Run as a Domain Admin for full coverage; standard accounts still work safely.
+- **Fail-closed evaluation:** Checks never pass on missing data. If required data cannot be read, the check skips and explains why; if it finds a confirmed issue despite partial read failures, it fails and reports what could not be assessed.
+- **ANSSI severity mapping:** ANSSI's four vulnerability levels map directly to Maester severities: **Level 1 (`Critical`)**, **Level 2 (`High`)**, **Level 3 (`Medium`)**, and **Level 4 (`Low`)**. When a checkpoint spans multiple levels, the highest severity applies. ANSSI also defines lower-risk **warnings** (`MP.ANSSI.076`–`090`), which map to `Medium` for ANSSI grades 1–2 and `Low` for grades 3–4.
+
+For full details on LDAP collection, privileged group resolution, List Object mode (`dSHeuristics`), multi-domain forests, and Exchange shared-permissions findings, see [`pack/METHODOLOGY.md`](pack/METHODOLOGY.md).
 
 ---
 
 ## Coverage & multi-domain forests
 
-Every ANSSI checkpoint is tracked in [`COVERAGE.csv`](COVERAGE.csv) and kept in sync with `pack/tests/` by `unit/Coverage.Tests.ps1`. Each check's result page documents its pass/fail criteria and remediation steps in the terminology of the checklist.
+Every ANSSI checkpoint is tracked in [`COVERAGE.csv`](COVERAGE.csv) and kept in sync with `pack/tests/` by `unit/Coverage.Tests.ps1`. Each check's result page documents its pass/fail criteria and remediation steps.
 
-- **Checkpoints, 61 Full / 14 Partial:** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (used by ANSSI to flag its own collection failures) is not planned.
-- **Warnings, 10 Full / 4 Partial:** `MP.ANSSI.076` to `MP.ANSSI.090` cover 14 of the points that ANSSI lists as warnings, below vulnerabilities. ANSSI lists more of them: the others are covered by a checkpoint, or the pack does not check them. `088` (default permissions in the schema) is planned and not implemented yet.
-- **Beyond the checklist:** `MP.ANSSI.101` to `MP.ANSSI.111` have no ANSSI level and are not counted here.
-- **Multi-domain forests:** Each run scans a single domain. In multi-domain forests, run the pack against every domain, including the forest root, and review the reports together.
+- **Checkpoints (61 Full / 14 Partial):** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (`vuln_sd_failed_sd_read_on_priv`, used by ANSSI to flag its own collection failures) is not planned.
+- **Warnings (10 Full / 4 Partial):** `MP.ANSSI.076`–`090` cover 14 ANSSI warnings (`088` for default schema permissions is planned and not yet implemented; remaining ANSSI warnings are either covered by checkpoints or out of scope).
+- **Beyond the checklist:** `MP.ANSSI.101`–`111` have no ANSSI level and are not counted in `COVERAGE.csv`.
+- **Multi-domain forests:** Each run scans a single domain. In multi-domain forests, run the pack against every domain—including the forest root—and review the reports together.
 
-Partial coverage reflects scope boundaries rather than reduced check depth:
-
-- **Forest-wide checkpoints (`005`, `009`, `010`, `027`, `030`, `032`, `033`, `037`, `049`, `053`):** Require running the pack across all domains to confirm forest-wide limits (for example, the privileged-account cap in `MP.ANSSI.032`).
-- **Scoped directory reads:** `004` reads only `CN=Services`; `014` evaluates only the zone property specified by ANSSI; `006`, `008`, and `010` evaluate domain controllers in the scanned domain only.
-- **Hidden objects:** Groups that conceal membership from all reads, or objects hidden from the scanning account, cannot be inspected. Affected checks flag this explicitly in their output (see [`TESTING.md`](TESTING.md)).
+Partial coverage reflects scope boundaries rather than reduced check depth (for example, forest-wide checkpoints such as `005`, `009`, `010`, `027`, `030`, `032`, `033`, `037`, `049`, and `053`, or scoped directory reads in `004`, `006`, `008`, `010`, and `014`). See [`pack/METHODOLOGY.md`](pack/METHODOLOGY.md) and [`TESTING.md`](TESTING.md) for details.
 
 ---
 
@@ -103,7 +101,7 @@ Partial coverage reflects scope boundaries rather than reduced check depth:
 
 | Path | Description |
 | --- | --- |
-| `pack/` | Distributable pack: `maester-pack.json`, checks in `pack/tests/` (`Test.MP.ANSSI.<n>.ps1` + `.md`), helpers in `pack/helpers/`, banner, and `NOTICE.md` |
+| `pack/` | Distributable pack: `maester-pack.json`, `METHODOLOGY.md`, checks in `pack/tests/` (`Test.MP.ANSSI.<n>.ps1` + `.md`), helpers in `pack/helpers/`, banner, and `NOTICE.md` |
 | `unit/` | Pester unit tests (kept outside `pack/` because Maester packs may contain only function definitions) |
 | `tools/` | `Invoke-PackAnalyzer.ps1` wrapper for PSScriptAnalyzer (used locally and in CI) |
 | `COVERAGE.csv` | Checkpoint-by-checkpoint implementation status and partial-coverage notes |
@@ -130,7 +128,7 @@ Test-MtPack -Path ./pack            # Validate pack manifest and confirm Low ris
 
 **Contribution standards** (full guidelines in [`CONTRIBUTING.md`](CONTRIBUTING.md)):
 - Write a failing test first; base checks on the ANSSI checklist and Microsoft documentation rather than single-lab quirks.
-- Keep checks fail-closed, at cyclomatic complexity ≤ 8, and ≤ 100 lines per function.
+- Keep checks fail-closed, at cyclomatic complexity <= 8, and <= 100 lines per function.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `fix(anssi): ...`).
 - Run `prek install` to wire `Invoke-PackAnalyzer.ps1` as a pre-commit hook.
 

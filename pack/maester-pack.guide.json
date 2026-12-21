@@ -1,23 +1,23 @@
 {
   "$schema": "https://maester.dev/schemas/maester-pack-guide-1.0.json",
-  "Summary": "Checks an Active Directory domain against the ANSSI and CERT-FR checklist \"Points de controle Active Directory\". The checks use the data that Maester's Active Directory connection collects, and the pack reads more from the directory itself. They never change the directory.",
+  "Summary": "Audits an Active Directory domain against the ANSSI and CERT-FR hardening checklist (Points de contrôle Active Directory, CERTFR-2020-DUR-001) plus 11 additional checks for common AD and ADCS attack paths. Uses Maester's Active Directory connection data alongside read-only LDAP queries and never modifies the directory.",
   "Prerequisites": [
     { "Text": "PowerShell 7.4 or later and Maester 3.0 or later." },
-    { "Text": "A runner that can reach a domain controller, and an account that can read the domain, best a member of Domain Admins: an ordinary account cannot read everything. When a check knows that data it needs was not read, it does not pass: it skips and says why, or, when it still found a problem, fails and says what it could not assess." },
+    { "Text": "Network reachability to a domain controller and a domain account with read access—ideally Domain Admins (or Enterprise Admins for forest-wide KDS root keys). Checks are fail-closed: if required data cannot be read, the check skips and explains why, or fails on confirmed findings while reporting unread objects." },
     { "Text": "Install the pack.", "Command": "Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack" }
   ],
   "Connect": {
     "Steps": [
-      { "Text": "On a domain-joined Windows machine, connect with your own sign-in.", "Command": "Connect-Maester -Service ActiveDirectory" },
-      { "Text": "On any other machine, name the domain controller and give a credential. This uses Basic sign-in over LDAPS, so the machine must trust the certificate authority of the domain controller. The pack does not use the credential for its own searches: the account that runs PowerShell must be able to sign in to the domain. On Linux and macOS, get a Kerberos ticket first, for example with kinit. Otherwise the checks that need these searches report what they could not read.", "Command": "Connect-Maester -Service ActiveDirectory -ActiveDirectoryServer dc01.contoso.com -ActiveDirectoryCredential (Get-Credential) -ActiveDirectoryAuthMode Basic" }
+      { "Text": "On a domain-joined Windows host, connect with your current Windows sign-in.", "Command": "Connect-Maester -Service ActiveDirectory" },
+      { "Text": "On a non-domain-joined host (including Linux or macOS), specify a domain controller and credentials. This uses Basic authentication over LDAPS, so the host must trust the DC's certificate authority. Because the pack's own LDAP queries authenticate as the current process identity rather than this credential, obtain a Kerberos ticket first (for example with kinit) on Linux or macOS.", "Command": "Connect-Maester -Service ActiveDirectory -ActiveDirectoryServer dc01.contoso.com -ActiveDirectoryCredential (Get-Credential) -ActiveDirectoryAuthMode Basic" }
     ],
     "Notes": [
-      "Besides the data that Maester collects, the pack reads the directory itself with read-only LDAP searches, over the domain controller and TLS mode of Maester's connection, as the identity that runs Maester. A credential given to Maester is not used for these searches. The results name the identity that read."
+      "81 of the 100 checks run read-only LDAP queries using Maester's target domain controller and TLS mode, authenticating as the identity running PowerShell/Maester. Credentials passed to Connect-Maester are not reused for these queries. Results record the executing identity."
     ]
   },
   "Run": {
     "Commands": [
-      { "Text": "Run only this pack.", "Command": "Invoke-Maester -Pack ANSSI" }
+      { "Text": "Run only the ANSSI Active Directory pack.", "Command": "Invoke-Maester -Pack ANSSI -SkipBuiltIn" }
     ]
   },
   "AppOnly": { "Supported": false },
