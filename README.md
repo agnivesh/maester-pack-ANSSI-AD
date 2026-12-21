@@ -4,7 +4,7 @@
 
 A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **100 checks**: all 75 numbered checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI classifies as warnings, and 11 additional checks [beyond the checklist](#beyond-the-anssi-checklist) for high-impact AD attack paths. The baseline is ANSSI's [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
 
-For security auditors and AD administrators alike, the pack turns raw directory configuration into actionable findings: unauthorized control over privileged accounts and sensitive containers, risky Kerberos delegation, abusable ADCS certificate templates, weak encryption, and stale credentials. Every result integrates into your standard Maester report, mapped to its ANSSI checkpoint with triage context (affected accounts, templates, GPOs, logon/password dates, and linked containers).
+For security auditors and AD administrators alike, the pack turns raw directory configuration into actionable findings: unauthorized control over privileged accounts and sensitive containers, risky Kerberos delegation, abusable ADCS certificate templates, weak encryption, and stale credentials. Every result integrates into your standard Maester report with triage context (affected accounts, templates, GPOs, logon/password dates, and linked containers)—ANSSI checklist and warning findings map to their ANSSI checkpoint or warning, while the 11 additional checks are tracked by their `MP.ANSSI.101`–`111` IDs.
 
 - **Read-only and non-intrusive:** Inspects directory configuration without modifying any objects or attributes.
 - **Independent project:** Not affiliated with or endorsed by ANSSI, CERT-FR, Maester, or Microsoft.
@@ -46,10 +46,10 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn
 | `identity-lifecycle` | 11 | Dormant, stale, and non-expiring accounts, password age, `adminCount` hygiene, and accounts without passwords |
 | `authentication` | 9 | Kerberos encryption (DES/AES, pre-authentication), SPNs on privileged accounts, smart-card enforcement, Entra SSO, and reversible passwords |
 
-Checks are also tagged by feature (`permissions`, `domain-controllers`, `account-security`, `certificate-services`, `trusts`, `dns`, and others), so you can target subsets using `-Tag`:
+Checks are also grouped by feature (`permissions`, `domain-controllers`, `account-security`, `certificate-services`, `trusts`, `dns`, and others), so you can target subsets using `-Feature`:
 
 ```powershell
-Invoke-Maester -Pack ANSSI -SkipBuiltIn -Tag 'certificate-services'
+Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 ```
 
 ---
@@ -68,15 +68,15 @@ In addition to the ANSSI checklist, the pack includes 11 checks for well-known A
 | `MP.ANSSI.106` | Enabled accounts should require a password (PASSWD_NOTREQD) | *PASSWD_NOTREQD*: Setting the `PASSWD_NOTREQD` flag in `userAccountControl` allows an enabled account to have an empty password, bypassing domain password policy requirements. | [Microsoft: userAccountControl flags](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties) |
 | `MP.ANSSI.107` | The Entra Seamless SSO account (AZUREADSSOACC$) should be protected | *Entra Seamless SSO*: The `AZUREADSSOACC$` computer account's Kerberos key can be used to forge sign-in tokens for any synchronized user; Microsoft requires rotating its password at least every 30 days and keeping delegation disabled. | [Microsoft: Seamless SSO](https://learn.microsoft.com/entra/identity/hybrid/connect/how-to-connect-sso-how-it-works) |
 | `MP.ANSSI.108` | Privileged account key credentials should come from known devices (Shadow Credentials) | *Shadow Credentials*: Writing a key to `msDS-KeyCredentialLink` lets an attacker authenticate as the account via PKINIT and retain access even after password resets. | [SpecterOps: Shadow Credentials](https://medium.com/specter-ops-posts/shadow-credentials-abusing-key-trust-account-mapping-for-takeover-8ee1a53566ab) |
-| `MP.ANSSI.109` | LAPS password attributes should keep the confidentiality bit set | *Windows LAPS*: If the LAPS password attributes (`ms-Mcs-AdmPwd` or `msLAPS-Password` / `msLAPS-EncryptedPassword`) lack the confidential bit in the schema, any account with read access to computer objects can read local administrator passwords. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
+| `MP.ANSSI.109` | LAPS password attributes should keep the confidentiality bit set | *Windows LAPS*: If the LAPS password attributes lack the confidential bit in the schema, ordinary readers with read access to computer objects can read clear-text LAPS attributes (`ms-Mcs-AdmPwd`, `msLAPS-Password`) as plaintext local administrator passwords, while encrypted LAPS attributes (`msLAPS-EncryptedPassword`) expose the encrypted ciphertext. | [Microsoft: Windows LAPS schema](https://learn.microsoft.com/windows-server/identity/laps/laps-technical-reference) |
 | `MP.ANSSI.110` | Non-privileged accounts should not be able to specify arbitrary subjects in version 1 certificate templates | *CVE-2024-49019*: Enrolling in an older version 1 template (such as `Web Server`) lets an attacker specify an arbitrary subject name and, on CAs missing the November 2024 security update, authenticate as any user. | [Microsoft: CVE-2024-49019](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-49019) |
-| `MP.ANSSI.111` | Anonymous users should not have read access to the domain | *Anonymous LDAP*: An `Anonymous Logon` ACE on the domain object lets unauthenticated callers enumerate users and password policy, even when `Pre-Windows 2000 Compatible Access` looks clean. | [SensePost: Guest vs Null session](https://sensepost.com/blog/2024/guest-vs-null-session-on-windows/) |
+| `MP.ANSSI.111` | Anonymous users should not have read access to the domain | *Anonymous LDAP*: A broad `Anonymous Logon` grant on the domain object can allow unauthenticated callers to enumerate users and password policy (when domain controllers accept anonymous LDAP), even when `Pre-Windows 2000 Compatible Access` looks clean, while narrower grants expose only the permitted attributes or subtrees. | [SensePost: Guest vs Null session](https://sensepost.com/blog/2024/guest-vs-null-session-on-windows/) |
 
 ---
 
 ## How it works
 
-- **Read-only LDAP fallback:** 19 checks use only the base snapshot collected by `Connect-Maester -Service ActiveDirectory`. The other 81 run read-only LDAP queries as the **current process identity** (credentials passed to `Connect-Maester` are not reused for these queries). Run as a Domain Admin for full coverage; standard accounts still work safely.
+- **Read-only LDAP fallback:** 19 checks use only the base snapshot collected by `Connect-Maester -Service ActiveDirectory`. The other 81 run read-only LDAP queries as the **current process identity** (credentials passed to `Connect-Maester` are not reused for these queries). **Domain Admins** covers most domain checks, while forest-wide KDS root-key checks (`MP.ANSSI.026`) also require **Enterprise Admins** or **Domain Admins** of the forest root domain; standard accounts still work safely.
 - **Fail-closed evaluation:** Checks never pass on missing data. If required data cannot be read, the check skips and explains why; if it finds a confirmed issue despite partial read failures, it fails and reports what could not be assessed.
 - **ANSSI severity mapping:** ANSSI's four vulnerability levels map directly to Maester severities: **Level 1 (`Critical`)**, **Level 2 (`High`)**, **Level 3 (`Medium`)**, and **Level 4 (`Low`)**. When a checkpoint spans multiple levels, the highest severity applies. ANSSI also defines lower-risk **warnings** (`MP.ANSSI.076`–`090`), which map to `Medium` for ANSSI grades 1–2 and `Low` for grades 3–4.
 

@@ -15,10 +15,10 @@ Connect-Maester -Service ActiveDirectory
 Invoke-Maester -Pack ANSSI -SkipBuiltIn
 ```
 
-To target a specific feature area (for example, ADCS, DNS, or trusts), filter by tag:
+To target a specific feature area (for example, ADCS, DNS, or trusts), filter by feature:
 
 ```powershell
-Invoke-Maester -Pack ANSSI -SkipBuiltIn -Tag 'certificate-services'
+Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 ```
 
 ## Permissions, collection, and scope
