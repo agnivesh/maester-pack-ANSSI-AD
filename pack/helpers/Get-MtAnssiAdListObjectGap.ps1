@@ -37,8 +37,9 @@ function Get-MtAnssiAdListObjectGap {
     }
     $value = [string]$State.Configuration.DsHeuristics
     if ($value -match '^..1') {
-        $result.Gap = 'List Object mode is enabled (dSHeuristics). Accounts or objects in ' +
-        'containers without List Contents access may be hidden from search results.'
+        $result.Gap = 'List Object mode is enabled (dSHeuristics). Visibility can depend on ' +
+        'the List Object right on both the object and its container, so objects may be hidden ' +
+        'from search results.'
     }
     return $result
 }

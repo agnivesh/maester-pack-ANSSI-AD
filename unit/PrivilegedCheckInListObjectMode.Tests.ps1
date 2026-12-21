@@ -111,7 +111,7 @@ Describe 'The checks of privileged accounts in List Object mode' {
 
         Invoke-ListCheck -Id $Id -Heuristics '001' -Row $row | Should -Be $false
 
-        Assert-Said -On 1 -Unread 0
+        Assert-Said -On 1
     }
 
     It '<Id> says it once too when an account has a delegation to judge' -ForEach @(

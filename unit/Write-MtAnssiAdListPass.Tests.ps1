@@ -30,8 +30,8 @@ Describe 'Write-MtAnssiAdListPass' {
         Invoke-ListPass -DsHeuristics '001' -Extra @{ Table = "`n`n| 1 |" } |
             Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
-            $SkippedCustomReason -match
-            '(?s)^Could not verify all objects: All is well\. List Object mode is enabled.*\| 1 \|$'
+            $SkippedCustomReason -match ('(?s)^Based only on the objects returned by the ' +
+                'search: All is well\. List Object mode is enabled.*\| 1 \|$')
         }
     }
 
