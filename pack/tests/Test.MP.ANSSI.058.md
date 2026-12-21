@@ -23,9 +23,17 @@ who denies reading `objectClass` would make the object vanish from the results. 
 the search therefore also reads the other objects, such as containers, contacts and DNS records.
 
 The test ignores objects created in the last 7 days, as ANSSI does, and fails for each older object
-whose owner is not one of the four expected ones. An object without a creation date is judged. The
-results group the objects by owner, the owners with the most objects first, with up to 3 example
-objects each. An owner is named when it is one of the objects read.
+whose owner is not one of the four expected ones. An object without a creation date is judged.
+
+It also leaves out the Exchange health mailboxes, as ANSSI has done since 31 May 2021. Exchange
+creates these accounts itself, below `CN=Monitoring Mailboxes,CN=Microsoft Exchange System Objects`
+of the domain, and creates them again when they are deleted. The test leaves out an object only when
+its name is `HealthMailbox` followed by 32 hexadecimal digits and it is directly in that container.
+A name alone is no proof: whoever may create a user may give it that name, so such an object
+anywhere else is judged. The result says how many were left out.
+
+The results group the objects by owner, the owners with the most objects first, with up to 3
+example objects each. An owner is named when it is one of the objects read.
 
 The search uses the same domain controller and the same TLS mode as Maester's connection, and binds
 with no credential, as the identity that runs Maester. The result names that identity. When Maester

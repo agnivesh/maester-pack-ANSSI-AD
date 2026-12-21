@@ -788,14 +788,19 @@ function Format-MtAnssiAdKrbtgtGap {
 function Format-MtAnssiAdLeftOutNote {
     <#
     .SYNOPSIS
-    Says how many objects that hide their class the check of object owners left out, and why.
+    Says which objects the check of object owners left out, and why.
 
     .DESCRIPTION
-    Returns an empty string for 0; otherwise the number, what these objects are
-    (Test-MtAnssiAdHiddenClassRelevant) and what that does not prove, followed by a space.
+    Returns an empty string when both counts are 0. Otherwise, for each count above 0: the number
+    of objects that hide their class, what these objects are (Test-MtAnssiAdHiddenClassRelevant)
+    and what that does not prove; the number of Exchange health mailboxes, which ANSSI leaves out,
+    and where they are. Each sentence ends with a space.
 
     .PARAMETER Count
     The LeftOutCount of Search-MtAnssiAdObjectOwner.
+
+    .PARAMETER HealthMailboxCount
+    The HealthMailboxCount of Search-MtAnssiAdObjectOwner.
 
     .EXAMPLE
     Format-MtAnssiAdLeftOutNote -Count 2
@@ -806,14 +811,25 @@ function Format-MtAnssiAdLeftOutNote {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)]
-        [int] $Count
+        [int] $Count,
+
+        [int] $HealthMailboxCount
     )
 
-    if ($Count -eq 0) { return '' }
-    return "Left out: $Count objects that hide their class and SID where Windows hides it by " +
-    'default: below CN=System, in the quota, TPM and infrastructure containers, the container ' +
-    'CN=Keys, or named like the BitLocker data of a computer. The place or name is no proof that ' +
-    'none is a user, group, computer, organizational unit or GPO. '
+    $note = ''
+    if ($Count -gt 0) {
+        $note = "Left out: $Count objects that hide their class and SID where Windows hides it " +
+        'by default: below CN=System, in the quota, TPM and infrastructure containers, the ' +
+        'container CN=Keys, or named like the BitLocker data of a computer. The place or name is ' +
+        'no proof that none is a user, group, computer, organizational unit or GPO. '
+    }
+    if ($HealthMailboxCount -gt 0) {
+        $note += "Left out, as ANSSI does: $HealthMailboxCount Exchange health mailbox " +
+        'account(s), named HealthMailbox and 32 hexadecimal digits, directly in ' +
+        'CN=Monitoring Mailboxes,CN=Microsoft Exchange System Objects, where Exchange creates ' +
+        'them. '
+    }
+    return $note
 }
 
 function Format-MtAnssiAdMemberGap {

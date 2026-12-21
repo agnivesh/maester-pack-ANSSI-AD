@@ -893,7 +893,8 @@ function Search-MtAnssiAdObjectOwner {
     object that hides its objectClass from the identity that reads (3.1.1.4.3). Such an object is
     returned with ClassHidden set when it may be one of these (Test-MtAnssiAdHiddenClassRelevant).
 
-    Returns Object and LeftOutCount, the number of objects that hide their class and were left out
+    Returns Object, LeftOutCount, the number of objects that hide their class and were left out,
+    and HealthMailboxCount, the number of Exchange health mailboxes left out as ANSSI does
     (Select-MtAnssiAdOwnedRow). Each object comes through ConvertFrom-MtAnssiAdSecurityRow
     -OwnerOnly, with ClassHidden and two more values: Sid (objectSid, so an owner can be named
     from the objects read) and Created (whenCreated in UTC, $null when it was not read). An object
@@ -937,6 +938,7 @@ function Search-MtAnssiAdObjectOwner {
     }
     return [pscustomobject]@{
         Object = @($objects); LeftOutCount = $wanted.LeftOutCount
+        HealthMailboxCount = $wanted.HealthMailboxCount
     }
 }
 
@@ -1007,7 +1009,8 @@ function Read-MtAnssiAdObjectOwner {
         return $result
     }
     $objects = @($search.Object)
-    $leftOut = Format-MtAnssiAdLeftOutNote -Count $search.LeftOutCount
+    $leftOut = Format-MtAnssiAdLeftOutNote -Count $search.LeftOutCount `
+        -HealthMailboxCount $search.HealthMailboxCount
     $known = @($objects | Where-Object { -not $_.ClassHidden })
     if ($known.Count -eq 0) {
         $result.Reason = "The pack, reading as $($context.SafeIdentity), found no user, group, " +
