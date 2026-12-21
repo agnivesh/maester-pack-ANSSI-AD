@@ -45,9 +45,9 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 | --- | --- | --- | --- |
 | MP.ANSSI.001 | Only privileged principals should control the certification authority objects | 1 | Full |
 | MP.ANSSI.002 | Only privileged principals should be able to change certificate templates | 1/2 | Full |
-| MP.ANSSI.003 | Ordinary accounts should not be able to name a logon certificate | 1 | Full |
+| MP.ANSSI.003 | Non-privileged accounts should not be able to specify arbitrary subjects in logon certificates | 1 | Full |
 | MP.ANSSI.004 | CA certificates in Active Directory should use strong keys and signatures | 1/2/3 | Partial |
-| MP.ANSSI.005 | The objects that every analysis of the domain needs should be readable | 1 | Partial |
+| MP.ANSSI.005 | Core Active Directory objects required for security auditing should be readable | 1 | Partial |
 | MP.ANSSI.006 | Domain controller computer accounts should have consistent attributes | 1 | Partial |
 | MP.ANSSI.007 | Domain controllers should not run an obsolete operating system | 1 | Full |
 | MP.ANSSI.008 | No account should have constrained delegation to a privileged service | 1 | Partial |
@@ -55,16 +55,16 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 | MP.ANSSI.010 | No account should have protocol transition to a domain controller | 1 | Partial |
 | MP.ANSSI.011 | Only domain controllers should be trusted for unconstrained delegation | 1 | Full |
 | MP.ANSSI.012 | Display specifiers should not run programs from file servers outside SYSVOL | 1 | Full |
-| MP.ANSSI.013 | DnsAdmins should have only privileged members and be controlled by them | 1 | Full |
+| MP.ANSSI.013 | Only privileged principals should belong to or control DnsAdmins | 1 | Full |
 | MP.ANSSI.014 | DNS zones should accept only secure dynamic updates | 1/3 | Partial |
 | MP.ANSSI.015 | Privileged accounts should not have passwords that never expire | 1 | Full |
-| MP.ANSSI.016 | The dSHeuristics attribute should not hold dangerous settings | 1/2/4 | Full |
+| MP.ANSSI.016 | The dSHeuristics attribute should not enable insecure directory settings | 1/2/4 | Full |
 | MP.ANSSI.017 | The forest functional level should be at least Windows Server 2016 | 1/3/4 | Full |
 | MP.ANSSI.018 | Privileged accounts should require Kerberos preauthentication | 1 | Full |
 | MP.ANSSI.019 | Domain controller passwords should be changed at least every 45 days | 1 | Full |
 | MP.ANSSI.020 | Domain controllers should authenticate at least every 45 days | 1 | Full |
 | MP.ANSSI.021 | Privileged accounts should change their password at least every 3 years | 1 | Full |
-| MP.ANSSI.022 | Only privileged principals should have dangerous rights on AdminSDHolder | 1/2 | Full |
+| MP.ANSSI.022 | Only privileged principals should control AdminSDHolder | 1/2 | Full |
 | MP.ANSSI.023 | Only privileged principals should control the domain controller objects | 1/2 | Full |
 | MP.ANSSI.024 | Only privileged principals should control the DFSR settings of SYSVOL | 1/2 | Full |
 | MP.ANSSI.025 | Only privileged principals should control the DPAPI backup keys | 1/2 | Full |
@@ -80,7 +80,7 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 | MP.ANSSI.035 | Outbound domain trust relationships should be filtered (quarantined) | 1 | Full |
 | MP.ANSSI.036 | Outbound forest trust relationships should not have SID history enabled | 1 | Full |
 | MP.ANSSI.037 | No more than 25% of enabled accounts should be dormant | 1 | Partial |
-| MP.ANSSI.038 | The domain preparation should not be at revision 15 | 2 | Full |
+| MP.ANSSI.038 | Domain preparation should not be stuck at vulnerable revision 15 | 2 | Full |
 | MP.ANSSI.039 | The Pre-Windows 2000 Compatible Access group should not include Anonymous Logon | 2 | Full |
 | MP.ANSSI.040 | Domain controllers should only support AES for Kerberos | 2/3/4 | Full |
 | MP.ANSSI.041 | No more than 10% of accounts should have a never-expiring password | 2 | Full |
@@ -99,7 +99,7 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 | MP.ANSSI.054 | SYSVOL should be replicated with DFS Replication instead of NTFRS | 2 | Full |
 | MP.ANSSI.055 | Trust account passwords should be changed at least once a year | 2 | Full |
 | MP.ANSSI.056 | Pre-Windows 2000 Compatible Access should only include Authenticated Users | 3 | Full |
-| MP.ANSSI.057 | Service accounts should declare support for Kerberos AES encryption | 3 | Full |
+| MP.ANSSI.057 | Service accounts should support Kerberos AES encryption | 3 | Full |
 | MP.ANSSI.058 | Objects should be owned only by the domain administrators or SYSTEM | 3 | Full |
 | MP.ANSSI.059 | Servers should authenticate at least every 90 days | 3 | Full |
 | MP.ANSSI.060 | Server passwords should be changed at least every 45 days | 3 | Full |
@@ -107,10 +107,10 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 | MP.ANSSI.062 | Privileged user accounts should be members of Protected Users | 3 | Full |
 | MP.ANSSI.063 | Privileged accounts should not store passwords with reversible encryption | 3 | Full |
 | MP.ANSSI.064 | Domain passwords should not be stored with reversible encryption | 3 | Full |
-| MP.ANSSI.065 | Each RODC never-reveal list should hold the default privileged groups | 3 | Full |
-| MP.ANSSI.066 | The reveal list of an RODC should not hold privileged accounts or groups | 3 | Full |
+| MP.ANSSI.065 | Each RODC never-reveal list should include the default privileged groups | 3 | Full |
+| MP.ANSSI.066 | RODC reveal lists should not include privileged accounts or groups | 3 | Full |
 | MP.ANSSI.067 | The Allowed RODC Password Replication Group should be empty | 3 | Full |
-| MP.ANSSI.068 | The Denied RODC Password Replication Group should keep its default members | 3 | Full |
+| MP.ANSSI.068 | The Denied RODC Password Replication Group should retain its default members | 3 | Full |
 | MP.ANSSI.069 | Every RODC krbtgt account should be linked to a domain controller | 3 | Full |
 | MP.ANSSI.070 | Users, computers and groups should not have a SID history | 3 | Full |
 | MP.ANSSI.071 | Inbound trust relationships should not allow Kerberos delegation | 3 | Full |
@@ -125,19 +125,19 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 
 | ID | Title | ANSSI level | Coverage |
 | --- | --- | --- | --- |
-| MP.ANSSI.076 | The built-in administrator account should not be used day to day | 1 | Full |
+| MP.ANSSI.076 | The built-in Administrator account should not be used for daily tasks | 1 | Full |
 | MP.ANSSI.077 | Privileged groups should not have members from outside the forest | 1 | Full |
-| MP.ANSSI.078 | Members of other domains in privileged groups should be protected there | 2 | Partial |
+| MP.ANSSI.078 | Cross-domain members of privileged groups should be protected in their home domain | 2 | Partial |
 | MP.ANSSI.079 | Members of default groups with wide privileges should be in a protected group | 2 | Partial |
 | MP.ANSSI.080 | Privileged accounts should not have a logon script | 2 | Full |
 | MP.ANSSI.081 | Accounts outside the protected groups should not have adminCount set | 1/3 | Full |
 | MP.ANSSI.082 | Accounts should change their password at least every 3 years | 1 | Full |
 | MP.ANSSI.083 | No account should store its password with reversible encryption | 3 | Full |
-| MP.ANSSI.084 | No object should be dated later than the domain controller time | 1 | Full |
+| MP.ANSSI.084 | No directory object should have a timestamp in the future | 1 | Full |
 | MP.ANSSI.085 | A DNS zone should be stored in a single Active Directory partition | 1 | Partial |
 | MP.ANSSI.086 | Only privileged principals should hold replica installation and topology rights | 2 | Partial |
 | MP.ANSSI.087 | AdminSDHolder should not inherit permissions | 2 | Full |
-| MP.ANSSI.089 | No schema class should allow user, computer or GPO objects below a computer | 2 | Full |
+| MP.ANSSI.089 | No schema class should allow creating users, computers, or GPOs under a computer object | 2 | Full |
 | MP.ANSSI.090 | Display specifiers should not point to scripts on SYSVOL or NETLOGON | 1 | Full |
 
 ### Additional AD Attack Paths (`101`–`111`)
@@ -147,13 +147,13 @@ These checks are outside the ANSSI checklist (see the [repository README](https:
 | ID | Title | Severity |
 | --- | --- | --- |
 | MP.ANSSI.101 | Only privileged principals should be able to create or control a dMSA | High |
-| MP.ANSSI.102 | Constrained delegation should not name a service that no account holds | Medium |
-| MP.ANSSI.103 | Ordinary accounts should not be able to get group rights from a certificate | High |
-| MP.ANSSI.104 | Ordinary accounts should not be able to get an any-purpose certificate | High |
-| MP.ANSSI.105 | Ordinary accounts should not be able to get an enrollment agent certificate | High |
-| MP.ANSSI.106 | Enabled accounts should not be allowed to have no password | Medium |
-| MP.ANSSI.107 | The account of Entra seamless single sign-on should be protected | High |
-| MP.ANSSI.108 | Key credentials on privileged accounts should come from a known device | Medium |
-| MP.ANSSI.109 | The LAPS password attributes should stay confidential | High |
-| MP.ANSSI.110 | Ordinary accounts should not be able to name a version 1 certificate | High |
-| MP.ANSSI.111 | Anonymous users should not be able to read the domain | High |
+| MP.ANSSI.102 | Constrained delegation should not target unregistered SPNs (SPN-jacking) | Medium |
+| MP.ANSSI.103 | Non-privileged accounts should not gain group permissions from a certificate template (ESC13) | High |
+| MP.ANSSI.104 | Non-privileged accounts should not be able to enroll in any-purpose certificate templates (ESC2) | High |
+| MP.ANSSI.105 | Non-privileged accounts should not be able to enroll in enrollment agent templates (ESC3) | High |
+| MP.ANSSI.106 | Enabled accounts should require a password (PASSWD_NOTREQD) | Medium |
+| MP.ANSSI.107 | The Entra Seamless SSO account (AZUREADSSOACC$) should be protected | High |
+| MP.ANSSI.108 | Privileged account key credentials should come from known devices (Shadow Credentials) | Medium |
+| MP.ANSSI.109 | LAPS password attributes should keep the confidentiality bit set | High |
+| MP.ANSSI.110 | Non-privileged accounts should not be able to specify arbitrary subjects in version 1 certificate templates | High |
+| MP.ANSSI.111 | Anonymous users should not have read access to the domain | High |

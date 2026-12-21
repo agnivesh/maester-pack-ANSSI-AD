@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdFutureObjectDate {
     <#
     .SYNOPSIS
-    ANSSI-AD-084: No object should be created or changed later than the domain controller's time.
+    ANSSI-AD-084: No directory object should have a timestamp in the future.
 
     .DESCRIPTION
     Fails when an object of the domain, configuration or schema partition has a whenCreated or
@@ -31,7 +31,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.084',
-        Title = 'No object should be dated later than the domain controller time',
+        Title = 'No directory object should have a timestamp in the future',
         Product = 'ad',
         Feature = 'directory',
         Area = 'infrastructure',

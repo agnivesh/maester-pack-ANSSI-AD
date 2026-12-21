@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdServiceAccountEncryptionType {
     <#
     .SYNOPSIS
-    ANSSI-AD-057: Service accounts should declare support for Kerberos AES encryption.
+    ANSSI-AD-057: Service accounts should support Kerberos AES encryption.
 
     .DESCRIPTION
     Fails when a user account with a servicePrincipalName does not declare AES128 or AES256 in
@@ -36,7 +36,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.057',
-        Title = 'Service accounts should declare support for Kerberos AES encryption',
+        Title = 'Service accounts should support Kerberos AES encryption',
         Product = 'ad',
         Feature = 'account-security',
         Area = 'authentication',

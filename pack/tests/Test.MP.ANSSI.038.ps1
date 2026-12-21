@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdDomainUpdateRevision {
     <#
     .SYNOPSIS
-    ANSSI-AD-038: The domain preparation should not be at revision 15.
+    ANSSI-AD-038: Domain preparation should not be stuck at vulnerable revision 15.
 
     .DESCRIPTION
     Fails when the revision of the domain preparation (the revision attribute of
@@ -28,7 +28,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.038',
-        Title = 'The domain preparation should not be at revision 15',
+        Title = 'Domain preparation should not be stuck at vulnerable revision 15',
         Product = 'ad',
         Feature = 'domain-and-forest',
         Area = 'privileged-access',

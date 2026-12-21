@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdRodcDeniedGroupMember {
     <#
     .SYNOPSIS
-    ANSSI-AD-068: The Denied RODC Password Replication Group should keep its default members.
+    ANSSI-AD-068: The Denied RODC Password Replication Group should retain its default members.
 
     .DESCRIPTION
     Fails when the Denied RODC Password Replication Group (the domain SID followed by 572) lacks
@@ -36,7 +36,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.068',
-        Title = 'The Denied RODC Password Replication Group should keep its default members',
+        Title = 'The Denied RODC Password Replication Group should retain its default members',
         Product = 'ad',
         Feature = 'domain-controllers',
         Area = 'privileged-access',

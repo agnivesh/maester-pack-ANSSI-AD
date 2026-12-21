@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdAdminSdHolderPermission {
     <#
     .SYNOPSIS
-    ANSSI-AD-022: Only privileged principals should have dangerous rights on AdminSDHolder.
+    ANSSI-AD-022: Only privileged principals should control AdminSDHolder.
 
     .DESCRIPTION
     Fails when a principal outside the privileged set owns AdminSDHolder or holds a dangerous
@@ -32,7 +32,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.022',
-        Title = 'Only privileged principals should have dangerous rights on AdminSDHolder',
+        Title = 'Only privileged principals should control AdminSDHolder',
         Product = 'ad',
         Feature = 'permissions',
         Area = 'privileged-access',
