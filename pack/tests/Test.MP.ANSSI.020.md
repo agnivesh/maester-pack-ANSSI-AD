@@ -1,60 +1,26 @@
-﻿This test checks that every domain controller, writable or read-only, has authenticated itself within the last 45 days.
+﻿This test checks that every writable and read-only domain controller has authenticated within the last 45 days.
 
-Domain controllers must authenticate and change their password at least every 30 days. A domain controller that has not authenticated for a long time is out of sync with the domain: it no longer replicates, and its secrets and its state can no longer be trusted. Such a machine can also be a forgotten or abandoned domain controller that nobody patches or monitors.
+#### Why this matters
 
-#### What ANSSI says and how it rates the risk
+Domain controllers must authenticate and rotate their machine passwords at least every 30 days. A domain controller that has not authenticated for over 45 days is out of sync with the domain, no longer replicates, and may be an abandoned or unpatched server whose secrets and state can no longer be trusted.
 
-ANSSI states that domain controllers must authenticate and change their password at least every 30 days. One that has not authenticated for more than 45 days is out of sync and must be reinstalled or removed.
+#### Remediation
 
-ANSSI rates it level 1, and Maester rates it Critical to match: an out-of-sync domain controller's secrets and state can no longer be trusted, so it is treated with level 1 urgency.
+1. Reinstall or decommission any out-of-sync domain controller.
+2. When provisioning the computer account for a reinstalled domain controller, use `djoin` to avoid introducing an unintended `OWNER` control path on the computer object.
 
-#### Remediation action
+#### Scope and notes
 
-Out-of-sync domain controllers must be either reinstalled or removed.
+- **Severity:** Critical (ANSSI level 1).
+- **Evaluated scope:** Evaluates DCs of the collected domain (identified by primary group `516`/`521` or Configuration partition DC entries) and fails when `lastLogonTimestamp` is older than 45 whole days (the 45-day threshold absorbs the default 14-day `lastLogonTimestamp` replication delay and 30-day password cycle). Disabled DC accounts are still checked.
+- **Entra Kerberos exclusion:** Excludes Microsoft Entra Kerberos (`AzureADKerberos`) candidates when their SID matches the documented SCP (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`), as they never perform interactive/machine logons. Unmatched/unreadable cases follow the same fallback as ANSSI-AD-006.
+- **Skip / not-pass conditions:** Never passes if any DC lacks `lastLogonTimestamp` (fails with the unassessed count if another DC is inactive; skips otherwise). Skips if computers or DC entries are missing or no DC is found. Does not pass if List Object mode is enabled or unreadable (see [Methodology](../METHODOLOGY.md)). Result rows are prefixed with the domain from the object's DN.
 
-When reinstalling an out-of-sync domain controller, take care not to introduce a new OWNER control path that exposes its computer account. To avoid this, use the `djoin` utility to provision the computer account.
-
-#### How the test works
-
-The test finds the computer accounts of the domain controllers: the accounts whose primary group is Domain Controllers or Read-only Domain Controllers, and the accounts that a domain controller entry of the configuration partition points to through its server reference. It fails when the `lastLogonTimestamp` attribute of an account is more than 45 days old.
-
-It checks disabled accounts too: ANSSI's checkpoint does not exclude them. The result table shows
-whether each account is enabled, or `Unknown` when its enabled state was not read (its
-`userAccountControl` could not be read); that state does not change the verdict.
-
-The `lastLogonTimestamp` attribute is replicated with a delay of up to 14 days by default. The limit
-of 45 days absorbs this delay and the default change of the password every 30 days. The age in days
-is the number of whole days elapsed.
-
-A domain controller account cannot be assessed when it has no `lastLogonTimestamp`, which does not
-tell how long the controller has been inactive. The test never passes while such an account exists:
-it fails when another domain controller is inactive and gives the number of accounts that could not
-be assessed, and it is skipped otherwise.
-
-Only the domain controllers of the domain that was collected are evaluated.
-
-The test is skipped when the computer accounts or the domain controller entries of the configuration
-partition were not returned by the domain controller, and when no domain controller computer account
-is in the collected data.
-
-Microsoft Entra Kerberos (cloud Kerberos trust) creates a computer account that looks like a
-read-only domain controller with no server behind it, never logs on and has no entry in the sites.
-When such a candidate exists alongside other controllers, the pack reads the documented service
-connection point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`) and leaves the
-account out only when its SID matches (never by name), naming it in the result. If the LDAP
-search fails or the domain or candidate account SID cannot be read, the account is judged as a
-domain controller and the result says so; if no usable matching connection point is found, it
-remains in scope without a separate note.
-
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
-
-In List Object mode (third character of `dSHeuristics` is 1, which is not the default), a domain controller can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Inactive domain controllers](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_password_change_inactive_dc)
-- [Microsoft: Djoin](https://learn.microsoft.com/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/ff793312(v=ws.11))
-- [Microsoft: ms-DS-Logon-Time-Sync-Interval attribute, the replication interval of lastLogonTimestamp](https://learn.microsoft.com/windows/win32/adschema/a-msds-logontimesyncinterval)
+- [Microsoft Learn: Djoin](https://learn.microsoft.com/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/ff793312(v=ws.11))
+- [Microsoft Learn: ms-DS-Logon-Time-Sync-Interval attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-logontimesyncinterval)
 
 <!--- Results --->
 
