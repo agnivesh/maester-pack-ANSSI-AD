@@ -1,36 +1,22 @@
-﻿This test checks that the password of every trust account has been changed within the last year.
+﻿This test checks that the password of every inter-domain trust account (`$`) has been rotated within the last year.
 
-A trust account is the user account, whose name ends with a dollar sign, that holds the secret shared with the other side of a trust relationship. Between Microsoft environments the trust password is changed automatically, so an old password is not expected.
+#### Why this matters
 
-A trust password that has not changed for more than a year points to one of two situations: the trust relationship was deleted while its account remained, or the automatic password change of an active trust does not work. An abandoned account is not monitored by anyone, and an unrenewed trust password stays valid for as long as it is known. A party holding it could keep forging tickets that cross the trust.
+An inter-domain trust account holds the shared secret used to authenticate across a trust relationship. Between Microsoft domains this secret rotates automatically; a password older than one year indicates either an orphaned account from a deleted trust or a broken renewal process on an active trust, leaving an unmonitored or static secret that an attacker could use to forge inter-domain Kerberos tickets.
 
-#### Remediation action
+#### Remediation
 
-For each trust account listed in the results, find out which situation applies:
+For each trust account listed in the results:
 
-- **Deleted trust relationship:** the account remains while its trust relationship was removed. Delete the account manually.
-- **Active trust relationship:** trust passwords should be changed at least once a year, and that change must be automatic between Microsoft environments. Investigate why the automatic renewal does not happen.
+- **Deleted trust:** If the trust relationship no longer exists, delete the orphaned trust account manually.
+- **Active trust:** Investigate why automatic trust password rotation is failing (for example, connectivity or replication issues between domain controllers) and restore automatic renewal.
 
-#### How the test works
+#### Scope and notes
 
-The test reads the user accounts of the domain. A trust account is an account with `INTERDOMAIN_TRUST_ACCOUNT` (`0x800`) set in `userAccountControl`. It is reported when its `pwdLastSet` is more than one year old, or when the password was never set. Disabled trust accounts are reported too.
+- **Evaluated accounts:** Evaluates user objects with `INTERDOMAIN_TRUST_ACCOUNT` (`0x800`) set in `userAccountControl` (including disabled accounts) and reports those whose `pwdLastSet` is older than one year or never set. Results list never-set passwords first, then oldest first.
+- **Fail-closed behavior:** Skips if user accounts cannot be read or return an empty list (every domain has user accounts), or if `userAccountControl` is missing on an account (unless another stale trust account is found). See [Methodology](../METHODOLOGY.md) for List Object mode behavior.
 
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
-
-The results list the trust accounts whose password was never set first, then the oldest password
-first.
-
-If the read of the users fails, the domain controller returns nothing for them and the test is
-skipped. It does not pass on an empty list either: a domain always has user accounts, so the account
-that ran Maester may not be allowed to read them.
-
-A user account whose `userAccountControl` was not returned cannot be assessed, and it is never
-counted as compliant. When a stale trust account is found, the test fails and gives the number of
-accounts it could not assess; otherwise it is skipped.
-
-In List Object mode (third character of `dSHeuristics` is 1, which is not the default), a trust account can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Trust account passwords unchanged for more than a year](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_trusts_accounts)
 

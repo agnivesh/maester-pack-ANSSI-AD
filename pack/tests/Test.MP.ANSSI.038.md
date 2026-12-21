@@ -1,36 +1,24 @@
-﻿This test checks that the domain preparation of the domain is not at revision 15.
+﻿This test checks that the domain's `adprep /domainprep` revision is not `15`.
 
-Before a domain gets its first domain controller of a new Windows Server version, `adprep /domainprep` updates its permissions and records how far it got in the `revision` attribute of `CN=ActiveDirectoryUpdate,CN=DomainUpdates,CN=System`. The preparation shipped with Windows Server 2016 sets revision 15. ANSSI says this revision sets overly permissive entries for the Key Admins (RID 526) and Enterprise Key Admins (RID 527) groups, a control path to a full takeover of the domain. Microsoft documents that revision 16, delivered with Windows Server version 1709 and later, removes the Full Control entry of Enterprise Key Admins and grants it full control of the `msDS-KeyCredentialLink` attribute only.
+#### Why this matters
 
-#### Remediation action
+The Windows Server 2016 `adprep /domainprep` update (revision `15`) granted overly permissive rights on the domain root to the `Key Admins` (RID 526) and `Enterprise Key Admins` (RID 527) groups, creating a direct privilege-escalation path to full domain compromise. Microsoft corrected this in revision `16` (Windows Server version 1709 / Windows Server 2019 and later), limiting `Enterprise Key Admins` to `msDS-KeyCredentialLink` only.
 
-ANSSI recommends a domain preparation of at least revision 16. Run the preparation again from a Windows Server installation medium of version 1709 or later (Windows Server 2019, for example): `adprep /forestprep`, then `adprep /domainprep`. This only updates the directory; ANSSI notes that it does not require upgrading the domain controllers or raising the functional levels. Afterwards, check that the revision reads 16 or higher.
+#### Remediation
 
-#### How the test works
+Run `adprep /forestprep` followed by `adprep /domainprep` from Windows Server 1709, 2019, or later installation media, and verify that `revision` on `CN=ActiveDirectoryUpdate,CN=DomainUpdates,CN=System` reads `16` or higher. Per ANSSI, running `adprep` updates directory permissions without requiring domain controller OS upgrades or functional-level changes.
 
-Maester does not collect this object, so the pack reads it itself with one read-only LDAP search:
-`CN=ActiveDirectoryUpdate,CN=DomainUpdates,CN=System` of the domain naming context, attribute
-`revision`. The test fails when the revision is 15 and passes for any other revision: higher
-revisions carry the correction, and lower ones come from older Windows Server versions, before the
-Key Admins groups existed.
+#### Scope and notes
 
-The search uses the same domain controller and the same TLS mode as Maester's connection, and binds
-with no credential, as the identity that runs Maester. The result names that identity. When Maester
-was given a credential, the pack cannot use it: it reads as the identity that runs Maester, whose
-read access can differ, and the result says so.
+- **Evaluated attribute:** Reads `revision` on `CN=ActiveDirectoryUpdate,CN=DomainUpdates,CN=System` in the domain naming context. Fails only when `revision` is `15`; passes for `16+` (fixed) and `<15` (predates the Key Admins groups).
+- **No ACL inspection:** Follows ANSSI by checking the revision number alone—a revision `15` domain whose domain root ACLs were manually cleaned up still fails, and other domains in the forest are not checked here.
+- **Fail-closed behavior:** Uses the pack's read-only LDAP fallback; skips if the search fails, the object is missing, or `revision` is missing or non-numeric. See [Methodology](../METHODOLOGY.md) for LDAP fallback and credential caveat details.
 
-The test follows ANSSI, which judges the revision alone. It does not read the permissions of the
-domain root, so a domain at revision 15 whose excess entries were removed by hand still fails, and it
-does not check the domains of the rest of the forest.
-
-The test does not pass on data it could not read: it is skipped and gives the reason when the
-search fails, the object is not found, or its `revision` is missing or not a number.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Bad Active Directory versions](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_adupdate_bad)
-- [Microsoft: Domain-wide schema updates](https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/domain-wide-updates)
-- [Microsoft: adprep](https://learn.microsoft.com/windows-server/administration/windows-commands/adprep)
+- [Microsoft Learn: Domain-wide schema updates](https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/domain-wide-updates)
+- [Microsoft Learn: adprep](https://learn.microsoft.com/windows-server/administration/windows-commands/adprep)
 
 <!--- Results --->
 

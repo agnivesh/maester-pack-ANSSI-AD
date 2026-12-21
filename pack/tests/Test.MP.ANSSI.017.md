@@ -1,48 +1,28 @@
-﻿This test checks that the forest functional level is at least Windows Server 2016.
+﻿This test checks that the forest functional level is at least Windows Server 2016 (level 7).
 
-Functional levels are set at the forest and at the domain level, and each level turns on security features of Active Directory. A low functional level deprives the forest of these features. The levels are numbered from 0 (Windows 2000) to 7 (Windows Server 2016), and each one brings:
+#### Why this matters
 
-- level 2 (Windows Server 2003): forest trusts and read-only domain controller (RODC) support;
-- level 3 (Windows Server 2008): modern cryptographic algorithms such as AES, and DFS replication (DFSR) for the SYSVOL share;
-- level 4 (Windows Server 2008 R2): the Active Directory Recycle Bin, which protects objects against accidental deletion;
-- level 5 (Windows Server 2012): advanced Kerberos features such as compound authentication and claims;
-- level 6 (Windows Server 2012 R2): authentication policies, authentication policy silos and the Protected Users group;
-- level 7 (Windows Server 2016): an upgraded smart card logon security and Privileged Identity Management (PIM) trust relationships between forests.
+Active Directory functional levels gate core security capabilities such as AES Kerberos encryption and DFSR SYSVOL replication (2008), AD Recycle Bin (2008 R2), Kerberos claims and compound authentication (2012), Protected Users and authentication policy silos (2012 R2), and enhanced smart card logon and PIM trusts (2016). Running below Windows Server 2016 deprives the forest of these protections.
 
-#### Severity levels
+#### Remediation
 
-In the Maester report the severity of this test is always Critical, the most severe level it can raise (Maester 3.0 uses the declared severity for the whole test). The Severity column of the results shows the level of each finding.
-
-The severity depends on the forest functional level. The result table shows the severity that applies to each finding.
-
-| Forest functional level | ANSSI level | Severity |
-| --- | --- | --- |
-| Below Windows Server 2008 R2 (level 4) | 1 | Critical |
-| Below Windows Server 2012 R2 (level 6) | 3 | Medium |
-| Below Windows Server 2016 (level 7) | 4 | Low |
-
-#### Remediation action
-
-Raise the functional levels to the highest value that all domain controllers support. To raise a domain functional level, all of its domain controllers must run an operating system that supports the desired level. To raise the forest functional level, all of its domains must first be at the same level or higher.
+Verify application compatibility (such as the Exchange Server supportability matrix), upgrade any legacy domain controllers, raise each domain's functional level, and then raise the forest functional level:
 
 ```powershell
 Set-ADDomainMode -Identity <domain> -DomainMode Windows2016Domain
 Set-ADForestMode -Identity <forest> -ForestMode Windows2016Forest
 ```
 
-Before raising a level, check the compatibility of the third-party software with the target level. The Exchange Server supportability matrix is an example of software that can limit the supported functional levels.
+#### Scope and notes
 
-#### How the test works
+- **Severity mapping:** The test reports overall severity **Critical** in Maester, with per-finding severity based on the forest functional level:
+  - **Critical (ANSSI 1):** Below Windows Server 2008 R2 (level 4).
+  - **Medium (ANSSI 3):** Below Windows Server 2012 R2 (level 6).
+  - **Low (ANSSI 4):** Below Windows Server 2016 (level 7).
+- **Pass condition & display:** Passes at level 7 (Windows Server 2016) or higher, including Windows Server 2025. The domain functional level is shown for reference, and the `Domain` column displays the forest root domain.
+- **Fail-closed behavior:** Skips if forest data or its functional level is missing.
 
-The test reads the forest functional level from the collected data and compares it with the thresholds above. The test passes when the forest is at level 7 (Windows Server 2016) or higher, which includes Windows Server 2025. The functional level of the domain is shown for information.
-
-When the forest data was not returned by the domain controller, or its functional level is not in
-the collected data, the test is skipped because the level is unknown.
-
-The functional level belongs to the whole forest, so the Domain column of the result table shows
-the forest root domain.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Insufficient forest and domains functional levels](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_functional_level)
 - [Microsoft Learn: Active Directory Domain Services functional levels](https://learn.microsoft.com/windows-server/identity/ad-ds/active-directory-functional-levels)

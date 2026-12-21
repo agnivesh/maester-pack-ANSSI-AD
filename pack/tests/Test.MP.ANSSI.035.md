@@ -1,48 +1,30 @@
-﻿This test checks that every outbound trust relationship from the domain to a domain outside of the forest is quarantined, which means SID filtering is enabled on the trust.
+﻿This test checks that every outbound or bidirectional external trust to a domain outside the forest has SID filtering (quarantine) enabled.
 
-An outbound trust means the local domain trusts the other domain, so the accounts of the trusted domain can be granted access to resources of the local domain. This extends the security boundary of the local domain to include the trusted domain. Quarantine, also called SID filtering, keeps that boundary under control: it prevents users of the trusted domain from presenting the identity of a user of another domain. It must be enabled on each relevant trust relationship individually.
+#### Why this matters
 
-Without quarantine, an attacker having compromised the trusted domain can spoof any user or computer of the local domain, except accounts with a RID lower than 1000 (built-in accounts and groups). This attacker can therefore access every resource of the local domain. If a dangerous control path is exposed to any "spoofable" account (virtually any account other than the built-in ones), the attacker could also escalate privileges up to "Domain Admins" and compromise the entire forest.
+An outbound trust allows accounts from the trusted domain to access resources in the local domain. Without SID filtering (`QUARANTINED_DOMAIN`), an attacker who compromises the trusted domain can forge SIDs (such as SID History) to spoof any account in the local domain with a RID >= 1000 and, if any dangerous control path is exposed to such accounts, escalate privileges to Domain Admins.
 
-#### Remediation action
+#### Remediation
 
-Enable quarantine on each trust relationship listed in the results:
+Enable quarantine on each listed trust relationship (first confirm no active migration depends on SID history across the trust, as SID filtering strips non-native SIDs):
 
-```
+```cmd
 netdom trust <local domain> /domain:<external trusted domain> /Quarantine:yes
 ```
 
-Setting up outbound trust relationships to domains with a lower trust level is strongly discouraged. Remove trust relationships that are no longer needed.
+Remove any external trusts that are no longer needed, and avoid establishing outbound trusts to lower-trust domains.
 
-Before enabling quarantine, confirm that no ongoing migration relies on SID history across the trust. SID filtering discards the SIDs that do not belong to the trusted domain, including SID history.
+#### Scope and notes
 
-#### How the test works
+- **Evaluated trusts:** Reports outbound or bidirectional (`trustDirection` `2` or `3`) Windows domain trusts (`trustType` `1` or `2`) where `trustAttributes` lacks `QUARANTINED_DOMAIN` (`0x4`), `WITHIN_FOREST` (`0x20`), and `FOREST_TRANSITIVE` (`0x8`).
+- **Exclusions & edge cases:** Forest trusts are evaluated by `MP.ANSSI.036`; MIT and DCE realm trusts carry no SIDs. Legacy intra-forest trusts missing `WITHIN_FOREST` are reported so their flags can be corrected.
+- **Fail-closed behavior:** Passes when the domain has no trusts; skips if trust objects cannot be read or lack `trustDirection`, `trustType`, or `trustAttributes` (unless another trust fails). See [Methodology](../METHODOLOGY.md) for List Object mode behavior.
 
-The test reads the trust objects of the domain and reports a trust relationship when all of the following apply:
-
-- The trust is outbound or bidirectional (`trustDirection` is 2 or 3): the local domain trusts the other domain.
-- The trust is to a Windows domain (`trustType` is 1 or 2). MIT and DCE realm trusts carry no SIDs.
-- The trust is not quarantined: `QUARANTINED_DOMAIN` (`0x4`) is not set in `trustAttributes`.
-- The trust is not within the forest: `WITHIN_FOREST` (`0x20`) is not set in `trustAttributes`.
-- The trust is not a forest trust: `FOREST_TRANSITIVE` (`0x8`) is not set in `trustAttributes`. Forest trusts are filtered by default and are not evaluated by this test.
-
-Each trust relationship type is defined by flags set within some LDAP attributes of the trust object. In some cases, particularly with legacy forests, internal trust relationships may not bear the `WITHIN_FOREST` flag. These relationships are reported by this test. If a reported trust is internal to the forest, its flags must be corrected on the trust object.
-
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
-
-The test passes when the domain has no trust relationship. If the read of the trusts fails, the
-domain controller returns nothing for them and the test is skipped.
-
-A trust relationship whose `trustDirection`, `trustType` or `trustAttributes` was not returned
-cannot be assessed, and is never counted as filtered. When another trust is reported, the test fails
-and gives the number of trusts it could not assess; otherwise it is skipped.
-
-In List Object mode (third character of `dSHeuristics` is 1, which is not the default), a trust can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Unfiltered outbound domain trust relationship](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_trusts_domain_notfiltered)
-- [MS-ADTS: trustAttributes](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/e9a2d23c-c31e-4a6f-88a0-6646fdb51a3c)
+- [Microsoft Learn: netdom trust](https://learn.microsoft.com/windows-server/administration/windows-commands/netdom-trust)
+- [Microsoft Learn: MS-ADTS trustAttributes](https://learn.microsoft.com/openspecs/windows_protocols/ms-adts/e9a2d23c-c31e-4a6f-88a0-6646fdb51a3c)
 
 <!--- Results --->
 
