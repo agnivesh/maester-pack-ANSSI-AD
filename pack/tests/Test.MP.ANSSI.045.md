@@ -1,37 +1,32 @@
-﻿This test checks that the password of the krbtgt account has been changed within the last year.
+﻿This test checks that the domain's `krbtgt` account password has been changed within the last year (365 days).
 
-The krbtgt account is the Kerberos infrastructure account of the domain. Its key is used by every domain controller, as a key distribution center, to encrypt and sign the Ticket Granting Tickets (TGTs) it issues. Unlike other accounts, the krbtgt account does not change its password automatically.
+#### Why this matters
 
-An attacker who takes over the krbtgt account can forge TGTs, known as golden tickets, and then authenticate to any resource of the domain (server, workstation and so on) with full administrative privileges, in a more or less stealthy way. The krbtgt secrets can also be extracted from a copy of the account database, for instance one taken by a former administrator, during an audit or for a password strength assessment. A malicious user can then compromise all Active Directory services many years after the copy was made, for as long as the password has not been changed.
+The `krbtgt` account key encrypts and signs every Ticket Granting Ticket (TGT) issued by domain controllers, and unlike computer accounts, its password never rotates automatically. If an attacker obtains the `krbtgt` hash (for example, via DCSync or an old NTDS.dit backup), they can forge **Golden Tickets** to impersonate any user with full administrative privileges for as long as that password remains valid.
 
-#### Remediation action
+#### Remediation
 
-Change the krbtgt password manually and periodically, so that the Kerberos keys used to encrypt TGTs are renewed.
+Rotate the `krbtgt` password **twice** in a row, because Active Directory retains both the current and previous `krbtgt` keys in password history; a single reset leaves the prior key valid for forging TGTs.
 
-The change must be carried out twice in a row to effectively prevent the use of previous passwords, because the current and the previous password are both valid at any time. Only do it in an environment where domain controller replication works and is healthy, and leave enough time between the two changes for the new value to replicate to all domain controllers. If the Microsoft script is not used, wait 24 hours between the two changes.
+1. Verify that Active Directory replication is healthy across all domain controllers.
+2. Perform the first password reset (via **Active Directory Users and Computers** or Microsoft's `New-KrbtgtKeys.ps1` script).
+3. Wait for the change to replicate to all domain controllers **and** wait longer than your maximum Kerberos TGT lifetime (10 hours by default; waiting **24 hours** is recommended when not using `New-KrbtgtKeys.ps1`) so existing legitimate TGTs expire naturally.
+4. Perform the second password reset to purge the old key from password history.
 
-ANSSI recommends the script provided by Microsoft, New-KrbtgtKeys.ps1. Its repository has since been archived. An alternative strategy is to change the password once every 6 months, which revokes all previous passwords every year.
+Alternatively, rotating the `krbtgt` password once every 6 months ensures all prior keys are invalidated within a year.
 
-#### How the test works
+#### Scope and notes
 
-The test reads the user accounts of the domain and finds the account whose SID ends with the relative identifier 502, which is the krbtgt account even when it has been renamed. It fails when the `pwdLastSet` of that account is more than one year old, or when the password was never set.
+- **Account identification:** Identifies the domain `krbtgt` account by relative ID (`-502`), so renamed `krbtgt` accounts are still evaluated, and fails if `pwdLastSet` is missing or older than 365 whole days.
+- **RODC exclusions:** Only the domain's `krbtgt` account (`-502`) is evaluated; Read-Only Domain Controller accounts (`krbtgt_<number>`) are excluded from this check.
+- **Fail-closed on missing data:** If the `krbtgt` account or user accounts cannot be read (every domain has a `-502` account), the check skips rather than passing.
+- **Multi-domain forests:** Each run evaluates the scanned domain (or reports the oldest change if multiple domains appear in the snapshot); see [Methodology](../METHODOLOGY.md) for multi-domain guidance.
 
-Only the krbtgt account of the domain is evaluated. The accounts of read-only domain controllers (`krbtgt_<number>`) are not.
-
-The age in days is the number of whole days elapsed. When the collected data holds the krbtgt
-accounts of several domains, a passing result gives the oldest change.
-
-When no account with this relative identifier is in the collected data, the test is skipped because
-the age of the password is unknown: every domain has a krbtgt account, so the account that collected
-the data may not be allowed to read it. The test is also skipped when the user accounts were not
-returned by the domain controller.
-
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Krbtgt account password unchanged for more than a year](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_krbtgt)
-- [Microsoft New-KrbtgtKeys.ps1 (archived repository)](https://github.com/microsoftarchive/New-KrbtgtKeys.ps1)
+- [Microsoft: AD Forest Recovery — Resetting the krbtgt password](https://learn.microsoft.com/windows-server/identity/ad-ds/manage/forest-recovery-guide/ad-forest-recovery-resetting-the-krbtgt-password)
+- [Microsoft: New-KrbtgtKeys.ps1 (archived repository)](https://github.com/microsoftarchive/New-KrbtgtKeys.ps1)
 
 <!--- Results --->
 
