@@ -8,7 +8,7 @@ Domain controllers automatically rotate their machine account password every 30 
 
 1. Verify on the affected domain controller that `HKLM\System\CurrentControlSet\Services\Netlogon\Parameters\DisablePasswordChange` is `0` or absent and `MaximumPasswordAge` is `30` (and not overridden by GPO).
 2. Confirm the `NETLOGON` service is running (`sc.exe query netlogon`).
-3. Verify the secure channel and password synchronization (`nltest /SC_VERIFY:<DomainName>`), which should return `0 0x0 NERR_Success`.
+3. Verify the secure channel and password synchronization (`nltest /SC_VERIFY:<DomainName>`, where `<DomainName>` is the NetBIOS name of the domain), which should return `0 0x0 NERR_Success`.
 
 #### Scope and notes
 

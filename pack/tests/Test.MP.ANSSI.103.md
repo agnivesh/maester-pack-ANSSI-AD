@@ -19,13 +19,16 @@ An issuance policy OID in Active Directory can be linked to a group via `msDS-OI
 - **AMA group-scope caveat:** Microsoft requires a universal security group with no members for `msDS-OIDToGroupLink`; whether a non-universal or distribution group link takes effect is unverified, so it remains a finding with a scope/type note. Group membership is not checked.
 - **Lab-verification caveat:** Default Windows Server 2022/2025 behavior and whether all default OID objects return `msPKI-Cert-Template-OID` are not yet confirmed in a lab; the default published template list is inferred from later CAs and not confirmed in a lab.
 - **Not checked:** Permissions to modify OID objects, `msDS-OIDToGroupLink`, or the linked groups; CA-level request permissions; permissions held by the linked group.
-- **Skip / not-pass conditions:** Does not pass if templates/CAs/OIDs hide their class, permissions, or key attributes (such as `msPKI-Cert-Template-OID` or non-DN `msDS-OIDToGroupLink`), if a CA returns no `certificateTemplates` while an enrollable/unread template is unpublished, or if List Object mode is enabled or unreadable. Passes if `CN=Enrollment Services` is readable and empty; skips on search failure. See [Methodology](../METHODOLOGY.md) for LDAP fallback and privileged group resolution.
+- **Skip / not-pass conditions:**
+  - *Unread attributes & unlinked policies:* An attribute omitted because the identity cannot read it is treated as unset; an issuance policy OID not found under `CN=OID` is treated as unlinked (matching DC behavior).
+  - *Does not pass (skips if no finding; fails with counts if a finding exists):* When `CN=Enrollment Services` is missing or hides its class, when templates/CAs/OIDs (excluding the `CN=OID` container itself) hide their class, permissions, or key attributes (such as `msPKI-Cert-Template-OID` or non-DN `msDS-OIDToGroupLink`), when a CA returns an open/empty `certificateTemplates` list while an enrollable or unread template is unpublished, or when List Object mode (`dSHeuristics` 3rd char = `1`) is enabled or the Configuration partition is not returned (absent `dSHeuristics` passes with a note).
+  - *Pass / skip:* Passes if `CN=Enrollment Services` is readable with its class and empty (or no matching template is enrollable); skips on search failure or ambiguous-only group findings. See [Methodology](../METHODOLOGY.md) for LDAP fallback and privileged group resolution.
 
 #### References
 
 - [SpecterOps: ADCS ESC13 Abuse Technique](https://specterops.io/blog/2024/02/14/adcs-esc13-abuse-technique/)
 - [Microsoft Learn: ms-DS-OIDToGroup-Link attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-oidtogrouplink)
-- [Microsoft Learn: Credential Guard, additional mitigations (authentication mechanism assurance)](https://learn.microsoft.com/windows/security/identity/protection/credential-guard/additional-mitigations)
+- [Microsoft Learn: Credential Guard, additional mitigations (authentication mechanism assurance)](https://learn.microsoft.com/windows/security/identity-protection/credential-guard/additional-mitigations)
 - [PKI Solutions: Object identifiers in PKI](https://www.pkisolutions.com/object-identifiers-oid-in-pki/)
 
 <!--- Results --->

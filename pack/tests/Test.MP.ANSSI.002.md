@@ -6,7 +6,7 @@ A certificate template defines what an enterprise certification authority (CA) i
 
 #### Remediation
 
-1. Open the Certificate Templates console (`certtmpl.msc`), `pkiview.msc`, ADSI Edit, or use `dsacls` to inspect the reported templates, starting with those published by a CA.
+1. Open the Certificate Templates console (`certtmpl.msc`), ADSI Edit (`adsiedit.msc`), or use `dsacls` to inspect the reported templates, starting with those published by a CA.
 2. Remove the non-privileged owner or dangerous ACEs listed in the result and restore default permissions for the `PKI-Certificate-Template` class.
 3. Ensure only administrators own and can modify certificate templates; grant other accounts only Read and, where required, Enroll or Autoenroll permissions.
 

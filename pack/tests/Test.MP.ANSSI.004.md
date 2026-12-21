@@ -6,8 +6,8 @@ CA certificates stored in the Configuration partition (Root CAs, AIA objects, `N
 
 #### Remediation
 
-1. For any active CA with a weak certificate, revoke the weak certificate, issue a replacement using an up-to-date library with at least a 2048-bit RSA key (or elliptic curve key), public exponent >= 65537, and a SHA-2 signature, then reissue dependent certificates.
-2. Back up each container before modifying it, then remove expired or decommissioned CA certificates using Enterprise PKI (`pkiview.msc`, Manage AD Containers) or, for `NTAuthCertificates`:
+1. For any active CA with a weak certificate, revoke the weak certificate, generate a new CA key pair and certificate using an up-to-date cryptographic library (at least 2048-bit RSA with public exponent >= 65537, or an elliptic curve key, signed with SHA-2), update the CA object (`certificationAuthority` / `pKIEnrollmentService`), and reissue dependent certificates.
+2. Back up each container before modifying it, then remove expired or decommissioned CA certificates from `Certification Authorities`, `AIA`, `Enrollment Services` (`pKIEnrollmentService`), or `NTAuthCertificates` using Enterprise PKI (`pkiview.msc`, Manage AD Containers), ADSI Edit, or for `NTAuthCertificates`:
 
 ```cmd
 certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,CN=Configuration,DC=contoso,DC=com?cACertificate?base?objectclass=certificationAuthority"
@@ -19,7 +19,9 @@ certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=
 - **Evaluated scope:** Reads `objectClass` and `cACertificate` (as bytes) under `CN=Services` for `certificationAuthority` and `pKIEnrollmentService`, plus `(objectClass=*)` under `CN=Public Key Services` to catch objects hiding their class. Evaluates expired certificates too; skips 0- or 1-byte placeholders. Elliptic curve keys are judged by signature algorithm only.
 - **Not checked:** User certificates, key recovery agent certificates, certificates only on CA servers or deployed via GPO, and certificate revocation status.
 - **Access & evaluation caveats:** Uses the pack's LDAP fallback (ignores `Connect-Maester` credentials; see [Methodology](../METHODOLOGY.md)). Each result row starts with the domain extracted from the object's distinguished name.
-- **Skip / not-pass conditions:** Does not pass (skips if no weak certificate is found; fails with counts if one is) when `certificationAuthority` or `pKIEnrollmentService` objects lack readable `cACertificate`, when objects under `CN=Public Key Services` hide their class without a readable `cACertificate`, or when List Object mode is enabled or unreadable. Objects hiding their class outside `CN=Public Key Services` or under `CN=Certificate Templates` without `cACertificate` are not detected. Skips on search failure or missing Configuration partition; passes if no CA certificates exist.
+- **Detection limits:** Objects hiding their class outside `CN=Public Key Services`, or under `CN=Certificate Templates` without a readable `cACertificate`, are not detected; these limits are noted rather than blocking a pass.
+- **Skip conditions:** Skips on LDAP search failure, missing Configuration partition, or when no weak certificate is found and `certificationAuthority` / `pKIEnrollmentService` objects lack readable `cACertificate`, objects under `CN=Public Key Services` hide their class without a readable `cACertificate`, or List Object mode is enabled (`dSHeuristics` 3rd char = `1`) or the Configuration partition is not returned (absent `dSHeuristics` passes with a note).
+- **Fail & pass conditions:** Fails whenever any weak certificate is found, including the unassessed count if some objects could not be read. Passes if no weak certificate is found and no unreadable objects or List Object gaps exist (including when no CA certificates exist).
 
 #### References
 

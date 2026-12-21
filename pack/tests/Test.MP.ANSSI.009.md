@@ -10,6 +10,7 @@ Resource-based constrained delegation is controlled on the target object via `ms
 
 ```powershell
 Get-ADComputer <COMPUTER> -Properties PrincipalsAllowedToDelegateToAccount
+Get-ADUser <USER> -Properties PrincipalsAllowedToDelegateToAccount
 ```
 
 2. Clear `msDS-AllowedToActOnBehalfOfOtherIdentity` on each reported computer account (or use `Set-ADUser` for user/`krbtgt` accounts):
@@ -22,9 +23,9 @@ Set-ADComputer <COMPUTER> -PrincipalsAllowedToDelegateToAccount $null
 
 - **Evaluated scope:** Checks computer accounts of DCs/RODCs, `krbtgt` / `krbtgt_<digits>` accounts, and privileged accounts (resolved as in ANSSI-AD-015 / [Methodology](../METHODOLOGY.md)) for at least one effective Allow ACE in `msDS-AllowedToActOnBehalfOfOtherIdentity` (empty or deny-only DACLs are ignored). Allowed principals are resolved from Users, Computers, Groups, and well-known SIDs, falling back to raw SIDs.
 - **Sibling boundaries & not checked:** Does not check constrained delegation on source accounts (ANSSI-AD-008, ANSSI-AD-010), unconstrained delegation (ANSSI-AD-011), or sensitive servers not in privileged groups (such as CAs or admin servers).
-- **Child-domain & forest-root limits:** Evaluates only the collected domain. In a child domain, forest-root Enterprise Admins members are not known locally—run the pack against the forest root domain too (accounts in the child domain privileged only through root Enterprise Admins are flagged as unfollowed on the root run).
+- **Child-domain & forest-root limits:** Evaluates only the collected domain; domain controllers and accounts of other forest domains are not checked (a pass states this boundary). In a child domain, forest-root `Enterprise Admins` members are not known locally—run the pack against the forest root domain too (the child-domain run does not judge them, and the root-domain run does not pass when child-domain accounts are privileged only through root `Enterprise Admins`).
 - **Access & evaluation caveats:** Uses the pack's LDAP fallback (ignores `Connect-Maester` credentials; see [Methodology](../METHODOLOGY.md)). An identity unable to read `msDS-AllowedToActOnBehalfOfOtherIdentity` sees no objects with the attribute.
-- **Skip / not-pass conditions:** Skips if computers/DC entries are missing, no DC is found, the LDAP search fails, privileged account resolution is incomplete while other objects have the attribute, or objects with the attribute cannot be assessed (missing `sAMAccountName` on non-DCs, unparseable descriptor bytes, or Allow ACEs potentially cancelled by an earlier group Deny ACE) when no finding is otherwise reported (fails with counts if another finding exists). Does not pass if List Object mode is enabled or unreadable (see [Methodology](../METHODOLOGY.md)).
+- **Skip / not-pass conditions:** Skips if computers/DC entries are missing, no DC is found, the LDAP search fails, privileged account resolution is incomplete while other objects have the attribute, or objects with the attribute cannot be assessed (missing `sAMAccountName` on non-DCs, unparseable descriptor bytes, or Allow ACEs potentially cancelled by an earlier group Deny ACE) when no finding is otherwise reported (fails with counts if another finding exists). Does not pass when List Object mode is enabled (`dSHeuristics` 3rd char = `1`) or the Configuration partition is not returned (absent `dSHeuristics` passes with a note; see [Methodology](../METHODOLOGY.md)).
 
 #### References
 
