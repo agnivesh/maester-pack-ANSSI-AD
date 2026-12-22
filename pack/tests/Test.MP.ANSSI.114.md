@@ -25,7 +25,7 @@ Set-ADDefaultDomainPasswordPolicy -Identity <domain> `
 
 #### Scope and notes
 
-- Maester does not collect `lockoutThreshold`, `lockoutDuration`, or `lockOutObservationWindow`, so the pack reads all four attributes (`lockoutThreshold`, `minPwdLength`, `lockoutDuration`, `lockOutObservationWindow`) in one Base-scope read-only LDAP search on the domain root as the identity running Maester.
+- Maester's `Domain` snapshot includes `lockoutThreshold`, `lockoutDuration`, and `minPwdLength`, but does not include `lockOutObservationWindow`; the check reads all four policy attributes (`lockoutThreshold`, `minPwdLength`, `lockoutDuration`, `lockOutObservationWindow`) together via a single Base-scope read-only LDAP query on the domain naming context as the identity running Maester.
 - If `Domain` or `ProtocolEvidence` is missing, the LDAP search fails, no domain root is returned, or `lockoutThreshold` or `minPwdLength` is missing or unparseable, the test skips fail-closed.
 - Fine-grained password policies (PSOs) are out of scope for this domain-root check; privileged-account password policies are evaluated by `MP.ANSSI.050`.
 - The built-in `Administrator` account (RID 500) is exempt from account lockout by default unless **Allow Administrator account lockout** (`pwdProperties` bit `8`, `DOMAIN_LOCKOUT_ADMINS`) is enabled.
