@@ -224,7 +224,7 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
 
             Test-MtAnssiAdGroupNestingLoop | Should -Be $Expected
             Should -Invoke @script:detail -ParameterFilter {
-                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+                "$Result$SkippedCustomReason" -match 'List Object mode is enabled'
             }
         }
 
@@ -233,16 +233,16 @@ Describe 'Test-MtAnssiAdGroupNestingLoop' {
 
             Test-MtAnssiAdGroupNestingLoop | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'Maester did not return the configuration'
+                $SkippedCustomReason -match 'Maester did not return the Configuration partition'
             }
         }
 
-        It 'passes and says so when dSHeuristics returned no value' {
+        It 'passes without a List Object note when dSHeuristics returned no value' {
             Use-Ad -DsHeuristics ''
 
             Test-MtAnssiAdGroupNestingLoop | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'dSHeuristics returned no'
+                $Result -notmatch 'List Object mode'
             }
         }
     }

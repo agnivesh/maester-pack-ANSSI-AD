@@ -192,7 +192,8 @@ Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
         Test-MtAnssiAdPrivilegedMemberPermission | Should -Be $false
 
         $row = "\| CN=$On,CN=Users \| [^|]* \| $Right \| $Level"
-        Assert-Detail -Result "^1 dangerous[\s\S]*$row" -Severity $Level -Without 'bob'
+        Assert-Detail -Result "^\*\*1 non-privileged permission\(s\) found\*\*[\s\S]*$row" `
+            -Severity $Level -Without 'bob'
     }
 
     It 'is skipped when <Name>' -ForEach @(
@@ -247,8 +248,8 @@ Describe 'Test-MtAnssiAdPrivilegedMemberPermission' {
     }
 
     It 'speaks once of List Object mode: "<Value>" gives <Want>' -ForEach @(
-        @{ Value = '001'; Want = $null; Like = 'List Object mode is on' }
-        @{ Value = ''; Want = $true; Like = 'dSHeuristics returned no value' }
+        @{ Value = '001'; Want = $null; Like = 'List Object mode is enabled' }
+        @{ Value = ''; Want = $true; Like = 'No non-privileged principals' }
     ) {
         Use-Target
         $script:fixtureState.Configuration = [PSCustomObject]@{ DsHeuristics = $Value }

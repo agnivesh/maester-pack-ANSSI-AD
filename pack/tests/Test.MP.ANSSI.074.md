@@ -1,49 +1,30 @@
-﻿This test checks that the domain rotates the passwords of accounts that require a smart card.
+﻿Checks that `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is set to `TRUE` on the domain root so that passwords of smart-card-required accounts are configured to expire and roll automatically.
 
-An account with the "Smart card is required for interactive logon" option (`SMARTCARD_REQUIRED`) gets a random password hash when the option is set, and the user never types a password. Unless the domain rotates it, that hash never changes. An attacker who steals the hash can use it for as long as the account exists. When the `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` attribute of the domain root is TRUE, the domain controllers give these accounts a new random password when it expires under the password policy.
+#### Why this matters
 
-#### Remediation action
+When an account has `Smart card is required for interactive logon` (`SMARTCARD_REQUIRED`) enabled, its NTLM/Kerberos password hash is randomized once and—by default—never expires or rotates. If `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is `FALSE` or unset, an attacker who obtains that static hash (for example, from an `NTDS.dit` dump or DCSync) retains valid NTLM/Kerberos credentials indefinitely, even though the user signs in with a smart card.
 
-Set the attribute on the root of each domain, even if smart cards are not used yet. In Active Directory Administrative Center, open the properties of the domain and select "Enable rolling of expiring NTLM secrets during sign on for users who are required to use Windows Hello for Business or smart card for interactive logon", or run:
+#### Remediation
 
-```powershell
-Set-ADObject -Identity (Get-ADDomain).DistinguishedName `
-    -Replace @{ 'msDS-ExpirePasswordsOnSmartCardOnlyAccounts' = $true }
-```
+1. Ensure the domain functional level is **Windows Server 2016** (level `7`) or higher (`MP.ANSSI.017` reports the current functional level).
+2. Enable automatic password expiration and rolling for smart-card-only accounts via PowerShell:
+   ```powershell
+   Set-ADDomain -Identity (Get-ADDomain).DistinguishedName -PublicKeyRequiredPasswordRolling $true
+   ```
+   (Or set `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` to `TRUE` on the domain naming context root using `Set-ADObject`.)
 
-The attribute takes effect only at the Windows Server 2016 domain functional level or above. Microsoft enables it by default in new domains; domains raised from a lower level need the change.
+#### Scope and notes
 
-#### How the test works
+- **Read-only LDAP query:** Maester does not collect `msDS-ExpirePasswordsOnSmartCardOnlyAccounts`, so the pack queries the domain naming context root (`Base` scope, filter `(objectClass=domainDNS)`, attributes `msDS-Behavior-Version` and `msDS-ExpirePasswordsOnSmartCardOnlyAccounts`) as the scanning identity per [Methodology](../METHODOLOGY.md).
+- **Password-policy limitation:** This check reads only the domain root's `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` attribute and reads neither individual accounts nor their password policies. A `TRUE` setting enables rolling, but the account's effective password policy determines when its password expires, so a pass does not confirm that every smart-card account's password will roll.
+- **Fail-closed evaluation:** Fails if `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is `FALSE`, holds any value other than `TRUE`, or is not set/unreadable (an identity lacking read permission sees it as unset and fails rather than passing).
+- **Skip conditions:** Skips if the domain is missing from Maester's snapshot, the domain-root read fails or returns no entry, `msDS-Behavior-Version` is missing or non-numeric, or the domain functional level is below Windows Server 2016 (level `7`, where the attribute does not take effect).
 
-Maester does not collect the attribute, so the pack reads it from the domain root with one
-read-only LDAP search: base scope on the domain naming context, filter `(objectClass=domainDNS)`,
-attributes `msDS-Behavior-Version` (the domain functional level) and
-`msDS-ExpirePasswordsOnSmartCardOnlyAccounts`. The search uses the domain controller and the TLS
-mode of Maester's connection and binds with no credential, as the identity that runs Maester; the
-result names that identity. When Maester was given a credential, the pack cannot use it, and the
-result says so.
-
-The test passes when the attribute is TRUE, and fails when it is FALSE, holds another value, or is
-not set. An identity that cannot read the attribute sees it as not set: the test then fails, it
-does not pass.
-
-The test does not look for accounts that require a smart card, and it does not check the password
-policy that decides when their passwords expire.
-
-The test does not pass on data it could not read. It is skipped when:
-
-- Maester did not return the domain;
-- the read of the domain root fails, or returns no entry (every domain has one, so an empty answer
-  points to missing read access);
-- the functional level was not read or is not a number;
-- the domain functional level is below Windows Server 2016 (level 7), where the attribute has no
-  effect. ANSSI-AD-017 reports the functional level.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Missing password expiration for smart card users](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_smartcard_expire_passwords)
-- [Microsoft: What's new in Windows Server 2016, rolling public key only user's NTLM secrets](https://learn.microsoft.com/windows-server/get-started/whats-new-in-windows-server-2016#rolling-public-key-only-users-ntlm-secrets)
-- [Microsoft: Smart card is required for interactive logon](https://learn.microsoft.com/windows-server/identity/ad-ds/manage/understand-default-user-accounts#settings-for-default-local-accounts-in-active-directory)
+- [Microsoft Learn: Set-ADDomain (-PublicKeyRequiredPasswordRolling)](https://learn.microsoft.com/powershell/module/activedirectory/set-addomain)
+- [Microsoft Learn: Windows Server 2016 domain-wide updates (Operation 88)](https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/domain-wide-updates#windows-server-2016-domain-wide-updates)
 
 <!--- Results --->
 

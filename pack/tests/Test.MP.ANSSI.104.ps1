@@ -1,7 +1,8 @@
 ﻿function Test-MtAnssiAdPkiAnyPurposeTemplate {
     <#
     .SYNOPSIS
-    Additional check 104: Ordinary accounts and any-purpose certificates.
+    Additional check 104: Non-privileged accounts should not be able to enroll in any-purpose
+    certificate templates (ESC2).
 
     .DESCRIPTION
     Fails when a principal outside the privileged set may enroll in a certificate template that a
@@ -32,7 +33,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.104',
-        Title = 'Ordinary accounts should not be able to get an any-purpose certificate',
+        Title = 'Non-privileged accounts should not be able to enroll in any-purpose certificate templates (ESC2)',
         Product = 'ad',
         Feature = 'certificate-services',
         Area = 'privileged-access',

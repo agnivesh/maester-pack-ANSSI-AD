@@ -138,7 +138,9 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
 
         Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
 
-        Assert-Detail -Result '^1 dangerous[\s\S]*\| Domain Users \| Member \| Critical \|'
+        Assert-Detail -Result (
+            '^\*\*1 non-privileged permission\(s\) found\*\*[\s\S]*' +
+            '\| Domain Users \| Member \| Critical \|')
     }
 
     It 'does not list the accounts of a nested Domain Users that only the pack read' {
@@ -148,7 +150,8 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
 
         Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
 
-        Assert-Detail -Result '^1 dangerous' -Without 'CN=bob|may be legitimate'
+        Assert-Detail -Result '^\*\*1 non-privileged permission\(s\) found\*\*' `
+            -Without 'CN=bob|may be legitimate'
     }
 
     It 'fails for a member that is privileged only through a group of ordinary accounts' {
@@ -157,7 +160,7 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
 
         Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
 
-        Assert-Detail -Result 'Domain Users[^|]*Print Operators[\s\S]*\| bob \| Member \|'
+        Assert-Detail -Result '\| bob \| Member \|[\s\S]*Domain Users[^|]*Print Operators'
     }
 
     It 'names an account of another forest by its SID, and is skipped' {
@@ -487,27 +490,27 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
 
             Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped 'List Object mode is on'
+            Assert-Detail -Skipped 'List Object mode is enabled'
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
                 $Categories -contains 'Configuration' }
         }
 
-        It 'passes and says so when dSHeuristics returned no value' {
+        It 'passes without a List Object note when dSHeuristics returned no value' {
             Use-Target
             $script:fixtureState.Configuration.DsHeuristics = $null
 
             Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
 
-            Assert-Detail -Result 'dSHeuristics returned no value'
+            Assert-Detail -Without 'List Object mode'
         }
 
-        It 'says that dSHeuristics returned no value when the group is missing' {
+        It 'passes without a List Object note when the group is missing' {
             Use-Target -NoGroup -NoContainer
             $script:fixtureState.Configuration.DsHeuristics = $null
 
             Test-MtAnssiAdDnsAdminsGroup | Should -Be $true
 
-            Assert-Detail -Result 'no group named DnsAdmins.*dSHeuristics returned no value'
+            Assert-Detail -Result 'no group named DnsAdmins' -Without 'List Object mode'
         }
 
         It 'does not take a missing group for a domain without DNS when the mode is on' {
@@ -516,7 +519,7 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
 
             Test-MtAnssiAdDnsAdminsGroup | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped 'List Object mode is on'
+            Assert-Detail -Skipped 'List Object mode is enabled'
         }
 
         It 'fails for a right all the same' {
@@ -525,7 +528,7 @@ Describe 'Test-MtAnssiAdDnsAdminsGroup' {
 
             Test-MtAnssiAdDnsAdminsGroup | Should -Be $false
 
-            Assert-Detail -Result 'List Object mode is on'
+            Assert-Detail -Result 'List Object mode is enabled'
         }
     }
 

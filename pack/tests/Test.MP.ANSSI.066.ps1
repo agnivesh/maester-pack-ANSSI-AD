@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdRodcRevealList {
     <#
     .SYNOPSIS
-    ANSSI-AD-066: The reveal list of an RODC should not hold privileged accounts or groups.
+    ANSSI-AD-066: RODC reveal lists should not include privileged accounts or groups.
 
     .DESCRIPTION
     Fails when the msDS-RevealOnDemandGroup list of a read-only domain controller (RODC) holds an
@@ -36,7 +36,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.066',
-        Title = 'The reveal list of an RODC should not hold privileged accounts or groups',
+        Title = 'RODC reveal lists should not include privileged accounts or groups',
         Product = 'ad',
         Feature = 'domain-controllers',
         Area = 'privileged-access',

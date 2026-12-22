@@ -190,7 +190,9 @@ Describe 'Test-MtAnssiAdDcPermission' {
 
         Test-MtAnssiAdDcPermission | Should -Be $false
 
-        Assert-Detail -Result '^1 dangerous[\s\S]*\| bob \| ManagedBy \| Critical \|'
+        Assert-Detail -Result (
+            '^\*\*1 non-privileged permission\(s\) found\*\*[\s\S]*' +
+            '\| bob \| ManagedBy \| Critical \|')
     }
 
     It 'fails for writing <Name> of an RODC, not of a writable controller' -ForEach @(
@@ -202,8 +204,9 @@ Describe 'Test-MtAnssiAdDcPermission' {
 
         Test-MtAnssiAdDcPermission | Should -Be $false
 
-        Assert-Detail -Severity 'High' `
-            -Result '^1 dangerous[\s\S]*CN=RODC1[^|]*\| [^|]*\| WriteRevealGroup \| High \|'
+        Assert-Detail -Severity 'High' -Result (
+            '^\*\*1 non-privileged permission\(s\) found\*\*[\s\S]*' +
+            'CN=RODC1[^|]*\| [^|]*\| WriteRevealGroup \| High \|')
     }
 
     It 'reports the manager of an RODC once when Maester returned it too' {
@@ -211,7 +214,7 @@ Describe 'Test-MtAnssiAdDcPermission' {
 
         Test-MtAnssiAdDcPermission | Should -Be $false
 
-        Assert-Detail -Result '^1 dangerous rights'
+        Assert-Detail -Result '^\*\*1 non-privileged permission\(s\) found\*\*'
     }
 
     It 'is skipped for a domain controller entry that names no computer account' {

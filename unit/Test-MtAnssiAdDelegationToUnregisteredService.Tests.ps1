@@ -369,7 +369,7 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
 
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason -match 'List Object mode is on' -and
+                $SkippedCustomReason -match 'List Object mode is enabled' -and
                 $SkippedCustomReason -match 'ghost\.contoso\.com'
             }
         }
@@ -379,7 +379,7 @@ Describe 'Test-MtAnssiAdDelegationToUnregisteredService' {
 
             Test-MtAnssiAdDelegationToUnregisteredService | Should -BeNullOrEmpty
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason -match 'List Object mode is on'
+                $SkippedCustomReason -match 'List Object mode is enabled'
             }
         }
 

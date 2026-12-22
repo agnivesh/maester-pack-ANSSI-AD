@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdSsoAccount {
     <#
     .SYNOPSIS
-    Additional check 107: The account of Entra seamless single sign-on should be protected.
+    Additional check 107: The Entra Seamless SSO account (AZUREADSSOACC$) should be protected.
 
     .DESCRIPTION
     Finds the computer account that Microsoft Entra seamless single sign-on creates in a forest,
@@ -31,7 +31,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.107',
-        Title = 'The account of Entra seamless single sign-on should be protected',
+        Title = 'The Entra Seamless SSO account (AZUREADSSOACC$) should be protected',
         Product = 'ad',
         Feature = 'hybrid-identity',
         Area = 'authentication',

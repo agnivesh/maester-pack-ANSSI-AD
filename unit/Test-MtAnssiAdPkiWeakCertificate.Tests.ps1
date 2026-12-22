@@ -341,7 +341,7 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
             Test-MtAnssiAdPkiWeakCertificate | Should -Be $Expected
 
             Should -Invoke @detail -ParameterFilter {
-                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+                "$Result$SkippedCustomReason" -match 'List Object mode is enabled'
             }
         }
 
@@ -351,17 +351,17 @@ Describe 'Test-MtAnssiAdPkiWeakCertificate' {
 
             Test-MtAnssiAdPkiWeakCertificate | Should -BeNullOrEmpty
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason -match 'Maester did not return the configuration'
+                $SkippedCustomReason -match 'Maester did not return the Configuration partition'
             }
         }
 
-        It 'passes and says so when dSHeuristics returned no value' {
+        It 'passes without a List Object note when dSHeuristics returned no value' {
             Use-Ad -DsHeuristics ''
             Use-Finding
 
             Test-MtAnssiAdPkiWeakCertificate | Should -Be $true
 
-            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics returned no' }
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'List Object mode' }
         }
     }
 

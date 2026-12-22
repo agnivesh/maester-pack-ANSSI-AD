@@ -1,7 +1,8 @@
 function Test-MtAnssiAdDelegationToUnregisteredService {
     <#
     .SYNOPSIS
-    Additional check 102: Constrained delegation should not name a service that no account holds.
+    Additional check 102: Constrained delegation should not target unregistered SPNs
+    (SPN-jacking).
 
     .DESCRIPTION
     Fails when an account has constrained delegation (msDS-AllowedToDelegateTo) to a service
@@ -30,7 +31,7 @@ function Test-MtAnssiAdDelegationToUnregisteredService {
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.102',
-        Title = 'Constrained delegation should not name a service that no account holds',
+        Title = 'Constrained delegation should not target unregistered SPNs (SPN-jacking)',
         Product = 'ad',
         Feature = 'account-security',
         Area = 'privileged-access',
