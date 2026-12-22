@@ -19,9 +19,11 @@ BeforeAll {
                     PrimaryGroupId = 521; UserAccountControl = 83890176 }
             })
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
+        $uac = @{ UserAccountControl = 512 + 0x100000 }
         Use-ChildAd -Privileged @{
-            User     = @((Get-FixtureObject -Name 'alice' -Rid '1100'),
-                (Get-FixtureObject -Name 'Administrator' -Rid '500'))
+            User     = @(
+                (Get-FixtureObject -Name 'alice' -Rid '1100' -Extra $uac),
+                (Get-FixtureObject -Name 'Administrator' -Rid '500' -Extra $uac))
             Computer = $computer
             Extra    = @{
                 DomainControllers           = @([PSCustomObject]@{
@@ -41,7 +43,7 @@ Describe 'The checks of privileged accounts in a child domain' {
 
     It '<Id> follows every member, and says that the administrators of the root are left out' `
         -ForEach @('008', '009', '015', '018', '021', '032', '034', '050', '051', '052', '062',
-        '063', '073' | ForEach-Object { @{ Id = $_ } }) {
+        '063', '073', '112' | ForEach-Object { @{ Id = $_ } }) {
         $null = Invoke-ChildCheck -Id $Id
 
         Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
@@ -53,13 +55,14 @@ Describe 'The checks of privileged accounts in a child domain' {
     }
 
     It '<Id> passes when no account has anything to report' -ForEach @(
-        '008', '009', '015', '018', '021', '032', '034', '063' | ForEach-Object { @{ Id = $_ } }) {
+        '008', '009', '015', '018', '021', '032', '034', '063', '112' |
+            ForEach-Object { @{ Id = $_ } }) {
         Invoke-ChildCheck -Id $Id | Should -Be $true
     }
 
     It '<Id> names the limit once when the privileged accounts cannot be listed' -ForEach @(
         '008', '009', '015', '018', '021', '032', '034', '050', '051', '052', '062', '063',
-        '073' | ForEach-Object { @{ Id = $_ } }) {
+        '073', '112' | ForEach-Object { @{ Id = $_ } }) {
         $null = Invoke-ChildCheck -Id $Id -NoUser
 
         Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `

@@ -1,44 +1,30 @@
-﻿This test checks that no user, computer or group has a SID history.
+﻿Audits all users, computers, and groups (enabled or disabled) in the domain to ensure none have `sIDHistory` populated.
 
-The `sIDHistory` attribute lets an account or a group carry one or more additional security identifiers (SIDs) in its list of groups. This mechanism is mainly used during migrations from one domain to another, to keep access to the resources of the former domain. It can also be exploited by an attacker to grant themselves illegitimate access rights. Its legitimate use weakens the security of Kerberos trusts, and it makes log monitoring harder: adding a SID history value generates the audit event 4765, and a failed attempt generates 4766.
+#### Why this matters
 
-#### Remediation action
+`sIDHistory` is intended for temporary access continuity during domain migrations. Leaving `sIDHistory` populated afterward weakens Kerberos trust boundaries, complicates security monitoring (successful additions generate event `4765`, and failed attempts generate event `4766`), and can be abused to grant unauthorized resource access.
 
-Clear the `sIDHistory` attribute of every account and group listed in the result, as soon as the domain migrations are completed.
+#### Remediation
 
-Identify the value, then remove it. For a user account, with the Active Directory PowerShell module:
+Once migrations are complete, verify that no resource ACLs still rely on the legacy SID (re-applying permissions to the new identity where needed), then clear `sIDHistory` on all affected objects:
 
 ```powershell
-Get-ADUser -Identity <account> -Properties SidHistory | Select-Object -ExpandProperty SIDHistory
+Get-ADUser -Identity <account> -Properties SIDHistory | Select-Object -ExpandProperty SIDHistory
 Set-ADUser -Identity <account> -Remove @{SIDHistory='S-1-5-21-...'}
 ```
 
-Before removing a value, check that no resource still relies on the former SID in its access control lists, and re-apply the permissions to the new identity where needed.
+#### Scope and notes
 
-#### How the test works
+- **Overlap:** Findings reported by `MP.ANSSI.053` also fail `MP.ANSSI.070` (at lower severity here); privileged SIDs with RID `>= 1000` from other domains or forests are flagged here without failing `MP.ANSSI.053`.
+- **Fail-closed behavior:** Evaluates objects in the collected domain only; skips if `Users`, `Computers`, or `Groups` was not returned, if no objects were collected across all three categories, or if any object's `sIDHistory` was not returned (unless another object has a non-empty `sIDHistory`). Blank values are ignored.
+- **Shared collection mechanics:** Uses List Object mode checks as described in [Methodology](../METHODOLOGY.md).
 
-The test reads the `sIDHistory` attribute of the users, computers and groups of the domain. It fails when at least one of them has a value. Disabled accounts are included: the attribute is a leftover of a migration whatever the state of the account.
-
-ANSSI-AD-053 reports the objects whose SID history holds a well-known or privileged SID. Those objects fail this test too, at a higher severity there.
-
-Only the objects of the domain that was collected are evaluated. The test is skipped when no user, computer or group is in the collected data.
-
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
-
-If the read of the users, computers or groups fails, the domain controller returns nothing for
-them and the test is skipped. It does not pass on an empty list. When no object has a SID history,
-the test is skipped instead of passing if the SID history of an object was not returned: the test
-cannot tell that such an object is clean. A SID history found on another object still fails the
-test. An empty or blank value is not counted as a SID.
-
-In List Object mode (third character of `dSHeuristics` is 1, which is not the default), an object can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Accounts or groups with SID history set](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_sidhistory_present)
-- [Microsoft Defender for Identity: Unsecure SID History attributes](https://learn.microsoft.com/defender-for-identity/security-posture-assessments/accounts#unsecure-sid-history-attributes)
-- [Microsoft: Appendix L, events to monitor](https://learn.microsoft.com/windows-server/identity/ad-ds/plan/appendix-l--events-to-monitor)
-- [Microsoft: Using DsAddSidHistory](https://learn.microsoft.com/windows/win32/ad/using-dsaddsidhistory)
+- [Microsoft Learn: Unsecure SID History attributes](https://learn.microsoft.com/defender-for-identity/security-posture-assessments/accounts#unsecure-sid-history-attributes)
+- [Microsoft Learn: Appendix L — Events to monitor](https://learn.microsoft.com/windows-server/identity/ad-ds/plan/appendix-l--events-to-monitor)
+- [Microsoft Learn: Using DsAddSidHistory](https://learn.microsoft.com/windows/win32/ad/using-dsaddsidhistory)
 
 <!--- Results --->
 
