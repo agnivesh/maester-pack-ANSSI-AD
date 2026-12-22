@@ -1,3 +1,65 @@
+function Read-MtAnssiAdKeyCredentialTarget {
+    <#
+    .SYNOPSIS
+    Reads user, computer and domain controller permissions for MP.ANSSI.116.
+
+    .DESCRIPTION
+    Performs one subtree search for user and computer objects, then calls
+    Read-MtAnssiAdPermission only for any expected target DNs not returned by the search. Sets
+    Reason when Read-MtAnssiAdPermission fails or when State.Users or State.Computers is null.
+
+    .PARAMETER State
+    The state returned by Get-MtADDomainState.
+
+    .PARAMETER Context
+    The result of Get-MtAnssiAdPermissionContext.
+
+    .PARAMETER Base
+    The distinguished name of the domain root.
+
+    .EXAMPLE
+    Read-MtAnssiAdKeyCredentialTarget -State $adState -Context $context -Base $base
+
+    Returns Target and Reason.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [object] $State,
+        [Parameter(Mandatory)] [object] $Context,
+        [Parameter(Mandatory)] [string] $Base
+    )
+
+    $filter = '(|(objectClass=user)(objectClass=computer))'
+    $found = @(Search-MtAnssiAdObjectSecurity -Evidence $State.ProtocolEvidence `
+            -SearchBase $Base -Scope Subtree -Filter $filter)
+    $seen = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($item in $found) { $null = $seen.Add([string]$item.DistinguishedName) }
+    $expected = @($Context.Privileged.Account | ForEach-Object { [string]$_.DistinguishedName })
+    if ($null -ne $State.Users) {
+        $expected += @($State.Users | ForEach-Object { [string]$_.DistinguishedName })
+    }
+    if ($null -ne $State.Computers) {
+        $expected += @($State.Computers | ForEach-Object { [string]$_.DistinguishedName })
+    }
+    $expected += @(Get-MtAnssiAdUnseenController -State $State -DomainDn $Base)
+    $missing = @($expected | Where-Object { $_ -and -not $seen.Contains($_) } | Sort-Object -Unique)
+    $reason = ''
+    if ($missing.Count -gt 0) {
+        $extra = Read-MtAnssiAdPermission -State $State `
+            -Subject 'The permissions of the accounts and domain controllers' `
+            -DistinguishedName $missing
+        $found += @($extra.Object)
+        if ($extra.Reason) { $reason = $extra.Reason }
+    }
+    if ($null -eq $State.Users -or $null -eq $State.Computers) {
+        $gapNote = 'The user or computer account collection was unavailable.'
+        $reason = if ($reason) { "$reason $gapNote" } else { $gapNote }
+    }
+    return [pscustomobject]@{ Target = $found; Reason = $reason }
+}
+
 function Read-MtAnssiAdKeyCredentialAclObject {
     <#
     .SYNOPSIS
@@ -67,20 +129,12 @@ function Read-MtAnssiAdKeyCredentialAclObject {
                             -DomainDn $base -ComputerDn $emptySet)
                 })
         $result.Hidden = $blind.Count
-        $targets = @($Context.Privileged.Account |
-                ForEach-Object { [string]$_.DistinguishedName }) +
-        @($State.Users | ForEach-Object { [string]$_.DistinguishedName }) +
-        @($State.Computers | ForEach-Object { [string]$_.DistinguishedName }) +
-        @(Get-MtAnssiAdUnseenController -State $State -DomainDn $base)
-        $targetRead = Read-MtAnssiAdPermission -State $State `
-            -Subject 'The permissions of the accounts and domain controllers' `
-            -DistinguishedName @($targets | Where-Object { $_ } | Sort-Object -Unique)
+        $targetRead = Read-MtAnssiAdKeyCredentialTarget -State $State -Context $Context -Base $base
+        $result.Target = @($targetRead.Target)
         if ($targetRead.Reason) {
-            $result.Target = @($targetRead.Object)
             $result.Reason = $targetRead.Reason
             return $result
         }
-        $result.Target = @($targetRead.Object)
     } catch {
         $result.Reason = (Format-MtAnssiAdReadFailure -ErrorRecord $_ `
                 -SafeIdentity $read.SafeIdentity -Subject $subject) + $read.CredentialNote
@@ -233,7 +287,16 @@ function Test-MtAnssiAdKeyCredentialGenericWriteDenied {
     $probe.Mask = [uint32]0x20
     $probe.ObjectType = '5b47d60f-6090-40b2-9f37-2a4de88f3063'
     $writeRoot = Get-MtAnssiAdWriteRoot -Ace $probe -ObjectClass $ObjectClass
-    return Test-MtAnssiAdDenied -Ace $probe -Deny $Deny -Rule $KeyRule `
+    $normalizedDeny = @(foreach ($d in $Deny) {
+            if (($d.Mask -band 0x50000000) -ne 0) {
+                $copy = $d.PSObject.Copy()
+                $copy.Mask = [uint32]($d.Mask -bor 0x20)
+                $copy
+            } else {
+                $d
+            }
+        })
+    return Test-MtAnssiAdDenied -Ace $probe -Deny $normalizedDeny -Rule $KeyRule `
         -ObjectClass $ObjectClass -WriteRoot $writeRoot
 }
 

@@ -13,6 +13,7 @@ BeforeAll {
     $script:groupGuid = 'bf967a9c-0de6-11d0-a285-00aa003049e2'
     $script:ouGuid = 'bf967aa5-0de6-11d0-a285-00aa003049e2'
     $script:containerGuid = 'bf967a8b-0de6-11d0-a285-00aa003049e2'
+    $script:builtinGuid = 'bf967a81-0de6-11d0-a285-00aa003049e2'
     $script:lostAndFoundGuid = '52ab8671-5709-11d1-a9c6-0000f80367c1'
     $script:helpdesk = "OU=Helpdesk,$script:root"
     $script:subOu = "OU=Tier1,OU=Helpdesk,$script:root"
@@ -241,6 +242,21 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
                 InheritedObjectType = $TargetGuid
             }
             Use-KeyCredentialAcl -On $script:helpdesk -Ace $noProp
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
+        }
+
+        It 'passes when preceding GENERIC_WRITE deny (<Name>) cancels GenericWrite' -ForEach @(
+            @{ Name = 'attribute-scoped'; Type = 6
+                ObjType = '5b47d60f-6090-40b2-9f37-2a4de88f3063' }
+            @{ Name = 'broad'; Type = 1; ObjType = '' }
+        ) {
+            $deny = @{
+                Type = $Type; Flags = 0; Mask = 0x40000000; Sid = 'S-1-1-0'
+                ObjectType = $ObjType
+            }
+            $allow = @{ Type = 0; Flags = 0; Mask = 0x40000000; Sid = $script:stranger }
+            Use-KeyCredentialAcl -On 'alice' -Ace $deny, $allow
 
             Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
         }
@@ -592,6 +608,9 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
 
         It 'skips when Read-MtAnssiAdPermission returns a Reason for privileged targets' {
             Use-KeyCredentialAcl
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -eq '(|(objectClass=user)(objectClass=computer))'
+            } -MockWith { @() }
             Mock Read-MtAnssiAdPermission -ModuleName Maester -MockWith {
                 [pscustomobject]@{ Object = @(); Reason = 'Target read failed.' }
             }
@@ -607,6 +626,9 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
                 ObjectType = $script:keyGuid
             }
             Use-KeyCredentialAcl -On $script:helpdesk -Ace $allow
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -eq '(|(objectClass=user)(objectClass=computer))'
+            } -MockWith { @() }
             Mock Read-MtAnssiAdPermission -ModuleName Maester -MockWith {
                 [pscustomobject]@{ Object = @(); Reason = 'Target read failed.' }
             }
@@ -629,6 +651,29 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
             Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
 
             Assert-Detail -Result 'KeyCredentialLink[\s\S]*Hidden search failed' -Severity 'High'
+        }
+
+        It 'skips when State.<Category> is null and no findings exist' -ForEach @(
+            @{ Category = 'Users' }
+            @{ Category = 'Computers' }
+        ) {
+            Use-KeyCredentialAcl -State @{ $Category = $null }
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -BeNullOrEmpty
+        }
+
+        It 'returns targets and sets Reason when State.Users is null' {
+            Use-KeyCredentialAcl
+            $read = InModuleScope Maester {
+                $adState = Get-MtADDomainState
+                $context = Get-MtAnssiAdPermissionContext -State $adState
+                $partial = $adState.PSObject.Copy()
+                $partial.Users = $null
+                Read-MtAnssiAdKeyCredentialAclObject -State $partial -Context $context
+            }
+
+            $read.Target.Count | Should -BeGreaterThan 0
+            $read.Reason | Should -Match 'unavailable'
         }
     }
 }
