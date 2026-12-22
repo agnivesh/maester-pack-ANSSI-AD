@@ -16,9 +16,10 @@ An attacker with write access to `msDS-KeyCredentialLink` on a user or computer 
    - Or using PowerShell (`ActiveDirectory` module) — inspect matching ACEs first, then remove explicit ones and apply with `Set-Acl`:
      ```powershell
      $acl = Get-Acl -Path "AD:\<ObjectDN>"
-     $acl.Access | Where-Object { $_.IdentityReference -match '<Principal>' }
-     $acl.Access | Where-Object { $_.IdentityReference -match '<Principal>' -and -not $_.IsInherited } |
-         ForEach-Object { $null = $acl.RemoveAccessRule($_) }
+     $acl.Access | Where-Object { $_.IdentityReference.Value -eq 'DOMAIN\Principal' }
+     $acl.Access | Where-Object {
+         $_.IdentityReference.Value -eq 'DOMAIN\Principal' -and -not $_.IsInherited
+     } | ForEach-Object { $null = $acl.RemoveAccessRule($_) }
      Set-Acl -Path "AD:\<ObjectDN>" -AclObject $acl
      ```
 2. Audit membership of `Key Admins` (RID `526`) and `Enterprise Key Admins` (RID `527`), keeping only tier-0/PKI administrators or authorized Entra Connect / AD FS service accounts.
