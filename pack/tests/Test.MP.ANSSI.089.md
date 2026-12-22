@@ -8,7 +8,7 @@ By default, computer accounts can create child objects beneath themselves. If a 
 
 - **`ms-Exch-Storage-Group`:** Apply Exchange Server 2016 CU21, Exchange Server 2019 CU10, or later to remove `computer` from `possSuperiors` (CVE-2021-34470).
 - **`ms-Exch-Protocol-Cfg-Shared-Server`:** After confirming legacy Exchange versions (pre-2010) are decommissioned or updated, remove `computer` from `possSuperiors` on the class in the Schema partition using ADSI Edit or `ldp.exe` connected to the Schema Master DC.
-- **Other classes:** Work with the application or schema owner to remove `computer` (or its superclasses) from `possSuperiors`.
+- **Other classes:** Work with the application or schema owner to remove `computer` (or its superclasses) from `possSuperiors` or `systemPossSuperiors` (including on any superclass supplying an inherited superior).
 
 #### Scope and notes
 

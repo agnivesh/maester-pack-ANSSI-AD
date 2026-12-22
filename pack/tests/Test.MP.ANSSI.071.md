@@ -14,7 +14,7 @@ netdom trust <local domain> /domain:<trusting partner domain> /EnableTGTDelegati
 
 #### Scope and notes
 
-- **Evaluated trusts:** Reports inbound or bidirectional (`trustDirection` `1` or `3`) trusts outside the forest (`WITHIN_FOREST`, `0x20`, not set) where `CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION` (`0x800`) is set in `trustAttributes`.
+- **Evaluated trusts:** Evaluates trusts where `trustDirection` has the inbound bit (`0x1`) set (normally `1` Inbound or `3` Bidirectional; any unexpected direction values are reported in hex) outside the forest (`WITHIN_FOREST`, `0x20`, not set) and reports those with `CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION` (`0x800`) set in `trustAttributes`.
 - **Exclusions:** Intra-forest trusts (`WITHIN_FOREST`), outbound-only trusts, and trusts without `0x800` are not reported.
 - **Fail-closed behavior:** Passes when no in-scope inbound or bidirectional trust outside the forest has `CROSS_ORGANIZATION_ENABLE_TGT_DELEGATION` (`0x800`) set (including when no trusts or only outbound or intra-forest trusts exist), unless List Object mode is on or `Configuration` was not returned (in which case the check skips). A pass does not by itself prove TGT delegation is denied—operators should also verify the July 2019 Windows updates are installed, because this check does not inspect patch level. Skips if trusts cannot be read or lack `trustDirection` or `trustAttributes` (unless another trust fails). See [Methodology](../METHODOLOGY.md) for List Object mode behavior.
 
