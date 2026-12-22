@@ -242,7 +242,7 @@ Describe 'Test-MtAnssiAdSchemaDangerousSuperior' {
             Test-MtAnssiAdSchemaDangerousSuperior | Should -Be $Expected
 
             Should -Invoke @detail -ParameterFilter {
-                "$Result$SkippedCustomReason" -match 'List Object mode is on'
+                "$Result$SkippedCustomReason" -match 'List Object mode is enabled'
             }
         }
 
@@ -252,7 +252,7 @@ Describe 'Test-MtAnssiAdSchemaDangerousSuperior' {
             Test-MtAnssiAdSchemaDangerousSuperior | Should -BeNullOrEmpty
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason -match 'Maester did not return the configuration'
+                $SkippedCustomReason -match 'Maester did not return the Configuration partition'
             }
         }
     }

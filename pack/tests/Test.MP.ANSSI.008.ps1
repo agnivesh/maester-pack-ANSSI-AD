@@ -81,17 +81,19 @@
         return $null
     }
     if ($findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result (
-            'No account has constrained delegation to a domain controller, to krbtgt or to a ' +
-            "service of a privileged account. $readNote")
+        $verdict = 'No accounts have constrained delegation to a domain controller, krbtgt, ' +
+        'or a privileged service.'
+        $pass = (@($verdict, $readNote) | Where-Object { $_ }) -join ' '
+        Add-MtTestResultDetail -Result $pass
         return $true
     }
 
     $table = Format-MtAnssiAdDelegationTable -Account $findings
-    $summary = @("$($findings.Count) accounts have constrained delegation to a domain " +
-        'controller, to krbtgt or to a service of a privileged account. They can obtain ' +
-        'tickets to that service on behalf of other users and take over the domain.',
-        $gapText, $readNote | Where-Object { $_ }) -join ' '
-    Add-MtTestResultDetail -Result "$summary`n`n$table"
+    $summary = "**$($findings.Count) account(s) found** with constrained delegation to a " +
+    'domain controller, krbtgt, or a privileged service. An attacker who compromises these ' +
+    'accounts can impersonate users to those targets and take over the domain.'
+    $footer = (@($gapText, $readNote) | Where-Object { $_ }) -join ' '
+    $body = (@($summary, $table, $footer) | Where-Object { $_ }) -join "`n`n"
+    Add-MtTestResultDetail -Result $body
     return $false
 }

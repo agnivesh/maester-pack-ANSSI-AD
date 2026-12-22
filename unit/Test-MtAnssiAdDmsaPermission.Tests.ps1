@@ -255,7 +255,9 @@ Describe 'Test-MtAnssiAdDmsaPermission' {
 
             Test-MtAnssiAdDmsaPermission | Should -Be $false
 
-            Assert-Detail -Result '1 dangerous rights[\s\S]*inherited by 2 objects below'
+            Assert-Detail -Result (
+                '\*\*1 non-privileged permission\(s\) found\*\*[\s\S]*' +
+                'inherited by 2 objects below')
         }
     }
 
@@ -417,7 +419,7 @@ Describe 'Test-MtAnssiAdDmsaPermission' {
 
             Test-MtAnssiAdDmsaPermission | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped 'List Object mode is on'
+            Assert-Detail -Skipped 'List Object mode is enabled'
         }
 
         It 'is skipped when the privileged accounts cannot be listed' {
