@@ -23,7 +23,7 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 
 ## Permissions, collection, and scope
 
-- **Read-only LDAP fallback:** 19 checks use only the base data collected by `Connect-Maester -Service ActiveDirectory`. The other 86 run read-only LDAP queries using Maester's target DC and TLS mode, authenticating as the **current process identity** (any credential passed to `Connect-Maester` is not reused for these queries).
+- **Direct LDAP queries:** 19 checks use only the base data collected by `Connect-Maester -Service ActiveDirectory`. The other 86 run direct LDAP queries using Maester's target DC and TLS mode, authenticating as the **current process identity** (any credential passed to `Connect-Maester` is not reused for these queries).
 - **Recommended permissions:** Run as a member of **Domain Admins** in the target domain (and **Enterprise Admins** or forest-root **Domain Admins** for KDS root keys). Standard accounts can still run the pack—checks fail closed on **detected** collection gaps and skip when required data (such as DPAPI backup key ACLs, KDS root key ACLs, or fine-grained password policies) is unreadable, though silent visibility restrictions (such as containers lacking `List Contents` permission) can still leave objects unassessed even when a check passes.
 - **Multi-domain forests:** Maester scans one domain per run. Run the pack against every domain in the forest, including the forest root, and review the reports together.
 
