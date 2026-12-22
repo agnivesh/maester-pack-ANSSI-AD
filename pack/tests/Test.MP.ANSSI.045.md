@@ -1,4 +1,4 @@
-﻿This test checks that the domain's `krbtgt` account password has been changed within the last year (365 days).
+﻿This test checks that the domain's `krbtgt` account password has been changed within the last year.
 
 #### Why this matters
 
@@ -17,7 +17,7 @@ Alternatively, rotating the `krbtgt` password once every 6 months ensures all pr
 
 #### Scope and notes
 
-- **Account identification:** Identifies the domain `krbtgt` account by relative ID (`-502`), so renamed `krbtgt` accounts are still evaluated, and fails if `pwdLastSet` is missing or older than 365 whole days.
+- **Account identification:** Identifies the domain `krbtgt` account by relative ID (`-502`), so renamed `krbtgt` accounts are still evaluated, and fails if `pwdLastSet` is missing or earlier than one calendar year ago (`AddYears(-1)`—for example, on 28 February in a non-leap year, a password set at the same time on 28 February of the prior leap year is accepted).
 - **RODC exclusions:** Only the domain's `krbtgt` account (`-502`) is evaluated; Read-Only Domain Controller accounts (`krbtgt_<number>`) are excluded from this check.
 - **Fail-closed on missing data:** If the `krbtgt` account or user accounts cannot be read (every domain has a `-502` account), the check skips rather than passing.
 - **Multi-domain forests:** Each run evaluates the scanned domain (or reports the oldest change if multiple domains appear in the snapshot); see [Methodology](../METHODOLOGY.md) for multi-domain guidance.
