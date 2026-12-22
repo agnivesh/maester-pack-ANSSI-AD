@@ -9,7 +9,7 @@ Display specifiers add custom context-menu entries to Active Directory consoles 
 For each listed entry on `adminContextMenu` or `shellContextMenu`:
 
 1. Remove the entry from the `displaySpecifier` object under `CN=DisplaySpecifiers,CN=Configuration,...` if it is no longer needed.
-2. If it must be kept, verify that only administrators can modify the target script in `SYSVOL` or `NETLOGON`.
+2. If it must be kept, verify that only administrators can modify the target script in `SYSVOL` or `NETLOGON` (note that this check still fails while the entry exists).
 
 #### Scope and notes
 

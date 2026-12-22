@@ -6,7 +6,7 @@ This check is not part of the ANSSI checklist. Without the `fCONFIDENTIAL` (`0x8
 
 #### Remediation
 
-1. As a member of **Schema Admins** connected to the Schema Master, restore `0x80` (`fCONFIDENTIAL`) in `searchFlags` on each listed attribute while preserving existing bits (Microsoft's documented default for Windows LAPS password attributes is `904`: `fRODCFilteredAttribute` + `fNEVERVALUEAUDIT` + `fCONFIDENTIAL` + `fPRESERVEONDELETE`). Test schema changes in a lab first.
+1. As a member of **Schema Admins** connected to the Schema Master, restore `0x80` (`fCONFIDENTIAL`) in `searchFlags` on each listed attribute while preserving existing bits (Microsoft's documented default for Windows LAPS password attributes is `904`: `fRODCFilteredAttribute` + `fNEVERVALUEAUDIT` + `fCONFIDENTIAL` + `fPRESERVEONDELETE`). Base schema attributes (`systemFlags` `0x10`) cannot be marked confidential (the `0x80` bit is ignored), and the result flags them for that reason. Schema changes replicate forest-wide and cannot be undone easily, so test them in a lab first.
 2. Investigate why the bit was cleared and audit who has read computer objects in the interim.
 
 #### Scope and notes

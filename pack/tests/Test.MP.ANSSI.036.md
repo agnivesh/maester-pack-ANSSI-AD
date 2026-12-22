@@ -17,7 +17,7 @@ netdom trust <forest> /domain:<other trusted forest> /EnableSIDHistory:no
 - **Evaluated trusts:** Reports outbound or bidirectional (`trustDirection` `2` or `3`) forest trusts (`FOREST_TRANSITIVE`, `0x8`) with `TREAT_AS_EXTERNAL` (`0x40`) set in `trustAttributes`.
 - **Sibling flags & checks:** `PIM_TRUST` (`0x400`) is not reported alone because it only relaxes SID filtering when combined with `TREAT_AS_EXTERNAL` (already reported). Inbound-only trusts are excluded; external non-forest trusts are evaluated by `MP.ANSSI.035`.
 - **Forest-root scope:** Forest trusts are stored only in the forest root domain; this test skips on child domains (naming the forest root domain to audit) or when domain/forest names are missing.
-- **Fail-closed behavior:** Passes in the forest root when no trusts exist; skips if trusts cannot be read or lack `trustDirection` or `trustAttributes` (unless another trust fails). See [Methodology](../METHODOLOGY.md) for List Object mode behavior.
+- **Fail-closed behavior:** Passes in the forest root when no outbound or bidirectional forest trust with `TREAT_AS_EXTERNAL` is found (including when no trusts or only other trust types exist), unless List Object mode is on or `Configuration` was not returned (in which case the check skips). Skips if trusts cannot be read or lack `trustDirection` or `trustAttributes` (unless another trust fails). See [Methodology](../METHODOLOGY.md) for List Object mode behavior.
 
 #### References
 

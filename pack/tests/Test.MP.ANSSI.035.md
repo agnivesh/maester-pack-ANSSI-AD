@@ -17,8 +17,8 @@ Remove any external trusts that are no longer needed, and avoid establishing out
 #### Scope and notes
 
 - **Evaluated trusts:** Reports outbound or bidirectional (`trustDirection` `2` or `3`) Windows domain trusts (`trustType` `1` or `2`) where `trustAttributes` lacks `QUARANTINED_DOMAIN` (`0x4`), `WITHIN_FOREST` (`0x20`), and `FOREST_TRANSITIVE` (`0x8`).
-- **Exclusions & edge cases:** Forest trusts are evaluated by `MP.ANSSI.036`; MIT and DCE realm trusts carry no SIDs. Legacy intra-forest trusts missing `WITHIN_FOREST` are reported so their flags can be corrected.
-- **Fail-closed behavior:** Passes when the domain has no trusts; skips if trust objects cannot be read or lack `trustDirection`, `trustType`, or `trustAttributes` (unless another trust fails). See [Methodology](../METHODOLOGY.md) for List Object mode behavior.
+- **Exclusions & edge cases:** Outbound or bidirectional forest trusts with `TREAT_AS_EXTERNAL` (SID history enabled) are evaluated by `MP.ANSSI.036`; MIT and DCE realm trusts carry no SIDs. Legacy intra-forest trusts missing `WITHIN_FOREST` are reported so their flags can be corrected.
+- **Fail-closed behavior:** Passes when no unfiltered outbound or bidirectional external trust is reported (including when no trusts exist), unless List Object mode is on or `Configuration` was not returned (in which case the check skips). Skips if trust objects cannot be read or lack `trustDirection`, `trustType`, or `trustAttributes` (unless another trust fails). See [Methodology](../METHODOLOGY.md) for List Object mode behavior.
 
 #### References
 
