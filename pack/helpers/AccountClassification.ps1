@@ -139,7 +139,9 @@ function Get-MtAnssiAdDormantAccount {
     never logged on.
 
     An account whose enabled state is unknown, or a null entry, is not assessed: it is counted in
-    UnassessedCount, so that the caller does not take it for a disabled account.
+    both UnassessedCount and UnknownEnabledCount, so that the caller does not take it for a
+    disabled account. An enabled account without activity dates is counted in EnabledCount and
+    UnassessedCount, but not UnknownEnabledCount.
 
     A plain loop is used on purpose: directories can hold hundreds of thousands of accounts and
     a script block per account is several times slower.
@@ -159,8 +161,8 @@ function Get-MtAnssiAdDormantAccount {
     .EXAMPLE
     Get-MtAnssiAdDormantAccount -Account $users -Type User -PasswordCutoff $a -ActivityCutoff $b
 
-    Returns the number of enabled accounts, the number of accounts that could not be assessed and
-    the dormant accounts.
+    Returns the number of enabled accounts, the number of accounts with an unknown enabled state,
+    the total number of accounts that could not be assessed and the dormant accounts.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
@@ -182,11 +184,12 @@ function Get-MtAnssiAdDormantAccount {
     Write-Verbose "Looking for dormant $Type accounts."
 
     $enabledCount = 0
+    $unknownEnabledCount = 0
     $unassessedCount = 0
     $dormant = [System.Collections.Generic.List[object]]::new()
 
     foreach ($item in $Account) {
-        if ($null -eq $item.Enabled) { $unassessedCount++; continue }
+        if ($null -eq $item.Enabled) { $unassessedCount++; $unknownEnabledCount++; continue }
         if ($item.Enabled -ne $true) { continue }
         $enabledCount++
         $lastActivity = $item.LastLogonDate ?? $item.Created
@@ -208,9 +211,10 @@ function Get-MtAnssiAdDormantAccount {
     }
 
     return [PSCustomObject]@{
-        EnabledCount    = $enabledCount
-        UnassessedCount = $unassessedCount
-        Dormant         = $dormant.ToArray()
+        EnabledCount        = $enabledCount
+        UnknownEnabledCount = $unknownEnabledCount
+        UnassessedCount     = $unassessedCount
+        Dormant             = $dormant.ToArray()
     }
 }
 

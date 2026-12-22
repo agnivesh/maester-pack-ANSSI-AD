@@ -4,9 +4,9 @@ This document explains how the ANSSI Active Directory pack collects directory da
 
 ## Read-only LDAP fallback
 
-19 of the 100 checks rely solely on the base directory snapshot that Maester collects during `Connect-Maester -Service ActiveDirectory` (via `Get-MtADDomainState`). The remaining 81 checks require attributes and objects that Maester does not collect by default—such as group `member` and `memberOf` lists, object owners and DACLs, ADCS certification authorities and certificate templates, and DNS zones.
+19 of the 105 checks rely solely on the base directory snapshot that Maester collects during `Connect-Maester -Service ActiveDirectory` (via `Get-MtADDomainState`). The remaining 86 checks require attributes and objects that Maester does not collect by default—such as group `member` and `memberOf` lists, object owners and DACLs, ADCS certification authorities and certificate templates, and DNS zones.
 
-For those 81 checks, the pack runs its own **read-only LDAP queries**:
+For those 86 checks, the pack runs its own **read-only LDAP queries**:
 
 - **No directory changes:** The pack never writes, modifies, or deletes any Active Directory object or attribute.
 - **Connection reuse:** Queries use the same domain controller and TLS mode configured on Maester's Active Directory connection. Security descriptor reads request only the owner, group, and DACL (`LDAP_SERVER_SD_FLAGS_OID`), never the SACL.

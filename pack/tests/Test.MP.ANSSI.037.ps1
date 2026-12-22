@@ -54,6 +54,7 @@
     $users = Get-MtAnssiAdDormantAccount -Account $adState.Users -Type User @cutoffs
     $computers = Get-MtAnssiAdDormantAccount -Account $adState.Computers -Type Computer @cutoffs
     $enabledCount = $users.EnabledCount + $computers.EnabledCount
+    $unknownEnabledCount = $users.UnknownEnabledCount + $computers.UnknownEnabledCount
     $unassessedCount = $users.UnassessedCount + $computers.UnassessedCount
     $dormantAccounts = @($users.Dormant) + @($computers.Dormant)
     Write-Verbose "Enabled: $enabledCount, dormant: $($dormantAccounts.Count)"
@@ -67,7 +68,7 @@
     $accountCount = @($adState.Users).Count + @($adState.Computers).Count
     $unreadNote = "$unassessedCount of $accountCount accounts could not be assessed: the domain " +
         'controller did not return their userAccountControl or activity dates.'
-    $largestEnabledCount = $enabledCount + $unassessedCount
+    $largestEnabledCount = $enabledCount + $unknownEnabledCount
     $percentage = [Math]::Round(100 * $dormantAccounts.Count / $enabledCount, 1)
     $summary = "$($dormantAccounts.Count) of $enabledCount enabled accounts ($percentage%) " +
         'are dormant.'
