@@ -1,28 +1,29 @@
-﻿Checks that the domain root's `pwdProperties` attribute does not have the `DOMAIN_PASSWORD_STORE_CLEARTEXT` flag (`16`) enabled.
+﻿Checks that `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is set to `TRUE` on the domain root so that passwords of smart-card-required accounts expire and roll automatically.
 
 #### Why this matters
 
-When `DOMAIN_PASSWORD_STORE_CLEARTEXT` is set on the domain root, every password subsequently changed in the domain is stored using reversible encryption. Anyone who obtains a copy of `NTDS.dit` or compromises a domain controller can recover those passwords in clear text rather than only their hashes.
+When an account has `Smart card is required for interactive logon` (`SMARTCARD_REQUIRED`) enabled, its NTLM/Kerberos password hash is randomized once and—by default—never expires or rotates. If `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is `FALSE` or unset, an attacker who obtains that static hash (for example, from an `NTDS.dit` dump or DCSync) retains valid NTLM/Kerberos credentials indefinitely, even though the user signs in with a smart card.
 
 #### Remediation
 
-1. Disable **Store passwords using reversible encryption** in the Default Domain Policy GPO or via PowerShell:
+1. Ensure the domain functional level is **Windows Server 2016** (level `7`) or higher (`MP.ANSSI.017` reports the current functional level).
+2. Enable automatic password expiration and rolling for smart-card-only accounts via PowerShell:
    ```powershell
-   Set-ADDefaultDomainPasswordPolicy -Identity <domain> -ReversibleEncryptionEnabled $false
+   Set-ADDomain -Identity (Get-ADDomain).DistinguishedName -PublicKeyRequiredPasswordRolling $true
    ```
-2. Rotate passwords for all accounts whose passwords were changed while the setting was enabled—clearing the flag prevents future reversible storage but does not remove existing reversible ciphertexts. Enable this setting only if a legacy protocol (such as CHAP or IIS Digest Authentication) strictly requires it.
+   (Or set `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` to `TRUE` on the domain naming context root using `Set-ADObject`.)
 
 #### Scope and notes
 
-- **Domain-root scope only:** Evaluates only bit `16` (`DOMAIN_PASSWORD_STORE_CLEARTEXT`) of `pwdProperties` on the domain naming context root. Other `pwdProperties` flags (`1`, `2`, `4`, `8`, `32`), Fine-Grained Password Policies, and per-account `ENCRYPTED_TEXT_PWD_ALLOWED` flags (`MP.ANSSI.063` and `MP.ANSSI.082`) are not evaluated here.
-- **Skip conditions:** Skips if the domain object is missing from Maester's snapshot or if `pwdProperties` does not have an integer value.
+- **Read-only LDAP query:** Maester does not collect `msDS-ExpirePasswordsOnSmartCardOnlyAccounts`, so the pack queries the domain naming context root (`Base` scope, filter `(objectClass=domainDNS)`, attributes `msDS-Behavior-Version` and `msDS-ExpirePasswordsOnSmartCardOnlyAccounts`) as the scanning identity per [Methodology](../METHODOLOGY.md).
+- **Fail-closed evaluation:** Fails if `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is `FALSE`, holds any value other than `TRUE`, or is not set/unreadable (an identity lacking read permission sees it as unset and fails rather than passing).
+- **Skip conditions:** Skips if the domain is missing from Maester's snapshot, the domain-root read fails or returns no entry, `msDS-Behavior-Version` is missing or non-numeric, or the domain functional level is below Windows Server 2016 (level `7`, where the attribute does not take effect).
 
 #### References
 
-- [ANSSI Active Directory checkpoints: Passwords stored in cleartext because of a configuration at the naming context root](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_reversible_password_priv_namingcontext)
-- [Microsoft Learn: Store passwords using reversible encryption](https://learn.microsoft.com/windows/security/threat-protection/security-policy-settings/store-passwords-using-reversible-encryption)
-- [Microsoft Learn: Pwd-Properties attribute](https://learn.microsoft.com/windows/win32/adschema/a-pwdproperties)
-- [Microsoft Learn: Set-ADDefaultDomainPasswordPolicy](https://learn.microsoft.com/powershell/module/activedirectory/set-addefaultdomainpasswordpolicy)
+- [ANSSI Active Directory checkpoints: Missing password expiration for smart card users](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_smartcard_expire_passwords)
+- [Microsoft Learn: Set-ADDomain (-PublicKeyRequiredPasswordRolling)](https://learn.microsoft.com/powershell/module/activedirectory/set-addomain)
+- [Microsoft Learn: Windows Server 2016 domain-wide updates (Operation 88)](https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/domain-wide-updates#windows-server-2016-domain-wide-updates)
 
 <!--- Results --->
 

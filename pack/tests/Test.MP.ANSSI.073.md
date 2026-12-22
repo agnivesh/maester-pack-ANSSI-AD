@@ -21,7 +21,7 @@ Without **Authentication Policy Silos**, privileged accounts can authenticate fr
   - `Silo not enforced`
   - `Not assigned to a silo`
   - `Assigned to another silo`
-  - `Assigned to a silo that does not protect it` (not listed in the assigned silo or that silo is not enforced)
+  - `Assigned to a silo that does not protect it` (when no silo is known to list the account; otherwise the check reports `Assigned to another silo` or `Silo not enforced`)
 - **Functional level and policy limits:** Does not audit the restrictions inside the underlying authentication policies. If the domain functional level is below Windows Server 2012 R2 (level `6`), both passing and failing results include a warning because silos require level `6` or higher.
 - **Unreadable vs. unset attributes and hidden classes:** An account missing `msDS-AssignedAuthNPolicySilo` is reported as unassigned only if the same query returned the attribute for at least one other privileged account (proving readability); otherwise it is unassessed. Objects under `CN=AuthN Silos` with a hidden `objectClass` or silos missing `msDS-AuthNPolicySiloEnforced`/`msDS-AuthNPolicySiloMembers` prevent assessing affected accounts (unless no enforced silo lists them and all silos are accounted for). Skips if the Configuration NC is unknown or a query fails (e.g., older schema without silos).
 - **Methodology:** Uses the privileged group resolution, read-only LDAP fallback, credential caveat, List Object mode, and child-domain/forest-root rules in [Methodology](../METHODOLOGY.md).

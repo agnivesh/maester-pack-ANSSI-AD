@@ -14,7 +14,7 @@ When `DOMAIN_PASSWORD_STORE_CLEARTEXT` is set on the domain root, every password
 
 #### Scope and notes
 
-- **Domain-root scope only:** Evaluates only bit `16` (`DOMAIN_PASSWORD_STORE_CLEARTEXT`) of `pwdProperties` on the domain naming context root. Other `pwdProperties` flags (`1` `DOMAIN_PASSWORD_COMPLEX`, `2` `DOMAIN_PASSWORD_NO_ANON_CHANGE`, `4` `DOMAIN_PASSWORD_NO_CLEAR_CHANGE`, `8` `DOMAIN_LOCKOUT_ADMINS`, `32` `DOMAIN_REFUSE_PASSWORD_CHANGE`), Fine-Grained Password Policies, and per-account `ENCRYPTED_TEXT_PWD_ALLOWED` flags (`MP.ANSSI.063` and `MP.ANSSI.082`) are not evaluated here.
+- **Domain-root scope only:** Evaluates only bit `16` (`DOMAIN_PASSWORD_STORE_CLEARTEXT`) of `pwdProperties` on the domain naming context root. Other `pwdProperties` flags (`1` `DOMAIN_PASSWORD_COMPLEX`, `2` `DOMAIN_PASSWORD_NO_ANON_CHANGE`, `4` `DOMAIN_PASSWORD_NO_CLEAR_CHANGE`, `8` `DOMAIN_LOCKOUT_ADMINS`, `32` `DOMAIN_REFUSE_PASSWORD_CHANGE`), Fine-Grained Password Policies, and per-account `ENCRYPTED_TEXT_PWD_ALLOWED` flags (`MP.ANSSI.063` and `MP.ANSSI.083`) are not evaluated here.
 - **Skip conditions:** Skips if the domain object is missing from Maester's snapshot or if `pwdProperties` does not have an integer value.
 
 #### References

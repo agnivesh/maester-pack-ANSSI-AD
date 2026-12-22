@@ -2,7 +2,7 @@
 
 #### Why this matters
 
-An account with `PASSWD_NOTREQD` bypasses domain password length and complexity requirements and may have a blank (empty) password. If an attacker discovers or authenticates to an enabled account with an empty password—often created unintentionally via legacy ADSI or `NetUserAdd` calls—they gain an immediate domain foothold.
+An account with `PASSWD_NOTREQD` bypasses domain password length and complexity requirements and may have a blank (empty) password. Accounts can be created with the flag set by legacy ADSI or `NetUserAdd` provisioning until a password is set; if an attacker discovers or authenticates to an enabled account with an empty password, they gain an immediate domain foothold.
 
 #### Remediation
 

@@ -14,7 +14,7 @@ Windows executes the script referenced by `scriptPath` every time the user signs
 - **Account scope:** Evaluates enabled and disabled privileged user accounts (ANSSI does not exclude disabled accounts). Computer accounts are excluded because user logon scripts do not apply to them.
 - **Unreadable vs. unset `scriptPath`:** Maester returns an empty `scriptPath` both when the attribute is unset and when the scanning identity lacks read permission; Active Directory allows Authenticated Users to read `scriptPath` by default (not yet confirmed in a lab). Users whose `scriptPath` property was not returned at all cannot be assessed (the check skips if no findings exist, or fails with the unassessed count).
 - **Not checked:** Does not inspect the script contents, share/file permissions, or logon scripts configured via GPOs.
-- **Privileged resolution and lab note:** Uses the privileged group resolution and read-only LDAP fallback in [Methodology](../METHODOLOGY.md) (forest-root `Enterprise Admins` are not checked from a child domain). Skips if privileged accounts cannot be listed or the list may be incomplete. A default Windows Server 2022 or 2025 domain passes (inferred, not yet confirmed in a lab).
+- **Privileged resolution and lab note:** Uses the privileged group resolution and read-only LDAP fallback in [Methodology](../METHODOLOGY.md) (forest-root `Enterprise Admins` are not checked from a child domain). Skips if privileged accounts cannot be listed, or when no logon-script finding exists and the list may be incomplete (a finding still fails the check). A default Windows Server 2022 or 2025 domain passes (inferred, not yet confirmed in a lab).
 
 #### References
 

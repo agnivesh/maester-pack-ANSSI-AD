@@ -8,14 +8,14 @@ When an account joins an `AdminSDHolder`-protected group, Active Directory sets 
 
 For each account reported:
 
-1. Investigate and document why `adminCount` was set, and stop temporarily adding accounts to privileged groups.
+1. Investigate and document why `adminCount` was set, what the account did (and what residual rights or object ownership it may retain), and stop temporarily adding accounts to privileged groups.
 2. If the account is no longer needed or the risk is unacceptable, neutralize it: disable it, remove it from all groups, set a random password (setting `SMARTCARD_REQUIRED` forces a random password), and optionally move it to a quarantine OU.
 3. If the risk is accepted, set `adminCount` to `0` and document the account (it will continue to appear at grade 3 for visibility, as ANSSI intends), and re-enable ACL inheritance or reset permissions on the object's **Security > Advanced** tab if appropriate.
 
 #### Scope and notes
 
 - **Severity grades:**
-  - **Grade 1:** Enabled accounts with `adminCount=1` that are not currently protected (excludes ANSSI privileged groups, `Replicator` and `Read-only Domain Controllers` via direct/nested/`primaryGroupID` membership, the `krbtgt` account by RID `502`, and disabled accounts). Note: RODC `krbtgt_*` accounts are disabled and excluded; an enabled account merely named like one is reported.
+  - **Grade 1:** Enabled accounts with `adminCount=1` that are not currently protected (excludes ANSSI privileged groups, `Replicator` via direct/nested membership, `Read-only Domain Controllers` via direct/nested/`primaryGroupID` `521` membership, the `krbtgt` account by RID `502`, and disabled accounts). Note: `Replicator` is a built-in group and cannot be a primary group; `LDAP_MATCHING_RULE_IN_CHAIN` does not follow `primaryGroupID`, so a group reached only through a read-only DC's primary group is not followed. RODC `krbtgt_*` accounts are disabled and excluded; an enabled account merely named like one is reported.
   - **Grade 3:** Any account (enabled or disabled, privileged or not) with `adminCount=0`. Missing `adminCount` is normal and not reported.
 - **Read-only LDAP and fail-closed checks:** Queries `(&(objectClass=user)(adminCount=*))` directly on the DC as described in [Methodology](../METHODOLOGY.md).
   - Unassessed if privileged-account data is incomplete, `Replicator`/`Read-only Domain Controllers` cannot be read, `userAccountControl` is missing, or `adminCount` is neither `0` nor `1`.
