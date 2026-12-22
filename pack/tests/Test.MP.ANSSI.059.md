@@ -1,59 +1,26 @@
-﻿This test checks that every enabled server has authenticated itself within the last 90 days.
+﻿Audits enabled server computer accounts (excluding domain controllers and cluster accounts) to ensure their `lastLogonTimestamp` is within the last `90` days.
 
-Servers must authenticate and change their password at least every 30 days. A server that has not authenticated for a long time is out of sync with the domain: its secrets and its state can no longer be trusted. Such a machine can also be a forgotten or abandoned server that nobody patches or monitors, and its computer account remains usable.
+#### Why this matters
 
-#### Remediation action
+Domain-joined servers are expected to authenticate and rotate their machine passwords regularly (every 30 days by default). A server that has not authenticated in over 90 days is out of sync with the domain or has been abandoned without patching or monitoring, while its computer account remains usable.
 
-Out-of-sync servers must be either reinstalled or removed.
+#### Remediation
 
-When reinstalling an out-of-sync server, take care not to introduce a new OWNER control path that exposes its computer account. To avoid this, use the `djoin` utility to provision the computer account.
+Reinstall or remove out-of-sync servers. When reinstalling, use `djoin` for offline domain join provisioning so you do not introduce a new `OWNER` control path on the computer account.
 
-#### How the test works
+#### Scope and notes
 
-The test treats a computer account as a server when its `operatingSystem` attribute contains `Server`. It leaves out the domain controllers, which ANSSI-AD-020 checks, and the cluster accounts, the accounts with a service principal name that starts with `MSClusterVirtualServer/`. It ignores the disabled accounts. It fails when the `lastLogonTimestamp` attribute of an enabled server is more than 90 days old.
+- **Server classification and exclusions:** Treats enabled computers whose `operatingSystem` contains `Server` as servers; excludes domain controllers (`MP.ANSSI.020`) and cluster accounts with `MSClusterVirtualServer/` SPNs (`MP.ANSSI.047`). The `90`-day threshold absorbs `lastLogonTimestamp`'s default 14-day replication delay.
+- **Empty `lastLogonTimestamp` handling:** If *no* classified server (including disabled servers) has `lastLogonTimestamp`, the attribute is treated as unreadable and the check skips (unless another finding—none here—would fail). If at least one classified server has `lastLogonTimestamp`, any enabled server with an empty `lastLogonTimestamp` is treated as never having authenticated and is checked via `pwdLastSet` (falling back to `whenCreated`), failing if older than `90` days or missing.
+- **Computers without `operatingSystem`:** Computers missing `operatingSystem` (excluding gMSAs, and excluding standalone and delegated MSAs that the pack's LDAP query can see—kept if that query fails; see `MP.ANSSI.048` for accounts the search may miss) that are not known disabled, DCs, or cluster accounts and have `lastLogonTimestamp > 90` days or unreadable are listed in a separate unshortened table (capped at `10,000` rows with a count note) for manual review without failing the check—unless no DC shows `operatingSystem` either, in which case the check skips.
+- **Fail-closed behavior:** Skips if `Computers` or `DomainControllers` fail to load, or if no enabled server is found. If `Configuration` is missing, List Object mode is active, or any server has unreadable `userAccountControl` (or `lastLogonTimestamp` when unreadable), the check skips when no inactive servers are found; confirmed inactive servers still fail and note the gap (listing up to 10 unassessed names).
+- **Shared collection mechanics:** Uses List Object mode checks as described in [Methodology](../METHODOLOGY.md).
 
-The `lastLogonTimestamp` attribute is replicated with a delay of up to 14 days by default, which
-the limit of 90 days absorbs.
-
-When no enabled server has a `lastLogonTimestamp`, the attribute is treated as unreadable: an
-enabled server without it cannot be assessed. When at least one enabled server has a
-`lastLogonTimestamp`, another server with an empty `lastLogonTimestamp` is treated as never having
-authenticated: the test checks `pwdLastSet` (falling back to `whenCreated` if no password was set)
-and reports the server as inactive if that date is older than 90 days or missing. The same
-unreadable rule applies to a server whose `userAccountControl` was not returned, so that its
-enabled state is unknown. Unassessed servers are never counted as active: when another server is
-inactive, the test fails and gives their number and the names of at most ten; otherwise it is
-skipped and gives the same.
-
-A computer account without an `operatingSystem` value may be a server whose value the identity that
-runs Maester cannot read, or a device that never fills the attribute, such as an appliance. The test
-cannot tell them apart. Managed service accounts have no `operatingSystem` either; the group managed
-ones that Maester returned are left out, and when any computer without an `operatingSystem` would
-be listed, the test runs one LDAP search to leave out standalone and delegated managed service
-accounts it can see (ANSSI-AD-048 explains what the search may miss). If that search fails, they stay in the table and the
-result says so. When such a computer is not known to be disabled, is neither a domain
-controller nor a cluster account, and its last logon is more than 90 days old or was not read, the
-result gives the number of these computers and lists all of them in a table of their own, with the
-date and the enabled state, so that you can check them by hand. The list is not shortened, because
-whoever may create computer accounts could otherwise push a real server out of it. Beyond 10,000
-rows, the table says how many it shows. They do not prevent a pass: a server that hides its
-operating system is listed there, not reported as a finding. The test is skipped for them only when
-no domain controller shows an `operatingSystem` either, because the identity then probably cannot
-read the attribute and no server can be recognized. When a server is reported, the test fails in
-every case.
-
-The test is skipped when the computers or the domain controller entries could not be read, or when
-no enabled server computer account is in the collected data.
-
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
-
-In List Object mode (third character of `dSHeuristics` is 1, which is not the default), a server can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Inactive servers](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_password_change_inactive_servers)
-- [Microsoft: Djoin](https://learn.microsoft.com/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/ff793312(v=ws.11))
-- [Microsoft: ms-DS-Logon-Time-Sync-Interval attribute, the replication interval of lastLogonTimestamp](https://learn.microsoft.com/windows/win32/adschema/a-msds-logontimesyncinterval)
+- [Microsoft Learn: Djoin](https://learn.microsoft.com/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/ff793312(v=ws.11))
+- [Microsoft Learn: ms-DS-Logon-Time-Sync-Interval attribute](https://learn.microsoft.com/windows/win32/adschema/a-msds-logontimesyncinterval)
 
 <!--- Results --->
 

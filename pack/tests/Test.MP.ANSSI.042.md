@@ -1,34 +1,23 @@
-﻿This test checks that the Guest account is disabled.
+﻿Audits the domain's built-in `Guest` account (RID `501`, `S-1-5-21-<domain>-501`) to ensure it is disabled.
 
-The Guest account is a built-in account of the domain, identified by the relative identifier 501 (`S-1-5-21-<domain>-501`), even when it has been renamed. When it is enabled, it allows unauthenticated network users to log on as Guest with no password.
+#### Why this matters
 
-These unauthorized users can then access any resource that is accessible to the Guest account over the network. This includes any object or shared folder whose permissions allow access to the Guest account, to the Domain Guests group (`S-1-5-21-<domain>-514`), to the Guests group (`S-1-5-32-546`) or to the Everyone group (`S-1-1-0`). This could lead to the exposure or corruption of data.
+When enabled, the built-in `Guest` account allows unauthenticated network users to log on without a password and access any directory object, file share, or resource permitted to `Guest`, `Domain Guests` (`-514`), `Guests` (`S-1-5-32-546`), or `Everyone` (`S-1-1-0`).
 
-#### Remediation action
+#### Remediation
 
-Disable the Guest account:
+Disable the `Guest` account:
 
 ```powershell
 Disable-ADAccount -Identity <Guest account>
 ```
 
-#### How the test works
+#### Scope and notes
 
-The test reads the user accounts of the domain and finds the account whose SID ends with the
-relative identifier 501. The test fails when that account is enabled. A renamed Guest account is
-still found. When no account with this relative identifier is in the collected data, the test is
-skipped because the state of the Guest account is unknown: every domain has a Guest account, so the
-account that collected the data may not be allowed to read it.
+- **SID-based lookup:** Identifies the account by SID ending in `-501`, so renamed `Guest` accounts are still detected.
+- **Fail-closed behavior:** Skips if the `Users` collection is not returned, if no `-501` account is returned, or if `userAccountControl` is missing on the `-501` account (unless another `-501` account is confirmed enabled).
 
-When the directory did not return whether the Guest account is enabled (its `userAccountControl`
-could not be read), the test does not pass: it is skipped and gives the number of accounts that
-could not be assessed. It still fails when another account with relative identifier 501 is enabled.
-
-The test is also skipped when the user accounts were not returned by the domain controller.
-
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Guest account enabled](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_guest)
 - [Microsoft Learn: Use the UserAccountControl flags to manipulate user account properties](https://learn.microsoft.com/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties)
