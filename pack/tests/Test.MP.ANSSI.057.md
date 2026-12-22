@@ -2,7 +2,7 @@
 
 #### Why this matters
 
-Any authenticated domain user can request a Kerberos service ticket (TGS) for an account with an SPN and crack it offline (**Kerberoasting**). Unlike computer accounts—which update `msDS-SupportedEncryptionTypes` automatically—user service accounts must be configured manually. If neither AES128 (`0x8`) nor AES256 (`0x10`) is declared, domain controllers fall back to `DefaultDomainSupportedEncTypes`, which permitted easily cracked RC4 tickets prior to the April 2026 updates (CVE-2026-20833) and still does wherever an administrator overrides the registry default.
+Any authenticated domain user can request a Kerberos service ticket (TGS) for an account with an SPN and crack it offline (**Kerberoasting**). Unlike computer accounts—which update `msDS-SupportedEncryptionTypes` automatically—user service accounts must be configured manually. When `msDS-SupportedEncryptionTypes` is unset or `0`, domain controllers fall back to `DefaultDomainSupportedEncTypes`, which permitted easily cracked RC4 tickets prior to the April 2026 updates (CVE-2026-20833) and still does wherever an administrator overrides the registry default; accounts that explicitly set RC4 without AES (such as `0x4`) also permit RC4 tickets directly.
 
 #### Remediation
 

@@ -19,7 +19,7 @@ If the account represents a service that requires an SPN, remove it from all pri
 - **Evaluated accounts:** Enabled and disabled privileged user accounts. Computer accounts—including standalone MSAs (`sMSA`) and group MSAs (`gMSA`), which ANSSI permits—are excluded. Because Maester returns an empty list for both absent and unreadable `servicePrincipalName`, unreadable values cannot be distinguished.
 - **ANSSI compensating-control exception:** A privileged user account with an SPN is accepted only when **all four** conditions are verified using fresh LDAP reads (account attributes in one search, PSOs in another):
   1. A resultant Fine-Grained Password Policy (PSO, `msDS-ResultantPSO`) enforces `msDS-MinimumPasswordLength >= 32`.
-  2. That PSO enforces password expiration (`msDS-MaximumPasswordAge > 0` and `< 1095` days).
+  2. That PSO enforces password expiration (`msDS-MaximumPasswordAge` is stored as negative 100-nanosecond ticks and evaluated as a positive duration `> 0` and `< 1,095` days; non-negative values are rejected).
   3. The account's password was changed after the PSO was last modified (`pwdLastSet > PSO.whenChanged`).
   4. The account enforces AES-only Kerberos and password expiration without smartcard-only enforcement (`msDS-SupportedEncryptionTypes` enables AES128 or AES256, enables neither DES nor RC4, and `userAccountControl` does not set `USE_DES_KEY_ONLY`, `DONT_EXPIRE_PASSWORD`, or `SMARTCARD_REQUIRED`).
   If PSOs are unreadable or the LDAP search fails, the test fails closed and reports the accounts.

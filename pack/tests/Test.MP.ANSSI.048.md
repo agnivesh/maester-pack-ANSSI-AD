@@ -1,4 +1,4 @@
-﻿This test checks for enabled managed service accounts (gMSA, sMSA, and dMSA) whose password has not been rotated for more than 90 days (`pwdLastSet`).
+﻿This test checks for enabled managed service accounts (gMSA, sMSA, and dMSA) whose password has not been rotated for more than 90 days or has no password date (`pwdLastSet = 0`).
 
 #### Why this matters
 
@@ -16,7 +16,7 @@ Investigate why password rotation stopped for each listed account:
 
 - **Evaluated accounts:** Enabled group (`msDS-GroupManagedServiceAccount`), standalone (`msDS-ManagedServiceAccount`), and delegated (`msDS-DelegatedManagedServiceAccount`, Windows Server 2025) managed service accounts from the union of Maester's `ServiceAccounts` category and a read-only LDAP search (which also matches `msDS-ManagedPasswordInterval=*` and `msDS-HostServiceAccountBL=*` to catch hidden-class accounts, reported as `Unknown`). Disabled accounts are ignored.
 - **gMSA rotation behavior:** A gMSA's `pwdLastSet` updates only when a domain controller computes the next password upon host retrieval after the interval expires; unused gMSAs or gMSAs created with `msDS-ManagedPasswordInterval > 90` are still reported.
-- **Visibility limits:** Never-installed sMSAs with hidden `objectClass`, dMSAs hidden by their default security descriptor, and accounts hidden because the scanning identity lacks `List Contents` on the parent container (default mode) or lacks `List Object` on both the parent container and the object when List Object mode is enabled cannot be seen.
+- **Visibility limits:** Never-installed sMSAs with hidden `objectClass`, installed sMSAs hiding both `objectClass` and `msDS-HostServiceAccountBL` (since Maester's `ServiceAccounts` category contains only gMSAs), dMSAs hidden by their default security descriptor, and accounts hidden because the scanning identity lacks `List Contents` on the parent container (default mode) or lacks `List Object` on both the parent container and the object when List Object mode is enabled cannot be seen.
 - **Fail-closed conditions:** Skips if `Computers` or `ServiceAccounts` fail to load or `Computers` is empty. Unreadable `userAccountControl`, unreadable `pwdLastSet` on an enabled account, a failed LDAP search, List Object mode (`dSHeuristics` third character = `1`), or missing `Configuration` data prevents a pass; see [Methodology](../METHODOLOGY.md) for the `Connect-Maester` credential caveat.
 
 #### References

@@ -16,7 +16,7 @@ If delegation is required, migrate to Kerberos constrained delegation or resourc
 
 #### Scope and notes
 
-- **Exemptions:** Only writable domain controllers are exempt (both `SERVER_TRUST_ACCOUNT` `0x2000` in `userAccountControl` and a writable `nTDSDSA` NTDS Settings reference in the Configuration partition; typical `userAccountControl` is `0x82000`).
+- **Exemptions:** Only writable domain controllers are exempt (`SERVER_TRUST_ACCOUNT` `0x2000` set and `PARTIAL_SECRETS_ACCOUNT` `0x4000000` clear in `userAccountControl`, plus a writable `nTDSDSA` NTDS Settings reference in the Configuration partition; typical `userAccountControl` is `0x82000`).
 - **Reported anomalies:** Read-only domain controllers (`nTDSDSARO`, typical `userAccountControl` `0x5001000`) with `TRUSTED_FOR_DELEGATION`, and computers with inconsistent DC indicators (`SERVER_TRUST_ACCOUNT` without a writable `nTDSDSA` entry, or Domain Controllers primary group / writable `nTDSDSA` without the flag) are reported; `MP.ANSSI.006` audits the DC inconsistency itself.
 - **Disabled accounts and scope:** Disabled accounts are reported because the flag persists if re-enabled. Constrained delegation, `TRUSTED_TO_AUTH_FOR_DELEGATION`, and RBCD are excluded. Only accounts in the scanned domain are evaluated.
 - **Fail-closed conditions:** Skips if users, computers, or DC entries fail to load or return empty. Accounts with unreadable `userAccountControl` prevent a pass (skipping if no other findings, or failing with unassessed counts).
