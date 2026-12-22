@@ -62,7 +62,7 @@ function Test-MtAnssiAdKeyCredentialLinkPermission {
     }
 
     $read = Read-MtAnssiAdKeyCredentialAclObject -State $adState -Context $context
-    if ($read.Reason) {
+    if ($read.Reason -and @($read.Container).Count -eq 0 -and @($read.Target).Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $read.Reason
         return $null
     }
@@ -71,7 +71,8 @@ function Test-MtAnssiAdKeyCredentialLinkPermission {
     Write-Verbose ("Containers: $($read.Container.Count), targets: $($read.Target.Count), " +
         "findings: $($finding.Count)")
     $listObject = Get-MtAnssiAdListObjectGap -State $adState
-    $gap = @(Format-MtAnssiAdHiddenClassGap -Count $read.Hidden -Kind 'objects of the domain') +
+    $gap = @($read.Reason) +
+    @(Format-MtAnssiAdHiddenClassGap -Count $read.Hidden -Kind 'objects of the domain') +
     @($listObject.Gap) + @($context.ListGap)
     $note = "$($read.Note) $($context.ListNote) $($listObject.Note)".Trim()
     $risk = 'A principal with such a right can write msDS-KeyCredentialLink (Shadow ' +

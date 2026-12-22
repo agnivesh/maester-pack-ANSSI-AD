@@ -13,6 +13,7 @@ BeforeAll {
     $script:groupGuid = 'bf967a9c-0de6-11d0-a285-00aa003049e2'
     $script:ouGuid = 'bf967aa5-0de6-11d0-a285-00aa003049e2'
     $script:containerGuid = 'bf967a8b-0de6-11d0-a285-00aa003049e2'
+    $script:builtinGuid = 'bf967a81-0de6-11d0-a285-00aa003049e2'
     $script:helpdesk = "OU=Helpdesk,$script:root"
     $script:subOu = "OU=Tier1,OU=Helpdesk,$script:root"
     $script:usersCn = "CN=Users,$script:root"
@@ -180,6 +181,16 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
 
             Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
         }
+
+        It 'passes when KeyCredentialLink on a container is inherit-only for OU class' {
+            $ouKey = @{
+                Type = 5; Flags = 0xA; Mask = 0x20; Sid = $script:stranger
+                ObjectType = $script:keyGuid; InheritedObjectType = $script:ouGuid
+            }
+            Use-KeyCredentialAcl -On $script:usersCn -Ace $ouKey
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
+        }
     }
 
     Context 'findings' {
@@ -249,6 +260,35 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
                 ObjectType = $script:containerGuid
             }
             Use-KeyCredentialAcl -On $script:usersCn -Ace $cnScoped
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result 'WriteDacl' -Severity 'High'
+        }
+
+        It 'fails when container has <Name> WriteDacl for OU InheritedObjectType' -ForEach @(
+            @{ Name = 'non-inherit-only'; Flags = 2 }
+            @{ Name = 'inherit-only'; Flags = 0xA }
+        ) {
+            $ouWriteDacl = @{
+                Type = 5; Flags = $Flags; Mask = 0x40000; Sid = $script:stranger
+                InheritedObjectType = $script:ouGuid
+            }
+            Use-KeyCredentialAcl -On $script:usersCn -Ace $ouWriteDacl
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result 'WriteDacl' -Severity 'High'
+        }
+
+        It 'fails when CN=Builtin has WriteDacl scoped to builtinDomain class GUID' {
+            $builtinScoped = @{
+                Type = 5; Flags = 0; Mask = 0x40000; Sid = $script:stranger
+                ObjectType = $script:builtinGuid
+            }
+            $extra = Get-DirectoryObject -Dn "CN=Builtin,$script:root" `
+                -Class @('builtinDomain') -Default 'container' -Ace @($builtinScoped)
+            Use-KeyCredentialAcl -ExtraObject @($extra)
 
             Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
 
@@ -399,6 +439,36 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
             Test-MtAnssiAdKeyCredentialLinkPermission | Should -BeNullOrEmpty
 
             Assert-Detail -Skipped 'Target read failed'
+        }
+
+        It 'fails with confirmed container finding even when target ACL read returns Reason' {
+            $allow = @{
+                Type = 5; Flags = 2; Mask = 0x20; Sid = $script:stranger
+                ObjectType = $script:keyGuid
+            }
+            Use-KeyCredentialAcl -On $script:helpdesk -Ace $allow
+            Mock Read-MtAnssiAdPermission -ModuleName Maester -MockWith {
+                [pscustomobject]@{ Object = @(); Reason = 'Target read failed.' }
+            }
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result 'KeyCredentialLink[\s\S]*Target read failed' -Severity 'High'
+        }
+
+        It 'fails with confirmed container finding even when hidden-class search throws' {
+            $allow = @{
+                Type = 5; Flags = 2; Mask = 0x20; Sid = $script:stranger
+                ObjectType = $script:keyGuid
+            }
+            Use-KeyCredentialAcl -On $script:helpdesk -Ace $allow
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Filter -like '(&(!(objectClass=user))*'
+            } -MockWith { throw 'Hidden search failed.' }
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result 'KeyCredentialLink[\s\S]*Hidden search failed' -Severity 'High'
         }
     }
 }

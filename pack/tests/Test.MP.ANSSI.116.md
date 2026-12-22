@@ -13,13 +13,16 @@ An attacker with write access to `msDS-KeyCredentialLink` on a user or computer 
      ```cmd
      dsacls "<ObjectDN>" /R "<DOMAIN\Principal>"
      ```
-   - Or using PowerShell (`ActiveDirectory` module):
+   - Or using PowerShell (`ActiveDirectory` module) — inspect matching ACEs first, then remove explicit ones and apply with `Set-Acl`:
      ```powershell
      $acl = Get-Acl -Path "AD:\<ObjectDN>"
      $acl.Access | Where-Object { $_.IdentityReference -match '<Principal>' }
+     $acl.Access | Where-Object { $_.IdentityReference -match '<Principal>' -and -not $_.IsInherited } |
+         ForEach-Object { $null = $acl.RemoveAccessRule($_) }
+     Set-Acl -Path "AD:\<ObjectDN>" -AclObject $acl
      ```
 2. Audit membership of `Key Admins` (RID `526`) and `Enterprise Key Admins` (RID `527`), keeping only tier-0/PKI administrators or authorized Entra Connect / AD FS service accounts.
-3. Check for already-planted Shadow Credentials with `MP.ANSSI.108` (`Test-MtAnssiAdKeyCredentialLink`) and clear unauthorized entries with `Set-ADUser -Identity <account> -Clear msDS-KeyCredentialLink` or `Set-ADComputer`.
+3. Check for already-planted Shadow Credentials with `MP.ANSSI.108` (`Test-MtAnssiAdKeyCredentialLink`) and remove one unauthorized value with `Set-ADObject -Identity <DN> -Remove @{ 'msDS-KeyCredentialLink' = <value> }`. Only use `Set-ADUser -Identity <account> -Clear msDS-KeyCredentialLink` or `Set-ADComputer` if you intend to remove **all** values, including legitimate Windows Hello for Business and device keys.
 
 #### Scope and notes
 

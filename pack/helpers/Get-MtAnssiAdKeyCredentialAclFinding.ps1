@@ -35,7 +35,7 @@ function Read-MtAnssiAdKeyCredentialAclObject {
     $subject = 'The permissions of the containers and privileged accounts'
     $result.Note = (Format-MtAnssiAdReadNote -Context $read -Subject $subject) +
     ' Group policy containers and CN=MicrosoftDNS,CN=System, which hold no accounts, are not ' +
-    'read.'
+    'read. Direct ACEs and owners on ordinary user and computer accounts are not read.'
     $base = [string]$Context.NamingContext.Domain
     $dnsDn = "CN=MicrosoftDNS,CN=System,$base"
     $containerFilter = '(&(|(objectClass=domainDNS)(objectClass=organizationalUnit)' +
@@ -74,6 +74,7 @@ function Read-MtAnssiAdKeyCredentialAclObject {
             -Subject 'The permissions of the privileged accounts and domain controllers' `
             -DistinguishedName @($targets | Where-Object { $_ } | Sort-Object -Unique)
         if ($targetRead.Reason) {
+            $result.Target = @($targetRead.Object)
             $result.Reason = $targetRead.Reason
             return $result
         }
@@ -91,15 +92,15 @@ function ConvertTo-MtAnssiAdProjectedAce {
     Adapts container ACEs for projection to organizationalUnit.
 
     .DESCRIPTION
-    Strips ACEs scoped to organizationalUnit and rewrites container class GUIDs in ObjectType
-    and InheritedObjectType to the organizationalUnit GUID, preserving empty arrays without
-    unwrapping to $null.
+    Strips ACEs whose ObjectType is organizationalUnit and rewrites container and
+    builtinDomain class GUIDs in ObjectType and InheritedObjectType to the organizationalUnit
+    GUID, preserving empty arrays without unwrapping to $null.
 
     .PARAMETER Ace
     The ACE array from an object descriptor, or $null if unreadable.
 
     .PARAMETER ContainerGuid
-    The schemaIDGUID of the container class.
+    The schemaIDGUIDs of the container and builtinDomain classes.
 
     .PARAMETER OuGuid
     The schemaIDGUID of the organizationalUnit class.
@@ -113,18 +114,18 @@ function ConvertTo-MtAnssiAdProjectedAce {
     [OutputType([object[]])]
     param(
         [AllowNull()] [object[]] $Ace,
-        [Parameter(Mandatory)] [string] $ContainerGuid,
+        [Parameter(Mandatory)] [string[]] $ContainerGuid,
         [Parameter(Mandatory)] [string] $OuGuid
     )
 
     if ($null -eq $Ace) { return $null }
     $kept = @(foreach ($entry in $Ace) {
-            if ($entry.ObjectType -eq $OuGuid -or $entry.InheritedObjectType -eq $OuGuid) {
+            if ($entry.ObjectType -eq $OuGuid) {
                 continue
             }
             $copy = $entry.PSObject.Copy()
-            if ($copy.ObjectType -eq $ContainerGuid) { $copy.ObjectType = $OuGuid }
-            if ($copy.InheritedObjectType -eq $ContainerGuid) {
+            if ($copy.ObjectType -in $ContainerGuid) { $copy.ObjectType = $OuGuid }
+            if ($copy.InheritedObjectType -in $ContainerGuid) {
                 $copy.InheritedObjectType = $OuGuid
             }
             $copy
@@ -159,7 +160,10 @@ function ConvertTo-MtAnssiAdKeyCredentialContainer {
     )
 
     $ouGuid = 'bf967aa5-0de6-11d0-a285-00aa003049e2'
-    $containerGuid = 'bf967a8b-0de6-11d0-a285-00aa003049e2'
+    $containerGuids = @(
+        'bf967a8b-0de6-11d0-a285-00aa003049e2'
+        'bf967a81-0de6-11d0-a285-00aa003049e2'
+    )
     foreach ($item in $Container) {
         $classes = @($item.ObjectClass)
         $isProjected = ($classes -contains 'container' -or $classes -contains 'builtinDomain') -and
@@ -169,7 +173,7 @@ function ConvertTo-MtAnssiAdKeyCredentialContainer {
             continue
         }
         $ace = ConvertTo-MtAnssiAdProjectedAce -Ace $item.Ace `
-            -ContainerGuid $containerGuid -OuGuid $ouGuid
+            -ContainerGuid $containerGuids -OuGuid $ouGuid
         [PSCustomObject]@{
             DistinguishedName = $item.DistinguishedName
             Name              = $item.Name
