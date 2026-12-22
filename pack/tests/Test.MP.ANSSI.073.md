@@ -7,11 +7,11 @@ Without **Authentication Policy Silos**, privileged accounts can authenticate fr
 #### Remediation
 
 1. Ensure the domain functional level is at least **Windows Server 2012 R2** (level `6`).
-2. Create an authentication policy and an **Authentication Policy Silo** for privileged accounts, grant each account access to the silo, assign the silo to each account, attach the authentication policy to the silo, and enforce the silo after testing in audit mode (a silo protects accounts only through the authentication policy attached to it):
+2. Create authentication policies for users, managed service accounts, and computers and an **Authentication Policy Silo** for privileged accounts, grant each account access to the silo, assign the silo to each account, attach the authentication policies to the silo, and enforce the silo after testing in audit mode (a silo protects accounts only through the authentication policies attached to it):
    ```powershell
    Grant-ADAuthenticationPolicySiloAccess -Identity 'Tier0' -Account '<account>'
    Set-ADAccountAuthenticationPolicySilo -Identity '<account>' -AuthenticationPolicySilo 'Tier0'
-   Set-ADAuthenticationPolicySilo -Identity 'Tier0' -UserAuthenticationPolicy '<policy>' -ComputerAuthenticationPolicy '<policy>'
+   Set-ADAuthenticationPolicySilo -Identity 'Tier0' -UserAuthenticationPolicy '<user-policy>' -ServiceAuthenticationPolicy '<service-policy>' -ComputerAuthenticationPolicy '<computer-policy>'
    Set-ADAuthenticationPolicySilo -Identity 'Tier0' -Enforce $true
    ```
 
