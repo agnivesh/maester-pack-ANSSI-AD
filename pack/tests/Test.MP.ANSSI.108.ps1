@@ -1,7 +1,8 @@
 ﻿function Test-MtAnssiAdKeyCredentialLink {
     <#
     .SYNOPSIS
-    Additional check 108: Key credentials on privileged accounts should come from a known device.
+    Additional check 108: Privileged account key credentials should come from known devices
+    (Shadow Credentials).
 
     .DESCRIPTION
     Reads the objects with a value in msDS-KeyCredentialLink and judges those that are privileged
@@ -31,7 +32,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.108',
-        Title = 'Key credentials on privileged accounts should come from a known device',
+        Title = 'Privileged account key credentials should come from known devices (Shadow Credentials)',
         Product = 'ad',
         Feature = 'account-security',
         Area = 'privileged-access',

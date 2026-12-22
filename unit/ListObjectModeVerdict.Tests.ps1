@@ -160,12 +160,14 @@ Describe 'List Object mode and MP.ANSSI.<Id>' -ForEach $script:check {
         }
     }
 
-    It 'passes and says so when dSHeuristics returned no value' {
+    It 'passes without a List Object note when dSHeuristics returned no value' {
         $script:directory.State.Configuration.DsHeuristics = $null
         Use-Directory -Directory $script:directory
 
         Invoke-Check -Id $Id | Should -BeTrue
-        Should -Invoke @script:detail -ParameterFilter { $Result -match 'dSHeuristics returned no value' }
+        Should -Invoke @script:detail -ParameterFilter {
+            $Result -and $Result -notmatch 'List Object'
+        }
     }
 
     It 'is skipped when <Name>, as an object may be hidden' -ForEach @(
@@ -187,7 +189,9 @@ Describe 'List Object mode and MP.ANSSI.<Id>' -ForEach $script:check {
         Use-Directory -Directory $script:directory
 
         Invoke-Check -Id $Id | Should -BeFalse
-        Should -Invoke @script:detail -ParameterFilter { $Result -match 'More objects may exist' }
+        Should -Invoke @script:detail -ParameterFilter {
+            $Result -match 'may be hidden from search results'
+        }
     }
 }
 

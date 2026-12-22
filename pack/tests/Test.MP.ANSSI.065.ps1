@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdRodcNeverRevealList {
     <#
     .SYNOPSIS
-    ANSSI-AD-065: Each RODC never-reveal list should hold the default privileged groups.
+    ANSSI-AD-065: Each RODC never-reveal list should include the default privileged groups.
 
     .DESCRIPTION
     Fails when the msDS-NeverRevealGroup list of a read-only domain controller (RODC) lacks one of
@@ -33,7 +33,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.065',
-        Title = 'Each RODC never-reveal list should hold the default privileged groups',
+        Title = 'Each RODC never-reveal list should include the default privileged groups',
         Product = 'ad',
         Feature = 'domain-controllers',
         Area = 'privileged-access',

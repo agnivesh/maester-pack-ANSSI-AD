@@ -1,8 +1,8 @@
 ﻿function Test-MtAnssiAdPkiTemplateSuppliedSubject {
     <#
     .SYNOPSIS
-    ANSSI-AD-003: Ordinary accounts should not be able to request a logon certificate for a name
-    of their choice.
+    ANSSI-AD-003: Non-privileged accounts should not be able to specify arbitrary subjects in
+    logon certificates.
 
     .DESCRIPTION
     Fails when a principal outside the privileged set may enroll in a certificate template that
@@ -32,7 +32,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.003',
-        Title = 'Ordinary accounts should not be able to name a logon certificate',
+        Title = 'Non-privileged accounts should not be able to specify arbitrary subjects in logon certificates',
         Product = 'ad',
         Feature = 'certificate-services',
         Area = 'privileged-access',

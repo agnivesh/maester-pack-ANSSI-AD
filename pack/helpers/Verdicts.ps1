@@ -574,19 +574,22 @@ function Write-MtAnssiAdPermissionVerdict {
 
     if ($certain.Count -gt 0) {
         $table = Format-MtAnssiAdAceControlTable -Row $certain -Principal $Context.Principal
-        Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade @($certain.Level)) -Result (
-            "$($certain.Count) dangerous rights on $($Text.Scope) are held by principals outside " +
-            "the privileged set. $($Text.Risk) $tail`n`n$table$list")
+        $header = "**$($certain.Count) non-privileged permission(s) found** on $($Text.Scope). " +
+        "$($Text.Risk)"
+        $body = (@($header, $table, $tail) | Where-Object { $_ }) -join "`n`n"
+        Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade @($certain.Level)) `
+            -Result "$body$list"
         return $false
     }
     if ($open) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "$tail$list"
         return $null
     }
-    $common = 'No principal outside the privileged set holds a dangerous right on the ' +
-    "$($Object.Count) $($Text.Scope)."
+    $common = 'No non-privileged principals hold dangerous permissions on the ' +
+    "$($Object.Count) $($Text.Scope) checked."
     $pass = @($Text.Pass, $common).Where({ $_ }, 'First')[0]
-    Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade $Grade) -Result "$pass $tail"
+    $result = (@($pass, $tail) | Where-Object { $_ }) -join ' '
+    Add-MtTestResultDetail -Severity (Get-MtAnssiAdSeverity -Grade $Grade) -Result $result
     return $true
 }
 

@@ -1,7 +1,8 @@
 ﻿function Test-MtAnssiAdPkiEnrollmentAgentTemplate {
     <#
     .SYNOPSIS
-    Additional check 105: Ordinary accounts and enrollment agent certificates.
+    Additional check 105: Non-privileged accounts should not be able to enroll in enrollment agent
+    templates (ESC3).
 
     .DESCRIPTION
     Fails when a principal outside the privileged set may enroll in a certificate template that a
@@ -32,7 +33,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.105',
-        Title = 'Ordinary accounts should not be able to get an enrollment agent certificate',
+        Title = 'Non-privileged accounts should not be able to enroll in enrollment agent templates (ESC3)',
         Product = 'ad',
         Feature = 'certificate-services',
         Area = 'privileged-access',

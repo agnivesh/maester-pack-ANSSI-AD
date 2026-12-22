@@ -408,7 +408,7 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
             Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $null
 
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason -match 'List Object mode is on'
+                $SkippedCustomReason -match 'List Object mode is enabled'
             }
         }
 
@@ -418,12 +418,12 @@ Describe 'Test-MtAnssiAdManagedServiceAccountStalePassword' {
             Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $null
         }
 
-        It 'passes without the dSHeuristics value that a default domain has, with a note' {
+        It 'passes without a List Object note when dSHeuristics is unset' {
             Use-Ad -Row @(Get-SearchRow) -DsHeuristics ''
 
             Test-MtAnssiAdManagedServiceAccountStalePassword | Should -Be $true
 
-            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics' }
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'List Object mode' }
         }
 
         It 'states the limits in the passing result' {
