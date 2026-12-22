@@ -6,10 +6,10 @@ Including `Anonymous Logon` in `Pre-Windows 2000 Compatible Access` grants unaut
 
 #### Remediation
 
-Verify that no legacy Windows NT 4.0 systems or applications still rely on anonymous directory access, then remove `Anonymous Logon` from the group (ANSSI recommends keeping only `Authenticated Users`, `S-1-5-11`):
+Verify that no legacy Windows NT 4.0 systems or applications still rely on anonymous directory access, then remove `Anonymous Logon` from the domain group (run with `/domain` to target the domain, or omit `/domain` when running directly on a domain controller; ANSSI recommends keeping only `Authenticated Users`, `S-1-5-11`):
 
 ```powershell
-net localgroup "Pre-Windows 2000 Compatible Access" "Anonymous Logon" /delete
+net localgroup "Pre-Windows 2000 Compatible Access" "Anonymous Logon" /delete /domain
 ```
 
 #### Scope and notes

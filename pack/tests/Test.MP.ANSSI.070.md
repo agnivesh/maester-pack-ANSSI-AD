@@ -15,7 +15,7 @@ Set-ADUser -Identity <account> -Remove @{SIDHistory='S-1-5-21-...'}
 
 #### Scope and notes
 
-- **Overlap:** Objects whose `sIDHistory` contains a well-known or privileged SID also fail `MP.ANSSI.053` at higher severity.
+- **Overlap:** Findings reported by `MP.ANSSI.053` also fail `MP.ANSSI.070` (at lower severity here); privileged SIDs with RID `>= 1000` from other domains or forests are flagged here without failing `MP.ANSSI.053`.
 - **Fail-closed behavior:** Evaluates objects in the collected domain only; skips if `Users`, `Computers`, or `Groups` was not returned, if no objects were collected across all three categories, or if any object's `sIDHistory` was not returned (unless another object has a non-empty `sIDHistory`). Blank values are ignored.
 - **Shared collection mechanics:** Uses List Object mode checks as described in [Methodology](../METHODOLOGY.md).
 
