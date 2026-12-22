@@ -802,14 +802,17 @@ function Select-MtAnssiAdAccountFlag {
     .DESCRIPTION
     Reads the userAccountControl of each account as Maester collects it, through
     ConvertTo-MtAnssiAdUserAccountControl (a missing, 0 or negative value is not read). Returns
-    Finding (the accounts that have the flag) and Unassessed (the number of accounts whose
-    userAccountControl was not read).
+    Finding (the accounts that have the flag, or lack it when Absent is set) and Unassessed (the
+    number of accounts whose userAccountControl was not read).
 
     .PARAMETER Account
     The privileged accounts, as returned by Get-MtAnssiAdPrivilegedAccount.
 
     .PARAMETER Flag
     The flag to look for, such as 0x10000 (DONT_EXPIRE_PASSWORD).
+
+    .PARAMETER Absent
+    Return accounts that lack the flag instead of those that have it.
 
     .EXAMPLE
     Select-MtAnssiAdAccountFlag -Account $privileged.Account -Flag 0x10000
@@ -823,7 +826,9 @@ function Select-MtAnssiAdAccountFlag {
         [object[]] $Account,
 
         [Parameter(Mandatory)]
-        [int] $Flag
+        [int] $Flag,
+
+        [switch] $Absent
     )
 
     $finding = [System.Collections.Generic.List[object]]::new()
@@ -832,6 +837,8 @@ function Select-MtAnssiAdAccountFlag {
         $value = ConvertTo-MtAnssiAdUserAccountControl -Value $item.Item.UserAccountControl
         if ($null -eq $value) {
             $unassessed++
+        } elseif ($Absent) {
+            if (($value -band $Flag) -eq 0) { $finding.Add($item) }
         } elseif (($value -band $Flag) -ne 0) {
             $finding.Add($item)
         }
