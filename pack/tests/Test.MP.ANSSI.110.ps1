@@ -1,7 +1,8 @@
 ﻿function Test-MtAnssiAdPkiVersionOneTemplate {
     <#
     .SYNOPSIS
-    Additional check 110: Ordinary accounts and the name in a version 1 certificate.
+    Additional check 110: Non-privileged accounts should not be able to specify arbitrary subjects
+    in version 1 certificate templates.
 
     .DESCRIPTION
     Fails when a principal outside the privileged set may enroll in a certificate template of
@@ -32,7 +33,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.110',
-        Title = 'Ordinary accounts should not be able to name a version 1 certificate',
+        Title = 'Non-privileged accounts should not be able to specify arbitrary subjects in version 1 certificate templates',
         Product = 'ad',
         Feature = 'certificate-services',
         Area = 'privileged-access',

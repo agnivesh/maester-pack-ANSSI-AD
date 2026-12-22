@@ -174,7 +174,7 @@ Describe 'Get-MtAnssiAdPermissionContext' {
             (Get-Context).ListGap | Should -BeNullOrEmpty
             $script:fixtureState.Configuration.DsHeuristics = '001'
 
-            (Get-Context).ListGap | Should -Match 'List Object mode is on'
+            (Get-Context).ListGap | Should -Match 'List Object mode is enabled'
         }
 
         It 'reads again for another evidence object, even with the same values' {

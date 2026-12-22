@@ -1,7 +1,8 @@
 ﻿function Test-MtAnssiAdPrivilegedForestMemberUnprotected {
     <#
     .SYNOPSIS
-    ANSSI-AD-078: Members of protected groups from another domain should be protected there.
+    ANSSI-AD-078: Cross-domain members of privileged groups should be protected in their home
+    domain.
 
     .DESCRIPTION
     The adminSDHolder mechanism protects only the members of a protected group that belong to the
@@ -32,7 +33,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.078',
-        Title = 'Members of other domains in privileged groups should be protected there',
+        Title = 'Cross-domain members of privileged groups should be protected in their home domain',
         Product = 'ad',
         Feature = 'account-security',
         Area = 'privileged-access',

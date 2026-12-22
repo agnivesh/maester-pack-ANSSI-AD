@@ -1,73 +1,30 @@
-﻿This test checks that no domain controller, writable or read-only, runs an operating system for which Microsoft no longer publishes security updates.
+﻿This test checks that no writable or read-only domain controller runs an operating system past its Microsoft end of extended support.
 
-Domain controllers hold the secrets of every account in the domain and are the most sensitive systems of an Active Directory. When Microsoft stops publishing security updates for an operating system, any new vulnerability found in it stays exploitable. An attacker who takes over one such domain controller can read or change the whole directory.
+#### Why this matters
 
-#### Remediation action
+Domain controllers store the credentials and secrets for every account in the domain. Once an operating system reaches end of support, newly discovered vulnerabilities remain unpatched, allowing an attacker who compromises an obsolete domain controller to read or modify the entire directory.
 
-Migrate the obsolete domain controllers as soon as possible, preferably to the latest version of Windows Server. Add new domain controllers running a supported version, move the Flexible Single Master Operations (FSMO) roles to them, then demote and remove the obsolete ones.
+#### Remediation
 
-Microsoft sells Extended Security Updates (ESU) for some versions after their end of support. ESU is a paid, time-limited program and a stop-gap for the migration, not a supported state: the test still reports these versions.
+1. Deploy new domain controllers running a supported Windows Server version (preferably the latest).
+2. Transfer any Flexible Single Master Operations (FSMO) roles to the new domain controllers.
+3. Demote and decommission the obsolete domain controllers.
 
-#### How the test works
+Extended Security Updates (ESU) are a temporary, paid stop-gap rather than a supported state; ESU-covered versions are still reported by this test.
 
-The test finds the computer accounts of the domain controllers: the accounts whose primary group is Domain Controllers or Read-only Domain Controllers, and the accounts referenced by a domain controller entry of the configuration partition. It reads the `operatingSystem` attribute of each account and compares it with a table of Windows versions and their end of extended support, taken from the Microsoft Lifecycle pages. A domain controller fails when the end date of its version is before today.
+#### Scope and notes
 
-| Version | Last day of security updates |
-| --- | --- |
-| Windows 2000 | 2010-07-13 |
-| Windows Server 2003 | 2015-07-14 |
-| Windows Server 2008 and 2008 R2 | 2020-01-14 |
-| Windows Server 2012 and 2012 R2 | 2023-10-10 |
-| Semi-Annual Channel (`Windows Server Standard` or `Datacenter`, no year) | 2022-08-09 |
-| Windows Server Annual Channel 23H2 | 2025-10-24 |
-| Windows Server 2016 | 2027-01-12 |
-| Windows Server 2019 | 2029-01-09 |
-| Windows Server 2022 | 2031-10-14 |
-| Windows Server 2025 | 2034-11-14 |
+- **Evaluated scope:** Evaluates DCs of the collected domain (identified by primary group `516`/`521` or Configuration partition DC entries) by comparing `operatingSystem` against Microsoft Lifecycle extended support end dates (from Windows 2000 `2010-07-13` through Windows Server 2025 `2034-11-14`; Semi-Annual Channel `2022-08-09`; Annual Channel 23H2 `2025-10-24`, detected via `operatingSystemVersion` build `25398`, which is Maester's mapping rather than Microsoft's display string). A version fails the day after its end date.
+- **Entra Kerberos exclusion:** Excludes Microsoft Entra Kerberos (`AzureADKerberos`) candidates when their SID matches the documented SCP (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`), as in ANSSI-AD-006—but only when at least one detected controller is not a candidate. If every detected controller is a candidate (such as an Entra candidate and a staged RODC), all are kept without querying the SCP, and a retained candidate with an empty `operatingSystem` is not excluded (causing a skip only when no other obsolete controller is found; otherwise the check fails on confirmed findings).
+- **Skip / not-pass conditions:** Never passes if any DC has an empty or unrecognized `operatingSystem` (fails with the unassessed count if another DC is obsolete; skips otherwise). Skips if computers or DC entries are missing or no DC is found. Does not pass when List Object mode is enabled (`dSHeuristics` 3rd char = `1`) or the Configuration partition is not returned (unknown mode); an absent `dSHeuristics` value (the default) can still pass with a note that List Object mode could be on (see [Methodology](../METHODOLOGY.md)). Result rows are prefixed with the domain from the object's DN.
 
-Because the dates are compared with the current date, a version starts failing the day after its end date without any change to the test.
-
-Windows Server Annual Channel 23H2 stores the name of Windows Server 2022 in `operatingSystem`,
-for example `Windows Server 2022 Datacenter`. The test reads a domain controller as 23H2 when its
-`operatingSystemVersion` attribute holds build 25398, for example `10.0 (25398)`. Microsoft lists
-only the display version 23H2: the build number is Maester's reading, taken from third-party
-sources.
-
-A domain controller whose `operatingSystem` is empty, or is not a Windows version in the table,
-cannot be assessed, because its support status cannot be told from the collected data. The test
-never passes while such a controller exists: it fails when another controller is obsolete and gives
-the number of controllers that could not be assessed, and it is skipped otherwise.
-
-Only the domain controllers of the domain that was collected are evaluated. The test is skipped when
-the computer accounts or the domain controller entries of the configuration partition were not
-returned by the domain controller, and when no domain controller computer account is in the
-collected data.
-
-Microsoft Entra Kerberos (cloud Kerberos trust) creates a computer account that looks like a
-read-only domain controller with no server behind it, no operating system and no entry in the sites.
-When such a candidate exists alongside other controllers, the pack reads the documented service
-connection point (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`) and leaves the
-account out only when its SID matches (never by name), naming it in the result. If the LDAP
-search fails or the domain or candidate account SID cannot be read, the account remains in scope
-and the result says it could not be identified; if no usable matching connection point is found,
-it also remains in scope without a separate note.
-
-Each row of the result table starts with the domain that holds the object, read from its distinguished name. A row without one shows the domain that was scanned.
-
-In List Object mode (third character of `dSHeuristics` is 1, which is not the default), a domain controller can be hidden from the search without a trace. When the mode is on, or Maester did not return the configuration, so that the mode is unknown, the test does not pass: it is skipped with that reason when it finds nothing wrong. When it finds something, it fails and says so in the result. When `dSHeuristics` returned no value, as by default, the test can still pass, and the result says that the mode could be on.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Domain controllers with an obsolete operating system](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_dc_obsolete)
 - [Microsoft Lifecycle: Windows Server](https://learn.microsoft.com/lifecycle/products/)
 - [Microsoft Lifecycle: Windows Server 2016](https://learn.microsoft.com/lifecycle/products/windows-server-2016)
-- [Microsoft Lifecycle: Windows Server 20H2, the last Semi-Annual Channel release][sac-end]
-- [Microsoft Lifecycle: end of support in 2025, including Annual Channel 23H2][ac-end]
-- [Microsoft Learn: Windows Server servicing channels][channels]
-
-[sac-end]: https://learn.microsoft.com/lifecycle/announcements/windows-server-20h2-retiring
-[ac-end]: https://learn.microsoft.com/lifecycle/end-of-support/end-of-support-2025
-[channels]: https://learn.microsoft.com/windows-server/get-started/servicing-channels-comparison
+- [Microsoft Lifecycle: end of support in 2025, including Annual Channel 23H2](https://learn.microsoft.com/lifecycle/end-of-support/end-of-support-2025)
+- [Microsoft Learn: Windows Server servicing channels](https://learn.microsoft.com/windows-server/get-started/servicing-channels-comparison)
 
 <!--- Results --->
 

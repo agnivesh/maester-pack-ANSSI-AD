@@ -66,7 +66,8 @@ Describe 'Test-MtAnssiAdAdminSdHolderPermission' {
 
         Test-MtAnssiAdAdminSdHolderPermission | Should -Be $false
 
-        Assert-Detail -Result "1 dangerous rights[\s\S]*\| $Right \| $Level \|" -Severity $Level
+        Assert-Detail -Severity $Level -Result (
+            "\*\*1 non-privileged permission\(s\) found\*\*[\s\S]*\| $Right \| $Level \|")
     }
 
     It 'reports an owner that is not privileged' {

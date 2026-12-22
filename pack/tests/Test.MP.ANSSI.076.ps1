@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdBuiltInAdministratorRecentLogon {
     <#
     .SYNOPSIS
-    ANSSI-AD-076: The built-in administrator account should not have logged on in the last 30 days.
+    ANSSI-AD-076: The built-in Administrator account should not be used for daily tasks.
 
     .DESCRIPTION
     Fails when the lastLogonTimestamp of the built-in domain administrator (the account whose SID
@@ -24,7 +24,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.076',
-        Title = 'The built-in administrator account should not be used day to day',
+        Title = 'The built-in Administrator account should not be used for daily tasks',
         Product = 'ad',
         Feature = 'account-security',
         Area = 'privileged-access',

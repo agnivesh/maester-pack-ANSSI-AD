@@ -18,11 +18,11 @@ Describe 'Write-MtAnssiAdListPass' {
         Mock Add-MtTestResultDetail -ModuleName Maester { }
     }
 
-    It 'writes the table after the sentence about the mode, so that no text follows a row' {
+    It 'writes the table after the result, so that no text follows a row' {
         Invoke-ListPass -DsHeuristics '' -Extra @{ Table = "`n`n| a |`n| --- |`n| 1 |" } |
             Should -BeTrue
         Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
-            $Result -match '(?s)^All is well\. The attribute dSHeuristics .*\| 1 \|$'
+            $Result -match '(?s)^All is well\..*\| 1 \|$'
         }
     }
 
@@ -30,7 +30,8 @@ Describe 'Write-MtAnssiAdListPass' {
         Invoke-ListPass -DsHeuristics '001' -Extra @{ Table = "`n`n| 1 |" } |
             Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly -ParameterFilter {
-            $SkippedCustomReason -match '(?s)All is well\. List Object mode is on.*\| 1 \|$'
+            $SkippedCustomReason -match ('(?s)^Based only on the objects returned by the ' +
+                'search: All is well\. List Object mode is enabled.*\| 1 \|$')
         }
     }
 

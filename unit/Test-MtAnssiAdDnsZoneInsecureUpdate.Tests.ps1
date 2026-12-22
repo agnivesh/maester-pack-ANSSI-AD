@@ -469,7 +469,7 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $Expected
 
             Should -Invoke @detail -ParameterFilter {
-                "$Result$SkippedCustomReason" -match 'List Object mode is on.* The DNS zones'
+                "$Result$SkippedCustomReason" -match 'List Object mode is enabled.* The DNS zones'
             }
         }
 
@@ -478,16 +478,16 @@ Describe 'Test-MtAnssiAdDnsZoneInsecureUpdate' {
 
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -BeNullOrEmpty
             Should -Invoke @detail -ParameterFilter {
-                $SkippedCustomReason -match 'Maester did not return the configuration'
+                $SkippedCustomReason -match 'Maester did not return the Configuration partition'
             }
         }
 
-        It 'passes and says so when dSHeuristics returned no value' {
+        It 'passes without a List Object note when dSHeuristics returned no value' {
             Use-Ad -DsHeuristics ''
 
             Test-MtAnssiAdDnsZoneInsecureUpdate | Should -Be $true
 
-            Should -Invoke @detail -ParameterFilter { $Result -match 'dSHeuristics returned no' }
+            Should -Invoke @detail -ParameterFilter { $Result -notmatch 'List Object mode' }
         }
     }
 

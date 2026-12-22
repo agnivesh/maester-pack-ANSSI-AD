@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdCriticalObjectAvailable {
     <#
     .SYNOPSIS
-    ANSSI-AD-005: The objects every analysis of the domain needs should be readable.
+    ANSSI-AD-005: Core Active Directory objects required for security auditing should be readable.
 
     .DESCRIPTION
     Fails when AdminSDHolder, the Administrator (RID 500) or krbtgt (RID 502) account, Domain
@@ -28,7 +28,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.005',
-        Title = 'The objects that every analysis of the domain needs should be readable',
+        Title = 'Core Active Directory objects required for security auditing should be readable',
         Product = 'ad',
         Feature = 'permissions',
         Area = 'privileged-access',

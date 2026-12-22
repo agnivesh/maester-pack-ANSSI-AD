@@ -1,50 +1,25 @@
-﻿This test checks that the permissions of the domain do not let anonymous users read it.
+﻿This test checks that the domain root object's DACL does not grant read, list, or extended rights to `Anonymous Logon` (`S-1-5-7`).
 
-This check is not part of the ANSSI checklist. ANSSI reports the same access when it is given through the Pre-Windows 2000 Compatible Access group (ANSSI-AD-039). It can also be given directly: an entry for Anonymous Logon (S-1-5-7) in the permissions of the domain object. Nobody sees it in the members of the group then.
+#### Why this matters
 
-With such an entry, somebody without an account who reaches a domain controller can list the users, the groups and the password policy of the domain. That is what an attacker needs to guess passwords without locking accounts. Domain controllers answer these questions over the Security Account Manager protocol (SAMR), and decide by the permissions of the directory.
+This check is not part of the ANSSI checklist, but complements `MP.ANSSI.039` (`Pre-Windows 2000 Compatible Access`). Broad `Anonymous Logon` grants on the domain object can allow unauthenticated enumeration of users, groups, and password policies—over SAMR or when domain controllers accept anonymous LDAP—enabling attackers to build targeted password-spraying lists without triggering lockouts. Narrower `Anonymous Logon` grants expose only the permitted attributes or subtrees.
 
-The severity is High, as for ANSSI-AD-039.
+#### Remediation
 
-#### Remediation action
+1. Identify any legacy system relying on unauthenticated directory access and provision a dedicated service account for it.
+2. Open **Active Directory Users and Computers** (with **View > Advanced Features** enabled), open **Properties > Security > Advanced** on the domain root, and remove **Allow** entries for `ANONYMOUS LOGON`. Keep any **Deny** entries, as they may block access inherited from `Pre-Windows 2000 Compatible Access` (`MP.ANSSI.039`).
+3. Avoid running `dsacls "<domain>" /R "NT AUTHORITY\ANONYMOUS LOGON"` unless you have verified there are no **Deny** entries for `ANONYMOUS LOGON`, because `/R` removes both Allow and Deny ACEs.
+4. If the result reports that the domain object has no DACL, restore default domain permissions from a clean baseline or backup and run `MP.ANSSI.027`.
 
-1. Find out which old system or application needs the access, and give it an account.
-2. Open Active Directory Users and Computers with Advanced Features, then Properties of the domain, Security, Advanced.
-3. Remove the **Allow** entries of ANONYMOUS LOGON. Leave its **Deny** entries: they can hold back access that comes from elsewhere, such as the Pre-Windows 2000 Compatible Access group (ANSSI-AD-039).
+#### Scope and notes
 
-The objects below lose what they inherit from the removed entries. `dsacls "<domain>" /R "NT AUTHORITY\ANONYMOUS LOGON"` is quicker, but removes the Deny entries too. Use it only when there are none.
+- **Severity:** **High**, matching `MP.ANSSI.039`.
+- **Evaluation details:** Fails if an ACE grants `Anonymous Logon` (`S-1-5-7`) Read Property (`0x10`, all properties, a property set, or a single attribute), List Contents (`0x4`), List Object (`0x80`), Extended Right (`0x100`, such as SAMR domain enumeration), or Generic Read/Full Control on the domain object or descendant objects. Also fails if the domain object has no DACL (unrestricted access). `ReadPermissions` alone is not flagged, and earlier `Deny` ACEs of matching scope/attribute are subtracted (a property-set Deny is not subtracted from a single-attribute Allow). Confirmed in a lab on Windows Server 2016 that a new domain has no `Anonymous Logon` ACEs and passes. When failing, the result notes whether anonymous LDAP is enabled (`dSHeuristics` 7th character, checked by `MP.ANSSI.016`).
+- **Not checked:** DC Group Policy/registry restrictions on anonymous connections, `Anonymous Logon` ACEs on specific sub-OUs or other partitions, `Pre-Windows 2000 Compatible Access` membership (`MP.ANSSI.039` / `MP.ANSSI.056`), and write permissions (`MP.ANSSI.027`).
+- **Skipped conditions:** Skips if the domain object or its security descriptor is not returned, or if the LDAP search fails.
+- **LDAP queries & credentials:** Uses the pack's read-only LDAP fallback as the current process identity; see [Methodology](../METHODOLOGY.md#read-only-ldap-fallback).
 
-When the result says that the object has no access list, there is no entry to remove. Restore the default permissions of the domain object: compare with another domain, or use a backup, then run ANSSI-AD-027 as well.
-
-#### How the test works
-
-Maester does not collect security descriptors, so the pack reads that of the domain object itself, with one read-only LDAP search, on the domain controller and with the TLS mode of Maester's connection, as the identity that runs Maester. The result names that identity.
-
-The test fails when an entry allows Anonymous Logon one of these rights, on the domain object or on the objects below it:
-
-- read attributes (0x10), all of them, a property set or a single one;
-- list contents (0x4) or list object (0x80);
-- an extended right (0x100), such as enumerating the entire domain over SAMR;
-- a generic right that holds one of them, or full control.
-
-The right to read only the permissions is no finding. What an earlier deny entry for Anonymous Logon takes away is left out, when the entry is for everything or for the same attribute or right, and reaches the same objects. A deny of a property set is not applied to one attribute of the set. A right limited to one attribute, property set or extended right shows its GUID in the result. An entry that depends on a condition is reported, since the condition is not evaluated.
-
-When the test fails, the result also says whether the forest allows anonymous LDAP searches (seventh character of `dSHeuristics`, judged by ANSSI-AD-016). They are blocked by default, which does not block SAMR.
-
-A new domain has no entry for Anonymous Logon on the domain object, so the test passes. This was confirmed in a lab on a domain created with Windows Server 2016. The entries for Everyone are no finding: the token of an anonymous user does not hold Everyone, unless a setting of the controllers says so.
-
-A domain object without any access list lets everybody do everything, so the test fails for it.
-
-The test is skipped when the domain object or its permissions were not returned, or when the search fails. The reason is given.
-
-Some things are not checked:
-
-- whether the domain controllers refuse anonymous connections (Group Policy and registry settings);
-- entries for Anonymous Logon on single objects or organizational units below the domain, and on the other partitions;
-- the members of the Pre-Windows 2000 Compatible Access group (ANSSI-AD-039 and ANSSI-AD-056);
-- rights to write: ANSSI-AD-027 reports those of Anonymous Logon with the others.
-
-#### Related links
+#### References
 
 - [SensePost: Guest vs Null session on Windows](https://sensepost.com/blog/2024/guest-vs-null-session-on-windows/)
 - [Microsoft: Requirements for network management functions on domain controllers](https://learn.microsoft.com/windows/win32/netmgmt/requirements-for-network-management-functions-on-active-directory-domain-controllers)

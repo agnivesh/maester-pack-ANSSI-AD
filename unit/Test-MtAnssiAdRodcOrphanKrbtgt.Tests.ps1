@@ -328,7 +328,7 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
                 $SkippedBecause -eq 'Custom' -and
-                $SkippedCustomReason -match '^List Object mode is on' -and
+                $SkippedCustomReason -match '^List Object mode is enabled' -and
                 $SkippedCustomReason -match 'read by the pack as CONTOSO\\\\scanner'
             }
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
@@ -340,20 +340,18 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
 
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'List Object mode is on'
+                $Result -match 'List Object mode is enabled'
             }
         }
 
-        It 'passes when dSHeuristics is "<Value>", unread: <Unread>' -ForEach @(
-            @{ Value = '000'; Unread = $false }, @{ Value = '10'; Unread = $false }
-            @{ Value = ''; Unread = $true }, @{ Value = $null; Unread = $true }
+        It 'passes without a List Object note when dSHeuristics is "<Value>"' -ForEach @(
+            @{ Value = '000' }, @{ Value = '10' }, @{ Value = '' }, @{ Value = $null }
         ) {
             Use-Ad -Heuristics $Value
 
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
-                ($Result -match 'dSHeuristics returned no value') -eq $Unread -and
-                $Result -notmatch 'List Object mode is on'
+                $Result -notmatch 'List Object mode'
             }
         }
 
@@ -362,7 +360,7 @@ Describe 'Test-MtAnssiAdRodcOrphanKrbtgt' {
 
             Test-MtAnssiAdRodcOrphanKrbtgt | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'Maester did not return the configuration'
+                $SkippedCustomReason -match 'Maester did not return the Configuration partition'
             }
         }
     }
