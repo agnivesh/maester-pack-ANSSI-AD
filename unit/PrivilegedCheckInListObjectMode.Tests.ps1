@@ -7,7 +7,7 @@ BeforeAll {
     function Invoke-ListCheck {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Row',
             Justification = 'The mock uses it through GetNewClosure; the analyzer misses that.')]
-        param([string] $Id, [AllowNull()] [string] $Heuristics, [int] $Uac = 512,
+        param([string] $Id, [AllowNull()] [string] $Heuristics, [int] $Uac = 512 + 0x100000,
             [object[]] $Row = @(), [switch] $NoConfiguration)
         $file = "$PSScriptRoot/../pack/tests/Test.MP.ANSSI.$Id.ps1"
         Import-AnssiPackFile -Path $file
@@ -16,7 +16,8 @@ BeforeAll {
         Mock Search-MtAnssiAdLdap -ModuleName Maester -MockWith ({ $Row }.GetNewClosure())
         Use-PrivilegedAd -Computer @($dc) -User @(
             Get-FixtureObject -Name 'alice' -Rid '1100' -Extra @{ UserAccountControl = $Uac }
-            Get-FixtureObject -Name 'Administrator' -Rid '500'
+            Get-FixtureObject -Name 'Administrator' -Rid '500' -Extra @{
+                UserAccountControl = 512 + 0x100000 }
         ) -Extra @{
             DomainControllers           = @([PSCustomObject]@{
                     ServerReference = $dc.DistinguishedName; IsReadOnly = $false })
@@ -50,7 +51,7 @@ Describe 'The checks of privileged accounts in List Object mode' {
     BeforeEach { Initialize-PrivilegedTest }
 
     It '<Id> does not pass when the mode is on, and says so once' -ForEach @('008', '009', '015',
-        '018', '021', '032', '034', '050', '051', '052', '062', '063', '073' |
+        '018', '021', '032', '034', '050', '051', '052', '062', '063', '073', '112' |
             ForEach-Object { @{ Id = $_ } }) {
         Invoke-ListCheck -Id $Id -Heuristics '001' | Should -Not -BeTrue
 
@@ -60,7 +61,7 @@ Describe 'The checks of privileged accounts in List Object mode' {
     }
 
     It '<Id> does not pass when Maester did not return the configuration' -ForEach @('008', '009',
-        '015', '018', '021', '032', '034', '050', '051', '052', '062', '063', '073' |
+        '015', '018', '021', '032', '034', '050', '051', '052', '062', '063', '073', '112' |
             ForEach-Object { @{ Id = $_ } }) {
         Invoke-ListCheck -Id $Id -NoConfiguration | Should -Not -BeTrue
 
@@ -74,14 +75,14 @@ Describe 'The checks of privileged accounts in List Object mode' {
 
     It '<Id> passes without a List Object note when dSHeuristics returned no value' -ForEach @(
         '008', '009', '015', '018', '021', '032', '034', '050', '051', '052', '062', '063',
-        '073' | ForEach-Object { @{ Id = $_ } }) {
+        '073', '112' | ForEach-Object { @{ Id = $_ } }) {
         $null = Invoke-ListCheck -Id $Id -Heuristics ''
 
         Assert-Said -On 0
     }
 
     It '<Id> passes when the mode is "<Heuristics>"' -ForEach @(
-        foreach ($id in '008', '009', '015', '018', '021', '032', '034', '052', '063') {
+        foreach ($id in '008', '009', '015', '018', '021', '032', '034', '052', '063', '112') {
             @{ Id = $id; Heuristics = '' }
             @{ Id = $id; Heuristics = '000' }
         }
@@ -93,6 +94,12 @@ Describe 'The checks of privileged accounts in List Object mode' {
 
     It '015 still fails for a finding when the mode is on' {
         Invoke-ListCheck -Id '015' -Heuristics '001' -Uac (512 + 0x10000) | Should -Be $false
+
+        Assert-Said -On 1
+    }
+
+    It '112 still fails for a finding when the mode is on' {
+        Invoke-ListCheck -Id '112' -Heuristics '001' -Uac 512 | Should -Be $false
 
         Assert-Said -On 1
     }
