@@ -81,9 +81,9 @@
         return $null
     }
     if ($findings.Count -eq 0) {
-        $pass = (@(
-                'No accounts have constrained delegation to a domain controller, krbtgt, ' +
-                'or a privileged service.', $readNote) | Where-Object { $_ }) -join ' '
+        $verdict = 'No accounts have constrained delegation to a domain controller, krbtgt, ' +
+        'or a privileged service.'
+        $pass = (@($verdict, $readNote) | Where-Object { $_ }) -join ' '
         Add-MtTestResultDetail -Result $pass
         return $true
     }
