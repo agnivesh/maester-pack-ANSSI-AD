@@ -11,7 +11,7 @@
 
 A [Maester pack](https://maester.dev/docs/packs) that audits Active Directory domains against ANSSI/CERT-FR's [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`) alongside high-impact AD and ADCS attack paths.
 
-- **Read-only & agentless:** Audits AD configuration without modifying objects or attributes.
+- **Agentless:** Audits Active Directory remotely over LDAP with no software installed on domain controllers.
 - **105 checks:** 75 ANSSI checkpoints + 14 ANSSI warnings + 16 additional checks (`MP.ANSSI.101`–`116`).
 - **Fail-closed on detected gaps:** Skips or flags incomplete reads rather than returning a false pass.
 - **Native Maester reports:** Outputs directly into Maester HTML, Markdown, and JSON reports with triage context.
@@ -47,7 +47,7 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 
 ### Permissions at a glance
 
-19 checks use only the base snapshot from `Connect-Maester -Service ActiveDirectory`. The other 86 run read-only LDAP queries as the **current process identity** (credentials passed to `Connect-Maester` are not reused for these queries).
+19 checks use only the base snapshot from `Connect-Maester -Service ActiveDirectory`. The other 86 run direct LDAP queries as the **current process identity** (credentials passed to `Connect-Maester` are not reused for these queries).
 
 | Identity | Coverage & behavior |
 | --- | --- |
@@ -107,7 +107,7 @@ Sixteen additional checks cover practical, directory-detectable AD and ADCS atta
 ```mermaid
 flowchart LR
     CM["Connect-Maester<br/>(19 snapshot checks)"] --> Eval["Fail-closed evaluation"]
-    Proc["Current process identity"] --> LDAP["Read-only LDAP<br/>(86 checks)"]
+    Proc["Current process identity"] --> LDAP["Direct LDAP<br/>(86 checks)"]
     LDAP --> Eval
     Eval --> Report["Maester report<br/>(HTML / Markdown / JSON)"]
 ```

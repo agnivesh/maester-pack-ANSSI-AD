@@ -1,6 +1,6 @@
 {
   "$schema": "https://maester.dev/schemas/maester-pack-guide-1.0.json",
-  "Summary": "Audits Active Directory against the ANSSI/CERT-FR checklist (CERTFR-2020-DUR-001) plus 16 checks for common AD and ADCS attack paths. Uses Maester's AD snapshot and read-only LDAP queries without modifying the directory.",
+  "Summary": "Audits Active Directory against the ANSSI/CERT-FR checklist (CERTFR-2020-DUR-001) plus 16 checks for common AD and ADCS attack paths. Uses Maester's AD snapshot and direct LDAP queries.",
   "Prerequisites": [
     { "Text": "PowerShell 7.4 or later and Maester 3.0 or later." },
     { "Text": "Network access to a DC and a domain account with read access—ideally Domain Admins (plus Enterprise Admins or forest-root Domain Admins for KDS root keys). Checks fail closed on detected gaps, though silent visibility limits (e.g., missing List Contents) can leave objects unassessed." },
@@ -12,7 +12,7 @@
       { "Text": "On non-domain Windows, Linux, or macOS hosts, specify a DC and credentials (default uses TLS and requires trusting the DC's CA). The PowerShell process itself also needs a domain/Kerberos identity (e.g., via kinit) for the pack's 86 checks that perform direct LDAP queries.", "Command": "Connect-Maester -Service ActiveDirectory -ActiveDirectoryServer dc01.contoso.com -ActiveDirectoryCredential (Get-Credential) -ActiveDirectoryAuthMode Basic" }
     ],
     "Notes": [
-      "86 of the 105 checks run read-only LDAP queries using Maester's target domain controller and TLS mode, authenticating as the identity running PowerShell/Maester (not credentials passed to Connect-Maester). On non-domain Windows, Linux, or macOS machines, the PowerShell process needs a domain/Kerberos identity. Results record the executing identity."
+      "86 of the 105 checks run direct LDAP queries using Maester's target domain controller and TLS mode, authenticating as the identity running PowerShell/Maester (not credentials passed to Connect-Maester). On non-domain Windows, Linux, or macOS machines, the PowerShell process needs a domain/Kerberos identity. Results record the executing identity."
     ]
   },
   "Run": {
