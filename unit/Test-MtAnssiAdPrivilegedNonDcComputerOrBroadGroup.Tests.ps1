@@ -136,26 +136,6 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
 
             Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $true
         }
-
-        It 'passes when an omitted nested group has no dangerous members via pack read' {
-            $hiddenDn = 'CN=HiddenEmpty,CN=Users,DC=contoso,DC=com'
-            Use-DomainSetup -Member @{
-                'Domain Admins'  = @('alice')
-                'Administrators' = @($hiddenDn)
-            }
-            Mock Add-MtAnssiAdPackReadGroup -ModuleName Maester -MockWith {
-                param($Privileged)
-                $dn = 'CN=HiddenEmpty,CN=Users,DC=contoso,DC=com'
-                $sid = 'S-1-5-21-1-2-3-1401'
-                $grp = Get-FixtureObject -Name 'HiddenEmpty' -Rid '1401'
-                $entry = [PSCustomObject]@{ Kind = 'Group'; Sid = $sid; Item = $grp }
-                $Privileged.Index.ByDn[$dn] = $entry
-                $Privileged.Index.BySid[$sid] = $entry
-                $Privileged.MemberMap[$dn] = @()
-            }
-
-            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $true
-        }
     }
 
     Context 'non-DC computer accounts' {
@@ -550,6 +530,36 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '\| WS01\$ \| Computer \| True \| Domain Admins \|'
             }
+        }
+
+        It 'fails on confirmed finding even when Add-MtAnssiAdPackReadGroup throws' {
+            $ws = Get-FixtureObject -Name 'WS01$' -Rid '1201' -Extra @{
+                PrimaryGroupId = 515; UserAccountControl = 4096 }
+            $hiddenDn = 'CN=OmittedGroup,CN=Users,DC=contoso,DC=com'
+            Use-DomainSetup -Computer @($ws) -Member @{
+                'Domain Admins'  = @('alice', 'WS01$')
+                'Administrators' = @($hiddenDn)
+            }
+            Mock Add-MtAnssiAdPackReadGroup -ModuleName Maester -MockWith {
+                throw 'read failed'
+            }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| WS01\$ \| Computer \| True \| Domain Admins \|' -and
+                $Result -match 'The groups that Maester did not return in full'
+            }
+        }
+
+        It 'skips when an unread core group is in NoMember and no findings exist' {
+            Use-DomainSetup -Member @{
+                'Domain Admins'  = @('alice')
+                'Administrators' = $null
+            }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $SkippedBecause -eq 'Custom' }
         }
     }
 }

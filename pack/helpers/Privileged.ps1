@@ -1675,6 +1675,7 @@ function Read-MtAnssiAdPackGroupReach {
         [Parameter(Mandatory)] [object] $State
     )
 
+    $reason = $null
     try {
         Add-MtAnssiAdPackReadGroup -Privileged $Privileged -Evidence $State.ProtocolEvidence
     } catch {
@@ -1682,10 +1683,9 @@ function Read-MtAnssiAdPackGroupReach {
         $reason = (Format-MtAnssiAdReadFailure -ErrorRecord $_ `
                 -Subject 'The groups that Maester did not return in full' `
                 -SafeIdentity $context.SafeIdentity) + $context.CredentialNote
-        return [pscustomobject]@{ Reason = $reason; Reach = $null }
     }
     $reach = Get-MtAnssiAdTrustedReach -Privileged $Privileged
-    return [pscustomobject]@{ Reason = $null; Reach = $reach }
+    return [pscustomobject]@{ Reason = $reason; Reach = $reach }
 }
 
 function Get-MtAnssiAdBroadMemberDoubt {
@@ -1696,13 +1696,17 @@ function Get-MtAnssiAdBroadMemberDoubt {
     .DESCRIPTION
     Includes broad groups and any privileged members newly resolved by Add-MtAnssiAdPackReadGroup
     in Placed so Get-MtAnssiAdMemberListDoubt does not falsely flag them as unresolved, while
-    keeping still-unresolved members and any Reach.NoSid entries as assessment gaps.
+    keeping still-unresolved members, unread core groups (NoMember), PackReadReason, and any
+    Reach.NoSid entries as assessment gaps.
 
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount.
 
     .PARAMETER Reach
     The result of Get-MtAnssiAdTrustedReach.
+
+    .PARAMETER PackReadReason
+    Optional read-failure reason from Read-MtAnssiAdPackGroupReach.
 
     .EXAMPLE
     Get-MtAnssiAdBroadMemberDoubt -Privileged $privileged -Reach $reach
@@ -1713,25 +1717,27 @@ function Get-MtAnssiAdBroadMemberDoubt {
     [OutputType([string])]
     param(
         [Parameter(Mandatory)] [object] $Privileged,
-        [Parameter(Mandatory)] [object] $Reach
+        [Parameter(Mandatory)] [object] $Reach,
+        [AllowEmptyString()] [string] $PackReadReason = ''
     )
 
     $stillOpen = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@($Reach.Unresolved | Where-Object { $_ }),
         [System.StringComparer]::OrdinalIgnoreCase)
     $resolved = @($Privileged.Unresolved | ForEach-Object { [string]$_.DistinguishedName } |
-            Where-Object { $_ -and -not $stillOpen.Contains($_) })
+            Where-Object { $_ -and -not $stillOpen.Contains($_) -and
+                ($null -eq $Privileged.NoMember -or -not $Privileged.NoMember.Contains($_)) })
     $placed = @($Reach.Broad | ForEach-Object { [string]$_.Dn } | Where-Object { $_ }) +
         $resolved
     $doubt = Get-MtAnssiAdMemberListDoubt -Privileged $Privileged -Placed $placed `
         -CountPrimaryGroup
+    $noSidNote = ''
     if (@($Reach.NoSid).Count -gt 0) {
         $noSidNames = @($Reach.NoSid | Select-Object -First 3 |
                 ForEach-Object { Get-MtSafeMarkdown $_ }) -join ', '
         $more = if ($Reach.NoSid.Count -gt 3) { ", and $($Reach.NoSid.Count - 3) more" }
         $noSidNote = "$($Reach.NoSid.Count) member(s) of privileged groups could not be " +
         "checked for a broad SID because their SID was not read ($noSidNames$more)."
-        $doubt = @($doubt, $noSidNote) -ne '' -join ' '
     }
-    return [string]$doubt
+    return [string](@($PackReadReason, $doubt, $noSidNote) -ne '' -join ' ')
 }

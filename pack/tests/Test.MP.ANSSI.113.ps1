@@ -71,10 +71,6 @@ function Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup {
     }
 
     $packReach = Read-MtAnssiAdPackGroupReach -Privileged $privileged -State $adState
-    if ($packReach.Reason) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $packReach.Reason
-        return $null
-    }
     $reach = $packReach.Reach
     $trusteeName = Get-MtAnssiAdTrusteeName `
         -Principal @($adState.Users + $adState.Computers + $adState.Groups)
@@ -86,7 +82,8 @@ function Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup {
         -ServiceAccount @($adState.ServiceAccounts) -ClassByDn $msaClass.ClassByDn `
         -UnreadClassDn $msaClass.Failed
 
-    $doubt = Get-MtAnssiAdBroadMemberDoubt -Privileged $privileged -Reach $reach
+    $doubt = Get-MtAnssiAdBroadMemberDoubt -Privileged $privileged -Reach $reach `
+        -PackReadReason ([string]$packReach.Reason)
     $finding = @($result.Finding | Sort-Object -Property Type, Member)
     $unassessed = @($result.Unassessed)
 
