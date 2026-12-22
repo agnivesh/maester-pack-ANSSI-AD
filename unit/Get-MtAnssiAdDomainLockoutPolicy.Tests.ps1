@@ -20,6 +20,8 @@ Describe 'ConvertTo-MtAnssiAdLockoutIntervalText' {
         @{ Label = 'non-numeric'; Value = @('abc'); Expected = 'Not read' }
         @{ Label = 'positive'; Value = @('1000'); Expected = 'Not read' }
         @{ Label = 'Int64 MinValue'; Value = @([long]::MinValue.ToString()); Expected = 'Not read' }
+        @{ Label = 'gt Int32 max minutes'; Value = @('-1288490188800000000')
+            Expected = '2147483648 minutes' }
         @{ Label = 'multi-valued'; Value = @('-18000000000', '-1'); Expected = 'Not read' }
     ) {
         $result = InModuleScope Maester -Parameters @{ Value = $Value } {

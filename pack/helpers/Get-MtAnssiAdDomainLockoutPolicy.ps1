@@ -42,7 +42,7 @@ function ConvertTo-MtAnssiAdLockoutIntervalText {
 
     $span = [timespan]::FromTicks(-$ticks)
     if ($span.TotalMinutes -ge 1 -and ($span.TotalSeconds % 60) -eq 0) {
-        return "$([int]$span.TotalMinutes) minutes"
+        return "$([long]$span.TotalMinutes) minutes"
     }
     return $span.ToString()
 }
