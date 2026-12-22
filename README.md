@@ -65,6 +65,7 @@ Interactive Maester HTML reports generated from an elevated run against the [GOA
 | --- | ---: | ---: | ---: | --- |
 | `sevenkingdoms.local` | 84 | 20 | 1 | [sevenkingdoms.local.html](docs/sample-reports/sevenkingdoms.local.html) |
 | `north.sevenkingdoms.local` | 82 | 19 | 4 | [north.sevenkingdoms.local.html](docs/sample-reports/north.sevenkingdoms.local.html) |
+| `essos.local` | 82 | 22 | 1 | [essos.local.html](docs/sample-reports/essos.local.html) |
 
 > [!TIP]
 > GitHub's file view displays raw HTML source—download the file and open it locally in a browser (or browse it live via GitHub Pages once enabled for `main` → `/docs`).
