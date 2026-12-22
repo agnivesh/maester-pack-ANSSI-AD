@@ -65,7 +65,7 @@ BeforeAll {
                 }
             })
         Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
-            $Attribute -contains 'objectClass'
+            $Attribute -contains 'objectClass' -and $Attribute.Count -eq 1
         } -MockWith {
             param($Filter)
             foreach ($row in $script:classRows) {
@@ -99,6 +99,26 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
             Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $true
         }
 
+        It 'passes when an omitted nested group has no dangerous members via pack read' {
+            $hiddenDn = 'CN=HiddenEmpty,CN=Users,DC=contoso,DC=com'
+            Use-DomainSetup -Member @{
+                'Domain Admins'  = @('alice')
+                'Administrators' = @($hiddenDn)
+            }
+            Mock Add-MtAnssiAdPackReadGroup -ModuleName Maester -MockWith {
+                param($Privileged)
+                $dn = 'CN=HiddenEmpty,CN=Users,DC=contoso,DC=com'
+                $sid = 'S-1-5-21-1-2-3-1401'
+                $grp = Get-FixtureObject -Name 'HiddenEmpty' -Rid '1401'
+                $entry = [PSCustomObject]@{ Kind = 'Group'; Sid = $sid; Item = $grp }
+                $Privileged.Index.ByDn[$dn] = $entry
+                $Privileged.Index.BySid[$sid] = $entry
+                $Privileged.MemberMap[$dn] = @()
+            }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $true
+        }
+
         It 'excludes gMSA, sMSA, and dMSA accounts from non-DC computer findings' {
             $gmsa = Get-FixtureObject -Name 'gMSA1$' -Rid '1206' -Extra @{
                 PrimaryGroupId = 515; UserAccountControl = 4096 }
@@ -112,6 +132,26 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
             } -Extra @{ ServiceAccounts = @($gmsa) } -ObjectClass @{
                 'sMSA1$' = @('top', 'computer', 'msDS-ManagedServiceAccount')
                 'dMSA1$' = @('top', 'computer', 'msDS-DelegatedManagedServiceAccount')
+            }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $true
+        }
+
+        It 'passes when an omitted nested group has no dangerous members via pack read' {
+            $hiddenDn = 'CN=HiddenEmpty,CN=Users,DC=contoso,DC=com'
+            Use-DomainSetup -Member @{
+                'Domain Admins'  = @('alice')
+                'Administrators' = @($hiddenDn)
+            }
+            Mock Add-MtAnssiAdPackReadGroup -ModuleName Maester -MockWith {
+                param($Privileged)
+                $dn = 'CN=HiddenEmpty,CN=Users,DC=contoso,DC=com'
+                $sid = 'S-1-5-21-1-2-3-1401'
+                $grp = Get-FixtureObject -Name 'HiddenEmpty' -Rid '1401'
+                $entry = [PSCustomObject]@{ Kind = 'Group'; Sid = $sid; Item = $grp }
+                $Privileged.Index.ByDn[$dn] = $entry
+                $Privileged.Index.BySid[$sid] = $entry
+                $Privileged.MemberMap[$dn] = @()
             }
 
             Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $true
@@ -328,6 +368,32 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
                 $Result -notmatch 'unresolved'
             }
         }
+
+        It 'fails when an omitted nested group leads to Everyone via pack read' {
+            $hiddenDn = 'CN=HiddenNested,CN=Users,DC=contoso,DC=com'
+            $fspDn = 'CN=S-1-1-0,CN=ForeignSecurityPrincipals,DC=contoso,DC=com'
+            $script:outsideSid[$fspDn] = 'S-1-1-0'
+            Use-DomainSetup -Member @{
+                'Domain Admins'  = @('alice')
+                'Administrators' = @($hiddenDn)
+            }
+            Mock Add-MtAnssiAdPackReadGroup -ModuleName Maester -MockWith {
+                param($Privileged)
+                $dn = 'CN=HiddenNested,CN=Users,DC=contoso,DC=com'
+                $fsp = 'CN=S-1-1-0,CN=ForeignSecurityPrincipals,DC=contoso,DC=com'
+                $sid = 'S-1-5-21-1-2-3-1400'
+                $grp = Get-FixtureObject -Name 'HiddenNested' -Rid '1400'
+                $entry = [PSCustomObject]@{ Kind = 'Group'; Sid = $sid; Item = $grp }
+                $Privileged.Index.ByDn[$dn] = $entry
+                $Privileged.Index.BySid[$sid] = $entry
+                $Privileged.MemberMap[$dn] = @($fsp)
+            }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| Everyone \| Broad group \| N/A \| Administrators \|'
+            }
+        }
     }
 
     Context 'fail-closed skips' {
@@ -403,12 +469,30 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
                 'Domain Admins' = @('alice', 'WS05$')
             }
             Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
-                $Attribute -contains 'objectClass'
+                $Attribute -contains 'objectClass' -and $Attribute.Count -eq 1
             } -MockWith { throw 'read failed' }
 
             Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
             Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
                 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'skips when Add-MtAnssiAdPackReadGroup fails' {
+            $hiddenDn = 'CN=OmittedGroup,CN=Users,DC=contoso,DC=com'
+            Use-DomainSetup -Member @{
+                'Domain Admins'  = @('alice')
+                'Administrators' = @($hiddenDn)
+            }
+            Mock Add-MtAnssiAdPackReadGroup -ModuleName Maester -MockWith {
+                throw 'read failed'
+            }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'The groups that Maester did not return in full'
+            }
         }
 
         It 'skips when Get-MtAnssiAdPrivilegedAccount returns a Reason' {

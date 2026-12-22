@@ -70,7 +70,12 @@ function Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup {
         return $null
     }
 
-    $reach = Get-MtAnssiAdTrustedReach -Privileged $privileged
+    $packReach = Read-MtAnssiAdPackGroupReach -Privileged $privileged -State $adState
+    if ($packReach.Reason) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $packReach.Reason
+        return $null
+    }
+    $reach = $packReach.Reach
     $trusteeName = Get-MtAnssiAdTrusteeName `
         -Principal @($adState.Users + $adState.Computers + $adState.Groups)
     $msaClass = Get-MtAnssiAdCandidateObjectClass -Privileged $privileged `
@@ -81,17 +86,7 @@ function Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup {
         -ServiceAccount @($adState.ServiceAccounts) -ClassByDn $msaClass.ClassByDn `
         -UnreadClassDn $msaClass.Failed
 
-    $placed = @($reach.Broad | ForEach-Object { [string]$_.Dn } | Where-Object { $_ })
-    $doubt = Get-MtAnssiAdMemberListDoubt -Privileged $privileged -Placed $placed `
-        -CountPrimaryGroup
-    if (@($reach.NoSid).Count -gt 0) {
-        $noSidNames = @($reach.NoSid | Select-Object -First 3 |
-                ForEach-Object { Get-MtSafeMarkdown $_ }) -join ', '
-        $more = if ($reach.NoSid.Count -gt 3) { ", and $($reach.NoSid.Count - 3) more" }
-        $noSidNote = "$($reach.NoSid.Count) member(s) of privileged groups could not be " +
-        "checked for a broad SID because their SID was not read ($noSidNames$more)."
-        $doubt = @($doubt, $noSidNote) -ne '' -join ' '
-    }
+    $doubt = Get-MtAnssiAdBroadMemberDoubt -Privileged $privileged -Reach $reach
     $finding = @($result.Finding | Sort-Object -Property Type, Member)
     $unassessed = @($result.Unassessed)
 
