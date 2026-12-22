@@ -21,8 +21,9 @@ Get-ADGroupMember -Identity 'Backup Operators' -Recursive
 Remove-ADGroupMember -Identity 'Domain Admins' -Members 'WS01$' -Confirm:$false
 
 # If membership is via primaryGroupID (e.g., 512), reset primaryGroupID to Domain Computers (515)
-# for member computers, or Read-only Domain Controllers (521) for RODCs
+# for member computers, or Read-only Domain Controllers (521) for RODCs (do not use 515 on RODCs)
 Set-ADComputer -Identity 'WS03$' -Replace @{ primaryGroupID = 515 }
+Set-ADComputer -Identity 'RODC01$' -Replace @{ primaryGroupID = 521 }
 
 # If membership is nested, remove the account from the intermediate group (e.g., ServerAdmins)
 Remove-ADGroupMember -Identity 'ServerAdmins' -Members 'WS02$' -Confirm:$false
