@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdDsHeuristicsDangerousValue {
     <#
     .SYNOPSIS
-    ANSSI-AD-016: The dSHeuristics attribute should not hold dangerous settings.
+    ANSSI-AD-016: The dSHeuristics attribute should not enable insecure directory settings.
 
     .DESCRIPTION
     Reports the dangerous settings in the dSHeuristics attribute of the directory service. The
@@ -31,7 +31,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.016',
-        Title = 'The dSHeuristics attribute should not hold dangerous settings',
+        Title = 'The dSHeuristics attribute should not enable insecure directory settings',
         Product = 'ad',
         Feature = 'directory-configuration',
         Area = 'infrastructure',

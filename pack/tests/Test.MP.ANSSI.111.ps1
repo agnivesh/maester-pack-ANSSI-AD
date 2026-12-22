@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdAnonymousDomainRead {
     <#
     .SYNOPSIS
-    Additional check 111: Anonymous users and the right to read the domain.
+    Additional check 111: Anonymous users should not have read access to the domain.
 
     .DESCRIPTION
     Fails when the permissions of the domain object grant Anonymous Logon (S-1-5-7) a right to
@@ -28,7 +28,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.111',
-        Title = 'Anonymous users should not be able to read the domain',
+        Title = 'Anonymous users should not have read access to the domain',
         Product = 'ad',
         Feature = 'permissions',
         Area = 'access-control',

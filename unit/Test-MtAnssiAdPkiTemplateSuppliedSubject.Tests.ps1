@@ -218,18 +218,18 @@ Describe 'Test-MtAnssiAdPkiTemplateSuppliedSubject' {
 
             Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped 'List Object mode is on'
+            Assert-Detail -Skipped 'List Object mode is enabled'
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
                 $Categories -contains 'Configuration' }
         }
 
-        It 'passes and says so when dSHeuristics returned no value' {
+        It 'passes without a List Object note when dSHeuristics returned no value' {
             Use-Target
             $script:fixtureState.Configuration.DsHeuristics = $null
 
             Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -Be $true
 
-            Assert-Detail -Result 'dSHeuristics returned no value'
+            Assert-Detail -Without 'List Object mode'
         }
 
         It 'fails for a right all the same' {
@@ -238,7 +238,7 @@ Describe 'Test-MtAnssiAdPkiTemplateSuppliedSubject' {
 
             Test-MtAnssiAdPkiTemplateSuppliedSubject | Should -Be $false
 
-            Assert-Detail -Result 'List Object mode is on'
+            Assert-Detail -Result 'List Object mode is enabled'
         }
     }
 

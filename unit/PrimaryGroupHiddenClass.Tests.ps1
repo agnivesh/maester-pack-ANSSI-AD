@@ -177,18 +177,18 @@ Describe '<Check> and accounts that the class does not show' -ForEach $script:ch
     It 'does not pass in List Object mode' {
         Invoke-Check -Check $Check -Heuristics '001' | Should -Be $null
 
-        $script:text | Should -Match '^List Object mode is on'
+        $script:text | Should -Match '^List Object mode is enabled'
     }
 
     It 'does not pass when Maester did not return the configuration' {
         Invoke-Check -Check $Check -NoConfiguration | Should -Be $null
 
-        $script:text | Should -Match '^Maester did not return the configuration'
+        $script:text | Should -Match '^Maester did not return the Configuration partition'
     }
 
-    It 'says so when dSHeuristics has no value' {
+    It 'passes without a List Object note when dSHeuristics has no value' {
         Invoke-Check -Check $Check -Heuristics $null | Should -Be $true
 
-        $script:text | Should -Match 'dSHeuristics returned no value'
+        $script:text | Should -Not -Match 'List Object mode'
     }
 }

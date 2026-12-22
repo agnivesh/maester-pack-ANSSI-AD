@@ -1,7 +1,8 @@
 ﻿function Test-MtAnssiAdPkiOidGroupTemplate {
     <#
     .SYNOPSIS
-    Additional check 103: Ordinary accounts and certificates that give group rights.
+    Additional check 103: Non-privileged accounts should not gain group permissions from a
+    certificate template (ESC13).
 
     .DESCRIPTION
     Fails when a principal outside the privileged set may enroll in a certificate template that a
@@ -33,7 +34,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.103',
-        Title = 'Ordinary accounts should not be able to get group rights from a certificate',
+        Title = 'Non-privileged accounts should not gain group permissions from a certificate template (ESC13)',
         Product = 'ad',
         Feature = 'certificate-services',
         Area = 'privileged-access',

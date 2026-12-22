@@ -70,7 +70,8 @@ Describe 'Test-MtAnssiAdKdsRootKeyPermission' {
 
         Test-MtAnssiAdKdsRootKeyPermission | Should -Be $false
 
-        Assert-Detail -Result '^1 dangerous[\s\S]*\| ReadKeyData \| Critical \|'
+        Assert-Detail -Result (
+            '^\*\*1 non-privileged permission\(s\) found\*\*[\s\S]*\| ReadKeyData \| Critical \|')
     }
 
     It 'fails for the control access right on the class of the key, which covers the key data' {
@@ -124,22 +125,20 @@ Describe 'Test-MtAnssiAdKdsRootKeyPermission' {
 
             Test-MtAnssiAdKdsRootKeyPermission | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped 'List Object mode is on'
+            Assert-Detail -Skipped 'List Object mode is enabled'
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
                 $Categories -contains 'Configuration' }
         }
 
-        It 'passes when dSHeuristics is "<Value>", unread: <Unread>' -ForEach @(
-            @{ Value = '000'; Unread = $false }, @{ Value = '10'; Unread = $false }
-            @{ Value = ''; Unread = $true }, @{ Value = $null; Unread = $true }
+        It 'passes without a List Object note when dSHeuristics is "<Value>"' -ForEach @(
+            @{ Value = '000' }, @{ Value = '10' }, @{ Value = '' }, @{ Value = $null }
         ) {
             Use-Target
             $script:fixtureState.Configuration.DsHeuristics = $Value
 
             Test-MtAnssiAdKdsRootKeyPermission | Should -Be $true
 
-            if ($Unread) { Assert-Detail -Result 'dSHeuristics returned no value' }
-            else { Assert-Detail -Without 'dSHeuristics|List Object' }
+            Assert-Detail -Without 'dSHeuristics|List Object'
         }
 
         It 'fails for a right all the same' {
@@ -148,7 +147,7 @@ Describe 'Test-MtAnssiAdKdsRootKeyPermission' {
 
             Test-MtAnssiAdKdsRootKeyPermission | Should -Be $false
 
-            Assert-Detail -Result 'List Object mode is on'
+            Assert-Detail -Result 'List Object mode is enabled'
         }
     }
 

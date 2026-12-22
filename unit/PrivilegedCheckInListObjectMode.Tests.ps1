@@ -32,15 +32,15 @@ BeforeAll {
         & (Get-Module -Name Maester) { param($Name) & $Name } $name.Value
     }
 
-    # How often the one result of the check says each thing.
+    # How often the one result of the check says List Object mode is enabled.
     function Assert-Said {
-        param([int] $On, [int] $Unread)
-        $script:want = @($On, $Unread)
+        param([int] $On)
+        $script:want = $On
         Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
             -ParameterFilter {
             $text = "$Result$SkippedCustomReason"
-            [regex]::Matches($text, 'List Object mode is on').Count -eq $script:want[0] -and
-            [regex]::Matches($text, 'dSHeuristics returned no value').Count -eq $script:want[1] -and
+            [regex]::Matches($text, 'List Object mode is enabled').Count -eq $script:want -and
+            ($script:want -gt 0 -or $text -notmatch 'List Object mode') -and
             ([regex]::Matches($text, 'contents the identity may not list').Count -eq 1 -or
             $text -match 'no read-only domain controller')
         }
@@ -55,7 +55,7 @@ Describe 'The checks of privileged accounts in List Object mode' {
             ForEach-Object { @{ Id = $_ } }) {
         Invoke-ListCheck -Id $Id -Heuristics '001' | Should -Not -BeTrue
 
-        Assert-Said -On 1 -Unread 0
+        Assert-Said -On 1
         Should -Invoke Get-MtADDomainState -ModuleName Maester -Times 1 -Exactly `
             -ParameterFilter { $Categories -contains 'Configuration' }
     }
@@ -68,16 +68,17 @@ Describe 'The checks of privileged accounts in List Object mode' {
         Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
             -ParameterFilter {
             $text = "$Result$SkippedCustomReason"
-            [regex]::Matches($text, 'Maester did not return the configuration').Count -eq 1
+            [regex]::Matches(
+                $text, 'Maester did not return the Configuration partition').Count -eq 1
         }
     }
 
-    It '<Id> says once when dSHeuristics returned no value' -ForEach @('008', '009', '015',
-        '018', '021', '032', '034', '050', '051', '052', '062', '063', '073', '112' |
-            ForEach-Object { @{ Id = $_ } }) {
+    It '<Id> passes without a List Object note when dSHeuristics returned no value' -ForEach @(
+        '008', '009', '015', '018', '021', '032', '034', '050', '051', '052', '062', '063',
+        '073', '112' | ForEach-Object { @{ Id = $_ } }) {
         $null = Invoke-ListCheck -Id $Id -Heuristics ''
 
-        Assert-Said -On 0 -Unread 1
+        Assert-Said -On 0
     }
 
     It '<Id> passes when the mode is "<Heuristics>"' -ForEach @(
@@ -88,19 +89,19 @@ Describe 'The checks of privileged accounts in List Object mode' {
     ) {
         Invoke-ListCheck -Id $Id -Heuristics $Heuristics | Should -Be $true
 
-        Assert-Said -On 0 -Unread ([int](-not $Heuristics))
+        Assert-Said -On 0
     }
 
     It '015 still fails for a finding when the mode is on' {
         Invoke-ListCheck -Id '015' -Heuristics '001' -Uac (512 + 0x10000) | Should -Be $false
 
-        Assert-Said -On 1 -Unread 0
+        Assert-Said -On 1
     }
 
     It '112 still fails for a finding when the mode is on' {
         Invoke-ListCheck -Id '112' -Heuristics '001' -Uac 512 | Should -Be $false
 
-        Assert-Said -On 1 -Unread 0
+        Assert-Said -On 1
     }
 
     It '<Id> still fails for a finding when the mode is on' -ForEach @(
@@ -117,7 +118,7 @@ Describe 'The checks of privileged accounts in List Object mode' {
 
         Invoke-ListCheck -Id $Id -Heuristics '001' -Row $row | Should -Be $false
 
-        Assert-Said -On 1 -Unread 0
+        Assert-Said -On 1
     }
 
     It '<Id> says it once too when an account has a delegation to judge' -ForEach @(
@@ -136,6 +137,6 @@ Describe 'The checks of privileged accounts in List Object mode' {
         $verdict = Invoke-ListCheck -Id $Id -Heuristics $Heuristics -Row $row
 
         $verdict | Should -Be $(if (-not $Heuristics) { $true })
-        Assert-Said -On ([int][bool]$Heuristics) -Unread ([int](-not $Heuristics))
+        Assert-Said -On ([int][bool]$Heuristics)
     }
 }
