@@ -16,10 +16,10 @@ Rotate the account's password afterward so Active Directory generates AES keys i
 
 #### Scope and notes
 
-- **Evaluated accounts:** User accounts (enabled or disabled) matching `(servicePrincipalName=*)` via read-only LDAP fallback. Reported if `msDS-SupportedEncryptionTypes` is unset, `0`, or lacks both AES128 (`0x8`) and AES256 (`0x10`). Newer MS-KILE 2.2.7 AES types (`0x40`, `0x80`) are not counted as AES.
+- **Evaluated accounts:** User accounts (enabled or disabled) matching `(servicePrincipalName=*)` via read-only LDAP fallback. Reported if `msDS-SupportedEncryptionTypes` is unset, `0`, or a valid numeric value lacking both AES128 (`0x8`) and AES256 (`0x10`). Newer MS-KILE 2.2.7 AES types (`0x40`, `0x80`) are not counted as AES.
 - **Exclusions:** Computer accounts (including sMSAs and gMSAs), the domain `krbtgt` account (`kadmin/changepw`), and RODC `krbtgt_#####` accounts (identified by a populated `msDS-SecondaryKrbTgtNumber`).
 - **What is not checked:** Actual DC `DefaultDomainSupportedEncTypes` registry values or whether AES keys are populated on the account.
-- **Fail-closed conditions:** Skips if the domain is missing, the LDAP search fails, or the search returns zero accounts (`krbtgt` always has an SPN). Unreadable `msDS-SupportedEncryptionTypes` looks unset and causes accounts to be reported; unreadable `msDS-SecondaryKrbTgtNumber` causes RODC `krbtgt_#####` accounts to be evaluated as ordinary accounts. Non-numeric values or hidden-class accounts lacking AES prevent a pass. Accounts whose `servicePrincipalName` is unreadable cannot be detected.
+- **Fail-closed conditions:** Skips if the domain is missing, the LDAP search fails, or the search returns zero accounts (`krbtgt` always has an SPN). Unreadable `msDS-SupportedEncryptionTypes` looks unset and causes accounts to be reported; unreadable `msDS-SecondaryKrbTgtNumber` causes RODC `krbtgt_#####` accounts to be evaluated as ordinary accounts. Non-numeric `msDS-SupportedEncryptionTypes` values are marked unassessed rather than reported as lacking AES, and prevent a pass (skipping when they are the only issue); hidden-class accounts lacking AES also prevent a pass. Accounts whose `servicePrincipalName` is unreadable cannot be detected.
 - **Shared collection & visibility:** Subject to the `Connect-Maester` credential caveat, List Object mode (`dSHeuristics`), and `List Contents` container limits; see [Methodology](../METHODOLOGY.md).
 
 #### References
