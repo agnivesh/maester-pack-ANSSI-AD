@@ -94,6 +94,31 @@ Describe 'Test-MtAnssiAdPrivilegedNotDelegated' {
 
             Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $true
         }
+
+        It 'excludes krbtgt (RID 502) and RODC krbtgt accounts without NOT_DELEGATED' {
+            $krbtgt = Get-User -Name 'krbtgt' -Rid '502' -Uac 514 -Enabled $false
+            $rodcKdc = Get-User -Name 'krbtgt_12345' -Rid '1400' -Uac 514 -Enabled $false
+            Use-PrivilegedAd -User @((Get-User), (Get-Admin), $krbtgt, $rodcKdc) `
+                -Member @{ 'Domain Admins' = @('alice', 'krbtgt', 'krbtgt_12345') }
+
+            Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $true
+        }
+
+        It 'excludes a renamed RID 502 account without NOT_DELEGATED' {
+            $renamed = Get-User -Name 'kdc-old' -Rid '502' -Uac 514 -Enabled $false
+            Use-PrivilegedAd -User @((Get-User), (Get-Admin), $renamed) `
+                -Member @{ 'Domain Admins' = @('alice', 'kdc-old') }
+
+            Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $true
+        }
+
+        It 'still flags a regular account whose name starts with krbtgt' {
+            $svc = Get-User -Name 'krbtgt_svc' -Rid '1401' -Uac 512
+            Use-PrivilegedAd -User @((Get-User), (Get-Admin), $svc) `
+                -Member @{ 'Domain Admins' = @('alice', 'krbtgt_svc') }
+
+            Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $false
+        }
     }
 
     Context 'result text' {

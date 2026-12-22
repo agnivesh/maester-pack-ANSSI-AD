@@ -13,8 +13,9 @@
 
     A privileged account is a member, direct, nested or through its primary group, of a
     privileged group of ANSSI (Get-MtAnssiAdPrivilegedAccount), plus the built-in Administrator
-    account (RID 500) even when removed from privileged groups. Computer accounts and managed
-    service accounts are excluded.
+    account (RID 500) even when removed from privileged groups. Computer accounts, managed
+    service accounts, the domain krbtgt account (RID 502), and RODC krbtgt_<number> accounts
+    are excluded.
 
     The test is skipped when the privileged accounts cannot be listed, or when it finds nothing
     but the list may be incomplete or the flags of an account were not read.
@@ -59,7 +60,11 @@
     }
 
     $accounts = @(Add-MtAnssiAdBuiltInAdministrator -Privileged $privileged |
-        Where-Object { $_.Kind -eq 'User' })
+        Where-Object {
+            $_.Kind -eq 'User' -and
+            ([string]$_.Item.Sid.Value) -notmatch '-502$' -and
+            ([string]$_.Item.SamAccountName) -notmatch '^krbtgt(_\d+)?$'
+        })
     $split = Select-MtAnssiAdAccountFlag -Account $accounts -Flag 0x100000 -Absent
     $text = @{
         Scope  = 'privileged user accounts'
