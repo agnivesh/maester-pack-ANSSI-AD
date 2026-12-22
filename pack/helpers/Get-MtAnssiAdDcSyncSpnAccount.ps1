@@ -1,148 +1,271 @@
-function Select-MtAnssiAdDcSyncAceRight {
+function Get-MtAnssiAdDcSyncAceSpec {
     <#
     .SYNOPSIS
-    Returns the DCSync-related right granted by an allow ACE on the domain root, if any.
+    Returns the DCSync-related rights and label covered by an ACE on the domain root, if any.
 
     .DESCRIPTION
-    Matches non-InheritOnly allow ACEs for GenericAll (0x10000000 or 0xF01FF on the object or
-    domainDNS class), AllExtendedRights (0x100 with no object type), DS-Replication-Get-Changes
-    (1131f6aa), DS-Replication-Get-Changes-All (1131f6ad), or
-    DS-Replication-Get-Changes-In-Filtered-Set (89e95b76), unless cancelled by an earlier deny
-    ACE (Get-MtAnssiAdCancellingDeny).
+    Matches non-InheritOnly Allow or Deny ACEs for GenericAll (0x10000000 or 0xF01FF on '' or
+    domainDNS), AllExtendedRights (0x100 on ''), DS-Replication-Get-Changes (1131f6aa), or
+    DS-Replication-Get-Changes-All (1131f6ad). GenericAll and AllExtendedRights expand to both
+    GetChanges and GetChangesAll so earlier specific denies cancel only the denied right.
 
     .PARAMETER Ace
-    The access control entry to evaluate.
-
-    .PARAMETER Deny
-    Earlier non-InheritOnly deny ACEs on the domain naming context root.
+    The access control entry to inspect.
 
     .EXAMPLE
-    Select-MtAnssiAdDcSyncAceRight -Ace $ace -Deny $deny.ToArray()
+    Get-MtAnssiAdDcSyncAceSpec -Ace $entry
 
-    Returns the matched right name, or $null.
+    Returns Label and Rights, or $null.
     #>
     [CmdletBinding()]
-    [OutputType([string])]
+    [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)]
-        [object] $Ace,
-
-        [AllowEmptyCollection()]
-        [object[]] $Deny = @()
+        [object] $Ace
     )
 
     $domainGuid = '19195a5b-6da0-11d0-afd3-00c04fd930c9'
-    $rules = @(
-        @{ Name = 'GenericAll'; Mask = [uint32]0x10000000; Type = @('', $domainGuid) }
-        @{ Name = 'GenericAll'; Mask = [uint32]0xF01FF; Type = @('', $domainGuid) }
-        @{ Name = 'AllExtendedRights'; Mask = [uint32]0x100; Type = @('') }
-        @{ Name = 'GetChanges'; Mask = [uint32]0x100
-            Type = @('1131f6aa-9c07-11d1-f79f-00c04fc2dcd2') }
-        @{ Name = 'GetChangesAll'; Mask = [uint32]0x100
-            Type = @('1131f6ad-9c07-11d1-f79f-00c04fc2dcd2') }
-        @{ Name = 'GetChangesFiltered'; Mask = [uint32]0x100
-            Type = @('89e95b76-444d-4c62-991a-0facbeda640c') }
-    )
-    foreach ($rule in $rules) {
-        if (($Ace.Mask -band $rule.Mask) -ne $rule.Mask) { continue }
-        if ($Ace.ObjectType -notin $rule.Type) { continue }
-        if ($null -eq (Get-MtAnssiAdCancellingDeny -Ace $Ace -Deny $Deny -Bit $rule.Mask)) {
-            return $rule.Name
-        }
+    $allRights = [string[]]@('GetChanges', 'GetChangesAll')
+    $isFull = (($Ace.Mask -band [uint32]0x10000000) -eq [uint32]0x10000000) -or
+        (($Ace.Mask -band [uint32]0xF01FF) -eq [uint32]0xF01FF)
+    if ($isFull -and $Ace.ObjectType -in @('', $domainGuid)) {
+        return [pscustomobject]@{ Label = 'GenericAll'; Rights = $allRights }
+    }
+    if (($Ace.Mask -band [uint32]0x100) -ne [uint32]0x100) { return $null }
+    if ($Ace.ObjectType -eq '') {
+        return [pscustomobject]@{ Label = 'AllExtendedRights'; Rights = $allRights }
+    }
+    $byGuid = @{
+        '1131f6aa-9c07-11d1-f79f-00c04fc2dcd2' = 'GetChanges'
+        '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2' = 'GetChangesAll'
+    }
+    $name = $byGuid[[string]$Ace.ObjectType]
+    if ($name) {
+        return [pscustomobject]@{ Label = $name; Rights = [string[]]@($name) }
     }
     return $null
 }
 
-function Get-MtAnssiAdDcSyncTrustee {
+function Test-MtAnssiAdDcSyncExcludedUser {
     <#
     .SYNOPSIS
-    Lists the trustees granted replication rights on the domain naming context root.
+    Tells whether a directory index entry is excluded from DCSync SPN evaluation.
 
     .DESCRIPTION
-    Walks the DACL of the domain naming context root in order, skipping InheritOnly entries and
-    excluding S-1-5-9 (Enterprise Domain Controllers) and S-1-5-18 (Local System). Returns one
-    object per trustee SID with Sid and Rights.
-
-    .PARAMETER Ace
-    The ACEs of the domain naming context root from Read-MtAnssiAdDomainObjectAce.
-
-    .EXAMPLE
-    Get-MtAnssiAdDcSyncTrustee -Ace $read.Ace
-
-    Returns trustees with their effective replication rights on the domain root.
-    #>
-    [CmdletBinding()]
-    [OutputType([object[]])]
-    param(
-        [AllowNull()]
-        [AllowEmptyCollection()]
-        [object[]] $Ace = @()
-    )
-
-    $deny = [System.Collections.Generic.List[object]]::new()
-    $bySid = [ordered]@{}
-    $ignored = @('', 'S-1-5-9', 'S-1-5-18')
-    foreach ($entry in $Ace) {
-        if ($entry.InheritOnly) { continue }
-        if ($entry.Type -eq 'Deny') { $deny.Add($entry); continue }
-        if ($entry.Type -ne 'Allow' -or $entry.Sid -in $ignored) { continue }
-        $right = Select-MtAnssiAdDcSyncAceRight -Ace $entry -Deny $deny.ToArray()
-        if (-not $right) { continue }
-        if (-not $bySid.Contains($entry.Sid)) {
-            $bySid[$entry.Sid] = [System.Collections.Generic.HashSet[string]]::new(
-                [System.StringComparer]::OrdinalIgnoreCase)
-        }
-        $null = $bySid[$entry.Sid].Add($right)
-    }
-    foreach ($sid in $bySid.Keys) {
-        [pscustomobject]@{ Sid = $sid; Rights = [string[]]@($bySid[$sid]) }
-    }
-}
-
-function Add-MtAnssiAdDcSyncUserHit {
-    <#
-    .SYNOPSIS
-    Records replication rights and source for a user account in the aggregation table.
-
-    .DESCRIPTION
-    Skips non-user entries (computers, DCs/RODCs, and groups are excluded by Kind -ne 'User').
-
-    .PARAMETER Table
-    Aggregation hashtable keyed by distinguished name.
+    Excludes non-user entries (computers, DCs/RODCs, groups) and built-in KDC service accounts
+    (krbtgt with RID 502 and RODC krbtgt_<number> accounts).
 
     .PARAMETER Entry
     Directory index entry from Get-MtAnssiAdDirectoryIndex.
 
-    .PARAMETER Rights
-    Replication rights granted through this path.
+    .EXAMPLE
+    Test-MtAnssiAdDcSyncExcludedUser -Entry $entry
+
+    Returns $true when the entry should be excluded.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [object] $Entry
+    )
+
+    if ($Entry.Kind -ne 'User') { return $true }
+    if ([string]$Entry.Sid -match '-502$') { return $true }
+    return ([string]$Entry.Item.SamAccountName -match '^krbtgt(_\d+)?$')
+}
+
+function Get-MtAnssiAdDcSyncSecurityMemberMap {
+    <#
+    .SYNOPSIS
+    Returns a group membership map excluding distribution groups.
+
+    .DESCRIPTION
+    Distribution groups do not confer security permissions in Active Directory, either directly or
+    when nested inside a security group. Filters them out so Get-MtAnssiAdGroupReach only walks
+    security-enabled groups.
+
+    .PARAMETER Privileged
+    Result of Get-MtAnssiAdPrivilegedAccount.
+
+    .EXAMPLE
+    Get-MtAnssiAdDcSyncSecurityMemberMap -Privileged $privileged
+
+    Returns a hashtable mapping security group DNs to non-distribution member DNs.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)]
+        [object] $Privileged
+    )
+
+    $filtered = @{}
+    $byDn = $Privileged.Index.ByDn
+    foreach ($key in $Privileged.MemberMap.Keys) {
+        $groupEntry = $byDn[$key]
+        if ($null -ne $groupEntry -and $groupEntry.Kind -eq 'Group' -and
+            $groupEntry.Item.GroupCategory -eq 'Distribution') {
+            continue
+        }
+        $filtered[$key] = @($Privileged.MemberMap[$key] | Where-Object {
+                $m = $byDn[$_]
+                $null -eq $m -or $m.Kind -ne 'Group' -or
+                $m.Item.GroupCategory -ne 'Distribution'
+            })
+    }
+    return $filtered
+}
+
+function Resolve-MtAnssiAdDcSyncSidTarget {
+    <#
+    .SYNOPSIS
+    Resolves a trustee SID to eligible user entries, source label, and unresolved references.
+
+    .DESCRIPTION
+    Resolves Authenticated Users (S-1-5-11) and Everyone (S-1-1-0) to all eligible users,
+    security groups (including Users and Domain Users) via Get-MtAnssiAdGroupReach on the
+    security-only membership map, and individual users directly. Excludes distribution groups,
+    MSAs/gMSAs, and child-domain forest-root Enterprise Admins.
+
+    .PARAMETER Sid
+    The trustee SID from an ACE.
+
+    .PARAMETER Privileged
+    Result of Get-MtAnssiAdPrivilegedAccount.
+
+    .PARAMETER SecurityMemberMap
+    Membership map filtered to security-enabled groups.
+
+    .PARAMETER AllUsers
+    All eligible user index entries.
+
+    .PARAMETER ServiceAccount
+    Sid and Dn HashSets for MSAs/gMSAs.
+
+    .PARAMETER RootEaSid
+    Forest-root Enterprise Admins SID in a child domain, or $null.
+
+    .EXAMPLE
+    Resolve-MtAnssiAdDcSyncSidTarget -Sid $sid -Privileged $privileged `
+        -SecurityMemberMap $secMap -AllUsers $allUsers -ServiceAccount $svc -RootEaSid $ea
+
+    Returns Users, Source, UnresolvedDn, and UnresolvedSid.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $Sid,
+        [Parameter(Mandatory)] [object] $Privileged,
+        [Parameter(Mandatory)] [hashtable] $SecurityMemberMap,
+        [AllowEmptyCollection()] [object[]] $AllUsers = @(),
+        [Parameter(Mandatory)] [object] $ServiceAccount,
+        [AllowNull()] [string] $RootEaSid = $null
+    )
+
+    $broad = @{ 'S-1-5-11' = 'Authenticated Users'; 'S-1-1-0' = 'Everyone' }
+    if ($broad.ContainsKey($Sid)) {
+        return [pscustomobject]@{
+            Users = $AllUsers; Source = $broad[$Sid]
+            UnresolvedDn = @(); UnresolvedSid = $null
+        }
+    }
+    $entry = $Privileged.Index.BySid[$Sid]
+    if ($null -eq $entry) {
+        $unres = if (-not $ServiceAccount.Sid.Contains($Sid) -and $Sid -ne $RootEaSid) {
+            $Sid
+        } else { $null }
+        return [pscustomobject]@{
+            Users = @(); Source = ''; UnresolvedDn = @(); UnresolvedSid = $unres
+        }
+    }
+    if ($entry.Kind -eq 'Group') {
+        if ($entry.Item.GroupCategory -eq 'Distribution') {
+            return [pscustomobject]@{
+                Users = @(); Source = ''; UnresolvedDn = @(); UnresolvedSid = $null
+            }
+        }
+        $reach = Get-MtAnssiAdGroupReach -GroupDn ([string]$entry.Item.DistinguishedName) `
+            -MemberMap $SecurityMemberMap -Index $Privileged.Index
+        $users = @($reach.Account | ForEach-Object { $_.Entry } |
+                Where-Object { -not (Test-MtAnssiAdDcSyncExcludedUser -Entry $_) })
+        $unresDn = @($reach.Unresolved | Where-Object { -not $ServiceAccount.Dn.Contains($_) })
+        return [pscustomobject]@{
+            Users = $users; Source = [string]$entry.Item.Name
+            UnresolvedDn = $unresDn; UnresolvedSid = $null
+        }
+    }
+    $users = if (Test-MtAnssiAdDcSyncExcludedUser -Entry $entry) { @() } else { @($entry) }
+    return [pscustomobject]@{
+        Users = $users; Source = 'Direct ACE'; UnresolvedDn = @(); UnresolvedSid = $null
+    }
+}
+
+function Merge-MtAnssiAdDcSyncUserState {
+    <#
+    .SYNOPSIS
+    Applies an Allow or Deny replication ACE to a user's per-DACL evaluation state.
+
+    .DESCRIPTION
+    Evaluates ACEs in canonical DACL order per user. Deny ACEs block any right not yet granted;
+    Allow ACEs grant any right not yet denied and record the display right and source.
+
+    .PARAMETER Table
+    Hashtable keyed by user DistinguishedName.
+
+    .PARAMETER Entry
+    Eligible user index entry.
+
+    .PARAMETER AceType
+    'Allow' or 'Deny'.
+
+    .PARAMETER Spec
+    Object with Label and Rights from Get-MtAnssiAdDcSyncAceSpec.
 
     .PARAMETER Source
     Group name or 'Direct ACE'.
 
     .EXAMPLE
-    Add-MtAnssiAdDcSyncUserHit -Table $byDn -Entry $entry -Rights $rights -Source 'Direct ACE'
+    Merge-MtAnssiAdDcSyncUserState -Table $byDn -Entry $u -AceType 'Allow' `
+        -Spec $spec -Source 'Domain Admins'
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable] $Table,
         [Parameter(Mandatory)] [object] $Entry,
-        [Parameter(Mandatory)] [string[]] $Rights,
-        [Parameter(Mandatory)] [string] $Source
+        [Parameter(Mandatory)] [string] $AceType,
+        [Parameter(Mandatory)] [object] $Spec,
+        [AllowEmptyString()] [string] $Source = ''
     )
 
-    if ($Entry.Kind -ne 'User') { return }
     $dn = [string]$Entry.Item.DistinguishedName
     if (-not $Table.ContainsKey($dn)) {
+        $cmp = [System.StringComparer]::OrdinalIgnoreCase
         $Table[$dn] = [pscustomobject]@{
-            Entry  = $Entry
-            Rights = [System.Collections.Generic.HashSet[string]]::new(
-                [System.StringComparer]::OrdinalIgnoreCase)
-            Source = [System.Collections.Generic.HashSet[string]]::new(
-                [System.StringComparer]::OrdinalIgnoreCase)
+            Entry   = $Entry
+            Granted = [System.Collections.Generic.HashSet[string]]::new($cmp)
+            Denied  = [System.Collections.Generic.HashSet[string]]::new($cmp)
+            Rights  = [System.Collections.Generic.HashSet[string]]::new($cmp)
+            Source  = [System.Collections.Generic.HashSet[string]]::new($cmp)
         }
     }
-    foreach ($right in $Rights) { $null = $Table[$dn].Rights.Add($right) }
-    $null = $Table[$dn].Source.Add($Source)
+    $state = $Table[$dn]
+    if ($AceType -eq 'Deny') {
+        foreach ($r in $Spec.Rights) {
+            if (-not $state.Granted.Contains($r)) { $null = $state.Denied.Add($r) }
+        }
+        return
+    }
+    $added = @($Spec.Rights | Where-Object { -not $state.Denied.Contains($_) })
+    if ($added.Count -eq 0) { return }
+    foreach ($r in $added) { $null = $state.Granted.Add($r) }
+    $isBroadLabel = $Spec.Label -in @('GenericAll', 'AllExtendedRights')
+    if ($isBroadLabel -and $added.Count -eq 2) {
+        $null = $state.Rights.Add($Spec.Label)
+    } else {
+        foreach ($r in $added) { $null = $state.Rights.Add($r) }
+    }
+    $null = $state.Source.Add($Source)
 }
 
 function Format-MtAnssiAdDcSyncGapNote {
@@ -202,8 +325,8 @@ function Select-MtAnssiAdDcSyncSpnFinding {
     Filters aggregated user records to those with effective DCSync rights and an SPN.
 
     .DESCRIPTION
-    Selects users holding GenericAll, AllExtendedRights, or both GetChanges and GetChangesAll
-    who have at least one servicePrincipalName, sorted by SamAccountName.
+    Selects users holding both GetChanges and GetChangesAll (including via GenericAll or
+    AllExtendedRights) who have at least one servicePrincipalName, sorted by SamAccountName.
 
     .PARAMETER Record
     Aggregated user records from Get-MtAnssiAdDcSyncSpnAccount.
@@ -220,10 +343,9 @@ function Select-MtAnssiAdDcSyncSpnFinding {
     )
 
     $findings = foreach ($rec in $Record) {
-        $hasAll = ('GenericAll' -in $rec.Rights) -or ('AllExtendedRights' -in $rec.Rights)
-        $hasPair = ('GetChanges' -in $rec.Rights) -and ('GetChangesAll' -in $rec.Rights)
+        $hasPair = $rec.Granted.Contains('GetChanges') -and $rec.Granted.Contains('GetChangesAll')
         $spns = @($rec.Entry.Item.ServicePrincipalName | Where-Object { $_ })
-        if (-not ($hasAll -or $hasPair) -or $spns.Count -eq 0) { continue }
+        if (-not $hasPair -or $spns.Count -eq 0) { continue }
         [pscustomobject]@{
             SamAccountName       = [string]$rec.Entry.Item.SamAccountName
             Enabled              = $rec.Entry.Item.Enabled
@@ -305,76 +427,22 @@ function Get-MtAnssiAdDcSyncRootEaSid {
     return $null
 }
 
-function Add-MtAnssiAdDcSyncGroupHit {
-    <#
-    .SYNOPSIS
-    Walks a DCSync trustee group and records user hits and unresolved member DNs.
-
-    .DESCRIPTION
-    Uses Get-MtAnssiAdGroupReach to expand direct, nested, and primaryGroupID members, records
-    user hits in Table, and appends non-service-account unresolved DNs to UnresolvedDn.
-
-    .PARAMETER GroupEntry
-    The group entry from Privileged.Index.
-
-    .PARAMETER Rights
-    Replication rights granted to the group.
-
-    .PARAMETER Privileged
-    Result of Get-MtAnssiAdPrivilegedAccount.
-
-    .PARAMETER Table
-    Aggregation hashtable keyed by distinguished name.
-
-    .PARAMETER ServiceDn
-    Distinguished names of managed service accounts to exclude.
-
-    .PARAMETER UnresolvedDn
-    List collecting unresolved member distinguished names.
-
-    .EXAMPLE
-    Add-MtAnssiAdDcSyncGroupHit -GroupEntry $entry -Rights $item.Rights -Privileged $p `
-        -Table $byDn -ServiceDn $svc.Dn -UnresolvedDn $unresolvedDn
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)] [object] $GroupEntry,
-        [Parameter(Mandatory)] [string[]] $Rights,
-        [Parameter(Mandatory)] [object] $Privileged,
-        [Parameter(Mandatory)] [hashtable] $Table,
-        [Parameter(Mandatory)] [AllowEmptyCollection()]
-        [System.Collections.Generic.HashSet[string]] $ServiceDn,
-        [Parameter(Mandatory)] [AllowEmptyCollection()]
-        [System.Collections.Generic.List[string]] $UnresolvedDn
-    )
-
-    $reach = Get-MtAnssiAdGroupReach -GroupDn ([string]$GroupEntry.Item.DistinguishedName) `
-        -MemberMap $Privileged.MemberMap -Index $Privileged.Index
-    foreach ($u in $reach.Unresolved) {
-        if (-not $ServiceDn.Contains($u)) { $UnresolvedDn.Add($u) }
-    }
-    $groupName = [string]$GroupEntry.Item.Name
-    foreach ($hit in $reach.Account) {
-        Add-MtAnssiAdDcSyncUserHit -Table $Table -Entry $hit.Entry `
-            -Rights $Rights -Source $groupName
-    }
-}
-
 function Get-MtAnssiAdDcSyncSpnAccount {
     <#
     .SYNOPSIS
     Finds user accounts with effective DCSync permissions and a service principal name.
 
     .DESCRIPTION
-    Resolves each domain root replication trustee via the directory index, broad built-in SIDs,
-    and group reach (direct members, nested groups, and primaryGroupID). Aggregates effective
-    rights per User account and flags those holding GenericAll, AllExtendedRights, or both
-    GetChanges and GetChangesAll that have at least one servicePrincipalName. Excludes MSAs/gMSAs
-    and child-domain forest-root Enterprise Admins, and tracks remaining unresolved trustees,
-    group members, and privileged-list gaps for fail-closed handling.
+    Evaluates the ordered DACL of the domain naming context root per eligible user account,
+    resolving broad built-in SIDs (Authenticated Users, Everyone) and security-enabled group
+    memberships (including Users, Domain Users, nested security groups, and primaryGroupID).
+    Expands GenericAll and AllExtendedRights to GetChanges and GetChangesAll before applying
+    per-user Deny ACEs. Excludes computers, MSAs/gMSAs, krbtgt/krbtgt_* accounts, distribution
+    groups, and child-domain forest-root Enterprise Admins, and tracks remaining unresolved
+    trustees, group members, and privileged-list gaps for fail-closed handling.
 
-    .PARAMETER Trustee
-    Trustees returned by Get-MtAnssiAdDcSyncTrustee.
+    .PARAMETER Ace
+    The ACEs of the domain naming context root from Read-MtAnssiAdDomainObjectAce.
 
     .PARAMETER Privileged
     Result of Get-MtAnssiAdPrivilegedAccount.
@@ -383,55 +451,47 @@ function Get-MtAnssiAdDcSyncSpnAccount {
     State returned by Get-MtADDomainState.
 
     .EXAMPLE
-    Get-MtAnssiAdDcSyncSpnAccount -Trustee $trustees -Privileged $privileged -State $adState
+    Get-MtAnssiAdDcSyncSpnAccount -Ace $read.Ace -Privileged $privileged -State $adState
 
     Returns Finding, Unresolved, and GapNote.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [AllowNull()] [AllowEmptyCollection()] [object[]] $Trustee = @(),
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $Ace = @(),
         [Parameter(Mandatory)] [object] $Privileged,
         [Parameter(Mandatory)] [object] $State
     )
 
     $byDn = @{}
+    $targetCache = @{}
     $unresolvedSid = [System.Collections.Generic.List[string]]::new()
     $unresolvedDn = [System.Collections.Generic.List[string]]::new()
-    $relevant = @('GenericAll', 'AllExtendedRights', 'GetChanges', 'GetChangesAll')
+    $ignored = @('', 'S-1-5-9', 'S-1-5-18')
     $svc = Get-MtAnssiAdDcSyncServiceAccountSet -ServiceAccount $State.ServiceAccounts
     $rootEaSid = Get-MtAnssiAdDcSyncRootEaSid -State $State
-    $broadSids = @{
-        'S-1-5-11'                     = 'Authenticated Users'
-        'S-1-1-0'                      = 'Everyone'
-        'S-1-5-32-545'                 = 'Users'
-        "$($Privileged.DomainSid)-513" = 'Domain Users'
-    }
-    $allUsers = @($Privileged.Index.ByDn.Values | Where-Object { $_.Kind -eq 'User' })
+    $secMap = Get-MtAnssiAdDcSyncSecurityMemberMap -Privileged $Privileged
+    $allUsers = @($Privileged.Index.ByDn.Values |
+            Where-Object { -not (Test-MtAnssiAdDcSyncExcludedUser -Entry $_) })
 
-    foreach ($item in $Trustee) {
-        if (@($item.Rights | Where-Object { $_ -in $relevant }).Count -eq 0) { continue }
-        if ($broadSids.ContainsKey($item.Sid)) {
-            foreach ($u in $allUsers) {
-                Add-MtAnssiAdDcSyncUserHit -Table $byDn -Entry $u `
-                    -Rights $item.Rights -Source $broadSids[$item.Sid]
-            }
-            continue
+    foreach ($entry in $Ace) {
+        if ($entry.InheritOnly -or $entry.Sid -in $ignored) { continue }
+        if ($entry.Type -notin @('Allow', 'Deny')) { continue }
+        $spec = Get-MtAnssiAdDcSyncAceSpec -Ace $entry
+        if ($null -eq $spec) { continue }
+        if (-not $targetCache.ContainsKey($entry.Sid)) {
+            $targetCache[$entry.Sid] = Resolve-MtAnssiAdDcSyncSidTarget -Sid $entry.Sid `
+                -Privileged $Privileged -SecurityMemberMap $secMap -AllUsers $allUsers `
+                -ServiceAccount $svc -RootEaSid $rootEaSid
         }
-        $entry = $Privileged.Index.BySid[$item.Sid]
-        if ($null -eq $entry) {
-            if (-not $svc.Sid.Contains($item.Sid) -and $item.Sid -ne $rootEaSid) {
-                $unresolvedSid.Add($item.Sid)
-            }
-            continue
+        $target = $targetCache[$entry.Sid]
+        if ($entry.Type -eq 'Allow') {
+            if ($target.UnresolvedSid) { $unresolvedSid.Add($target.UnresolvedSid) }
+            foreach ($uDn in $target.UnresolvedDn) { $unresolvedDn.Add($uDn) }
         }
-        if ($entry.Kind -eq 'Group') {
-            Add-MtAnssiAdDcSyncGroupHit -GroupEntry $entry -Rights $item.Rights `
-                -Privileged $Privileged -Table $byDn -ServiceDn $svc.Dn `
-                -UnresolvedDn $unresolvedDn
-        } else {
-            Add-MtAnssiAdDcSyncUserHit -Table $byDn -Entry $entry `
-                -Rights $item.Rights -Source 'Direct ACE'
+        foreach ($u in $target.Users) {
+            Merge-MtAnssiAdDcSyncUserState -Table $byDn -Entry $u `
+                -AceType $entry.Type -Spec $spec -Source $target.Source
         }
     }
 

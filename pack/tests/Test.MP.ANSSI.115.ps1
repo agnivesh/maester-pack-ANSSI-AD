@@ -9,9 +9,9 @@ function Test-MtAnssiAdDcSyncServicePrincipalName {
     Kerberos service ticket for that SPN and attempt offline password cracking (Kerberoasting),
     then use the compromised account to replicate domain secrets via DCSync.
 
-    Computer accounts (including Domain Controllers and RODCs), managed service accounts, and
-    group managed service accounts are excluded. Unlike ANSSI-AD-034, no PSO or AES-only
-    exception is applied.
+    Computer accounts (including Domain Controllers and RODCs), krbtgt accounts (including RODC
+    krbtgt_* accounts), managed service accounts, and group managed service accounts are excluded.
+    Unlike ANSSI-AD-034, no PSO or AES-only exception is applied.
 
     The pack reads the DACL of the domain naming context root and group memberships itself, as
     the identity running Maester; the result names that identity. The test is skipped when the
@@ -64,8 +64,7 @@ function Test-MtAnssiAdDcSyncServicePrincipalName {
         return $null
     }
 
-    $trustees = @(Get-MtAnssiAdDcSyncTrustee -Ace $read.Ace)
-    $assessment = Get-MtAnssiAdDcSyncSpnAccount -Trustee $trustees -Privileged $privileged `
+    $assessment = Get-MtAnssiAdDcSyncSpnAccount -Ace $read.Ace -Privileged $privileged `
         -State $adState
     $findings = @($assessment.Finding)
     $notes = "$($read.Note) $($privileged.ReadNote)".Trim()

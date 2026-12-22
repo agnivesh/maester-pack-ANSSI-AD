@@ -317,6 +317,103 @@ Describe 'Test-MtAnssiAdDcSyncServicePrincipalName' {
             }
         }
 
+        It 'passes when earlier Get-Changes-All Deny cancels GenericAll/AllExtendedRights' {
+            $svcGa = Get-DcSyncUser -Name 'svc_ga_deny' -Rid '1118' -Spn 'http/gad.contoso.com'
+            $svcAer = Get-DcSyncUser -Name 'svc_aer_deny' -Rid '1119' -Spn 'http/aerd.contoso.com'
+            $ace = @(
+                @{ Type = 6; Sid = "$script:domainSid-1118"; Flags = 0; Mask = 0x100
+                    ObjectType = $script:getChangesAll }
+                @{ Type = 0; Sid = "$script:domainSid-1118"; Flags = 0; Mask = 0x10000000 }
+                @{ Type = 6; Sid = "$script:domainSid-1119"; Flags = 0; Mask = 0x100
+                    ObjectType = $script:getChangesAll }
+                @{ Type = 0; Sid = "$script:domainSid-1119"; Flags = 0; Mask = 0x100 }
+            )
+            Use-DcSyncAd -User @(Get-DcSyncUser), $svcGa, $svcAer -Ace $ace
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
+
+        It 'passes when a user or other-group Deny blocks a later group DCSync Allow' {
+            $svcUserDeny = Get-DcSyncUser -Name 'svc_ud' -Rid '1120' -Spn 'http/ud.contoso.com'
+            $svcGrpDeny = Get-DcSyncUser -Name 'svc_gd' -Rid '1121' -Spn 'http/gd.contoso.com'
+            $gAllow = Get-FixtureObject -Name 'RepAllow' -Rid '1204'
+            $gDeny = Get-FixtureObject -Name 'RepDeny' -Rid '1205'
+            $groups = @(Get-FixtureGroup) + $gAllow + $gDeny
+            $ace = @(
+                @{ Type = 6; Sid = "$script:domainSid-1120"; Flags = 0; Mask = 0x100
+                    ObjectType = $script:getChangesAll }
+                @{ Type = 6; Sid = "$script:domainSid-1205"; Flags = 0; Mask = 0x100
+                    ObjectType = $script:getChangesAll }
+                @{ Type = 0; Sid = "$script:domainSid-1204"; Flags = 0; Mask = 0x10000000 }
+            )
+            Use-DcSyncAd -User @(Get-DcSyncUser), $svcUserDeny, $svcGrpDeny -Group $groups `
+                -Ace $ace -Member @{
+                    'Domain Admins' = @('alice')
+                    'RepAllow'      = @('svc_ud', 'svc_gd')
+                    'RepDeny'       = @('svc_gd')
+                }
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
+
+        It 'passes when a security trustee group nests a distribution group with an SPN user' {
+            $svc = Get-DcSyncUser -Name 'svc_dist' -Rid '1122' -Spn 'http/dist.contoso.com'
+            $secGrp = Get-FixtureObject -Name 'RepSec' -Rid '1206'
+            $distGrp = Get-FixtureObject -Name 'RepDist' -Rid '1207' -Extra @{
+                GroupCategory = 'Distribution'
+            }
+            $groups = @(Get-FixtureGroup) + $secGrp + $distGrp
+            $ace = @(@{ Type = 0; Sid = "$script:domainSid-1206"; Flags = 0; Mask = 0x10000000 })
+            Use-DcSyncAd -User @(Get-DcSyncUser), $svc -Group $groups -Ace $ace -Member @{
+                'Domain Admins' = @('alice')
+                'RepSec'        = @('RepDist')
+                'RepDist'       = @('svc_dist')
+            }
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
+
+        It 'evaluates Domain Users and Users by effective membership rather than all users' {
+            $nonMember = Get-DcSyncUser -Name 'svc_out' -Rid '1123' -Spn 'http/out.contoso.com' `
+                -PrimaryGroupId 516
+            $du = Get-FixtureObject -Name 'Domain Users' -Rid '513'
+            $usersGrp = Get-FixtureObject -Name 'Users' -Rid 'S-1-5-32-545'
+            $groups = @(Get-FixtureGroup) + $du + $usersGrp
+            $ace = @(
+                @{ Type = 0; Sid = "$script:domainSid-513"; Flags = 0; Mask = 0x100 }
+                @{ Type = 0; Sid = 'S-1-5-32-545'; Flags = 0; Mask = 0x100 }
+            )
+            Use-DcSyncAd -User @(Get-DcSyncUser), $nonMember -Group $groups -Ace $ace `
+                -PrimaryGroup @{ 'svc_out' = 516 } -Member @{
+                    'Domain Admins' = @('alice')
+                    'Users'         = @('Domain Users')
+                }
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
+
+        It 'fails when Domain Users holds DCSync and an SPN user has primaryGroupID 513' {
+            $member = Get-DcSyncUser -Name 'svc_du' -Rid '1124' -Spn 'http/du.contoso.com'
+            $du = Get-FixtureObject -Name 'Domain Users' -Rid '513'
+            $groups = @(Get-FixtureGroup) + $du
+            $ace = @(@{ Type = 0; Sid = "$script:domainSid-513"; Flags = 0; Mask = 0x100 })
+            Use-DcSyncAd -User @(Get-DcSyncUser), $member -Group $groups -Ace $ace
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeFalse
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| svc\\_du \|' -and $Result -match 'Domain Users'
+            }
+        }
+
+        It 'passes when Authenticated Users has DCSync and only krbtgt accounts have SPNs' {
+            $krbtgt = Get-DcSyncUser -Name 'krbtgt' -Rid '502' -Spn 'kadmin/changepw'
+            $rodcKrb = Get-DcSyncUser -Name 'krbtgt_12345' -Rid '1125' -Spn 'kadmin/changepw'
+            $ace = @(@{ Type = 0; Sid = 'S-1-5-11'; Flags = 0; Mask = 0x10000000 })
+            Use-DcSyncAd -User @(Get-DcSyncUser), $krbtgt, $rodcKrb -Ace $ace
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
+
         It 'passes when a gMSA is in a replication group and no user has an SPN' {
             $gmsa = Get-FixtureObject -Name 'gmsa_sync$' -Rid '1117' -Extra @{
                 ServicePrincipalName = [string[]]@('http/gmsa.contoso.com')
