@@ -802,14 +802,17 @@ function Select-MtAnssiAdAccountFlag {
     .DESCRIPTION
     Reads the userAccountControl of each account as Maester collects it, through
     ConvertTo-MtAnssiAdUserAccountControl (a missing, 0 or negative value is not read). Returns
-    Finding (the accounts that have the flag) and Unassessed (the number of accounts whose
-    userAccountControl was not read).
+    Finding (the accounts that have the flag, or lack it when Absent is set) and Unassessed (the
+    number of accounts whose userAccountControl was not read).
 
     .PARAMETER Account
     The privileged accounts, as returned by Get-MtAnssiAdPrivilegedAccount.
 
     .PARAMETER Flag
     The flag to look for, such as 0x10000 (DONT_EXPIRE_PASSWORD).
+
+    .PARAMETER Absent
+    Return accounts that lack the flag instead of those that have it.
 
     .EXAMPLE
     Select-MtAnssiAdAccountFlag -Account $privileged.Account -Flag 0x10000
@@ -823,7 +826,9 @@ function Select-MtAnssiAdAccountFlag {
         [object[]] $Account,
 
         [Parameter(Mandatory)]
-        [int] $Flag
+        [int] $Flag,
+
+        [switch] $Absent
     )
 
     $finding = [System.Collections.Generic.List[object]]::new()
@@ -832,6 +837,8 @@ function Select-MtAnssiAdAccountFlag {
         $value = ConvertTo-MtAnssiAdUserAccountControl -Value $item.Item.UserAccountControl
         if ($null -eq $value) {
             $unassessed++
+        } elseif ($Absent) {
+            if (($value -band $Flag) -eq 0) { $finding.Add($item) }
         } elseif (($value -band $Flag) -ne 0) {
             $finding.Add($item)
         }
@@ -886,4 +893,62 @@ function Select-MtAnssiAdUnmanagedComputer {
     $result.Stale = @($Stale | Where-Object {
             -not $managed.Contains([string]$_.Computer.DistinguishedName) })
     return $result
+}
+
+function Get-MtAnssiAdRodcKrbtgtDn {
+    <#
+    .SYNOPSIS
+    Returns the distinguished names of confirmed RODC krbtgt_<number> accounts.
+
+    .DESCRIPTION
+    An account whose SamAccountName matches ^krbtgt_[0-9]+\z is a genuine RODC KDC account only
+    when msDS-SecondaryKrbTgtNumber has a value. Checks the item property first and queries LDAP
+    for any remaining candidates. When the attribute cannot be read, the account is not excluded.
+
+    .PARAMETER Account
+    The user accounts to inspect.
+
+    .PARAMETER Evidence
+    The ProtocolEvidence property of the state returned by Get-MtADDomainState.
+
+    .EXAMPLE
+    Get-MtAnssiAdRodcKrbtgtDn -Account $users -Evidence $adState.ProtocolEvidence
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [AllowEmptyCollection()]
+        [object[]] $Account = @(),
+
+        [AllowNull()]
+        [object] $Evidence
+    )
+
+    $rodcDns = @{}
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in @($Account |
+            Where-Object { ([string]$_.Item.SamAccountName) -match '^krbtgt_[0-9]+\z' })) {
+        $hasProp = $null -ne $entry.Item.PSObject.Properties['msDS-SecondaryKrbTgtNumber']
+        if ($hasProp -and -not [string]::IsNullOrWhiteSpace(
+                [string]$entry.Item.'msDS-SecondaryKrbTgtNumber')) {
+            $rodcDns[[string]$entry.Item.DistinguishedName] = $true
+            continue
+        }
+        $candidates.Add([string]$entry.Item.DistinguishedName)
+    }
+    $queryDns = @($candidates | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($queryDns.Count -eq 0) { return $rodcDns }
+
+    try {
+        $rows = Search-MtAnssiAdLdapByDn -Evidence $Evidence -DistinguishedName $queryDns `
+            -Attribute 'msDS-SecondaryKrbTgtNumber'
+        foreach ($row in @($rows | Where-Object {
+                    -not [string]::IsNullOrWhiteSpace(
+                        [string]@($_.Attribute['msDS-SecondaryKrbTgtNumber'])[0]) })) {
+            $rodcDns[$row.DistinguishedName] = $true
+        }
+    } catch {
+        Write-Verbose "Could not verify msDS-SecondaryKrbTgtNumber: $($_.Exception.Message)"
+    }
+    return $rodcDns
 }
