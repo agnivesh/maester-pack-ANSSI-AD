@@ -607,5 +607,43 @@ Describe 'Test-MtAnssiAdDcSyncServicePrincipalName' {
                 $Result -match 'could not be resolved'
             }
         }
+
+        It 'passes for a conditional Allow ACE on forest-root Enterprise Admins in child' {
+            $ace = @(
+                @{ Type = 0; Sid = 'S-1-5-32-544'; Flags = 0; Mask = 0x100 }
+                @{ Type = 9; Sid = "$script:forestSid-519"; Flags = 0; Mask = 0x10000000
+                    Extra = 4 }
+            )
+            Use-DcSyncAd -ChildDomain -Ace $ace
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
+
+        It 'passes for a conditional Allow ACE on an empty security group' {
+            $custom = Get-FixtureObject -Name 'EmptyCond' -Rid '1213'
+            $groups = @(Get-FixtureGroup) + $custom
+            $ace = @(@{
+                    Type = 9; Sid = "$script:domainSid-1213"; Flags = 0; Mask = 0x100; Extra = 4
+                })
+            Use-DcSyncAd -User @(Get-DcSyncUser) -Group $groups -Ace $ace -Member @{
+                'Domain Admins' = @('alice')
+                'EmptyCond'     = @()
+            }
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
+
+        It 'passes for a conditional Allow ACE when earlier Deny blocks its rights' {
+            $svc = Get-DcSyncUser -Name 'svc_cdeny' -Rid '1135' -Spn 'http/cdeny.contoso.com'
+            $ace = @(
+                @{ Type = 6; Sid = "$script:domainSid-1135"; Flags = 0; Mask = 0x100
+                    ObjectType = $script:getChangesAll }
+                @{ Type = 11; Sid = "$script:domainSid-1135"; Flags = 0; Mask = 0x100
+                    ObjectType = $script:getChangesAll; Extra = 4 }
+            )
+            Use-DcSyncAd -User @(Get-DcSyncUser), $svc -Ace $ace
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
     }
 }

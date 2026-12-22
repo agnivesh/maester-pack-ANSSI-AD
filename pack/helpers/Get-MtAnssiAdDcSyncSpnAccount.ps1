@@ -539,25 +539,25 @@ function Add-MtAnssiAdDcSyncConditionalGap {
     Records unresolved references for a conditional Allow ACE without granting DCSync rights.
 
     .DESCRIPTION
-    When a conditional callback Allow ACE resolves to users with an SPN, records their DNs as
-    unresolved so GapNote surfaces the incomplete evaluation without causing a false Fail. When
-    no users resolve and no unresolved SID was recorded, records the trustee SID.
+    When a conditional callback Allow ACE resolves to users with an SPN whose rights in Spec are
+    not already blocked by an earlier Deny ACE, records their DNs as unresolved so GapNote
+    surfaces the incomplete evaluation without causing a false Fail.
 
     .PARAMETER Target
     Result of Resolve-MtAnssiAdDcSyncSidTarget.
 
-    .PARAMETER Sid
-    Trustee SID from the conditional Allow ACE.
+    .PARAMETER Table
+    Hashtable keyed by user DistinguishedName holding per-user Granted and Denied state.
+
+    .PARAMETER Spec
+    Object with Label and Rights from Get-MtAnssiAdDcSyncAceSpec.
 
     .PARAMETER UnresolvedDn
     List of unresolved distinguished names to append to.
 
-    .PARAMETER UnresolvedSid
-    List of unresolved SIDs to append to.
-
     .EXAMPLE
-    Add-MtAnssiAdDcSyncConditionalGap -Target $target -Sid $entry.Sid `
-        -UnresolvedDn $unresolvedDn -UnresolvedSid $unresolvedSid
+    Add-MtAnssiAdDcSyncConditionalGap -Target $target -Table $byDn -Spec $spec `
+        -UnresolvedDn $unresolvedDn
     #>
     [CmdletBinding()]
     param(
@@ -565,24 +565,24 @@ function Add-MtAnssiAdDcSyncConditionalGap {
         [object] $Target,
 
         [Parameter(Mandatory)]
-        [string] $Sid,
+        [hashtable] $Table,
+
+        [Parameter(Mandatory)]
+        [object] $Spec,
 
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
-        [System.Collections.Generic.List[string]] $UnresolvedDn,
-
-        [Parameter(Mandatory)]
-        [AllowEmptyCollection()]
-        [System.Collections.Generic.List[string]] $UnresolvedSid
+        [System.Collections.Generic.List[string]] $UnresolvedDn
     )
 
-    $spnUsers = @($Target.Users | Where-Object {
-            @($_.Item.ServicePrincipalName | Where-Object { $_ }).Count -gt 0
-        })
-    if ($spnUsers.Count -gt 0) {
-        foreach ($u in $spnUsers) { $UnresolvedDn.Add([string]$u.Item.DistinguishedName) }
-    } elseif ($Target.Users.Count -eq 0 -and -not $Target.UnresolvedSid) {
-        $UnresolvedSid.Add($Sid)
+    foreach ($u in $Target.Users) {
+        $spns = @($u.Item.ServicePrincipalName | Where-Object { $_ })
+        if ($spns.Count -eq 0) { continue }
+        $dn = [string]$u.Item.DistinguishedName
+        $state = $Table[$dn]
+        $unblocked = $null -eq $state -or
+            @($Spec.Rights | Where-Object { -not $state.Denied.Contains($_) }).Count -gt 0
+        if ($unblocked) { $UnresolvedDn.Add($dn) }
     }
 }
 
@@ -652,8 +652,8 @@ function Get-MtAnssiAdDcSyncSpnAccount {
             foreach ($uDn in $target.UnresolvedDn) { $unresolvedDn.Add($uDn) }
         }
         if ($entry.Type -eq 'Allow' -and $entry.Conditional) {
-            Add-MtAnssiAdDcSyncConditionalGap -Target $target -Sid $entry.Sid `
-                -UnresolvedDn $unresolvedDn -UnresolvedSid $unresolvedSid
+            Add-MtAnssiAdDcSyncConditionalGap -Target $target -Table $byDn -Spec $spec `
+                -UnresolvedDn $unresolvedDn
             continue
         }
         foreach ($u in $target.Users) {
