@@ -1,6 +1,6 @@
 # ANSSI Active Directory
 
-A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain against the ANSSI and CERT-FR hardening checklist [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`, updated 17 April 2024, Licence Ouverte v2.0), plus 11 additional checks for common AD and ADCS attack paths. See [`NOTICE.md`](NOTICE.md) for licensing and attribution.
+A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain against the ANSSI and CERT-FR hardening checklist [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`, updated 17 April 2024, Licence Ouverte v2.0), plus 16 additional checks for common AD and ADCS attack paths. See [`NOTICE.md`](NOTICE.md) for licensing and attribution.
 
 > [!WARNING]
 > **Pre-release (`0.1.0`):** These checks pass unit tests against mocked data and have run on lab domains with Windows Server 2016 and 2019 domain controllers (`001`–`090` also on Windows Server 2022). Full lab validation is still in progress, so treat current results as pre-release.
@@ -23,7 +23,7 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 
 ## Permissions, collection, and scope
 
-- **Read-only LDAP fallback:** 19 checks use only the base data collected by `Connect-Maester -Service ActiveDirectory`. The other 81 run read-only LDAP queries using Maester's target DC and TLS mode, authenticating as the **current process identity** (any credential passed to `Connect-Maester` is not reused for these queries).
+- **Read-only LDAP fallback:** 19 checks use only the base data collected by `Connect-Maester -Service ActiveDirectory`. The other 86 run read-only LDAP queries using Maester's target DC and TLS mode, authenticating as the **current process identity** (any credential passed to `Connect-Maester` is not reused for these queries).
 - **Recommended permissions:** Run as a member of **Domain Admins** in the target domain (and **Enterprise Admins** or forest-root **Domain Admins** for KDS root keys). Standard accounts can still run the pack—checks fail closed on **detected** collection gaps and skip when required data (such as DPAPI backup key ACLs, KDS root key ACLs, or fine-grained password policies) is unreadable, though silent visibility restrictions (such as containers lacking `List Contents` permission) can still leave objects unassessed even when a check passes.
 - **Multi-domain forests:** Maester scans one domain per run. Run the pack against every domain in the forest, including the forest root, and review the reports together.
 
@@ -37,7 +37,7 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 
 ---
 
-## Check reference (100)
+## Check reference (105)
 
 ### ANSSI Checkpoints (`001`–`075`)
 
@@ -140,7 +140,7 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 | MP.ANSSI.089 | No schema class should allow creating users, computers, or GPOs under a computer object | 2 | Full |
 | MP.ANSSI.090 | Display specifiers should not point to scripts on SYSVOL or NETLOGON | 1 | Full |
 
-### Additional AD Attack Paths (`101`–`111`)
+### Additional AD Attack Paths (`101`–`116`)
 
 These checks are outside the ANSSI checklist (see the [repository README](https://github.com/agnivesh/maester-pack-ANSSI-AD#beyond-the-anssi-checklist) for background and references). Actual severity may be lower depending on the finding.
 

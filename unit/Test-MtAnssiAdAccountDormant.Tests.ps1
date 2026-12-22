@@ -369,6 +369,41 @@ Describe 'Test-MtAnssiAdAccountDormant' {
                 $SkippedCustomReason -match 'userAccountControl or activity dates'
             }
         }
+
+        It 'does not double-count enabled accounts without dates in the upper bound' {
+            $noDates = Get-AccountFixture -Name 'nodates' -Enabled $true `
+                -LogonDaysAgo $null -CreatedDaysAgo $null
+            $users = @(Get-AccountList -Prefix 'user' -Dormant 2 -Active 3) + @($noDates)
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = $users; Computers = @(Get-ControllerFixture)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdAccountDormant | Should -Be $false
+
+            Should -Invoke @detail -ParameterFilter {
+                $Result -match '^2 of 7 enabled accounts \(28\.6%\)' -and
+                $Result -match '1 of 7 accounts could not be assessed'
+            }
+        }
+
+        It 'still skips when an account with unknown Enabled keeps the share at 25%' {
+            $unknown = Get-AccountFixture -Name 'unknown' -Enabled $null
+            $users = @(Get-AccountList -Prefix 'user' -Dormant 2 -Active 4) + @($unknown)
+            $state = [PSCustomObject]@{
+                Configuration = [PSCustomObject]@{ DsHeuristics = '0' }
+                Users = $users; Computers = @(Get-ControllerFixture)
+            }
+            Mock Get-MtADDomainState -ModuleName Maester -MockWith ({ $state }.GetNewClosure())
+
+            Test-MtAnssiAdAccountDormant | Should -Be $null
+
+            Should -Invoke @detail -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match '^1 of 8 accounts could not be assessed'
+            }
+        }
     }
 
     Context 'test cannot run' {

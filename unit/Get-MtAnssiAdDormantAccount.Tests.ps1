@@ -129,6 +129,7 @@ Describe 'Get-MtAnssiAdDormantAccount' {
         }
 
         $result.UnassessedCount | Should -Be 2
+        $result.UnknownEnabledCount | Should -Be 2
         $result.EnabledCount | Should -Be 0
         @($result.Dormant).Count | Should -Be 0
     }
@@ -144,7 +145,28 @@ Describe 'Get-MtAnssiAdDormantAccount' {
         }
 
         $result.UnassessedCount | Should -Be 1
+        $result.UnknownEnabledCount | Should -Be 0
         $result.EnabledCount | Should -Be 1
+        @($result.Dormant).Count | Should -Be 0
+    }
+
+    It 'separates UnknownEnabledCount from enabled accounts missing activity dates' {
+        $result = InModuleScope Maester -Parameters @{ Now = $script:now } {
+            $unknown = [PSCustomObject]@{
+                SamAccountName = 'unknown'; Enabled = $null; Created = $Now.AddDays(-3000)
+                PasswordLastSet = $Now.AddDays(-1500); LastLogonDate = $Now.AddDays(-500)
+            }
+            $noDates = [PSCustomObject]@{
+                SamAccountName = 'nodates'; Enabled = $true; Created = $null
+                PasswordLastSet = $Now.AddDays(-1500); LastLogonDate = $null
+            }
+            Get-MtAnssiAdDormantAccount -Account @($unknown, $noDates) -Type User `
+                -PasswordCutoff $Now.AddYears(-3) -ActivityCutoff $Now.AddYears(-1)
+        }
+
+        $result.EnabledCount | Should -Be 1
+        $result.UnknownEnabledCount | Should -Be 1
+        $result.UnassessedCount | Should -Be 2
         @($result.Dormant).Count | Should -Be 0
     }
 
@@ -158,6 +180,7 @@ Describe 'Get-MtAnssiAdDormantAccount' {
         }
 
         $results | ForEach-Object { $_.EnabledCount | Should -Be 0 }
+        $results | ForEach-Object { $_.UnknownEnabledCount | Should -Be 0 }
         $results | ForEach-Object { $_.UnassessedCount | Should -Be 0 }
         $results | ForEach-Object { @($_.Dormant).Count | Should -Be 0 }
     }

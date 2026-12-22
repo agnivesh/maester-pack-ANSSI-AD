@@ -2,9 +2,9 @@
 
 ![ANSSI Active Directory pack banner](pack/assets/banner.png)
 
-A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **100 checks**: all 75 numbered checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI classifies as warnings, and 11 additional checks [beyond the checklist](#beyond-the-anssi-checklist) for high-impact AD attack paths. The baseline is ANSSI's [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
+A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain with **105 checks**: all 75 numbered checkpoints of the ANSSI/CERT-FR hardening checklist, 14 points that ANSSI classifies as warnings, and 16 additional checks [beyond the checklist](#beyond-the-anssi-checklist) for high-impact AD attack paths. The baseline is ANSSI's [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`).
 
-For security auditors and AD administrators alike, the pack turns raw directory configuration into actionable findings: unauthorized control over privileged accounts and sensitive containers, risky Kerberos delegation, abusable ADCS certificate templates, weak encryption, and stale credentials. Every result integrates into your standard Maester report with triage context (affected accounts, templates, GPOs, logon/password dates, and linked containers)—ANSSI checklist and warning findings map to their ANSSI checkpoint or warning, while the 11 additional checks are tracked by their `MP.ANSSI.101`–`111` IDs.
+For security auditors and AD administrators alike, the pack turns raw directory configuration into actionable findings: unauthorized control over privileged accounts and sensitive containers, risky Kerberos delegation, abusable ADCS certificate templates, weak encryption, and stale credentials. Every result integrates into your standard Maester report with triage context (affected accounts, templates, GPOs, logon/password dates, and linked containers)—ANSSI checklist and warning findings map to their ANSSI checkpoint or warning, while the 16 additional checks are tracked by their `MP.ANSSI.101`–`116` IDs.
 
 - **Read-only and non-intrusive:** Inspects directory configuration without modifying any objects or attributes.
 - **Independent project:** Not affiliated with or endorsed by ANSSI, CERT-FR, Maester, or Microsoft.
@@ -40,11 +40,11 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn
 
 | Maester tag | Checks | Scope |
 | --- | ---: | --- |
-| `privileged-access` | 54 | Control over privileged accounts, groups, GPOs, `AdminSDHolder`, schema, naming contexts, PKI templates, DPAPI/KDS keys, and delegation targets |
+| `privileged-access` | 58 | Control over privileged accounts, groups, GPOs, `AdminSDHolder`, schema, naming contexts, PKI templates, DPAPI/KDS keys, and delegation targets |
 | `infrastructure` | 14 | Domain controller configuration, OS currency, SYSVOL replication, DNS zone security, and DC/krbtgt/trust account hygiene |
 | `access-control` | 12 | Delegation, primary-group manipulation, GPO linking, DNS, RODC password-replication ACLs, and anonymous/domain-join permissions |
 | `identity-lifecycle` | 11 | Dormant, stale, and non-expiring accounts, password age, `adminCount` hygiene, and accounts without passwords |
-| `authentication` | 9 | Kerberos encryption (DES/AES, pre-authentication), SPNs on privileged accounts, smart-card enforcement, Entra SSO, and reversible passwords |
+| `authentication` | 10 | Kerberos encryption (DES/AES, pre-authentication), SPNs on privileged accounts, smart-card enforcement, Entra SSO, and reversible passwords |
 
 Checks are also grouped by feature (`permissions`, `domain-controllers`, `account-security`, `certificate-services`, `trusts`, `dns`, and others), so you can target subsets using `-Feature`:
 
@@ -56,7 +56,7 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 
 ## Beyond the ANSSI checklist
 
-In addition to the ANSSI checklist, the pack includes 11 checks for well-known AD and ADCS attack paths that the checklist does not cover. They are numbered `MP.ANSSI.101`–`111`, carry no ANSSI level, and are excluded from `COVERAGE.csv`. A check is added only when the weakness provides a practical path to privilege escalation or persistence, can be detected from the directory alone, is documented by Microsoft, a national security agency, or the original researchers, and is not already covered by this pack or built-in Maester tests.
+In addition to the ANSSI checklist, the pack includes 16 checks for well-known AD and ADCS attack paths that the checklist does not cover. They are numbered `MP.ANSSI.101`–`116`, carry no ANSSI level, and are excluded from `COVERAGE.csv`. A check is added only when the weakness provides a practical path to privilege escalation or persistence, can be detected from the directory alone, is documented by Microsoft, a national security agency, or the original researchers, and is not already covered by this pack or built-in Maester tests.
 
 | ID | Check | Why it was added | Source |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ In addition to the ANSSI checklist, the pack includes 11 checks for well-known A
 
 ## How it works
 
-- **Read-only LDAP fallback:** 19 checks use only the base snapshot collected by `Connect-Maester -Service ActiveDirectory`. The other 81 run read-only LDAP queries as the **current process identity** (credentials passed to `Connect-Maester` are not reused for these queries). **Domain Admins** covers most domain checks, while forest-wide KDS root-key checks (`MP.ANSSI.026`) also require **Enterprise Admins** or **Domain Admins** of the forest root domain; standard accounts still work safely.
+- **Read-only LDAP fallback:** 19 checks use only the base snapshot collected by `Connect-Maester -Service ActiveDirectory`. The other 86 run read-only LDAP queries as the **current process identity** (credentials passed to `Connect-Maester` are not reused for these queries). **Domain Admins** covers most domain checks, while forest-wide KDS root-key checks (`MP.ANSSI.026`) also require **Enterprise Admins** or **Domain Admins** of the forest root domain; standard accounts still work safely.
 - **Fail-closed on detected gaps:** Checks never pass on **detected** collection gaps. If required data cannot be read, the check skips and explains why; if it finds a confirmed issue despite partial read failures, it fails and reports how many objects or attributes could not be assessed. Silent visibility restrictions (such as containers lacking `List Contents` permission) can still leave objects unassessed even when a check passes.
 - **ANSSI severity mapping:** ANSSI's four vulnerability levels map directly to Maester severities: **Level 1 (`Critical`)**, **Level 2 (`High`)**, **Level 3 (`Medium`)**, and **Level 4 (`Low`)**. When a checkpoint spans multiple levels, the highest severity applies. ANSSI also defines lower-risk **warnings** (`MP.ANSSI.076`–`090`), which map to `Medium` for ANSSI grades 1–2 and `Low` for grades 3–4.
 
@@ -95,7 +95,7 @@ Every ANSSI checkpoint is tracked in [`COVERAGE.csv`](COVERAGE.csv) and kept in 
 
 - **Checkpoints (61 Full / 14 Partial):** All 75 numbered checkpoints are implemented. One additional non-checkpoint row in the ANSSI reference (`vuln_sd_failed_sd_read_on_priv`, used by ANSSI to flag its own collection failures) is not planned.
 - **Warnings (10 Full / 4 Partial):** `MP.ANSSI.076`–`090` cover 14 ANSSI warnings (`088` for default schema permissions is planned and not yet implemented; remaining ANSSI warnings are either covered by checkpoints or out of scope).
-- **Beyond the checklist:** `MP.ANSSI.101`–`111` have no ANSSI level and are not counted in `COVERAGE.csv`.
+- **Beyond the checklist:** `MP.ANSSI.101`–`116` have no ANSSI level and are not counted in `COVERAGE.csv`.
 - **Multi-domain forests:** Each run scans a single domain. In multi-domain forests, run the pack against every domain—including the forest root—and review the reports together.
 
 Partial coverage reflects scope boundaries rather than reduced check depth (for example, forest-wide checkpoints such as `005`, `009`, `010`, `027`, `030`, `032`, `033`, `037`, `049`, and `053`, or scoped directory reads in `004`, `006`, `008`, `010`, and `014`). See [`pack/METHODOLOGY.md`](pack/METHODOLOGY.md) and [`TESTING.md`](TESTING.md) for details.
