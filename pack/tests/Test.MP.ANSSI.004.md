@@ -6,7 +6,7 @@ CA certificates stored in the Configuration partition (Root CAs, AIA objects, `N
 
 #### Remediation
 
-1. For any active CA with a weak certificate, revoke the weak certificate, generate a new CA key pair and certificate using an up-to-date cryptographic library (at least 2048-bit RSA with public exponent >= 65537, or an elliptic curve key, signed with SHA-2), update the CA object (`certificationAuthority` / `pKIEnrollmentService`), and reissue dependent certificates.
+1. For any active CA with a weak certificate, revoke the weak certificate, renew the CA certificate with a new key pair in the Certification Authority console (`certsrv.msc`: **All Tasks** > **Renew CA Certificate...**) or with `certutil -renewCert` using an up-to-date cryptographic provider (at least 2048-bit RSA with public exponent >= 65537, or an elliptic curve key, signed with SHA-2) so the CA publishes the new certificate to Active Directory, and reissue dependent certificates.
 2. Back up each container before modifying it, then remove expired or decommissioned CA certificates from `Certification Authorities`, `AIA`, `Enrollment Services` (`pKIEnrollmentService`), or `NTAuthCertificates` using Enterprise PKI (`pkiview.msc`, Manage AD Containers), ADSI Edit, or for `NTAuthCertificates`:
 
 ```cmd
