@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdLapsConfidential {
     <#
     .SYNOPSIS
-    Additional check 109: The LAPS password attributes must stay confidential.
+    Additional check 109: LAPS password attributes should keep the confidentiality bit set.
 
     .DESCRIPTION
     Reads the schema for the attributes of Windows LAPS and of the older Microsoft LAPS that hold
@@ -27,7 +27,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.109',
-        Title = 'The LAPS password attributes should stay confidential',
+        Title = 'LAPS password attributes should keep the confidentiality bit set',
         Product = 'ad',
         Feature = 'schema',
         Area = 'authentication',

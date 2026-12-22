@@ -1,7 +1,7 @@
 ﻿function Test-MtAnssiAdPasswordNotRequired {
     <#
     .SYNOPSIS
-    Additional check 106: Enabled accounts should not be allowed to have no password.
+    Additional check 106: Enabled accounts should require a password (PASSWD_NOTREQD).
 
     .DESCRIPTION
     Reports the enabled user and computer accounts that have the PASSWD_NOTREQD flag (0x20) in
@@ -28,7 +28,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.106',
-        Title = 'Enabled accounts should not be allowed to have no password',
+        Title = 'Enabled accounts should require a password (PASSWD_NOTREQD)',
         Product = 'ad',
         Feature = 'account-security',
         Area = 'authentication',

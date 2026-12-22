@@ -70,6 +70,7 @@
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $findings `
         -Object $read.Object -Gap $read.Gap -ReadNote $read.Note -Grade 1 -Text @{
             Scope = 'certificate containers and CA objects'
-            Risk  = 'They allow adding a CA or publishing templates that the forest then trusts.'
+            Risk  = 'An attacker with these rights can add a rogue CA or publish ' +
+            'malicious templates trusted by the forest.'
         }
 }

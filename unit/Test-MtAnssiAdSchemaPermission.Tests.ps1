@@ -105,22 +105,20 @@ Describe 'Test-MtAnssiAdSchemaPermission' {
 
             Test-MtAnssiAdSchemaPermission | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped 'List Object mode is on'
+            Assert-Detail -Skipped 'List Object mode is enabled'
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
                 $Categories -contains 'Configuration' }
         }
 
-        It 'passes when dSHeuristics is "<Value>", unread: <Unread>' -ForEach @(
-            @{ Value = '000'; Unread = $false }, @{ Value = '10'; Unread = $false }
-            @{ Value = ''; Unread = $true }, @{ Value = $null; Unread = $true }
+        It 'passes without a List Object note when dSHeuristics is "<Value>"' -ForEach @(
+            @{ Value = '000' }, @{ Value = '10' }, @{ Value = '' }, @{ Value = $null }
         ) {
             Use-Target
             $script:fixtureState.Configuration.DsHeuristics = $Value
 
             Test-MtAnssiAdSchemaPermission | Should -Be $true
 
-            if ($Unread) { Assert-Detail -Result 'dSHeuristics returned no value' }
-            else { Assert-Detail -Without 'dSHeuristics|List Object' }
+            Assert-Detail -Without 'dSHeuristics|List Object'
         }
 
         It 'fails for a right all the same' {
@@ -129,7 +127,7 @@ Describe 'Test-MtAnssiAdSchemaPermission' {
 
             Test-MtAnssiAdSchemaPermission | Should -Be $false
 
-            Assert-Detail -Result 'List Object mode is on'
+            Assert-Detail -Result 'List Object mode is enabled'
         }
     }
 

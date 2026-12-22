@@ -120,8 +120,10 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
         $linkedAt = @{ Default = 'DC=contoso,DC=com'; Tier0 = 'OU=Admin'
             Controllers = 'OU=Domain Controllers'
             Site = 'CN=Paris,CN=Sites,CN=Configuration' }[$On]
-        Assert-Detail -Result "^1 dangerous[\s\S]*CN=$On,CN=Policies,CN=System \\\(The $On policy[\s\S]*$([regex]::Escape($linkedAt))" `
-            -Severity 'Critical'
+        $gpo = "CN=$On,CN=Policies,CN=System \\\(The $On policy"
+        Assert-Detail -Severity 'Critical' -Result (
+            "^\*\*1 non-privileged permission\(s\) found\*\*[\s\S]*$gpo[\s\S]*" +
+            [regex]::Escape($linkedAt))
     }
 
     It 'judges the GPO of a domain controller whose computer object is hidden' {
@@ -236,18 +238,18 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
 
             Test-MtAnssiAdPrivilegedGpoPermission | Should -BeNullOrEmpty
 
-            Assert-Detail -Skipped 'List Object mode is on'
+            Assert-Detail -Skipped 'List Object mode is enabled'
             Should -Invoke Get-MtADDomainState -ModuleName Maester -ParameterFilter {
                 $Categories -contains 'Configuration' }
         }
 
-        It 'passes and says so when dSHeuristics returned no value' {
+        It 'passes without a List Object note when dSHeuristics returned no value' {
             Use-Target
             $script:fixtureState.Configuration.DsHeuristics = $null
 
             Test-MtAnssiAdPrivilegedGpoPermission | Should -Be $true
 
-            Assert-Detail -Result 'dSHeuristics returned no value'
+            Assert-Detail -Without 'List Object mode'
         }
 
         It 'fails for a right all the same' {
@@ -256,7 +258,7 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
 
             Test-MtAnssiAdPrivilegedGpoPermission | Should -Be $false
 
-            Assert-Detail -Result 'List Object mode is on'
+            Assert-Detail -Result 'List Object mode is enabled'
         }
     }
 
@@ -299,8 +301,8 @@ Describe 'Test-MtAnssiAdPrivilegedGpoPermission' {
     }
 
     It 'speaks once of List Object mode: "<Value>" gives <Want>' -ForEach @(
-        @{ Value = '001'; Want = $null; Like = 'List Object mode is on' }
-        @{ Value = ''; Want = $true; Like = 'dSHeuristics returned no value' }
+        @{ Value = '001'; Want = $null; Like = 'List Object mode is enabled' }
+        @{ Value = ''; Want = $true; Like = 'No non-privileged principals' }
     ) {
         Use-Target
         $script:fixtureState.Configuration = [PSCustomObject]@{ DsHeuristics = $Value }

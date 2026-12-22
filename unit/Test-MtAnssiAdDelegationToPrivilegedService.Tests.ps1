@@ -453,7 +453,7 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             Test-MtAnssiAdDelegationToPrivilegedService
 
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'No account has constrained delegation to a domain controller' -and
+                $Result -match 'No accounts have constrained delegation to a domain controller' -and
                 $Result -match 'read by the pack as CONTOSO\\\\scanner'
             }
         }
@@ -467,7 +467,7 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
             Test-MtAnssiAdDelegationToPrivilegedService
 
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match '2 accounts have constrained delegation' -and
+                $Result -match '\*\*2 account\(s\) found\*\* with constrained delegation' -and
                 $Result -match 'svc\\_\\\*a \| User \| False \| False \| ldap/DC1, krbtgt/X \|' -and
                 $Result -match 'svc\\_b \| User \| True \| True \| cifs/dc1\.contoso\.com \|'
             }
@@ -494,7 +494,7 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'List Object mode is on'
+                $SkippedCustomReason -match 'List Object mode is enabled'
             }
         }
 
@@ -503,7 +503,7 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'List Object mode is on'
+                $Result -match 'List Object mode is enabled'
             }
         }
 
@@ -513,7 +513,7 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'List Object mode is on'
+                $Result -match 'List Object mode is enabled'
             }
         }
 
@@ -522,16 +522,16 @@ Describe 'Test-MtAnssiAdDelegationToPrivilegedService' {
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -BeNullOrEmpty
             Should -Invoke @script:detail -ParameterFilter {
-                $SkippedCustomReason -match 'did not return the configuration'
+                $SkippedCustomReason -match 'did not return the Configuration partition'
             }
         }
 
-        It 'passes with the note when dSHeuristics is unset' {
+        It 'passes without a List Object note when dSHeuristics is unset' {
             Use-Ad -Configuration ([PSCustomObject]@{ DsHeuristics = $null })
 
             Test-MtAnssiAdDelegationToPrivilegedService | Should -Be $true
             Should -Invoke @script:detail -ParameterFilter {
-                $Result -match 'dSHeuristics returned no value'
+                $Result -notmatch 'List Object mode'
             }
         }
     }
