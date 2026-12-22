@@ -1,0 +1,6 @@
+# Local Maester test results
+TestResults-*.json
+TestResults-*.html
+
+# Windows Zone.Identifier alternate data streams
+*:Zone.Identifier
