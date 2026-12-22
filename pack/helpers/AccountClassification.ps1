@@ -894,3 +894,61 @@ function Select-MtAnssiAdUnmanagedComputer {
             -not $managed.Contains([string]$_.Computer.DistinguishedName) })
     return $result
 }
+
+function Get-MtAnssiAdRodcKrbtgtDn {
+    <#
+    .SYNOPSIS
+    Returns the distinguished names of confirmed RODC krbtgt_<number> accounts.
+
+    .DESCRIPTION
+    An account whose SamAccountName matches ^krbtgt_[0-9]+\z is a genuine RODC KDC account only
+    when msDS-SecondaryKrbTgtNumber has a value. Checks the item property first and queries LDAP
+    for any remaining candidates. When the attribute cannot be read, the account is not excluded.
+
+    .PARAMETER Account
+    The user accounts to inspect.
+
+    .PARAMETER Evidence
+    The ProtocolEvidence property of the state returned by Get-MtADDomainState.
+
+    .EXAMPLE
+    Get-MtAnssiAdRodcKrbtgtDn -Account $users -Evidence $adState.ProtocolEvidence
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [AllowEmptyCollection()]
+        [object[]] $Account = @(),
+
+        [AllowNull()]
+        [object] $Evidence
+    )
+
+    $rodcDns = @{}
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in @($Account |
+            Where-Object { ([string]$_.Item.SamAccountName) -match '^krbtgt_[0-9]+\z' })) {
+        $hasProp = $null -ne $entry.Item.PSObject.Properties['msDS-SecondaryKrbTgtNumber']
+        if ($hasProp -and -not [string]::IsNullOrWhiteSpace(
+                [string]$entry.Item.'msDS-SecondaryKrbTgtNumber')) {
+            $rodcDns[[string]$entry.Item.DistinguishedName] = $true
+            continue
+        }
+        $candidates.Add([string]$entry.Item.DistinguishedName)
+    }
+    $queryDns = @($candidates | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($queryDns.Count -eq 0) { return $rodcDns }
+
+    try {
+        $rows = Search-MtAnssiAdLdapByDn -Evidence $Evidence -DistinguishedName $queryDns `
+            -Attribute 'msDS-SecondaryKrbTgtNumber'
+        foreach ($row in @($rows | Where-Object {
+                    -not [string]::IsNullOrWhiteSpace(
+                        [string]@($_.Attribute['msDS-SecondaryKrbTgtNumber'])[0]) })) {
+            $rodcDns[$row.DistinguishedName] = $true
+        }
+    } catch {
+        Write-Verbose "Could not verify msDS-SecondaryKrbTgtNumber: $($_.Exception.Message)"
+    }
+    return $rodcDns
+}

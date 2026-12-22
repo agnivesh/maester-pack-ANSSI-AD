@@ -95,13 +95,65 @@ Describe 'Test-MtAnssiAdPrivilegedNotDelegated' {
             Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $true
         }
 
-        It 'excludes krbtgt (RID 502) and RODC krbtgt accounts without NOT_DELEGATED' {
+        It 'excludes krbtgt (RID 502) and genuine RODC krbtgt accounts without NOT_DELEGATED' {
             $krbtgt = Get-User -Name 'krbtgt' -Rid '502' -Uac 514 -Enabled $false
-            $rodcKdc = Get-User -Name 'krbtgt_12345' -Rid '1400' -Uac 514 -Enabled $false
+            $rodcKdc = Get-FixtureObject -Name 'krbtgt_12345' -Rid '1400' -Extra @{
+                UserAccountControl         = 514
+                Enabled                    = $false
+                'msDS-SecondaryKrbTgtNumber' = 12345
+            }
             Use-PrivilegedAd -User @((Get-User), (Get-Admin), $krbtgt, $rodcKdc) `
                 -Member @{ 'Domain Admins' = @('alice', 'krbtgt', 'krbtgt_12345') }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Attribute -contains 'msDS-SecondaryKrbTgtNumber'
+            } -MockWith { @() }
 
             Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $true
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 0 `
+                -Exactly -ParameterFilter { $Attribute -contains 'msDS-SecondaryKrbTgtNumber' }
+        }
+
+        It 'excludes an RODC krbtgt account confirmed by LDAP msDS-SecondaryKrbTgtNumber' {
+            $rodcKdc = Get-User -Name 'krbtgt_12345' -Rid '1400' -Uac 514 -Enabled $false
+            Use-PrivilegedAd -User @((Get-User), (Get-Admin), $rodcKdc) `
+                -Member @{ 'Domain Admins' = @('alice', 'krbtgt_12345') }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Attribute -contains 'msDS-SecondaryKrbTgtNumber'
+            } -MockWith {
+                [PSCustomObject]@{
+                    DistinguishedName = 'CN=krbtgt_12345,CN=Users,DC=contoso,DC=com'
+                    Attribute         = @{ 'msDS-SecondaryKrbTgtNumber' = @('12345') }
+                }
+            }
+
+            Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $true
+            Should -Invoke Search-MtAnssiAdLdap -ModuleName Maester -Times 1 `
+                -Exactly -ParameterFilter { $Attribute -contains 'msDS-SecondaryKrbTgtNumber' }
+        }
+
+        It 'flags an ordinary user with a numeric krbtgt_ name and no KDC number' {
+            $user = Get-User -Name 'krbtgt_2024' -Rid '1101' -Uac 512
+            Use-PrivilegedAd -User @((Get-User), (Get-Admin), $user) `
+                -Member @{ 'Domain Admins' = @('alice', 'krbtgt_2024') }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Attribute -contains 'msDS-SecondaryKrbTgtNumber'
+            } -MockWith { @() }
+
+            Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| krbtgt\\_2024 \|'
+            }
+        }
+
+        It 'flags a numeric krbtgt_ account when msDS-SecondaryKrbTgtNumber cannot be read' {
+            $user = Get-User -Name 'krbtgt_2024' -Rid '1101' -Uac 512
+            Use-PrivilegedAd -User @((Get-User), (Get-Admin), $user) `
+                -Member @{ 'Domain Admins' = @('alice', 'krbtgt_2024') }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Attribute -contains 'msDS-SecondaryKrbTgtNumber'
+            } -MockWith { throw 'LDAP unavailable' }
+
+            Test-MtAnssiAdPrivilegedNotDelegated | Should -Be $false
         }
 
         It 'excludes a renamed RID 502 account without NOT_DELEGATED' {

@@ -59,11 +59,14 @@
         return $null
     }
 
-    $accounts = @(Add-MtAnssiAdBuiltInAdministrator -Privileged $privileged |
+    $users = @(Add-MtAnssiAdBuiltInAdministrator -Privileged $privileged |
         Where-Object {
             $_.Kind -eq 'User' -and
-            ([string]$_.Item.Sid.Value) -notmatch '-502$' -and
-            ([string]$_.Item.SamAccountName) -notmatch '^krbtgt(_\d+)?$'
+            ([string]$_.Item.Sid.Value) -notmatch '-502$'
+        })
+    $rodcDns = Get-MtAnssiAdRodcKrbtgtDn -Account $users -Evidence $adState.ProtocolEvidence
+    $accounts = @($users | Where-Object {
+            -not $rodcDns.ContainsKey([string]$_.Item.DistinguishedName)
         })
     $split = Select-MtAnssiAdAccountFlag -Account $accounts -Flag 0x100000 -Absent
     $text = @{
