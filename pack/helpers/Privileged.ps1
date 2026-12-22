@@ -1345,9 +1345,11 @@ function Get-MtAnssiAdExemptControllerDn {
     Returns the distinguished names of writable domain controllers to exempt.
 
     .DESCRIPTION
-    Only writable domain controllers with SERVER_TRUST_ACCOUNT (0x2000) or a writable NTDS
-    Settings entry are exempted. Read-only domain controllers (RODCs) and workstations with
-    primaryGroupID 516 alone are not exempted.
+    Only writable domain controllers with SERVER_TRUST_ACCOUNT (0x2000) in userAccountControl
+    are exempted. Read-only domain controllers (RODCs), workstations with primaryGroupID 516
+    alone, and computers with unreadable userAccountControl (even when an NTDS Settings entry
+    reports IsReadOnly as false, which Maester also does when IsReadOnly is unreadable) are not
+    exempted.
 
     .PARAMETER Controller
     The domain controllers, as returned by Get-MtAnssiAdDomainController.
@@ -1369,8 +1371,7 @@ function Get-MtAnssiAdExemptControllerDn {
     foreach ($item in $Controller) {
         if ($item.Type -ne 'Writable') { continue }
         $flags = ConvertTo-MtAnssiAdUserAccountControl -Value $item.Computer.UserAccountControl
-        $hasServerFlag = ($null -ne $flags) -and (($flags -band 0x2000) -ne 0)
-        if (-not $hasServerFlag -and $item.EntryType -ne 'Writable') { continue }
+        if ($null -eq $flags -or ($flags -band 0x2000) -eq 0) { continue }
         $dn = [string]$item.DistinguishedName
         if ($dn) { $null = $set.Add($dn) }
     }
@@ -1384,14 +1385,17 @@ function Test-MtAnssiAdManagedServiceAccountItem {
 
     .DESCRIPTION
     Checks the distinguished name against the collected ServiceAccounts set and checks
-    ObjectClass for msDS-GroupManagedServiceAccount, msDS-ManagedServiceAccount, or
-    msDS-DelegatedManagedServiceAccount.
+    ObjectClass (from Maester or ClassByDn) for msDS-GroupManagedServiceAccount,
+    msDS-ManagedServiceAccount, or msDS-DelegatedManagedServiceAccount.
 
     .PARAMETER Account
     An account entry from Get-MtAnssiAdPrivilegedAccount.
 
     .PARAMETER ManagedDn
     A HashSet of distinguished names from the ServiceAccounts category.
+
+    .PARAMETER ClassByDn
+    Optional hashtable mapping distinguished names to objectClass arrays.
 
     .EXAMPLE
     Test-MtAnssiAdManagedServiceAccountItem -Account $account -ManagedDn $managedDn
@@ -1403,18 +1407,141 @@ function Test-MtAnssiAdManagedServiceAccountItem {
     param(
         [Parameter(Mandatory)] [object] $Account,
         [Parameter(Mandatory)] [AllowEmptyCollection()]
-        [System.Collections.Generic.HashSet[string]] $ManagedDn
+        [System.Collections.Generic.HashSet[string]] $ManagedDn,
+        [hashtable] $ClassByDn = @{}
     )
 
-    if ($ManagedDn.Contains([string]$Account.DistinguishedName)) { return $true }
+    $dn = [string]$Account.DistinguishedName
+    if ($ManagedDn.Contains($dn)) { return $true }
     $msaClasses = @(
         'msDS-GroupManagedServiceAccount',
         'msDS-ManagedServiceAccount',
         'msDS-DelegatedManagedServiceAccount'
     )
-    foreach ($cls in @($Account.Item.ObjectClass)) {
+    $classes = @($Account.Item.ObjectClass | Where-Object { $_ })
+    if ($classes.Count -eq 0 -and $dn -and $ClassByDn.ContainsKey($dn)) {
+        $classes = @($ClassByDn[$dn])
+    }
+    foreach ($cls in $classes) {
         if ($cls -in $msaClasses) { return $true }
     }
+    return $false
+}
+
+function Get-MtAnssiAdCandidateObjectClass {
+    <#
+    .SYNOPSIS
+    Reads objectClass for privileged non-DC computers missing it in Maester data.
+
+    .DESCRIPTION
+    Maester Computers entries do not include objectClass, and ServiceAccounts may only list
+    group managed service accounts. For any privileged computer account not exempted as a
+    writable DC, not in ServiceAccounts, and lacking ObjectClass, queries objectClass via LDAP
+    and returns ClassByDn and Failed (DNs whose objectClass could not be read).
+
+    .PARAMETER Privileged
+    The result of Get-MtAnssiAdPrivilegedAccount.
+
+    .PARAMETER Controller
+    The domain controllers, as returned by Get-MtAnssiAdDomainController.
+
+    .PARAMETER ServiceAccount
+    The managed service accounts, as collected for the ServiceAccounts category.
+
+    .PARAMETER Evidence
+    The ProtocolEvidence property of the state returned by Get-MtADDomainState.
+
+    .EXAMPLE
+    Get-MtAnssiAdCandidateObjectClass -Privileged $p -Controller $c -Evidence $ev
+
+    Returns ClassByDn and Failed.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [object] $Privileged,
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $Controller,
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $ServiceAccount = @(),
+        [AllowNull()] [object] $Evidence
+    )
+
+    $controllerDn = Get-MtAnssiAdExemptControllerDn -Controller $Controller
+    $managedDn = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@($ServiceAccount | ForEach-Object { [string]$_.DistinguishedName } |
+            Where-Object { $_ }),
+        [System.StringComparer]::OrdinalIgnoreCase)
+    $need = @($Privileged.Account | Where-Object {
+            $dn = [string]$_.DistinguishedName
+            $_.Kind -eq 'Computer' -and -not $controllerDn.Contains($dn) -and
+            -not $managedDn.Contains($dn) -and
+            @($_.Item.ObjectClass | Where-Object { $_ }).Count -eq 0
+        } | ForEach-Object { [string]$_.DistinguishedName } | Where-Object { $_ })
+
+    $classByDn = @{}
+    $failed = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+    if ($need.Count -eq 0) {
+        return [pscustomobject]@{ ClassByDn = $classByDn; Failed = $failed }
+    }
+    try {
+        $rows = @(Search-MtAnssiAdLdapByDn -Evidence $Evidence -DistinguishedName $need `
+                -Attribute 'objectClass')
+        foreach ($row in $rows) {
+            $classes = @($row.Attribute['objectClass'] | Where-Object { $_ })
+            if ($classes.Count -gt 0) { $classByDn[[string]$row.DistinguishedName] = $classes }
+        }
+    } catch {
+        Write-Verbose "Could not read objectClass for privileged computers: $_"
+    }
+    foreach ($dn in $need) {
+        if (-not $classByDn.ContainsKey($dn)) { $null = $failed.Add($dn) }
+    }
+    return [pscustomobject]@{ ClassByDn = $classByDn; Failed = $failed }
+}
+
+function Test-MtAnssiAdUnassessedComputer {
+    <#
+    .SYNOPSIS
+    Tests whether a privileged computer account cannot be assessed reliably.
+
+    .DESCRIPTION
+    Returns $true when userAccountControl could not be read (cannot distinguish writable DC from
+    RODC or workstation), when objectClass could not be read (cannot rule out MSA), or when a
+    broad group is present and the computer has no readable SID to check direct reach.
+
+    .PARAMETER UserAccountControl
+    Parsed userAccountControl flags, or $null when unreadable.
+
+    .PARAMETER Sid
+    The computer account SID string.
+
+    .PARAMETER HasBroadGroup
+    Whether at least one broad group is present in privileged groups.
+
+    .PARAMETER UnreadClassDn
+    Optional HashSet of distinguished names whose objectClass could not be read.
+
+    .PARAMETER DistinguishedName
+    The distinguished name of the computer account.
+
+    .EXAMPLE
+    Test-MtAnssiAdUnassessedComputer -UserAccountControl $uac -Sid $sid -HasBroadGroup $false
+
+    Returns $true when the computer must be marked unassessed.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [AllowNull()] [object] $UserAccountControl,
+        [AllowNull()] [string] $Sid,
+        [Parameter(Mandatory)] [bool] $HasBroadGroup,
+        [AllowNull()] [System.Collections.Generic.HashSet[string]] $UnreadClassDn = $null,
+        [AllowNull()] [string] $DistinguishedName = ''
+    )
+
+    if ($null -eq $UserAccountControl) { return $true }
+    if ($null -ne $UnreadClassDn -and $UnreadClassDn.Contains($DistinguishedName)) { return $true }
+    if ($HasBroadGroup -and -not $Sid) { return $true }
     return $false
 }
 
@@ -1425,9 +1552,10 @@ function Get-MtAnssiAdPrivilegedBroadAndComputerMember {
 
     .DESCRIPTION
     Exempts writable domain controllers (from Controller) and excludes managed service accounts
-    (gMSA, sMSA, dMSA). When Reach.Broad is non-empty, non-DC computers only reached through a
-    broad group are omitted so the broad group is reported once instead of flooding the result;
-    non-DC computers without a SID are returned in Unassessed.
+    (gMSA, sMSA, dMSA). When a broad group is present in Reach.Broad, non-DC computers only
+    reached through a broad group are omitted so the broad group is reported once instead of
+    flooding the result; non-DC computers with unreadable userAccountControl, unreadable
+    objectClass, or without a SID when a broad group is present are returned in Unassessed.
 
     .PARAMETER Privileged
     The result of Get-MtAnssiAdPrivilegedAccount.
@@ -1444,6 +1572,12 @@ function Get-MtAnssiAdPrivilegedBroadAndComputerMember {
     .PARAMETER ServiceAccount
     The managed service accounts, as collected for the ServiceAccounts category.
 
+    .PARAMETER ClassByDn
+    Optional hashtable mapping distinguished names to objectClass arrays.
+
+    .PARAMETER UnreadClassDn
+    Optional HashSet of distinguished names whose objectClass could not be read.
+
     .EXAMPLE
     Get-MtAnssiAdPrivilegedBroadAndComputerMember -Privileged $p -Controller $c -Reach $r `
         -TrusteeName $t
@@ -1457,7 +1591,9 @@ function Get-MtAnssiAdPrivilegedBroadAndComputerMember {
         [AllowNull()] [AllowEmptyCollection()] [object[]] $Controller,
         [Parameter(Mandatory)] [object] $Reach,
         [Parameter(Mandatory)] [hashtable] $TrusteeName,
-        [AllowNull()] [AllowEmptyCollection()] [object[]] $ServiceAccount = @()
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $ServiceAccount = @(),
+        [hashtable] $ClassByDn = @{},
+        [AllowNull()] [System.Collections.Generic.HashSet[string]] $UnreadClassDn = $null
     )
 
     $controllerDn = Get-MtAnssiAdExemptControllerDn -Controller $Controller
@@ -1468,25 +1604,33 @@ function Get-MtAnssiAdPrivilegedBroadAndComputerMember {
     $reachSid = [System.Collections.Generic.HashSet[string]]::new(
         [string[]]@($Reach.Sid | Where-Object { $_ }),
         [System.StringComparer]::OrdinalIgnoreCase)
-    $hasBroad = @($Reach.Broad).Count -gt 0
+    $broadGroups = @($Reach.Broad | Where-Object {
+            (Get-MtAnssiAdBroadEntryDetail -Key ([string]$_.Dn) -Sid ([string]$_.Sid) `
+                    -Index $Privileged.Index).Type -eq 'Broad group'
+        })
+    $hasBroad = $broadGroups.Count -gt 0
 
     $findings = [System.Collections.Generic.List[object]]::new()
     $unassessed = [System.Collections.Generic.List[object]]::new()
     $computers = @($Privileged.Account | Where-Object {
             $_.Kind -eq 'Computer' -and
             -not $controllerDn.Contains([string]$_.DistinguishedName) -and
-            -not (Test-MtAnssiAdManagedServiceAccountItem -Account $_ -ManagedDn $managedDn)
+            -not (Test-MtAnssiAdManagedServiceAccountItem -Account $_ -ManagedDn $managedDn `
+                    -ClassByDn $ClassByDn)
         })
     foreach ($account in $computers) {
+        $dn = [string]$account.DistinguishedName
         $sid = [string]$account.Item.Sid.Value
-        if ($hasBroad) {
-            if (-not $sid) { $unassessed.Add($account); continue }
-            if (-not $reachSid.Contains($sid)) { continue }
+        $uac = ConvertTo-MtAnssiAdUserAccountControl -Value $account.Item.UserAccountControl
+        if (Test-MtAnssiAdUnassessedComputer -UserAccountControl $uac -Sid $sid `
+                -HasBroadGroup $hasBroad -UnreadClassDn $UnreadClassDn -DistinguishedName $dn) {
+            $unassessed.Add($account); continue
         }
+        if ($hasBroad -and -not $reachSid.Contains($sid)) { continue }
         $member = [string]@($account.Item.SamAccountName, $account.Item.Name,
-            $account.DistinguishedName | Where-Object { $_ } | Select-Object -First 1)
+            $dn | Where-Object { $_ } | Select-Object -First 1)
         $findings.Add([pscustomobject]@{
-                DistinguishedName = [string]$account.DistinguishedName
+                DistinguishedName = $dn
                 Member            = $member
                 Type              = 'Computer'
                 Enabled           = $account.Item.Enabled

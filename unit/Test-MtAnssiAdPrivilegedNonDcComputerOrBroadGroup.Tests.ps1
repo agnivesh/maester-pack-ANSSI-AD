@@ -31,6 +31,7 @@ BeforeAll {
             [object[]] $Group = @(Get-BaseGroup),
             [hashtable] $Member = @{ 'Domain Admins' = @('alice') },
             [hashtable] $Extra = @{},
+            [hashtable] $ObjectClass = @{},
             [switch] $Child
         )
         $dc = Get-FixtureObject -Name 'DC1' -Rid '1000' -Extra @{
@@ -52,6 +53,25 @@ BeforeAll {
             Extra    = $mergedExtra
         }
         if ($Child) { Use-ChildAd -Privileged $params } else { Use-PrivilegedAd @params }
+        $script:classRows = @(foreach ($c in $allComputers) {
+                $cls = if ($ObjectClass.ContainsKey($c.Name)) {
+                    $ObjectClass[$c.Name]
+                } else {
+                    @('top', 'computer')
+                }
+                [PSCustomObject]@{
+                    DistinguishedName = $c.DistinguishedName
+                    Attribute         = @{ objectClass = $cls }
+                }
+            })
+        Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+            $Attribute -contains 'objectClass'
+        } -MockWith {
+            param($Filter)
+            foreach ($row in $script:classRows) {
+                if ($Filter.Contains($row.DistinguishedName)) { $row }
+            }
+        }
     }
 }
 
@@ -73,19 +93,6 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
             }
         }
 
-        It 'passes when a DC has unreadable userAccountControl via DomainControllers' {
-            $dcNoUac = Get-FixtureObject -Name 'DC2' -Rid '1002' -Extra @{
-                PrimaryGroupId = 515; UserAccountControl = $null }
-            $dcEntry = [PSCustomObject]@{
-                ServerReference = $dcNoUac.DistinguishedName; IsReadOnly = $false
-            }
-            Use-PrivilegedAd -Computer @($dcNoUac) -Group @(Get-BaseGroup) `
-                -Member @{ 'Domain Admins' = @('alice'); 'Domain Controllers' = @('DC2') } `
-                -Extra @{ DomainControllers = @($dcEntry) }
-
-            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $true
-        }
-
         It 'passes in a child domain with forest root Enterprise Admins in Administrators' {
             Use-DomainSetup -Child
 
@@ -95,14 +102,17 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
         It 'excludes gMSA, sMSA, and dMSA accounts from non-DC computer findings' {
             $gmsa = Get-FixtureObject -Name 'gMSA1$' -Rid '1206' -Extra @{
                 PrimaryGroupId = 515; UserAccountControl = 4096 }
+            $smsa = Get-FixtureObject -Name 'sMSA1$' -Rid '1209' -Extra @{
+                PrimaryGroupId = 515; UserAccountControl = 4096 }
             $dmsa = Get-FixtureObject -Name 'dMSA1$' -Rid '1207' -Extra @{
-                PrimaryGroupId = 515; UserAccountControl = 4096
-                ObjectClass    = @('top', 'computer', 'msDS-DelegatedManagedServiceAccount')
-            }
-            Use-DomainSetup -Computer @($gmsa, $dmsa) -Member @{
+                PrimaryGroupId = 515; UserAccountControl = 4096 }
+            Use-DomainSetup -Computer @($gmsa, $smsa, $dmsa) -Member @{
                 'Domain Admins'    = @('alice')
-                'Backup Operators' = @('gMSA1$', 'dMSA1$')
-            } -Extra @{ ServiceAccounts = @($gmsa) }
+                'Backup Operators' = @('gMSA1$', 'sMSA1$', 'dMSA1$')
+            } -Extra @{ ServiceAccounts = @($gmsa) } -ObjectClass @{
+                'sMSA1$' = @('top', 'computer', 'msDS-ManagedServiceAccount')
+                'dMSA1$' = @('top', 'computer', 'msDS-DelegatedManagedServiceAccount')
+            }
 
             Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $true
         }
@@ -249,6 +259,23 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
             }
         }
 
+        It 'reports direct computer without SID when Guest is the only broad entry' {
+            $alice = Get-FixtureObject -Name 'alice' -Rid '1100'
+            $guest = Get-FixtureObject -Name 'Guest' -Rid '501' -Extra @{ Enabled = $false }
+            $wsNoSid = Get-FixtureObject -Name 'WSNoSid$' -Rid '1208' -Extra @{
+                Sid = $null; PrimaryGroupId = 515; UserAccountControl = 4096 }
+            Use-DomainSetup -User @($alice, $guest) -Computer @($wsNoSid) -Member @{
+                'Domain Admins'  = @('alice', 'WSNoSid$')
+                'Administrators' = @('Guest')
+            }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $false
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| Guest \| Broad account \| False \| Administrators \|' -and
+                $Result -match '\| WSNoSid\$ \| Computer \| True \| Domain Admins \|'
+            }
+        }
+
         It 'flags computer without SID as Unassessed when a broad group is present' {
             $domComputers = Get-FixtureObject -Name 'Domain Computers' -Rid '515'
             $wsNoSid = Get-FixtureObject -Name 'WSNoSid$' -Rid '1208' -Extra @{
@@ -262,7 +289,7 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
             Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $false
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match '\| Domain Computers \| Broad group \| N/A \| Administrators \|' -and
-                $Result -match '1 non-DC computer account\(s\) in privileged groups could not'
+                $Result -match '1 computer account\(s\) in privileged groups could not'
             }
         }
 
@@ -304,8 +331,80 @@ Describe 'Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup' {
     }
 
     Context 'fail-closed skips' {
-        It 'skips when DomainControllers category is missing or empty' {
+        It 'skips when DomainControllers category is empty' {
             Use-DomainSetup -Extra @{ DomainControllers = @() }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'skips when DomainControllers category is missing' {
+            Use-DomainSetup
+            $script:fixtureState.PSObject.Properties.Remove('DomainControllers')
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'skips when no domain controller computer account is identified' {
+            $ws = Get-FixtureObject -Name 'WS01$' -Rid '1201' -Extra @{
+                PrimaryGroupId = 515; UserAccountControl = 4096 }
+            $foreignEntry = [PSCustomObject]@{
+                ServerReference = 'CN=OtherDC,OU=Domain Controllers,DC=other,DC=com'
+                IsReadOnly      = $false
+            }
+            Use-PrivilegedAd -Computer @($ws) -Group @(Get-BaseGroup) `
+                -Member @{ 'Domain Admins' = @('alice') } `
+                -Extra @{ DomainControllers = @($foreignEntry) }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and
+                $SkippedCustomReason -match 'No domain controller computer account'
+            }
+        }
+
+        It 'skips when a computer has unreadable userAccountControl and IsReadOnly false' {
+            $rodcNoUac = Get-FixtureObject -Name 'RODC2' -Rid '1002' -Extra @{
+                PrimaryGroupId = 521; UserAccountControl = $null }
+            $dcEntry = [PSCustomObject]@{
+                ServerReference = $rodcNoUac.DistinguishedName; IsReadOnly = $false
+            }
+            Use-PrivilegedAd -Computer @($rodcNoUac) -Group @(Get-BaseGroup) `
+                -Member @{ 'Domain Admins' = @('alice', 'RODC2') } `
+                -Extra @{ DomainControllers = @($dcEntry) }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'skips when Guest has an unreadable SID and no findings exist' {
+            $alice = Get-FixtureObject -Name 'alice' -Rid '1100'
+            $guest = Get-FixtureObject -Name 'Guest' -Rid '501' -Extra @{
+                Sid = $null; Enabled = $false }
+            Use-DomainSetup -User @($alice, $guest) -Member @{
+                'Domain Admins'  = @('alice')
+                'Administrators' = @('Guest')
+            }
+
+            Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
+            Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `
+                -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        }
+
+        It 'skips when objectClass lookup fails for a non-DC computer and no findings exist' {
+            $ws = Get-FixtureObject -Name 'WS05$' -Rid '1210' -Extra @{
+                PrimaryGroupId = 515; UserAccountControl = 4096 }
+            Use-DomainSetup -Computer @($ws) -Member @{
+                'Domain Admins' = @('alice', 'WS05$')
+            }
+            Mock Search-MtAnssiAdLdap -ModuleName Maester -ParameterFilter {
+                $Attribute -contains 'objectClass'
+            } -MockWith { throw 'read failed' }
 
             Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup | Should -Be $null
             Should -Invoke Add-MtTestResultDetail -ModuleName Maester -Times 1 -Exactly `

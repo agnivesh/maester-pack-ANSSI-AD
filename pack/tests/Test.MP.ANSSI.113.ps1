@@ -55,32 +55,50 @@ function Test-MtAnssiAdPrivilegedNonDcComputerOrBroadGroup {
     $privileged = Get-MtAnssiAdPrivilegedAccount -State $adState
     $reason = $privileged.Reason
     if (-not $reason) {
+        $reason = Get-MtAnssiAdMissingDataReason -State $adState -Name 'DomainControllers'
+    }
+    if (-not $reason) {
         $reason = Get-MtAnssiAdEmptyDataReason -State $adState -Name 'DomainControllers'
+    }
+    $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
+            -DomainController $adState.DomainControllers)
+    if (-not $reason -and $controllers.Count -eq 0) {
+        $reason = 'No domain controller computer account was found in the collected data.'
     }
     if ($reason) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $reason
         return $null
     }
 
-    $controllers = @(Get-MtAnssiAdDomainController -Computer $adState.Computers `
-            -DomainController $adState.DomainControllers)
     $reach = Get-MtAnssiAdTrustedReach -Privileged $privileged
     $trusteeName = Get-MtAnssiAdTrusteeName `
         -Principal @($adState.Users + $adState.Computers + $adState.Groups)
+    $msaClass = Get-MtAnssiAdCandidateObjectClass -Privileged $privileged `
+        -Controller $controllers -ServiceAccount @($adState.ServiceAccounts) `
+        -Evidence $adState.ProtocolEvidence
     $result = Get-MtAnssiAdPrivilegedBroadAndComputerMember -Privileged $privileged `
         -Controller $controllers -Reach $reach -TrusteeName $trusteeName `
-        -ServiceAccount @($adState.ServiceAccounts)
+        -ServiceAccount @($adState.ServiceAccounts) -ClassByDn $msaClass.ClassByDn `
+        -UnreadClassDn $msaClass.Failed
 
     $placed = @($reach.Broad | ForEach-Object { [string]$_.Dn } | Where-Object { $_ })
     $doubt = Get-MtAnssiAdMemberListDoubt -Privileged $privileged -Placed $placed `
         -CountPrimaryGroup
+    if (@($reach.NoSid).Count -gt 0) {
+        $noSidNames = @($reach.NoSid | Select-Object -First 3 |
+                ForEach-Object { Get-MtSafeMarkdown $_ }) -join ', '
+        $more = if ($reach.NoSid.Count -gt 3) { ", and $($reach.NoSid.Count - 3) more" }
+        $noSidNote = "$($reach.NoSid.Count) member(s) of privileged groups could not be " +
+        "checked for a broad SID because their SID was not read ($noSidNames$more)."
+        $doubt = @($doubt, $noSidNote) -ne '' -join ' '
+    }
     $finding = @($result.Finding | Sort-Object -Property Type, Member)
     $unassessed = @($result.Unassessed)
 
     $text = @{
         Skip   = 'The privileged groups could not be checked completely.'
-        Unread = 'non-DC computer account(s) in privileged groups could not be assessed ' +
-        'because their SID was not read'
+        Unread = 'computer account(s) in privileged groups could not be assessed because ' +
+        'their SID, userAccountControl, or objectClass was not read'
         Pass   = 'No non-DC computer account or broad default group is a member of a ' +
         'privileged group.'
         Fail   = "$($finding.Count) non-DC computer account(s) or broad default group(s) are " +
