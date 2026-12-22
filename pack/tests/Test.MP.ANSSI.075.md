@@ -1,33 +1,26 @@
-﻿This test checks that authenticated users cannot join computers to the domain on their own, that
-is that the `ms-DS-MachineAccountQuota` attribute of the domain root is 0 or less.
+﻿This test checks that standard authenticated users cannot join computers to the domain by ensuring `ms-DS-MachineAccountQuota` on the domain root is `0` or less.
 
-By default, authenticated users may join up to 10 computers to the domain. This value is controlled by the `ms-DS-MachineAccountQuota` attribute of the domain root object.
+#### Why this matters
 
-The computer accounts added this way are owned by the account that was used to create them, which gives that account full control over them. The vulnerability CVE-2021-42287 used such a computer account to elevate privileges.
+By default, `ms-DS-MachineAccountQuota` allows any authenticated user to join up to 10 computer accounts to the domain. Because the creating user owns those computer objects and holds full control over them, attackers can create rogue machine accounts to abuse Kerberos delegation, RBCD, or vulnerabilities such as CVE-2021-42287 (noPac) to elevate privileges.
 
-#### Remediation action
+#### Remediation
 
-Set the `ms-DS-MachineAccountQuota` attribute to 0 on the root object of the domain. This is usually done with `dsa.msc` or `adsiedit.msc`, or with PowerShell:
+Delegate computer-creation rights on a dedicated OU to the specific accounts or groups that need to join machines, then set `ms-DS-MachineAccountQuota` to `0`:
 
 ```powershell
 Set-ADDomain -Identity <domain> -Replace @{"ms-DS-MachineAccountQuota" = "0"}
 ```
 
-Before doing so, delegate the right to create computer accounts to the accounts that need it, for example through a permission on a dedicated OU.
+#### Scope and notes
 
-#### How the test works
+- **Evaluated attribute:** Reads `ms-DS-MachineAccountQuota` on the domain root object. Fails when greater than `0`; passes at `0` or any negative value (which also disables quota-based joins).
+- **Fail-closed behavior:** Skips if the domain object is missing or the attribute has no integer value—an unset attribute cannot be distinguished from an unreadable one, so the test does not assume the default of `10`.
 
-The test reads `ms-DS-MachineAccountQuota` from the domain object. It fails when the value is
-greater than 0 and passes when it is 0 or less: a negative value also lets no one join computers
-through the quota.
-
-The test is skipped when the domain object is not in the collected data, or when the attribute has
-no integer value. An attribute that is not set cannot be told apart from one that could not be
-read, so the test does not assume the default of 10.
-
-#### Related links
+#### References
 
 - [ANSSI Active Directory checkpoints: Unrestricted domain join](https://www.cert.ssi.gouv.fr/uploads/ad_checklist.html#vuln_user_accounts_machineaccountquota)
+- [Microsoft Learn: Set-ADDomain](https://learn.microsoft.com/powershell/module/activedirectory/set-addomain)
 
 <!--- Results --->
 
