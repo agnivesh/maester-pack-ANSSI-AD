@@ -14,8 +14,8 @@ Domain controllers automatically rotate their machine account password every 30 
 
 - **Severity:** Critical (ANSSI level 1).
 - **Evaluated scope:** Evaluates DCs of the collected domain (identified by primary group `516`/`521` or Configuration partition DC entries) and fails when `pwdLastSet` is older than 45 whole days or unset. Disabled DC accounts are still checked (the table reports enabled status or `Unknown` if `userAccountControl` was unreadable).
-- **Entra Kerberos exclusion:** Excludes Microsoft Entra Kerberos (`AzureADKerberos`) candidates when their SID matches the documented SCP (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`), as its key is rotated via `Set-AzureADKerberosServer`. Unmatched/unreadable cases follow the same fallback as ANSSI-AD-006.
-- **Skip / not-pass conditions:** Skips if computers or DC entries are missing or no DC is found. Does not pass if List Object mode is enabled or unreadable (see [Methodology](../METHODOLOGY.md)). Result rows are prefixed with the domain from the object's DN.
+- **Entra Kerberos exclusion:** Excludes Microsoft Entra Kerberos (`AzureADKerberos`) candidates when their SID matches the documented SCP (`CN=900274c4-b7d2-43c8-90ee-00a9f650e335,CN=AzureAD,CN=System`), as its key is rotated via `Set-AzureADKerberosServer`. Applies only when at least one detected controller is not a candidate (if all detected controllers are candidates, none are excluded); unmatched/unreadable cases follow the same fallback as ANSSI-AD-006.
+- **Skip / not-pass conditions:** Skips if computers or DC entries are missing or no DC is found. Does not pass when List Object mode (`dSHeuristics` 3rd char = `1`) is enabled or the Configuration partition is not returned; an absent or unreadable `dSHeuristics` value only adds a note and can still pass (see [Methodology](../METHODOLOGY.md)). Result rows are prefixed with the domain from the object's DN.
 
 #### References
 
