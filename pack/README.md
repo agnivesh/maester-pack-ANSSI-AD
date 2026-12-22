@@ -157,3 +157,4 @@ These checks are outside the ANSSI checklist (see the [repository README](https:
 | MP.ANSSI.109 | LAPS password attributes should keep the confidentiality bit set | High |
 | MP.ANSSI.110 | Non-privileged accounts should not be able to specify arbitrary subjects in version 1 certificate templates | High |
 | MP.ANSSI.111 | Anonymous users should not have read access to the domain | High |
+| MP.ANSSI.114 | Default domain policy should enforce lockout threshold and password length | High |
