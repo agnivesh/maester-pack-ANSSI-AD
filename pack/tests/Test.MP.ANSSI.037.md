@@ -15,7 +15,7 @@ Separate truly obsolete accounts (users, computers, administrators, and service 
 #### Scope and notes
 
 - **Severity and reporting:** Rated **Critical** (ANSSI level 1). Reports up to `100` dormant accounts, ordered by oldest `pwdLastSet` first. Note that `lastLogonTimestamp` is only updated at recent domain functional levels, so accounts in very old domains may appear dormant.
-- **Fail-closed behavior:** Skips if users or computers fail to load, or if zero enabled users or zero enabled computers are returned. Accounts missing `userAccountControl` cannot be assessed as disabled; if the `25%` limit is exceeded even assuming they are active, the check fails and reports their count, otherwise it skips.
+- **Fail-closed behavior:** Skips if users or computers fail to load, or if zero enabled users or zero enabled computers are returned. Accounts missing `userAccountControl` (cannot be assessed as disabled) and enabled accounts missing both `lastLogonTimestamp` and creation date (`whenCreated`) are counted as unassessed; if the `25%` limit is exceeded even assuming all unassessed accounts are active, the check fails and reports their count, otherwise it skips.
 - **Shared collection mechanics:** Uses List Object mode checks as described in [Methodology](../METHODOLOGY.md).
 
 #### References

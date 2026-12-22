@@ -14,7 +14,7 @@ Set-ADAccountControl -Identity <account> -UseDESKeyOnly $false
 
 #### Scope and notes
 
-- **Included accounts:** Evaluates `Users`, `Computers`, and `ServiceAccounts` (enabled or disabled, since the flag persists if re-enabled), deduplicating MSAs across `ServiceAccounts` and `Computers` by DN or SID. Runs an LDAP query to distinguish standalone MSAs (a `computer` subclass) from ordinary computers; if that query fails, standalone MSAs are labeled `Computer` and noted in output.
+- **Included accounts:** Evaluates `Users`, `Computers`, and `ServiceAccounts` (enabled or disabled, since the flag persists if re-enabled), deduplicating MSAs across `ServiceAccounts` and `Computers` by DN or SID. Runs an LDAP query to distinguish standalone and delegated MSAs (a `computer` subclass) from ordinary computers; this discovery can miss hidden or never-installed standalone MSAs and dMSAs (see `MP.ANSSI.048`), so a pass does not guarantee full coverage of all managed service accounts. If that LDAP query fails, standalone MSAs may be labeled `Computer` and the search failure is noted in failure results (passing results omit the search-failure note).
 - **Fail-closed behavior:** Skips if `Users`, `Computers`, or `ServiceAccounts` fail to load, or if no user or computer is returned. Accounts missing `USE_DES_KEY_ONLY` cannot be assessed; if another account fails, the check fails and reports the unassessed count, otherwise it skips. A missing enabled state does not block assessment.
 - **Shared collection mechanics:** Uses read-only LDAP fallback (without `Connect-Maester` credentials) and List Object mode checks as described in [Methodology](../METHODOLOGY.md).
 

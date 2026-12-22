@@ -15,7 +15,7 @@ Disable-ADAccount -Identity <Guest account>
 #### Scope and notes
 
 - **SID-based lookup:** Identifies the account by SID ending in `-501`, so renamed `Guest` accounts are still detected.
-- **Fail-closed behavior:** Skips if user accounts fail to load, if no `-501` account is returned, or if `userAccountControl` is missing on the `-501` account (unless another `-501` account is confirmed enabled).
+- **Fail-closed behavior:** Skips if the `Users` collection is not returned, if no `-501` account is returned, or if `userAccountControl` is missing on the `-501` account (unless another `-501` account is confirmed enabled).
 
 #### References
 

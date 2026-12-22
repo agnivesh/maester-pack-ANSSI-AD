@@ -15,7 +15,7 @@ net localgroup "Pre-Windows 2000 Compatible Access" "Anonymous Logon" /delete
 #### Scope and notes
 
 - **Direct and nested evaluation:** Expands nested security-enabled groups recursively; distribution groups (identified by `groupType`) are not expanded because they cannot confer access privileges. Members are matched by `objectSid` (`S-1-5-7`), not display name.
-- **Overlap:** Other non-`Authenticated Users` members (such as `Everyone`) are audited by `MP.ANSSI.056`.
+- **Overlap:** Direct non-`Authenticated Users` members (such as `Everyone`) are audited by `MP.ANSSI.056`; because `MP.ANSSI.056` evaluates direct members only, nested non-`Authenticated Users` members remain outside its scope.
 - **Fail-closed and empty-group verification:** Cross-domain members cannot be `Anonymous Logon` (whose foreign security principal always resides in the group's domain) and do not block a verdict, but unreadable in-domain members, unreadable nested groups/`groupType`, or `memberOf`-only members not in `member` cause a skip unless `S-1-5-7` is already found. If the group appears empty, the check reads the built-in `Users` group (`S-1-5-32-545`) in `CN=Builtin` to confirm the scanning identity can read `Membership` attributes (a read restriction on `Pre-Windows 2000 Compatible Access` alone, and not `Users`, would still appear empty).
 - **Shared collection mechanics:** Uses read-only LDAP fallback (without `Connect-Maester` credentials) as described in [Methodology](../METHODOLOGY.md).
 

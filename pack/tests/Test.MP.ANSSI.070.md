@@ -2,7 +2,7 @@
 
 #### Why this matters
 
-`sIDHistory` is intended for temporary access continuity during domain migrations. Leaving `sIDHistory` populated afterward weakens Kerberos trust boundaries, complicates security monitoring (changes generate events `4765` and `4766`), and can be abused to grant unauthorized resource access.
+`sIDHistory` is intended for temporary access continuity during domain migrations. Leaving `sIDHistory` populated afterward weakens Kerberos trust boundaries, complicates security monitoring (successful additions generate event `4765`, and failed attempts generate event `4766`), and can be abused to grant unauthorized resource access.
 
 #### Remediation
 
@@ -16,7 +16,7 @@ Set-ADUser -Identity <account> -Remove @{SIDHistory='S-1-5-21-...'}
 #### Scope and notes
 
 - **Overlap:** Objects whose `sIDHistory` contains a well-known or privileged SID also fail `MP.ANSSI.053` at higher severity.
-- **Fail-closed behavior:** Evaluates objects in the collected domain only; skips if users, computers, or groups fail to load or return empty, or if any object's `sIDHistory` was not returned (unless another object has a non-empty `sIDHistory`). Blank values are ignored.
+- **Fail-closed behavior:** Evaluates objects in the collected domain only; skips if `Users`, `Computers`, or `Groups` was not returned, if no objects were collected across all three categories, or if any object's `sIDHistory` was not returned (unless another object has a non-empty `sIDHistory`). Blank values are ignored.
 - **Shared collection mechanics:** Uses List Object mode checks as described in [Methodology](../METHODOLOGY.md).
 
 #### References
