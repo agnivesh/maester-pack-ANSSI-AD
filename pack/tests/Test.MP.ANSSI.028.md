@@ -15,7 +15,7 @@ The Active Directory schema defines every object class and attribute across the 
 - **Severity levels:** **Critical** (ANSSI level 1) if a non-privileged principal owns a schema object or holds Full Control, WriteDACL, WriteOwner, WriteProperty (all), all extended rights, or `WriteProperty` on `defaultSecurityDescriptor`; **High** (ANSSI level 2) for secondary rights such as creating child objects in the schema container.
 - **Evaluation details:** Evaluates the Schema container (`DMD` class) and all classSchema and attributeSchema objects inside it. Class and attribute definitions have no separate default permissions and inherit from the Schema container.
 - **Not checked / child-domain caveat:** Does not evaluate the SDDL strings stored *inside* `defaultSecurityDescriptor` attributes. When run from a child domain, that child domain's `Domain Admins` remain in the expected privileged set and are not flagged.
-- **Skipped / not-pass conditions:** Skips if List Object mode (`dSHeuristics` 3rd character = `1`) is enabled or unreadable, if required directory data is missing, if a search fails, or if schema objects/ACLs cannot be parsed.
+- **Skipped / not-pass conditions:** Skips unconditionally if required directory data is missing or a search fails. When List Object mode (`dSHeuristics` 3rd character = `1`) is enabled, the Configuration partition is missing, or schema objects/ACLs cannot be parsed, the test does not pass—it skips only when nothing is found, and still **fails** (reporting the unassessed items) if a dangerous right is found.
 - **Shared mechanics:** Privileged principal resolution, List Object mode, read-only LDAP fallback, and Exchange group notes are documented in [Methodology](../METHODOLOGY.md).
 
 #### References

@@ -12,7 +12,7 @@ If the scanning account cannot see these objects or read their DACLs, downstream
 
 #### Scope and notes
 
-- **Search scope:** Queries `CN=AdminSDHolder,CN=System,<domain>` (one-level search) and searches the domain naming context by `objectSid` for RIDs `500`, `502`, and `512` (plus `518` and `519` when auditing the forest root domain) to remain independent of localized group names.
+- **Search scope:** Searches one level under `CN=System,<domain>` (with `cn=AdminSDHolder`) and searches the domain naming context by `objectSid` for RIDs `500`, `502`, and `512` (plus `518` and `519` when auditing the forest root domain) to remain independent of localized group names.
 - **Pass/fail conditions:** Fails if an object is missing, returns `noSuchObject`, omits its security descriptor, or has an unparseable DACL.
 - **Skipped conditions:** Skips if the domain, its SID, or RootDSE cannot be read, or if a search fails for a reason other than `noSuchObject` (such as a connection or bind error).
 - **Not checked:** Group membership lists, non-DACL attributes, and the SACL (which requires elevated audit privileges).

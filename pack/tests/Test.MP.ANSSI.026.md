@@ -7,12 +7,12 @@ Domain controllers derive the passwords of all Group Managed Service Accounts (g
 #### Remediation
 
 1. Restore default schema permissions on the affected `CN=Master Root Keys` container or key objects using `dsacls "<DN>" /S /T`.
-2. If an unprivileged principal may have read a KDS root key, generate a new root key (`Add-KdsRootKey -EffectiveImmediately` in PowerShell) and recreate any gMSAs that depend on the compromised key.
+2. If an unprivileged principal may have read a KDS root key, generate a new root key (`Add-KdsRootKey` using the default effective time, or `Add-KdsRootKey -EffectiveImmediately` in PowerShell), wait for Active Directory replication across all domain controllers (up to 10 hours per Microsoft guidance), and then recreate any gMSAs that depend on the compromised key.
 3. Any delegated principal that legitimately requires access here should itself be protected by `AdminSDHolder`.
 
 #### Scope and notes
 
-- **Severity levels:** **Critical** (ANSSI level 1) if a non-privileged principal owns the object or holds Full Control, WriteDACL, WriteOwner, WriteProperty (all), all extended rights, or the control access right on `msKds-RootKeyData`; **High** (ANSSI level 2) for secondary rights such as creating child key objects in the container.
+- **Severity levels:** **Critical** (ANSSI level 1) if a non-privileged principal owns the object or holds Full Control, WriteDACL, WriteOwner, WriteProperty (all), all extended rights, or the control access right on `msKds-RootKeyData`; **High** (ANSSI level 2) for secondary rights such as creating child key objects in the container. A passing result is reported at **Critical**.
 - **Evaluation details:** Reads `CN=Master Root Keys,CN=Group Key Distribution Service,CN=Services` and all child objects in the Configuration partition. Checks the confidential-attribute control access right on `msKds-RootKeyData` (including class-level grants per MS-ADTS 5.1.3.3.3) without requiring separate Read Property, since `Authenticated Users` may already hold Read. By default only `Enterprise Admins`, forest-root `Domain Admins`, and `Local System` hold access on `msKds-ProvRootKey`.
 - **Not checked / child-domain caveat:** Individual gMSA `msDS-GroupMSAMembership` permissions are not checked here. When run from a child domain, that child domain's `Domain Admins` remain in the expected privileged set and are not flagged.
 - **Skipped / not-pass conditions:** Standard accounts cannot read KDS root key DACLs and will skip—run as **Enterprise Admins** or forest-root **Domain Admins**. Passes if the container is readable and contains no keys; skips if the container is missing (hidden or pre-2012 schema), if List Object mode is enabled or unreadable, or if objects/ACLs are unreadable.
