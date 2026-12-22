@@ -13,7 +13,7 @@ BeforeAll {
     $script:groupGuid = 'bf967a9c-0de6-11d0-a285-00aa003049e2'
     $script:ouGuid = 'bf967aa5-0de6-11d0-a285-00aa003049e2'
     $script:containerGuid = 'bf967a8b-0de6-11d0-a285-00aa003049e2'
-    $script:builtinGuid = 'bf967a81-0de6-11d0-a285-00aa003049e2'
+    $script:lostAndFoundGuid = '52ab8671-5709-11d1-a9c6-0000f80367c1'
     $script:helpdesk = "OU=Helpdesk,$script:root"
     $script:subOu = "OU=Tier1,OU=Helpdesk,$script:root"
     $script:usersCn = "CN=Users,$script:root"
@@ -68,6 +68,13 @@ BeforeAll {
             Get-DirectoryObject -Dn $dc.Computer.DistinguishedName -Class 'user', 'computer' `
                 -Default 'AdminSDHolder' -Ace @(if ($On -eq 'DC1') { $Ace }) `
                 -NoDescriptor:($On -eq 'DC1' -and $NoDescriptor)
+            foreach ($comp in $given.Computer | Where-Object {
+                    $_.DistinguishedName -ne $dc.Computer.DistinguishedName }) {
+                $isTarget = $comp.Name -eq $On
+                Get-DirectoryObject -Dn $comp.DistinguishedName -Class 'user', 'computer' `
+                    -Default 'computer' -Ace @(if ($isTarget) { $Ace }) `
+                    -NoDescriptor:($isTarget -and $NoDescriptor)
+            }
             foreach ($user in $given.User) {
                 $isTarget = $user.Name -eq $On
                 Get-DirectoryObject -Dn $user.DistinguishedName -Class 'user' `
@@ -104,7 +111,7 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
 
             Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
 
-            Assert-Detail -Result 'on the 6 containers and privileged accounts' -Severity 'High'
+            Assert-Detail -Result 'on the 6 containers and accounts' -Severity 'High'
         }
 
         It 'passes when GenericWrite on an OU or container is non-inheritable' {
@@ -188,6 +195,63 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
                 ObjectType = $script:keyGuid; InheritedObjectType = $script:ouGuid
             }
             Use-KeyCredentialAcl -On $script:usersCn -Ace $ouKey
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
+        }
+
+        It 'passes when an ordinary user has default user permissions' {
+            $alice = Get-FixtureObject -Name 'alice' -Rid '1100'
+            $bob = Get-FixtureObject -Name 'bob' -Rid '1102'
+            Use-KeyCredentialAcl -Privileged @{ User = @($alice, $bob) }
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
+        }
+
+        It 'passes when earlier KeyCredentialLink deny cancels later <Name>' -ForEach @(
+            @{ Name = 'GenericWrite (0x40000000)'; Type = 0; Mask = 0x40000000 }
+            @{ Name = 'WriteProperty on all (0x20)'; Type = 0; Mask = 0x20 }
+        ) {
+            $deny = @{
+                Type = 6; Flags = 0; Mask = 0x20; Sid = 'S-1-1-0'
+                ObjectType = $script:keyGuid
+            }
+            $allow = @{ Type = $Type; Flags = 0; Mask = $Mask; Sid = $script:stranger }
+            Use-KeyCredentialAcl -On 'alice' -Ace $deny, $allow
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
+        }
+
+        It 'passes when inheritable KeyCredentialLink deny cancels inheritable GenericWrite' {
+            $deny = @{
+                Type = 6; Flags = 2; Mask = 0x20; Sid = 'S-1-1-0'
+                ObjectType = $script:keyGuid
+            }
+            $allow = @{ Type = 0; Flags = 2; Mask = 0x40000000; Sid = $script:stranger }
+            Use-KeyCredentialAcl -On $script:helpdesk -Ace $deny, $allow
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
+        }
+
+        It 'passes when no-propagate inherit-only grant on OU is scoped to <Name>' -ForEach @(
+            @{ Name = 'group class'; TargetGuid = 'bf967a9c-0de6-11d0-a285-00aa003049e2' }
+            @{ Name = 'OU class'; TargetGuid = 'bf967aa5-0de6-11d0-a285-00aa003049e2' }
+        ) {
+            $noProp = @{
+                Type = 5; Flags = 0xE; Mask = 0x10000000; Sid = $script:stranger
+                InheritedObjectType = $TargetGuid
+            }
+            Use-KeyCredentialAcl -On $script:helpdesk -Ace $noProp
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
+        }
+
+        It 'passes when no-propagate KeyCredentialLink deny cancels no-propagate GenericWrite' {
+            $deny = @{
+                Type = 6; Flags = 0xE; Mask = 0x20; Sid = 'S-1-1-0'
+                ObjectType = $script:keyGuid
+            }
+            $allow = @{ Type = 0; Flags = 0xE; Mask = 0x40000000; Sid = $script:stranger }
+            Use-KeyCredentialAcl -On $script:helpdesk -Ace $deny, $allow
 
             Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $true
         }
@@ -325,6 +389,102 @@ Describe 'Test-MtAnssiAdKeyCredentialLinkPermission' {
             Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
 
             Assert-Detail -Result 'KeyCredentialLink' -Severity 'High'
+        }
+
+        It 'fails when ordinary user has direct KeyCredentialLink WriteProperty ACE' {
+            $alice = Get-FixtureObject -Name 'alice' -Rid '1100'
+            $bob = Get-FixtureObject -Name 'bob' -Rid '1102'
+            $allow = @{
+                Type = 5; Flags = 0; Mask = 0x20; Sid = $script:stranger
+                ObjectType = $script:keyGuid
+            }
+            Use-KeyCredentialAcl -On 'bob' -Ace $allow -Privileged @{ User = @($alice, $bob) }
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result 'KeyCredentialLink' -Severity 'High'
+        }
+
+        It 'fails when ordinary computer has direct KeyCredentialLink WriteProperty ACE' {
+            $dc = Get-FixtureController -Name 'DC1' -Rid '1001'
+            $wkstn = Get-FixtureObject -Name 'WKSTN1' -Rid '1201'
+            $allow = @{
+                Type = 5; Flags = 0; Mask = 0x20; Sid = $script:stranger
+                ObjectType = $script:keyGuid
+            }
+            Use-KeyCredentialAcl -On 'WKSTN1' -Ace $allow -Privileged @{
+                Computer = @($dc.Computer, $wkstn)
+            }
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result 'KeyCredentialLink' -Severity 'High'
+        }
+
+        It 'fails when container subclass has WriteDacl scoped to its own class GUID' {
+            $subclassAce = @{
+                Type = 5; Flags = 0; Mask = 0x40000; Sid = $script:stranger
+                ObjectType = $script:lostAndFoundGuid
+            }
+            $extra = Get-DirectoryObject -Dn "CN=LostAndFound,$script:root" `
+                -Class @('container', 'lostAndFound') -Default 'container' -Ace @($subclassAce)
+            Use-KeyCredentialAcl -ExtraObject @($extra)
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result 'WriteDacl' -Severity 'High'
+        }
+
+        It 'fails when KeyCredentialLink deny precedes <Control>' -ForEach @(
+            @{ Control = 'WriteDacl'; Mask = 0x40000 }
+            @{ Control = 'WriteOwner'; Mask = 0x80000 }
+            @{ Control = 'GenericAll'; Mask = 0x10000000 }
+        ) {
+            $deny = @{
+                Type = 6; Flags = 0; Mask = 0x20; Sid = 'S-1-1-0'
+                ObjectType = $script:keyGuid
+            }
+            $allow = @{ Type = 0; Flags = 0; Mask = $Mask; Sid = $script:stranger }
+            Use-KeyCredentialAcl -On 'alice' -Ace $deny, $allow
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result $Control -Severity 'High'
+        }
+
+        It 'fails when GenericWrite precedes KeyCredentialLink deny' {
+            $allow = @{ Type = 0; Flags = 0; Mask = 0x40000000; Sid = $script:stranger }
+            $deny = @{
+                Type = 6; Flags = 0; Mask = 0x20; Sid = 'S-1-1-0'
+                ObjectType = $script:keyGuid
+            }
+            Use-KeyCredentialAcl -On 'alice' -Ace $allow, $deny
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result 'GenericWrite' -Severity 'High'
+        }
+
+        It 'fails when no-propagate inherit-only <Name> reaches child accounts' -ForEach @(
+            @{ Name = 'KeyCredentialLink (all children)'; Type = 5; Mask = 0x20
+                ObjType = '5b47d60f-6090-40b2-9f37-2a4de88f3063'; InheritedType = ''
+                Control = 'KeyCredentialLink' }
+            @{ Name = 'KeyCredentialLink (user class)'; Type = 5; Mask = 0x20
+                ObjType = '5b47d60f-6090-40b2-9f37-2a4de88f3063'
+                InheritedType = 'bf967aba-0de6-11d0-a285-00aa003049e2'
+                Control = 'KeyCredentialLink' }
+            @{ Name = 'GenericAll (all children)'; Type = 0; Mask = 0x10000000
+                ObjType = ''; InheritedType = ''; Control = 'GenericAll' }
+        ) {
+            $noProp = @{
+                Type = $Type; Flags = 0xE; Mask = $Mask; Sid = $script:stranger
+                ObjectType = $ObjType; InheritedObjectType = $InheritedType
+            }
+            Use-KeyCredentialAcl -On $script:helpdesk -Ace $noProp
+
+            Test-MtAnssiAdKeyCredentialLinkPermission | Should -Be $false
+
+            Assert-Detail -Result $Control -Severity 'High'
         }
     }
 

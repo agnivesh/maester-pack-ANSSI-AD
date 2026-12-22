@@ -1,14 +1,14 @@
 function Read-MtAnssiAdKeyCredentialAclObject {
     <#
     .SYNOPSIS
-    Reads the owner and permissions of containers and privileged accounts for MP.ANSSI.116.
+    Reads the owner and permissions of containers, accounts and domain controllers for MP.ANSSI.116.
 
     .DESCRIPTION
     Runs a subtree search of the domain naming context for domainDNS, organizationalUnit and
     container objects (excluding groupPolicyContainer, which holds no user or computer accounts),
     a second search for objects that hide their class, and Read-MtAnssiAdPermission on the
-    privileged accounts and domain controllers. Returns Container, Target, Hidden, Note and
-    Reason.
+    user accounts, computer accounts, privileged accounts and domain controllers. Returns
+    Container, Target, Hidden, Note and Reason.
 
     .PARAMETER State
     The state returned by Get-MtADDomainState.
@@ -32,10 +32,10 @@ function Read-MtAnssiAdKeyCredentialAclObject {
         Container = @(); Target = @(); Hidden = 0; Note = ''; Reason = ''
     }
     $read = Get-MtAnssiAdReadContext -State $State
-    $subject = 'The permissions of the containers and privileged accounts'
+    $subject = 'The permissions of the containers, accounts and domain controllers'
     $result.Note = (Format-MtAnssiAdReadNote -Context $read -Subject $subject) +
     ' Group policy containers and CN=MicrosoftDNS,CN=System, which hold no accounts, are not ' +
-    'read. Direct ACEs and owners on ordinary user and computer accounts are not read.'
+    'read.'
     $base = [string]$Context.NamingContext.Domain
     $dnsDn = "CN=MicrosoftDNS,CN=System,$base"
     $containerFilter = '(&(|(objectClass=domainDNS)(objectClass=organizationalUnit)' +
@@ -69,9 +69,11 @@ function Read-MtAnssiAdKeyCredentialAclObject {
         $result.Hidden = $blind.Count
         $targets = @($Context.Privileged.Account |
                 ForEach-Object { [string]$_.DistinguishedName }) +
+        @($State.Users | ForEach-Object { [string]$_.DistinguishedName }) +
+        @($State.Computers | ForEach-Object { [string]$_.DistinguishedName }) +
         @(Get-MtAnssiAdUnseenController -State $State -DomainDn $base)
         $targetRead = Read-MtAnssiAdPermission -State $State `
-            -Subject 'The permissions of the privileged accounts and domain controllers' `
+            -Subject 'The permissions of the accounts and domain controllers' `
             -DistinguishedName @($targets | Where-Object { $_ } | Sort-Object -Unique)
         if ($targetRead.Reason) {
             $result.Target = @($targetRead.Object)
@@ -172,8 +174,12 @@ function ConvertTo-MtAnssiAdKeyCredentialContainer {
             $item
             continue
         }
+        $ownGuids = @($classes | Where-Object { $_ -and $_ -notin 'top', 'organizationalUnit' } |
+                ForEach-Object { Get-MtAnssiAdClassGuid -ObjectClass $_ } |
+                Where-Object { $_ })
+        $guids = @($containerGuids + $ownGuids | Select-Object -Unique)
         $ace = ConvertTo-MtAnssiAdProjectedAce -Ace $item.Ace `
-            -ContainerGuid $containerGuids -OuGuid $ouGuid
+            -ContainerGuid $guids -OuGuid $ouGuid
         [PSCustomObject]@{
             DistinguishedName = $item.DistinguishedName
             Name              = $item.Name
@@ -186,6 +192,187 @@ function ConvertTo-MtAnssiAdKeyCredentialContainer {
     }
 }
 
+function Test-MtAnssiAdKeyCredentialGenericWriteDenied {
+    <#
+    .SYNOPSIS
+    Tells whether an earlier KeyCredentialLink deny cancels a GenericWrite allow ACE.
+
+    .DESCRIPTION
+    Evaluates a GenericWrite allow ACE as a WriteProperty grant on msDS-KeyCredentialLink
+    against earlier deny ACEs using Test-MtAnssiAdDenied, so an attribute-specific deny
+    suppresses an otherwise broad property-write grant.
+
+    .PARAMETER Ace
+    The allow ACE that matched GenericWrite.
+
+    .PARAMETER Deny
+    The deny ACEs that precede Ace in the DACL.
+
+    .PARAMETER KeyRule
+    The KeyCredentialLink rule row.
+
+    .PARAMETER ObjectClass
+    The objectClass values of the object carrying the DACL.
+
+    .EXAMPLE
+    Test-MtAnssiAdKeyCredentialGenericWriteDenied -Ace $entry -Deny $deny -KeyRule $rule `
+        -ObjectClass $item.ObjectClass
+
+    Returns $true when an earlier KeyCredentialLink deny cancels the grant.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)] [object] $Ace,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Deny,
+        [Parameter(Mandatory)] [object] $KeyRule,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $ObjectClass
+    )
+
+    $probe = $Ace.PSObject.Copy()
+    $probe.Mask = [uint32]0x20
+    $probe.ObjectType = '5b47d60f-6090-40b2-9f37-2a4de88f3063'
+    $writeRoot = Get-MtAnssiAdWriteRoot -Ace $probe -ObjectClass $ObjectClass
+    return Test-MtAnssiAdDenied -Ace $probe -Deny $Deny -Rule $KeyRule `
+        -ObjectClass $ObjectClass -WriteRoot $writeRoot
+}
+
+function Select-MtAnssiAdUnblockedKeyCredentialObject {
+    <#
+    .SYNOPSIS
+    Removes GenericWrite allow ACEs cancelled by an earlier KeyCredentialLink deny.
+
+    .DESCRIPTION
+    Walks each object's DACL in order and drops any allow ACE whose matched rule is
+    GenericWrite when Test-MtAnssiAdKeyCredentialGenericWriteDenied returns $true. Higher
+    rights such as GenericAll, WriteDacl and WriteOwner remain untouched.
+
+    .PARAMETER Object
+    The directory objects to filter.
+
+    .PARAMETER Rule
+    The ACE rules used to evaluate the objects.
+
+    .EXAMPLE
+    Select-MtAnssiAdUnblockedKeyCredentialObject -Object $targets -Rule $targetRule
+
+    Returns shallow copies of the objects with denied GenericWrite ACEs removed.
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Object,
+        [Parameter(Mandatory)] [object[]] $Rule
+    )
+
+    $keyRule = @($Rule | Where-Object { $_.Control -eq 'KeyCredentialLink' })[0]
+    foreach ($item in $Object) {
+        if ($null -eq $item.Ace -or $null -eq $keyRule) {
+            $item
+            continue
+        }
+        $deny = [System.Collections.Generic.List[object]]::new()
+        $kept = @(foreach ($entry in $item.Ace) {
+                if ($entry.Type -eq 'Deny') {
+                    $deny.Add($entry)
+                    $entry
+                    continue
+                }
+                if ($entry.Type -eq 'Allow') {
+                    $denyArr = $deny.ToArray()
+                    $matched = Select-MtAnssiAdAceControl -Ace $entry -Deny $denyArr `
+                        -Rule $Rule -ObjectClass $item.ObjectClass
+                    if ($null -ne $matched -and $matched.Control -eq 'GenericWrite' -and
+                        (Test-MtAnssiAdKeyCredentialGenericWriteDenied -Ace $entry `
+                            -Deny $denyArr -KeyRule $keyRule -ObjectClass $item.ObjectClass)) {
+                        continue
+                    }
+                }
+                $entry
+            })
+        [PSCustomObject]@{
+            DistinguishedName = $item.DistinguishedName
+            Name              = $item.Name
+            DisplayName       = [string]$item.DisplayName
+            ObjectClass       = $item.ObjectClass
+            OwnerSid          = $item.OwnerSid
+            Ace               = $kept
+            Problem           = $item.Problem
+        }
+    }
+}
+
+function ConvertTo-MtAnssiAdNoPropagateContainer {
+    <#
+    .SYNOPSIS
+    Extracts no-propagate child-inheritable ACEs on containers for immediate account evaluation.
+
+    .DESCRIPTION
+    SecurityDescriptor.ps1 skips ACEs with ReachesChildren=$true and Inherits=$false
+    (NO_PROPAGATE_INHERIT_ACE, e.g. Flags=0x0E). Returns synthetic container copies holding only
+    those allow ACEs (plus ReachesChildren deny ACEs) with Inherits=$true so immediate child
+    user and computer account delegations are evaluated without affecting grandchild containers.
+
+    .PARAMETER Container
+    The projected container objects.
+
+    .PARAMETER ContainerRule
+    The container rules used to avoid duplicating non-inherit-only container grants.
+
+    .EXAMPLE
+    ConvertTo-MtAnssiAdNoPropagateContainer -Container $containers -ContainerRule $containerRule
+
+    Returns synthetic containers for immediate-child evaluation.
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Container,
+        [Parameter(Mandatory)] [object[]] $ContainerRule
+    )
+
+    foreach ($item in $Container) {
+        if ($null -eq $item.Ace) { continue }
+        $hasNoProp = @($item.Ace | Where-Object {
+                $_.Type -eq 'Allow' -and $_.ReachesChildren -and -not $_.Inherits
+            }).Count -gt 0
+        if (-not $hasNoProp) { continue }
+        $deny = [System.Collections.Generic.List[object]]::new()
+        $kept = [System.Collections.Generic.List[object]]::new()
+        foreach ($entry in $item.Ace) {
+            if ($entry.Type -eq 'Deny') {
+                $deny.Add($entry)
+                if ($entry.ReachesChildren) {
+                    $copy = $entry.PSObject.Copy()
+                    $copy.Inherits = $true
+                    $kept.Add($copy)
+                }
+                continue
+            }
+            if ($entry.Type -ne 'Allow' -or -not $entry.ReachesChildren -or $entry.Inherits) {
+                continue
+            }
+            $isContainerMatch = -not $entry.InheritOnly -and $null -ne (
+                Select-MtAnssiAdAceControl -Ace $entry -Deny $deny.ToArray() `
+                    -Rule $ContainerRule -ObjectClass $item.ObjectClass)
+            if ($entry.InheritOnly -or -not $isContainerMatch) {
+                $copy = $entry.PSObject.Copy()
+                $copy.Inherits = $true
+                $kept.Add($copy)
+            }
+        }
+        [PSCustomObject]@{
+            DistinguishedName = $item.DistinguishedName
+            Name              = $item.Name
+            DisplayName       = [string]$item.DisplayName
+            ObjectClass       = $item.ObjectClass
+            OwnerSid          = 'S-1-5-18'
+            Ace               = $kept.ToArray()
+            Problem           = $item.Problem
+        }
+    }
+}
+
 function Get-MtAnssiAdKeyCredentialAclFinding {
     <#
     .SYNOPSIS
@@ -193,11 +380,13 @@ function Get-MtAnssiAdKeyCredentialAclFinding {
 
     .DESCRIPTION
     Evaluates GenericAll, WriteDacl, WriteOwner, GenericWrite and KeyCredentialLink on the
-    containers and privileged targets returned by Read-MtAnssiAdKeyCredentialAclObject. On
+    containers and account/DC targets returned by Read-MtAnssiAdKeyCredentialAclObject. On
     containers, GenericWrite and KeyCredentialLink are scoped to descendant user and computer
     classes, while GenericAll, WriteDacl and WriteOwner are scoped to containers and descendant
     user, computer and organizationalUnit classes so group-only delegations are excluded.
-    Merges inherited rows at their origin.
+    Also evaluates no-propagate inherit-only grants reaching immediate child accounts, and
+    honours earlier KeyCredentialLink denies against broad property-write grants. Merges
+    inherited rows at their origin.
 
     .PARAMETER Context
     The result of Get-MtAnssiAdPermissionContext.
@@ -237,10 +426,30 @@ function Get-MtAnssiAdKeyCredentialAclFinding {
                 IgnoreType = $row.IgnoreType
             }
         })
+    $noPropRule = @(foreach ($row in $targetRule) {
+            [PSCustomObject]@{
+                Control    = $row.Control
+                Level      = $row.Level
+                Mask       = $row.Mask
+                ObjectType = $row.ObjectType
+                Class      = $accountClass
+                IgnoreType = $row.IgnoreType
+            }
+        })
     $containers = @(ConvertTo-MtAnssiAdKeyCredentialContainer -Container $Read.Container)
-    $found = @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $containers `
+    $filteredContainers = @(Select-MtAnssiAdUnblockedKeyCredentialObject `
+            -Object $containers -Rule $containerRule)
+    $noProp = @(ConvertTo-MtAnssiAdNoPropagateContainer -Container $containers `
+            -ContainerRule $containerRule)
+    $filteredNoProp = @(Select-MtAnssiAdUnblockedKeyCredentialObject `
+            -Object $noProp -Rule $noPropRule)
+    $filteredTargets = @(Select-MtAnssiAdUnblockedKeyCredentialObject `
+            -Object $Read.Target -Rule $targetRule)
+    $found = @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $filteredContainers `
             -Rule $containerRule -Level 2) +
-    @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $Read.Target `
+    @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $filteredNoProp `
+            -Rule $noPropRule -Level 2) +
+    @(Get-MtAnssiAdUntrustedRight -Context $Context -Object $filteredTargets `
             -Rule $targetRule -Level 2)
     return @(Merge-MtAnssiAdInheritedRight -Row $found)
 }

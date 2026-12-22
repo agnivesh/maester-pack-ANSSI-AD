@@ -5,13 +5,13 @@ function Test-MtAnssiAdKeyCredentialLinkPermission {
 
     .DESCRIPTION
     Fails when a principal outside the privileged set can write msDS-KeyCredentialLink on user or
-    computer accounts via domain, OU or container permissions, or directly on privileged accounts
-    and domain controllers. An attacker with write access to msDS-KeyCredentialLink can add a
+    computer accounts via domain, OU or container permissions, or directly on user, computer or
+    domain controller accounts. An attacker with write access to msDS-KeyCredentialLink can add a
     Shadow Credential and authenticate as the target account via PKINIT.
 
     The test inspects the domain root, organizational units and containers (excluding group policy
-    containers), plus the privileged accounts and domain controllers, and reports untrusted
-    Owner, GenericAll, WriteDacl, WriteOwner, inheritable GenericWrite and inheritable
+    containers), plus user accounts, computer accounts and domain controllers, and reports
+    untrusted Owner, GenericAll, WriteDacl, WriteOwner, inheritable GenericWrite and inheritable
     KeyCredentialLink entries. It is skipped when nothing is found and required data could not
     be read or objects may be hidden.
 
@@ -80,7 +80,7 @@ function Test-MtAnssiAdKeyCredentialLinkPermission {
     return Write-MtAnssiAdPermissionVerdict -Context $context -Finding $finding `
         -Object (@($read.Container) + @($read.Target)) -Gap @($gap | Where-Object { $_ }) `
         -ReadNote $note -Grade 2 -Text @{
-            Scope = 'containers and privileged accounts'
+            Scope = 'containers and accounts'
             Risk  = $risk
         }
 }

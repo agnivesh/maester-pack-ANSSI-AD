@@ -27,9 +27,8 @@ An attacker with write access to `msDS-KeyCredentialLink` on a user or computer 
 
 #### Scope and notes
 
-- **Inheritance roots:** Searches the domain naming context for `domainDNS`, `organizationalUnit`, `container`, and `builtinDomain` objects (excluding `groupPolicyContainer` and `CN=MicrosoftDNS,CN=System`, which hold no accounts) to catch inherited delegations without scanning all leaf accounts.
-- **Direct targets:** Reads the permissions of privileged accounts and domain controllers directly.
-- **Limits:** Direct ACEs and owners set directly on ordinary (non-privileged) user and computer accounts are not read.
+- **Inheritance roots:** Searches the domain naming context for `domainDNS`, `organizationalUnit`, `container`, and `builtinDomain` objects (excluding `groupPolicyContainer` and `CN=MicrosoftDNS,CN=System`, which hold no accounts) to catch inherited delegations.
+- **Direct targets:** Reads the permissions and owners of user accounts, computer accounts (including managed service accounts and domain controllers), and privileged accounts directly.
 - **Trusted defaults:** Privileged group members (direct, nested, and primary group), `Key Admins` (`526`), `Enterprise Key Admins` (`527`), `SELF` (`S-1-5-10`), `Domain Admins`, `Enterprise Admins`, `Schema Admins`, `Domain Controllers`, `BUILTIN\Administrators`, `SYSTEM`, `Enterprise Domain Controllers`, and the `Account Operators`, `Server Operators`, `Print Operators`, and `Backup Operators` groups are trusted by default.
 - **Fail-closed skips:** Skips if required data or `DomainControllers` cannot be read, if `List Object` mode is enabled, if hidden-class objects are found, or if the privileged account list is incomplete and no certain finding exists.
 
