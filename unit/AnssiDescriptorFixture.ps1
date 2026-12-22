@@ -4,6 +4,9 @@
 function ConvertTo-BinarySid {
     param([string] $Sid)
     $parts = $Sid -split '-'
+    if ($parts.Count -lt 4 -or $parts[0] -ne 'S') {
+        throw "Invalid SID '$Sid' passed to ConvertTo-BinarySid."
+    }
     $bytes = [System.Collections.Generic.List[byte]]::new()
     $bytes.Add([byte]$parts[1])
     $bytes.Add([byte]($parts.Count - 3))
