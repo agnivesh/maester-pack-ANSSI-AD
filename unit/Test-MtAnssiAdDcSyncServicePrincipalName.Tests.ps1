@@ -48,6 +48,7 @@ BeforeAll {
                 }),
             [object[]] $Group = @(Get-FixtureGroup),
             [hashtable] $Member = @{ 'Domain Admins' = @('alice') },
+            [hashtable] $MemberOf = @{},
             [hashtable] $PrimaryGroup = @{},
             [hashtable[]] $Ace = @(
                 @{ Type = 0; Sid = 'S-1-5-9'; Flags = 0; Mask = 0x100 }
@@ -80,7 +81,7 @@ BeforeAll {
             }
         } else {
             Use-PrivilegedAd -User $User -Computer $Computer -Group $Group -Member $Member `
-                -PrimaryGroup $PrimaryGroup -Extra $extra
+                -MemberOf $MemberOf -PrimaryGroup $PrimaryGroup -Extra $extra
         }
 
         $attr = @{ name = @('contoso'); objectClass = @('top', 'domain', 'domainDNS') }
@@ -524,6 +525,86 @@ Describe 'Test-MtAnssiAdDcSyncServicePrincipalName' {
             Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeFalse
             Should -Invoke @script:detail -ParameterFilter {
                 $Result -match 'could not be resolved' -and $Result -match '\| alice \|'
+            }
+        }
+
+        It 'fails with a gap note when a hidden-member custom DCSync group has memberOf' {
+            $svc = Get-DcSyncUser -Name 'svc_hidden' -Rid '1130' -Spn 'http/hid.contoso.com'
+            $custom = Get-FixtureObject -Name 'CustomRep' -Rid '1210'
+            $groups = @(Get-FixtureGroup) + $custom
+            $ace = @(@{ Type = 0; Sid = "$script:domainSid-1210"; Flags = 0; Mask = 0x100 })
+            Use-DcSyncAd -User @(Get-DcSyncUser), $svc -Group $groups -Ace $ace -Member @{
+                'Domain Admins' = @('alice')
+                'CustomRep'     = $null
+            } -MemberOf @{
+                'svc_hidden' = @('CustomRep')
+            }
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeFalse
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| svc\\_hidden \|' -and
+                $Result -match 'could not be resolved'
+            }
+        }
+
+        It 'skips when a hidden-member custom DCSync group has memberOf on a non-SPN user' {
+            $bob = Get-DcSyncUser -Name 'bob' -Rid '1131'
+            $custom = Get-FixtureObject -Name 'CustomRep' -Rid '1211'
+            $groups = @(Get-FixtureGroup) + $custom
+            $ace = @(@{ Type = 0; Sid = "$script:domainSid-1211"; Flags = 0; Mask = 0x100 })
+            Use-DcSyncAd -User @(Get-DcSyncUser), $bob -Group $groups -Ace $ace -Member @{
+                'Domain Admins' = @('alice')
+                'CustomRep'     = $null
+            } -MemberOf @{
+                'bob' = @('CustomRep')
+            }
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'could not be resolved'
+            }
+        }
+
+        It 'passes when a custom DCSync security group is genuinely empty' {
+            $custom = Get-FixtureObject -Name 'EmptyRep' -Rid '1212'
+            $groups = @(Get-FixtureGroup) + $custom
+            $ace = @(@{ Type = 0; Sid = "$script:domainSid-1212"; Flags = 0; Mask = 0x100 })
+            Use-DcSyncAd -User @(Get-DcSyncUser) -Group $groups -Ace $ace -Member @{
+                'Domain Admins' = @('alice')
+                'EmptyRep'      = @()
+            }
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeTrue
+        }
+
+        It 'skips rather than failing on a conditional callback Allow ACE for an SPN user' {
+            $svc = Get-DcSyncUser -Name 'svc_cond' -Rid '1132' -Spn 'http/cond.contoso.com'
+            $ace = @(@{
+                    Type = 9; Sid = "$script:domainSid-1132"; Flags = 0; Mask = 0x100; Extra = 4
+                })
+            Use-DcSyncAd -User @(Get-DcSyncUser), $svc -Ace $ace
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeNullOrEmpty
+            Should -Invoke @script:detail -ParameterFilter {
+                $SkippedCustomReason -match 'could not be resolved' -and
+                $SkippedCustomReason -match 'svc\\_cond'
+            }
+        }
+
+        It 'fails on unconditional grant while surfacing conditional Allow ACE in gap note' {
+            $svcReal = Get-DcSyncUser -Name 'svc_real' -Rid '1133' -Spn 'http/real.contoso.com'
+            $svcCond = Get-DcSyncUser -Name 'svc_cond' -Rid '1134' -Spn 'http/cond.contoso.com'
+            $ace = @(
+                @{ Type = 0; Sid = "$script:domainSid-1133"; Flags = 0; Mask = 0x100 }
+                @{ Type = 9; Sid = "$script:domainSid-1134"; Flags = 0; Mask = 0x100; Extra = 4 }
+            )
+            Use-DcSyncAd -User @(Get-DcSyncUser), $svcReal, $svcCond -Ace $ace
+
+            Test-MtAnssiAdDcSyncServicePrincipalName | Should -BeFalse
+            Should -Invoke @script:detail -ParameterFilter {
+                $Result -match '\| svc\\_real \|' -and
+                $Result -notmatch '\| svc\\_cond \|' -and
+                $Result -match 'could not be resolved'
             }
         }
     }

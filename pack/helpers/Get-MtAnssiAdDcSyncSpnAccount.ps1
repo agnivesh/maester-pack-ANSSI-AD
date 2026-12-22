@@ -88,6 +88,9 @@ function Get-MtAnssiAdDcSyncSecurityMemberMap {
     .PARAMETER Privileged
     Result of Get-MtAnssiAdPrivilegedAccount.
 
+    .PARAMETER MemberMap
+    Optional membership map to filter instead of Privileged.MemberMap.
+
     .EXAMPLE
     Get-MtAnssiAdDcSyncSecurityMemberMap -Privileged $privileged
 
@@ -97,19 +100,23 @@ function Get-MtAnssiAdDcSyncSecurityMemberMap {
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)]
-        [object] $Privileged
+        [object] $Privileged,
+
+        [AllowNull()]
+        [hashtable] $MemberMap = $null
     )
 
+    $sourceMap = if ($null -ne $MemberMap) { $MemberMap } else { $Privileged.MemberMap }
     $filtered = @{}
     $byDn = $Privileged.Index.ByDn
-    foreach ($key in $Privileged.MemberMap.Keys) {
+    foreach ($key in $sourceMap.Keys) {
         $groupEntry = $byDn[$key]
         if ($null -ne $groupEntry -and $groupEntry.Kind -eq 'Group' -and
             $groupEntry.Item.GroupCategory -eq 'Distribution') {
             continue
         }
-        if ($null -eq $Privileged.MemberMap[$key]) { continue }
-        $filtered[$key] = @($Privileged.MemberMap[$key] | Where-Object {
+        if ($null -eq $sourceMap[$key]) { continue }
+        $filtered[$key] = @($sourceMap[$key] | Where-Object {
                 $m = $byDn[$_]
                 $null -eq $m -or $m.Kind -ne 'Group' -or
                 $m.Item.GroupCategory -ne 'Distribution'
@@ -428,6 +435,157 @@ function Get-MtAnssiAdDcSyncRootEaSid {
     return $null
 }
 
+function Get-MtAnssiAdDcSyncTrusteeGroupDn {
+    <#
+    .SYNOPSIS
+    Returns unique distinguished names of non-distribution security groups in DCSync ACEs.
+
+    .DESCRIPTION
+    Collects the distinguished name of every security-enabled group referenced by a non-InheritOnly
+    Allow or Deny DCSync ACE on the domain root.
+
+    .PARAMETER Ace
+    The ACEs of the domain naming context root.
+
+    .PARAMETER Privileged
+    Result of Get-MtAnssiAdPrivilegedAccount.
+
+    .EXAMPLE
+    Get-MtAnssiAdDcSyncTrusteeGroupDn -Ace $Ace -Privileged $Privileged
+
+    Returns an array of group distinguished names.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $Ace = @(),
+        [Parameter(Mandatory)] [object] $Privileged
+    )
+
+    $dns = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $Ace) {
+        if ($entry.InheritOnly -or $entry.Type -notin @('Allow', 'Deny')) { continue }
+        if ($null -eq (Get-MtAnssiAdDcSyncAceSpec -Ace $entry)) { continue }
+        $item = $Privileged.Index.BySid[[string]$entry.Sid]
+        if ($null -ne $item -and $item.Kind -eq 'Group' -and
+            $item.Item.GroupCategory -ne 'Distribution') {
+            $null = $dns.Add([string]$item.Item.DistinguishedName)
+        }
+    }
+    return [string[]]@($dns)
+}
+
+function Expand-MtAnssiAdDcSyncGroupMap {
+    <#
+    .SYNOPSIS
+    Clones the privileged member map and expands custom DCSync trustee groups via memberOf.
+
+    .DESCRIPTION
+    Read-MtAnssiAdGroupMemberMap only runs memberOf recovery for ANSSI privileged walk roots.
+    This helper runs Expand-MtAnssiAdGroupMember for non-distribution security groups granted
+    or denied DCSync rights on the domain root before filtering out distribution groups, and
+    reports groups with HiddenCount above 0 or read failures as unresolved.
+
+    .PARAMETER Ace
+    The ACEs of the domain naming context root.
+
+    .PARAMETER Privileged
+    Result of Get-MtAnssiAdPrivilegedAccount.
+
+    .PARAMETER State
+    State returned by Get-MtADDomainState.
+
+    .EXAMPLE
+    Expand-MtAnssiAdDcSyncGroupMap -Ace $Ace -Privileged $Privileged -State $State
+
+    Returns MemberMap and UnresolvedDn.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [AllowNull()] [AllowEmptyCollection()] [object[]] $Ace = @(),
+        [Parameter(Mandatory)] [object] $Privileged,
+        [Parameter(Mandatory)] [object] $State
+    )
+
+    $rawMap = @{}
+    foreach ($key in $Privileged.MemberMap.Keys) {
+        $rawMap[$key] = $Privileged.MemberMap[$key]
+    }
+    $groupDns = @(Get-MtAnssiAdDcSyncTrusteeGroupDn -Ace $Ace -Privileged $Privileged)
+    $unresDn = [System.Collections.Generic.List[string]]::new()
+    if ($groupDns.Count -gt 0 -and $null -ne $State.ProtocolEvidence) {
+        try {
+            $hidden = Expand-MtAnssiAdGroupMember -Evidence $State.ProtocolEvidence `
+                -GroupDn $groupDns -MemberMap $rawMap
+            foreach ($dn in $hidden.Keys) {
+                if ([int]$hidden[$dn] -gt 0) { $unresDn.Add([string]$dn) }
+            }
+        } catch {
+            Write-Verbose "Could not expand DCSync group membership: $($_.Exception.Message)"
+            foreach ($dn in $groupDns) { $unresDn.Add([string]$dn) }
+        }
+    }
+    return [pscustomobject]@{
+        MemberMap    = $rawMap
+        UnresolvedDn = @($unresDn)
+    }
+}
+
+function Add-MtAnssiAdDcSyncConditionalGap {
+    <#
+    .SYNOPSIS
+    Records unresolved references for a conditional Allow ACE without granting DCSync rights.
+
+    .DESCRIPTION
+    When a conditional callback Allow ACE resolves to users with an SPN, records their DNs as
+    unresolved so GapNote surfaces the incomplete evaluation without causing a false Fail. When
+    no users resolve and no unresolved SID was recorded, records the trustee SID.
+
+    .PARAMETER Target
+    Result of Resolve-MtAnssiAdDcSyncSidTarget.
+
+    .PARAMETER Sid
+    Trustee SID from the conditional Allow ACE.
+
+    .PARAMETER UnresolvedDn
+    List of unresolved distinguished names to append to.
+
+    .PARAMETER UnresolvedSid
+    List of unresolved SIDs to append to.
+
+    .EXAMPLE
+    Add-MtAnssiAdDcSyncConditionalGap -Target $target -Sid $entry.Sid `
+        -UnresolvedDn $unresolvedDn -UnresolvedSid $unresolvedSid
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [object] $Target,
+
+        [Parameter(Mandatory)]
+        [string] $Sid,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [System.Collections.Generic.List[string]] $UnresolvedDn,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [System.Collections.Generic.List[string]] $UnresolvedSid
+    )
+
+    $spnUsers = @($Target.Users | Where-Object {
+            @($_.Item.ServicePrincipalName | Where-Object { $_ }).Count -gt 0
+        })
+    if ($spnUsers.Count -gt 0) {
+        foreach ($u in $spnUsers) { $UnresolvedDn.Add([string]$u.Item.DistinguishedName) }
+    } elseif ($Target.Users.Count -eq 0 -and -not $Target.UnresolvedSid) {
+        $UnresolvedSid.Add($Sid)
+    }
+}
+
 function Get-MtAnssiAdDcSyncSpnAccount {
     <#
     .SYNOPSIS
@@ -471,7 +629,10 @@ function Get-MtAnssiAdDcSyncSpnAccount {
     $ignored = @('', 'S-1-5-9', 'S-1-5-18')
     $svc = Get-MtAnssiAdDcSyncServiceAccountSet -ServiceAccount $State.ServiceAccounts
     $rootEaSid = Get-MtAnssiAdDcSyncRootEaSid -State $State
-    $secMap = Get-MtAnssiAdDcSyncSecurityMemberMap -Privileged $Privileged
+    $expanded = Expand-MtAnssiAdDcSyncGroupMap -Ace $Ace -Privileged $Privileged -State $State
+    foreach ($uDn in $expanded.UnresolvedDn) { $unresolvedDn.Add($uDn) }
+    $secMap = Get-MtAnssiAdDcSyncSecurityMemberMap -Privileged $Privileged `
+        -MemberMap $expanded.MemberMap
     $allUsers = @($Privileged.Index.ByDn.Values |
             Where-Object { -not (Test-MtAnssiAdDcSyncExcludedUser -Entry $_) })
 
@@ -489,6 +650,11 @@ function Get-MtAnssiAdDcSyncSpnAccount {
         if ($entry.Type -eq 'Allow') {
             if ($target.UnresolvedSid) { $unresolvedSid.Add($target.UnresolvedSid) }
             foreach ($uDn in $target.UnresolvedDn) { $unresolvedDn.Add($uDn) }
+        }
+        if ($entry.Type -eq 'Allow' -and $entry.Conditional) {
+            Add-MtAnssiAdDcSyncConditionalGap -Target $target -Sid $entry.Sid `
+                -UnresolvedDn $unresolvedDn -UnresolvedSid $unresolvedSid
+            continue
         }
         foreach ($u in $target.Users) {
             Merge-MtAnssiAdDcSyncUserState -Table $byDn -Entry $u `
