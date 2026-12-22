@@ -20,6 +20,7 @@ For each account reported:
 - **Read-only LDAP and fail-closed checks:** Queries `(&(objectClass=user)(adminCount=*))` directly on the DC as described in [Methodology](../METHODOLOGY.md).
   - Unassessed if privileged-account data is incomplete, `Replicator`/`Read-only Domain Controllers` cannot be read, `userAccountControl` is missing, or `adminCount` is neither `0` nor `1`.
   - Skips if no findings exist and the query returns zero `adminCount=1` accounts (since `Administrator` and `krbtgt` always have `adminCount=1`, this indicates missing read access); `adminCount=0` findings are still reported if present.
+  - **Per-account visibility caveat:** If the scanning identity cannot read `adminCount` on an individual account, the `(adminCount=*)` search omits that account without error. A readable `adminCount=1` on another account (such as `Administrator` or `krbtgt`) still satisfies the zero-results safeguard, so this per-account restriction can go unnoticed and the check can pass.
   - In List Object mode (or unknown `dSHeuristics`), the check will not pass (skips if no findings, fails with a caveat if findings exist). In a child domain, forest-root `Enterprise Admins` are not checked; run the pack against the root domain too.
 - **Lab note:** A freshly installed domain passes (inferred from Microsoft documentation, not yet confirmed in a lab).
 

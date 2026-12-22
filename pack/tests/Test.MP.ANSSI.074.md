@@ -1,4 +1,4 @@
-﻿Checks that `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is set to `TRUE` on the domain root so that passwords of smart-card-required accounts expire and roll automatically.
+﻿Checks that `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is set to `TRUE` on the domain root so that passwords of smart-card-required accounts are configured to expire and roll automatically.
 
 #### Why this matters
 
@@ -16,6 +16,7 @@ When an account has `Smart card is required for interactive logon` (`SMARTCARD_R
 #### Scope and notes
 
 - **Read-only LDAP query:** Maester does not collect `msDS-ExpirePasswordsOnSmartCardOnlyAccounts`, so the pack queries the domain naming context root (`Base` scope, filter `(objectClass=domainDNS)`, attributes `msDS-Behavior-Version` and `msDS-ExpirePasswordsOnSmartCardOnlyAccounts`) as the scanning identity per [Methodology](../METHODOLOGY.md).
+- **Password-policy limitation:** This check reads only the domain root's `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` attribute and reads neither individual accounts nor their password policies. A `TRUE` setting enables rolling, but the account's effective password policy determines when its password expires, so a pass does not confirm that every smart-card account's password will roll.
 - **Fail-closed evaluation:** Fails if `msDS-ExpirePasswordsOnSmartCardOnlyAccounts` is `FALSE`, holds any value other than `TRUE`, or is not set/unreadable (an identity lacking read permission sees it as unset and fails rather than passing).
 - **Skip conditions:** Skips if the domain is missing from Maester's snapshot, the domain-root read fails or returns no entry, `msDS-Behavior-Version` is missing or non-numeric, or the domain functional level is below Windows Server 2016 (level `7`, where the attribute does not take effect).
 
