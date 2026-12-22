@@ -1,8 +1,7 @@
 ﻿function Test-MtAnssiAdDnsAdminsGroup {
     <#
     .SYNOPSIS
-    ANSSI-AD-013: DnsAdmins should have only privileged members and be controlled only by
-    privileged principals.
+    ANSSI-AD-013: Only privileged principals should belong to or control DnsAdmins.
 
     .DESCRIPTION
     Fails when DnsAdmins has a member, direct, nested or through its primary group, that is not
@@ -33,7 +32,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.013',
-        Title = 'DnsAdmins should have only privileged members and be controlled by them',
+        Title = 'Only privileged principals should belong to or control DnsAdmins',
         Product = 'ad',
         Feature = 'groups',
         Area = 'privileged-access',

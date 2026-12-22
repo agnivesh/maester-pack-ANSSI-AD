@@ -1,7 +1,8 @@
 ﻿function Test-MtAnssiAdSchemaDangerousSuperior {
     <#
     .SYNOPSIS
-    ANSSI-AD-089: No schema class should allow user, computer or GPO objects below a computer.
+    ANSSI-AD-089: No schema class should allow creating users, computers, or GPOs under a
+    computer object.
 
     .DESCRIPTION
     Fails when a class of the schema can be created below a computer object and lets objects of
@@ -38,7 +39,7 @@
     #>
     [MaesterTest(
         Id = 'MP.ANSSI.089',
-        Title = 'No schema class should allow user, computer or GPO objects below a computer',
+        Title = 'No schema class should allow creating users, computers, or GPOs under a computer object',
         Product = 'ad',
         Feature = 'directory-configuration',
         Area = 'infrastructure',
