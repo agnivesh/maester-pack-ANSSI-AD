@@ -155,3 +155,4 @@ says why each was added. The severity can be lower than the one shown, depending
 | MP.ANSSI.109 | The LAPS password attributes should stay confidential | High |
 | MP.ANSSI.110 | Ordinary accounts should not be able to name a version 1 certificate | High |
 | MP.ANSSI.111 | Anonymous users should not be able to read the domain | High |
+| MP.ANSSI.114 | Default domain policy should enforce lockout threshold and password length | High |
