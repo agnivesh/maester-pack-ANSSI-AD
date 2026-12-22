@@ -24,7 +24,7 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 ## Permissions, collection, and scope
 
 - **Read-only LDAP fallback:** 19 checks use only the base data collected by `Connect-Maester -Service ActiveDirectory`. The other 81 run read-only LDAP queries using Maester's target DC and TLS mode, authenticating as the **current process identity** (any credential passed to `Connect-Maester` is not reused for these queries).
-- **Recommended permissions:** Run as a member of **Domain Admins** in the target domain (and **Enterprise Admins** or forest-root **Domain Admins** for KDS root keys). Standard accounts can still run the pack—checks are **fail-closed** and skip when required data (such as DPAPI backup key ACLs, KDS root key ACLs, or fine-grained password policies) is unreadable.
+- **Recommended permissions:** Run as a member of **Domain Admins** in the target domain (and **Enterprise Admins** or forest-root **Domain Admins** for KDS root keys). Standard accounts can still run the pack—checks fail closed on **detected** collection gaps and skip when required data (such as DPAPI backup key ACLs, KDS root key ACLs, or fine-grained password policies) is unreadable, though silent visibility restrictions (such as containers lacking `List Contents` permission) can still leave objects unassessed even when a check passes.
 - **Multi-domain forests:** Maester scans one domain per run. Run the pack against every domain in the forest, including the forest root, and review the reports together.
 
 For full details on LDAP collection, privileged group resolution, List Object mode (`dSHeuristics`), and Exchange shared-permissions findings, see [`METHODOLOGY.md`](METHODOLOGY.md).
@@ -99,7 +99,7 @@ For full details on LDAP collection, privileged group resolution, List Object mo
 | MP.ANSSI.054 | SYSVOL should be replicated with DFS Replication instead of NTFRS | 2 | Full |
 | MP.ANSSI.055 | Trust account passwords should be changed at least once a year | 2 | Full |
 | MP.ANSSI.056 | Pre-Windows 2000 Compatible Access should only include Authenticated Users | 3 | Full |
-| MP.ANSSI.057 | Service accounts should support Kerberos AES encryption | 3 | Full |
+| MP.ANSSI.057 | Service accounts should declare support for Kerberos AES encryption | 3 | Full |
 | MP.ANSSI.058 | Objects should be owned only by the domain administrators or SYSTEM | 3 | Full |
 | MP.ANSSI.059 | Servers should authenticate at least every 90 days | 3 | Full |
 | MP.ANSSI.060 | Server passwords should be changed at least every 45 days | 3 | Full |

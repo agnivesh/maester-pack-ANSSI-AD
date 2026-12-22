@@ -55,7 +55,7 @@ Number,ANSSI ID,ANSSI title,ANSSI level,Pack test,Pack test title,Coverage,Notes
 054,vuln_sysvol_ntfrs,SYSVOL replication through NTFRS,2,MP.ANSSI.054,SYSVOL should be replicated with DFS Replication instead of NTFRS,Full,
 055,vuln_trusts_accounts,Trust account passwords unchanged for more than a year,2,MP.ANSSI.055,Trust account passwords should be changed at least once a year,Full,
 056,vuln_compatible_2000_not_default,"Use of the ""Pre-Windows 2000 Compatible Access"" group",3,MP.ANSSI.056,Pre-Windows 2000 Compatible Access should only include Authenticated Users,Full,
-057,vuln_kerberos_properties_encryption,Service accounts supported encryption algorithms,3,MP.ANSSI.057,Service accounts should support Kerberos AES encryption,Full,
+057,vuln_kerberos_properties_encryption,Service accounts supported encryption algorithms,3,MP.ANSSI.057,Service accounts should declare support for Kerberos AES encryption,Full,
 058,vuln_owner,Incorrect object owners,3,MP.ANSSI.058,Objects should be owned only by the domain administrators or SYSTEM,Full,
 059,vuln_password_change_inactive_servers,Inactive servers,3,MP.ANSSI.059,Servers should authenticate at least every 90 days,Full,
 060,vuln_password_change_server_no_change_45,Servers with passwords unchanged for more than 45 days,3,MP.ANSSI.060,Server passwords should be changed at least every 45 days,Full,

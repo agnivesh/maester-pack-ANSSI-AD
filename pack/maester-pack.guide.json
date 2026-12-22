@@ -3,7 +3,7 @@
   "Summary": "Audits Active Directory against the ANSSI/CERT-FR checklist (CERTFR-2020-DUR-001) plus 11 checks for common AD and ADCS attack paths. Uses Maester's AD snapshot and read-only LDAP queries without modifying the directory.",
   "Prerequisites": [
     { "Text": "PowerShell 7.4 or later and Maester 3.0 or later." },
-    { "Text": "Network access to a domain controller and a domain account with read access—ideally Domain Admins (plus Enterprise Admins or forest-root Domain Admins for KDS root keys). Checks are fail-closed and skip or report unread objects when data is inaccessible." },
+    { "Text": "Network access to a DC and a domain account with read access—ideally Domain Admins (plus Enterprise Admins or forest-root Domain Admins for KDS root keys). Checks fail closed on detected gaps, though silent visibility limits (e.g., missing List Contents) can leave objects unassessed." },
     { "Text": "Install the pack.", "Command": "Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack" }
   ],
   "Connect": {

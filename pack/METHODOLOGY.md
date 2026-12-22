@@ -13,16 +13,17 @@ For those 81 checks, the pack runs its own **read-only LDAP queries**:
 - **Current process identity (credential caveat):** The pack's LDAP queries bind without passing explicit credentials, so they authenticate as the **identity running PowerShell/Maester**. Any credential passed to `Connect-Maester` (for example, `-ActiveDirectoryCredential`) is **not** used by the pack's own LDAP queries.
   - On a domain-joined Windows host, run PowerShell as the domain account you intend to audit with.
   - On a non-domain-joined host (including Linux or macOS), obtain a Kerberos ticket first (for example, with `kinit`) for an account that can bind to the domain controller.
-  - Every check that performs direct LDAP reads records the executing identity, target domain controller, and TLS mode in its result output.
+  - All checks that perform direct LDAP reads record the executing identity in their result output, and most also record the target domain controller and TLS mode.
 
 ## Recommended permissions and fail-closed evaluation
 
 For full coverage, run Maester as a member of **Domain Admins** in the target domain (and **Enterprise Admins** or **Domain Admins** of the forest root domain when auditing forest-wide KDS root keys).
 
-You can still run the pack with a standard domain account. All checks are **fail-closed**—they never report a pass when required data is missing:
+You can still run the pack with a standard domain account. All checks are **fail-closed** on **detected** collection gaps—they never report a pass when missing data is detected:
 
 - If required objects or attributes cannot be read, the check **skips** and explains what could not be retrieved.
 - If the check finds a confirmed issue despite partial read failures, it **fails** on the confirmed findings and reports how many objects or attributes could not be assessed.
+- Silent visibility restrictions (such as containers lacking `List Contents` permission, which omit child objects without returning an LDAP error) can still leave objects unassessed even when a check passes.
 
 By default, an ordinary domain account cannot read several sensitive areas, which will cause the corresponding checks to skip:
 
@@ -47,7 +48,7 @@ When a privileged group hides some or all of its members, or contains an unresol
 ## Visibility limits and multi-domain forests
 
 - **List Object mode (`dSHeuristics`):** By default, Active Directory requires `List Contents` on the parent container to list child objects. When List Object mode is enabled (`fDoListObject`, 3rd character of `dSHeuristics` = `1`), a reader without `List Contents` on the parent can still see an object only if granted the `List Object` permission on both the parent container and the object itself; otherwise the object is hidden without returning any error. When List Object mode is enabled—or when Maester did not return the Configuration partition—affected checks will not pass. When `dSHeuristics` returns no value (the default), checks note that an unreadable attribute looks identical.
-- **Unreadable objects and hidden classes:** Objects that hide their `objectClass` or security descriptor, or reside in containers where the scanning account lacks `List Contents`, cannot be fully evaluated and are flagged in the check output.
+- **Unreadable objects and hidden classes:** Objects that hide their `objectClass` or security descriptor cannot be fully evaluated and are flagged in the check output. Objects residing in containers where the scanning account lacks `List Contents` are silently omitted by Active Directory without an error, so they can remain unassessed even when a check passes.
 - **Multi-domain forests:** Each Maester run audits **one domain**. In a multi-domain forest, run the pack against every domain—including the forest root—and review the reports together:
   - In a child domain, `Administrators` includes the forest root's `Enterprise Admins` (`<root-SID>-519`) by default, but child-domain controllers do not hold that group's members.
   - In the forest root domain, members belonging to child domains cannot be resolved across domain boundaries.
