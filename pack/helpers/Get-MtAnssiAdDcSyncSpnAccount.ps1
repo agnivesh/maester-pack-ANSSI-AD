@@ -108,6 +108,7 @@ function Get-MtAnssiAdDcSyncSecurityMemberMap {
             $groupEntry.Item.GroupCategory -eq 'Distribution') {
             continue
         }
+        if ($null -eq $Privileged.MemberMap[$key]) { continue }
         $filtered[$key] = @($Privileged.MemberMap[$key] | Where-Object {
                 $m = $byDn[$_]
                 $null -eq $m -or $m.Kind -ne 'Group' -or
