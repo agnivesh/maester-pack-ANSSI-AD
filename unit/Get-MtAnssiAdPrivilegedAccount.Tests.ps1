@@ -502,6 +502,34 @@ Describe 'Get-MtAnssiAdPrivilegedAccount' {
             $second.Index.ByDn.ContainsKey('CN=added,CN=Users,DC=contoso,DC=com') |
                 Should -BeFalse
         }
+
+        It 'copies blank-DN entries without caching and passes null through' {
+            $blankEntry = [pscustomobject]@{
+                Item = [pscustomobject]@{ DistinguishedName = '' }
+                Sid  = 'S-1-5-21-1-2-3-1601'
+            }
+            $result = InModuleScope Maester -Parameters @{ Entry = $blankEntry } {
+                param($Entry)
+                $cache = @{}
+                $nullCopy = Get-MtAnssiAdIndexEntryCopy -Entry $null -Cache $cache
+                $firstCopy = Get-MtAnssiAdIndexEntryCopy -Entry $Entry -Cache $cache
+                $secondCopy = Get-MtAnssiAdIndexEntryCopy -Entry $Entry -Cache $cache
+                [pscustomobject]@{
+                    NullCopy   = $nullCopy
+                    FirstCopy  = $firstCopy
+                    SecondCopy = $secondCopy
+                    CacheCount = $cache.Count
+                }
+            }
+
+            $result.NullCopy | Should -BeNullOrEmpty
+            $result.CacheCount | Should -Be 0
+            $result.FirstCopy | Should -Not -BeNullOrEmpty
+            $result.FirstCopy.Sid | Should -BeExactly 'S-1-5-21-1-2-3-1601'
+            [object]::ReferenceEquals($result.FirstCopy, $blankEntry) | Should -BeFalse
+            [object]::ReferenceEquals($result.FirstCopy, $result.SecondCopy) | Should -BeFalse
+            [object]::ReferenceEquals($result.FirstCopy.Item, $blankEntry.Item) | Should -BeTrue
+        }
     }
 }
 
