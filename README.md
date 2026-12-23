@@ -16,9 +16,6 @@ A [Maester pack](https://maester.dev/docs/packs) that audits Active Directory do
 - **Fail-closed on detected gaps:** Skips or flags incomplete reads rather than returning a false pass.
 - **Native Maester reports:** Outputs directly into Maester HTML, Markdown, and JSON reports with triage context.
 
-> [!NOTE]
-> **Release `0.1.0`:** Passes unit tests against mocked data and has been validated with 0 errors across all three domains of the [GOAD](https://github.com/Orange-Cyberdefense/GOAD) lab (Windows Server 2016 and 2019, including a child domain and enterprise CAs), with `001`–`090` also run on Windows Server 2022. See [`TESTING.md`](TESTING.md) for the full enterprise lab validation matrix.
-
 ---
 
 ## Quick start
