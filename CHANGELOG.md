@@ -5,13 +5,14 @@ version, which is the `Version` in `pack/maester-pack.json`.
 
 ## 0.1.0
 
-First release (not published yet).
+Initial release of the ANSSI Active Directory Maester Pack.
 
-100 checks. `MP.ANSSI.001` to `MP.ANSSI.075` are one for each numbered checkpoint of the ANSSI and
-CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001). 61 cover their
+105 checks. `MP.ANSSI.001` to `MP.ANSSI.075` map to each numbered checkpoint of the ANSSI and
+CERT-FR checklist "Points de contrôle Active Directory" (CERTFR-2020-DUR-001): 61 cover their
 checkpoint fully and 14 in part. `MP.ANSSI.076` to `MP.ANSSI.090` cover 14 of the points that
-ANSSI lists as warnings (088 is not implemented). `COVERAGE.csv` in the repository says what is
-missing. `MP.ANSSI.101` to `MP.ANSSI.111` are not from ANSSI; the README says why each was added.
+ANSSI lists as warnings (088 is not implemented). `COVERAGE.csv` documents partial-coverage
+boundaries. `MP.ANSSI.101` to `MP.ANSSI.116` cover additional AD and ADCS attack paths; the
+README explains why each was added.
 
 ### Checks
 
@@ -51,11 +52,14 @@ missing. `MP.ANSSI.101` to `MP.ANSSI.111` are not from ANSSI; the README says wh
   delegation to a service name that nobody holds, certificate templates that give group rights, any
   purpose, an enrollment agent certificate or a name of choice from a version 1 template, accounts that
   need no password, the account of Entra seamless single sign-on, key credentials, the confidentiality
-  of LAPS passwords, and rights of anonymous users to read the domain (101 to 111).
+  of LAPS passwords, rights of anonymous users to read the domain, privileged accounts missing
+  `NOT_DELEGATED`, non-DC computers or broad default groups in privileged groups, default domain
+  password length and lockout policy thresholds, DCSync principals with service principal names, and
+  write permissions on `msDS-KeyCredentialLink` (101 to 116).
 
 ### How the checks work
 
-- 19 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 81 also read
+- 19 checks use only the data that Maester's `Get-MtADDomainState` collects. The other 86 also read
   the directory with LDAP searches of the pack: same domain controller and TLS mode as Maester's
   connection, no credential, as the identity that runs Maester. The result names that identity.
 - Checks 006, 007, 019, 020, 024, 040 and 054 exclude the Microsoft Entra Kerberos server object
@@ -93,5 +97,7 @@ missing. `MP.ANSSI.101` to `MP.ANSSI.111` are not from ANSSI; the README says wh
 - A banner image for the pack index.
 - A guide (prerequisites, connection and run steps) and a report menu with views of the results.
 - Each test links to its documentation page in this repository.
-- The checks have been tested on mocked data. They have run on lab domains with Windows Server 2016
-  and 2019 domain controllers, and 001 to 090 also on Windows Server 2022. `TESTING.md` describes the lab run that comes before the release.
+- All 105 checks pass unit tests on mocked data and have run with 0 errors across all three domains of
+  the GOAD lab (Windows Server 2016 and 2019, including a child domain and enterprise CAs), with
+  001 to 090 also run on Windows Server 2022. Interactive sample HTML reports are included in
+  `docs/sample-reports/`. See `TESTING.md` for the full enterprise lab validation guide.

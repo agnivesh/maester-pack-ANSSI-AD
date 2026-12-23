@@ -17,19 +17,19 @@ A [Maester pack](https://maester.dev/docs/packs) that audits Active Directory do
 - **Native Maester reports:** Outputs directly into Maester HTML, Markdown, and JSON reports with triage context.
 
 > [!NOTE]
-> **Pre-release (`0.1.0`):** Passes unit tests against mocked data and has been run on lab domains with Windows Server 2016 and 2019 domain controllers (including a child domain and two certification authorities), with `001`–`090` also run on Windows Server 2022. Full lab validation in [`TESTING.md`](TESTING.md) gates the first official release.
+> **Release `0.1.0`:** Passes unit tests against mocked data and has been validated with 0 errors across all three domains of the [GOAD](https://github.com/Orange-Cyberdefense/GOAD) lab (Windows Server 2016 and 2019, including a child domain and enterprise CAs), with `001`–`090` also run on Windows Server 2022. See [`TESTING.md`](TESTING.md) for the full enterprise lab validation matrix.
 
 ---
 
 ## Quick start
 
-**Prerequisites:** PowerShell 7.4+ and Maester 3.0+. Run from the root of a cloned copy of this repository:
+**Prerequisites:** PowerShell 7.4+ and Maester 3.0+.
 
 ```powershell
 Install-Module -Name Maester -RequiredVersion 3.0.0 -Scope CurrentUser
 
 # Review permissions requested by the pack and approve installation
-Install-MtPack ./pack
+Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack
 
 Connect-Maester -Service ActiveDirectory
 Invoke-Maester -Pack ANSSI -SkipBuiltIn
@@ -41,7 +41,7 @@ Target a single feature area with `-Feature` (such as `permissions`, `domain-con
 Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 ```
 
-- **After `0.1.0` is released:** Install directly from GitHub with `Install-MtPack agnivesh/maester-pack-ANSSI-AD/pack`.
+- **Local checkout:** Run `Install-MtPack ./pack` from the root of a cloned copy of this repository.
 - **CI/CD pipelines:** Commit `maester-config.json` and `maester-packs.lock.json`, then run `Restore-MtPack` before `Invoke-Maester`.
 - **More options:** See the [Maester Packs documentation](https://maester.dev/docs/packs).
 
@@ -61,14 +61,11 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 
 Interactive Maester HTML reports generated from an elevated run against the [GOAD](https://github.com/Orange-Cyberdefense/GOAD) Active Directory lab:
 
-| Domain | Passed | Failed | Skipped | Report |
+| Domain | Passed | Failed | Skipped | Live report |
 | --- | ---: | ---: | ---: | --- |
-| `sevenkingdoms.local` | 84 | 20 | 1 | [sevenkingdoms.local.html](docs/sample-reports/sevenkingdoms.local.html) |
-| `north.sevenkingdoms.local` | 82 | 19 | 4 | [north.sevenkingdoms.local.html](docs/sample-reports/north.sevenkingdoms.local.html) |
-| `essos.local` | 82 | 22 | 1 | [essos.local.html](docs/sample-reports/essos.local.html) |
-
-> [!TIP]
-> GitHub's file view displays raw HTML source—download the file and open it locally in a browser (or browse it live via GitHub Pages once enabled for `main` → `/docs`).
+| `sevenkingdoms.local` | 84 | 20 | 1 | [View report](https://agnivesh.github.io/maester-pack-ANSSI-AD/sample-reports/sevenkingdoms.local.html) |
+| `north.sevenkingdoms.local` | 82 | 19 | 4 | [View report](https://agnivesh.github.io/maester-pack-ANSSI-AD/sample-reports/north.sevenkingdoms.local.html) |
+| `essos.local` | 82 | 22 | 1 | [View report](https://agnivesh.github.io/maester-pack-ANSSI-AD/sample-reports/essos.local.html) |
 
 ---
 
