@@ -57,6 +57,21 @@ Invoke-Maester -Pack ANSSI -SkipBuiltIn -Feature 'certificate-services'
 
 ---
 
+## Sample reports
+
+Interactive Maester HTML reports generated from an elevated run against the [GOAD](https://github.com/Orange-Cyberdefense/GOAD) Active Directory lab:
+
+| Domain | Passed | Failed | Skipped | Report |
+| --- | ---: | ---: | ---: | --- |
+| `sevenkingdoms.local` | 84 | 20 | 1 | [sevenkingdoms.local.html](docs/sample-reports/sevenkingdoms.local.html) |
+| `north.sevenkingdoms.local` | 82 | 19 | 4 | [north.sevenkingdoms.local.html](docs/sample-reports/north.sevenkingdoms.local.html) |
+| `essos.local` | 82 | 22 | 1 | [essos.local.html](docs/sample-reports/essos.local.html) |
+
+> [!TIP]
+> GitHub's file view displays raw HTML source—download the file and open it locally in a browser (or browse it live via GitHub Pages once enabled for `main` → `/docs`).
+
+---
+
 ## What it checks (105 checks)
 
 | Maester tag | Checks | Scope |
@@ -156,6 +171,7 @@ Test-MtPack -Path ./pack            # Validate pack manifest and confirm Low ris
 | Path | Description |
 | --- | --- |
 | `pack/` | Distributable pack: `maester-pack.json`, `METHODOLOGY.md`, checks in `pack/tests/` (`Test.MP.ANSSI.<n>.ps1` + `.md`), helpers in `pack/helpers/`, banner, and `NOTICE.md` |
+| `docs/sample-reports/` | Sample Maester HTML reports generated from the GOAD lab |
 | `unit/` | Pester unit tests (kept outside `pack/` because Maester packs may contain only function definitions) |
 | `tools/` | `Invoke-PackAnalyzer.ps1` wrapper for PSScriptAnalyzer (used locally and in CI) |
 | `COVERAGE.csv` | Checkpoint-by-checkpoint implementation status and partial-coverage notes |
