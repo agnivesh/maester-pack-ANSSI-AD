@@ -583,6 +583,46 @@ function Complete-MtAnssiAdPrivilegedAccount {
     return $Result
 }
 
+function Get-MtAnssiAdIndexEntryCopy {
+    <#
+    .SYNOPSIS
+    Returns a cached shallow copy of a privileged-account index entry.
+
+    .DESCRIPTION
+    Returns a shallow copy of an index entry, keyed by Item.DistinguishedName in Cache so
+    shared entries across index tables point to the same copy. Mutates Cache; Entry.Item
+    remains shared. Returns $null when Entry is $null, and an uncached copy when
+    DistinguishedName is blank.
+
+    .PARAMETER Entry
+    The index entry to copy, or $null.
+
+    .PARAMETER Cache
+    Hashtable mapping Item.DistinguishedName to previously copied entries; updated in place.
+
+    .EXAMPLE
+    $copied = Get-MtAnssiAdIndexEntryCopy -Entry $entry -Cache $entryByItemDn
+
+    Returns a shallow copy of $entry cached by its Item.DistinguishedName.
+    #>
+    [CmdletBinding()]
+    [OutputType([object])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowNull()]
+        [object] $Entry,
+
+        [Parameter(Mandatory)]
+        [hashtable] $Cache
+    )
+
+    if ($null -eq $Entry) { return $null }
+    $itemDn = [string]$Entry.Item.DistinguishedName
+    if (-not $itemDn) { return $Entry.PSObject.Copy() }
+    if (-not $Cache.ContainsKey($itemDn)) { $Cache[$itemDn] = $Entry.PSObject.Copy() }
+    return $Cache[$itemDn]
+}
+
 function Copy-MtAnssiAdPrivilegedAccount {
     <#
     .SYNOPSIS
@@ -628,15 +668,6 @@ function Copy-MtAnssiAdPrivilegedAccount {
     }
     if ($null -ne $copy.Index) {
         $entryByItemDn = @{}
-        function Copy-IndexEntry {
-            param($Entry)
-            $itemDn = [string]$Entry.Item.DistinguishedName
-            if (-not $itemDn -or $entryByItemDn.ContainsKey($itemDn)) {
-                return $entryByItemDn[$itemDn]
-            }
-            $entryByItemDn[$itemDn] = $Entry.PSObject.Copy()
-            $entryByItemDn[$itemDn]
-        }
         $index = @{}
         foreach ($key in @($copy.Index.Keys)) {
             $value = $copy.Index[$key]
@@ -645,16 +676,25 @@ function Copy-MtAnssiAdPrivilegedAccount {
                 foreach ($entryKey in @($value.Keys)) {
                     if ($key -eq 'ByPrimaryGroup') {
                         $list = [System.Collections.Generic.List[object]]::new()
-                        foreach ($entry in $value[$entryKey]) { $list.Add((Copy-IndexEntry $entry)) }
+                        foreach ($entry in $value[$entryKey]) {
+                            $copied = Get-MtAnssiAdIndexEntryCopy `
+                                -Entry $entry -Cache $entryByItemDn
+                            $list.Add($copied)
+                        }
                         $table[$entryKey] = $list
                     } else {
-                        $table[$entryKey] = Copy-IndexEntry $value[$entryKey]
+                        $table[$entryKey] = Get-MtAnssiAdIndexEntryCopy `
+                            -Entry $value[$entryKey] -Cache $entryByItemDn
                     }
                 }
                 $index[$key] = $table
             } elseif ($value -is [System.Collections.Generic.List[object]]) {
                 $list = [System.Collections.Generic.List[object]]::new()
-                foreach ($entry in $value) { $list.Add((Copy-IndexEntry $entry)) }
+                foreach ($entry in $value) {
+                    $copied = Get-MtAnssiAdIndexEntryCopy `
+                        -Entry $entry -Cache $entryByItemDn
+                    $list.Add($copied)
+                }
                 $index[$key] = $list
             } else {
                 $index[$key] = $value
