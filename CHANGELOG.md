@@ -3,6 +3,13 @@
 All notable changes to the ANSSI Active Directory Maester Pack are documented in this file.
 Each release section matches the `Version` field in `pack/maester-pack.json`.
 
+## 0.1.1
+
+### Fixed
+
+- Promoted the nested `Copy-IndexEntry` helper in `pack/helpers/Privileged.ps1` to top-level `Get-MtAnssiAdIndexEntryCopy` to clear a `PossibleTenantWrite` (`Medium`) static-analysis false positive during `Install-MtPack` / `Test-MtPack`.
+- Preserved `$null` pass-through and returned an uncached shallow copy for blank `DistinguishedName` index entries, with unit test coverage.
+
 ## 0.1.0
 
 Initial release of the ANSSI Active Directory Maester Pack — 105 checks auditing Active Directory against the ANSSI/CERT-FR checklist (`CERTFR-2020-DUR-001`) alongside common AD and ADCS attack paths.
