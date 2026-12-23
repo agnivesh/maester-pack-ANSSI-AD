@@ -2,9 +2,6 @@
 
 A [Maester pack](https://maester.dev/docs/packs) that audits an Active Directory domain against the ANSSI and CERT-FR hardening checklist [*Points de contrôle Active Directory*](https://cert.cyber.gouv.fr/uploads/ad_checklist.html) (`CERTFR-2020-DUR-001`, updated 17 April 2024, Licence Ouverte v2.0), plus 16 additional checks for common AD and ADCS attack paths. See [`NOTICE.md`](NOTICE.md) for licensing and attribution.
 
-> [!WARNING]
-> **Pre-release (`0.1.0`):** These checks pass unit tests against mocked data and have run on lab domains with Windows Server 2016 and 2019 domain controllers (`001`–`090` also on Windows Server 2022). Full lab validation is still in progress, so treat current results as pre-release.
-
 ## Installing and running
 
 **Prerequisites:** PowerShell 7.4+ and Maester 3.0+.
